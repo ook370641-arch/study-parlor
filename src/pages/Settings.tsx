@@ -67,9 +67,8 @@ export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
     <div
       data-testid="settings-page"
       className={embedded
-        ? 'settings-ui-font relative flex-1 flex min-w-0 min-h-0 overflow-hidden'
-        : `settings-ui-font relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-[#f5f2ed]'}`}
-      style={{ fontSize: uiSize, '--settings-ui-scale': Number.parseInt(uiSize, 10) / 12 } as React.CSSProperties}
+        ? 'relative flex-1 flex min-w-0 min-h-0 overflow-hidden'
+        : `relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-[#f5f2ed]'}`}
     >
       {!embedded && <SurfaceBackground surface="home" />}
       {!embedded && (
@@ -81,7 +80,11 @@ export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
         />
       )}
 
-      <div data-testid="settings-layout" className={`relative z-[5] flex-1 flex min-w-0 min-h-0 ${embedded ? 'gap-2' : ''}`}>
+      <div
+        data-testid="settings-layout"
+        className={`settings-ui-font relative z-[5] flex-1 flex min-w-0 min-h-0 ${embedded ? 'gap-2' : ''}`}
+        style={{ fontSize: uiSize, '--settings-ui-scale': Number.parseInt(uiSize, 10) / 12 } as React.CSSProperties}
+      >
         <BriefingListColumn collapsed={false} theme={theme} width={64} title="设置">
           <nav className="p-3 space-y-4">
             {visiblePrimarySections.map(section => (

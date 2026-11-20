@@ -96,12 +96,17 @@ describe('Settings · AI 服务', () => {
   it('字号按钮实际调整设置页界面字号', async () => {
     render(<Settings />)
     const page = await screen.findByTestId('settings-page')
+    const layout = screen.getByTestId('settings-layout')
+    const source = screen.getByTestId('briefing-source-sidebar')
 
-    expect(page).toHaveClass('settings-ui-font')
-    expect(page).toHaveStyle({ fontSize: '12px' })
+    expect(layout).toHaveClass('settings-ui-font')
+    expect(layout).toHaveStyle({ fontSize: '13px' })
+    expect(page).not.toHaveClass('settings-ui-font')
+    expect(source.closest('.settings-ui-font')).toBeNull()
     fireEvent.click(screen.getByTestId('study-controls-font-size-increase'))
 
-    await waitFor(() => expect(page).toHaveStyle({ fontSize: '13px' }))
+    await waitFor(() => expect(layout).toHaveStyle({ fontSize: '14px' }))
+    expect(source.closest('.settings-ui-font')).toBeNull()
     expect(useStore.getState().writingUIFontSize).toBe('lg')
     expect(useStore.getState().briefingFontSize).toBe('base')
   })
