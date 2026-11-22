@@ -2,12 +2,6 @@
   padding: 24px 0;
 }
 
-.study-session-file .report-header {
-  max-width: 720px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
 /* ===== Container ===== */
 .md-body {
   max-width: 720px;

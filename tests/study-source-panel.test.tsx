@@ -19,6 +19,7 @@ describe('StudySourcePanel', () => {
       studyExpandedTopics: {},
       studySelectedDirName: null,
       currentPage: 'briefing',
+      demoNotesHidden: [],
     })
   })
 
@@ -48,6 +49,16 @@ describe('StudySourcePanel', () => {
     useStore.setState({ studyFontSize: 'xl' })
     rerender(<StudySourcePanel />)
     expect(screen.getByTestId('briefing-list-column')).toHaveStyle({ fontSize: '20px' })
+  })
+
+  it('学习分组指南纳入信息说明设置，可隐藏入口', () => {
+    useStore.setState({ demoNotesHidden: ['study-source'] })
+    const { rerender } = render(<StudySourcePanel />)
+    expect(screen.queryByTestId('group-guide-button')).not.toBeInTheDocument()
+
+    useStore.setState({ demoNotesHidden: [] })
+    rerender(<StudySourcePanel />)
+    expect(screen.getByTestId('group-guide-button')).toBeVisible()
   })
 
   it('opens and dismisses a background report from the topic tree', () => {

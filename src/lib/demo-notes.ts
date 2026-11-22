@@ -34,7 +34,7 @@ export type DemoNoteStep = { title: string; detail: string }
 export type DemoNoteMetric = { label: string; detail: string }
 
 export type DemoNote = {
-  id: 'book-source' | 'guide' | 'annotation' | 'review' | 'learning-chart' | 'external-materials'
+  id: 'study-source' | 'book-source' | 'guide' | 'annotation' | 'review' | 'learning-chart' | 'external-materials'
   title: string
   /** 一句话主线，弹层顶部高亮 */
   thesis: string
@@ -50,6 +50,22 @@ export type DemoNote = {
 }
 
 export const DEMO_NOTES: Record<DemoNote['id'], DemoNote> = {
+  'study-source': {
+    id: 'study-source',
+    title: '学习分组 · 把主题放回自己的脉络',
+    thesis: '分组用来组织学习主题；主题下的每一次对话、报告、图表和寓言仍归属于主题本身。',
+    context: '左侧是学习分组与主题树，右侧学习墙展示当前范围内的主题。新主题默认进入「默认」分组。',
+    sections: [
+      {
+        heading: '怎么用',
+        bullets: [
+          '点「新建分组」建立分组；点主题标题展开或收起历次学习记录。',
+          '按住学习墙的主题行并拖到目标分组，可调整所属分组。',
+          '学习墙的推荐显示在对应分组开头；推荐策略标签可切换领域盲区、知识树分支与知识闭环。',
+        ],
+      },
+    ],
+  },
   // ── 0. 复习 + 学习图表（首页右上角）──────────────────────────
   review: {
     id: 'review',
@@ -547,8 +563,9 @@ export const DEMO_NOTES: Record<DemoNote['id'], DemoNote> = {
   },
 }
 
-/** 弹层里统一的阅读顺序（六个入口读起来用同一个模板） */
+/** 弹层里统一的阅读顺序（七个入口读起来用同一个模板） */
 export const DEMO_NOTE_ORDER: Array<DemoNote['id']> = [
+  'study-source',
   'learning-chart',
   'external-materials',
   'annotation',

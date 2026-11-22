@@ -1,9 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { BriefingTheme, WritingRoot, WritingTreeNode } from '@shared/index'
-import { AlbumCard } from '@/components/album-wall/AlbumCard'
-import { AlbumGrid, AlbumWall } from '@/components/album-wall/AlbumWall'
+import { AlbumWall } from '@/components/album-wall/AlbumWall'
 import { AlbumGroupSection } from '@/components/album-wall/AlbumGroupSection'
-import { CoverGenerator } from '@/components/album-wall/CoverGenerator'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
@@ -29,7 +27,6 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
   const loadWritingTree = useStore(state => state.loadWritingTree)
   const showToast = useStore(state => state.showToast)
   const writingUISize = useStore(state => state.writingUIFontSize)
-  const viewMode = useStore(state => state.writingWallViewMode[root] ?? 'card')
   const [sortByRoot, setSortByRoot] = useState<Record<WritingRoot, WritingWallSort>>({ writing: 'default', repository: 'default' })
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [pendingDelete, setPendingDelete] = useState<WritingTreeNode | null>(null)
@@ -37,7 +34,6 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
   const sort = sortByRoot[root]
   const groups = useMemo(() => buildWritingWallGroups(tree?.[root] ?? [], sort, writingOrder), [tree, root, sort, writingOrder])
   const uiSize = WRITING_UI_STYLES[writingUISize]
-  const coverMinWidth = Math.round(150 * Number.parseInt(uiSize, 10) / 12)
   const isAcademic = theme !== 'newspaper'
   const label = root === 'writing' ? '文章' : '仓库'
 
@@ -70,8 +66,8 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
         collapsed={isCollapsed}
         onToggle={() => setCollapsed(current => ({ ...current, [group.key]: !(current[group.key] ?? defaultCollapsed) }))}
       >
-        {group.files.length > 0 && (viewMode === 'list' ? (
-          <div data-testid={`writing-wall-list-${group.key}`} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+        {group.files.length > 0 && (
+          <div data-testid={`writing-wall-list-${group.key}`} data-order={group.files.map(file => file.path).join(',')} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
             {group.files.map(file => {
               const title = displayWritingName(file)
               const extension = file.name.includes('.') ? file.name.split('.').pop()?.toUpperCase() : ''
@@ -94,57 +90,7 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
               )
             })}
           </div>
-        ) : (
-          <AlbumGrid minWidth={coverMinWidth} testId={`writing-wall-grid-${group.key}`} order={group.files.map(file => file.path).join(',')}>
-            {group.files.map(file => {
-              const title = displayWritingName(file)
-              const extension = file.name.includes('.') ? file.name.split('.').pop()?.toUpperCase() : ''
-              return (
-                <AlbumCard
-                  key={file.path}
-                  testId={`writing-wall-card-${file.path}`}
-                  title={title}
-                  onOpen={() => { void selectWritingFile(file.path) }}
-                  className="transition-transform hover:-translate-y-0.5"
-                  style={{ background: `linear-gradient(135deg, ${coverColor(file.path)}99, ${coverColor(file.path)}22 58%, #1a120d)` }}
-                  fallback={<div className="absolute inset-0 flex items-center justify-center p-5 text-center font-serif text-lg text-white/65">{extension === 'MD' ? label : extension}</div>}
-                  cover={file.coverUrl ? <img src={file.coverUrl} alt={`${file.name} 封面`} className="absolute inset-0 h-full w-full object-cover" /> : undefined}
-                  footerClassName="p-2.5"
-                  titleClassName="line-clamp-2 text-[1em] text-[#f0e2c8]"
-                  hoverMeta={typeof file.wordCount === 'number' ? <span data-testid={`writing-wall-word-count-${file.path}`}>{file.wordCount.toLocaleString('zh-CN')} 字</span> : undefined}
-                  topLeft={/\.(?:md|html)$/i.test(file.name) ? (
-                    <CoverGenerator
-                      hasCover={!!file.coverUrl}
-                      subject={root === 'writing' ? '文章' : '文档'}
-                      testIdPrefix="writing-cover"
-                      fillCover
-                      className="absolute left-2 top-2 z-20 opacity-0 transition-opacity group-hover:opacity-100"
-                      onGenerate={async () => {
-                        const result = await ipc.writingGenerateCovers({ path: file.path })
-                        if (!result.ok) throw new Error(result.message)
-                        return result.value.candidates
-                      }}
-                      onSave={async design => {
-                        const result = await ipc.writingSaveCover({ path: file.path, design })
-                        if (!result.ok) throw new Error(result.message)
-                        await loadWritingTree()
-                      }}
-                      onError={showToast}
-                    />
-                  ) : undefined}
-                  topRight={<button
-                    type="button"
-                    data-testid={`writing-wall-delete-${file.path}`}
-                    title="删除文章"
-                    aria-label={`删除${title}`}
-                    className="absolute right-2 top-2 z-20 rounded bg-black/45 px-1.5 py-0.5 text-xs text-white/80 opacity-0 transition-opacity hover:text-red-300 group-hover:opacity-100"
-                    onClick={event => { event.stopPropagation(); setPendingDelete(file) }}
-                  >🗑</button>}
-                />
-              )
-            })}
-          </AlbumGrid>
-        ))}
+        )}
         {group.children.length > 0 && (
           <div className={`ml-3 mt-2 space-y-3 border-l pl-4 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
             {group.children.map(child => renderGroup(child, depth + 1))}
@@ -161,7 +107,7 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
       style={{ fontSize: uiSize }}
       className={isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}
       toolbar={
-        <div data-testid={`writing-wall-toolbar-${root}`} className="flex items-center gap-2 pb-5 pr-32">
+        <div data-testid={`writing-wall-toolbar-${root}`} className="flex items-center gap-2 pb-5 pt-10">
           <span className="font-serif text-[1.1em]">{label}专辑墙</span>
           <span className="text-[0.833em] opacity-45">{groups.reduce((total, group) => total + groupFileCount(group), 0)} 篇</span>
           <span className="flex-1" />
@@ -176,10 +122,6 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
             <option value="modified">最近修改</option>
             <option value="words">按字数</option>
           </select>
-          <div className={`flex rounded border p-0.5 ${isAcademic ? 'border-parchment/20' : 'border-[#1a1a1a]/15'}`}>
-            <button type="button" data-testid={`writing-wall-view-list-${root}`} aria-label="列表视图" aria-pressed={viewMode === 'list'} title="列表视图" onClick={() => useStore.getState().setWritingWallViewMode(root, 'list')} className={`flex h-6 w-7 items-center justify-center rounded-sm ${viewMode === 'list' ? 'bg-ember/15 text-ember' : 'opacity-45 hover:opacity-90'}`}>☷</button>
-            <button type="button" data-testid={`writing-wall-view-card-${root}`} aria-label="卡片视图" aria-pressed={viewMode === 'card'} title="卡片视图" onClick={() => useStore.getState().setWritingWallViewMode(root, 'card')} className={`flex h-6 w-7 items-center justify-center rounded-sm ${viewMode === 'card' ? 'bg-ember/15 text-ember' : 'opacity-45 hover:opacity-90'}`}>▦</button>
-          </div>
         </div>
       }
     >

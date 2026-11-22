@@ -28,10 +28,11 @@ const chapterTwo: NoteEntry = {
   path: 'notes/chapter-2.md',
   meta: { title: '书 · 第二章', url: '', source: 'book', book: '书', chapter: '第二章', rating: 0, summary: '', highlight: '', collected_at: '2026-11-20' },
 }
-const book: BookEntry = { dir: '/library/books/book', title: '书', importedAt: '2026-11-01', hasToc: true, chapterCount: 2, bookGuide: '短全书导读内容' }
+const book: BookEntry = { dir: '/library/books/book', title: '书', importedAt: '2026-11-01', hasToc: true, chapterCount: 3, bookGuide: '短全书导读内容' }
 const toc = [
   { title: '第一章', chapterFile: 'chapters/01.md', pageStart: 1, pageEnd: 2 },
   { title: '第二章', chapterFile: 'chapters/02.md', pageStart: 3, pageEnd: 4 },
+  { title: 'Conclusion', chapterFile: 'chapters/03-conclusion.md', pageStart: 5, pageEnd: 6 },
 ]
 
 beforeEach(() => {
@@ -144,6 +145,23 @@ describe('书籍笔记统一工作区', () => {
     fireEvent.click(screen.getByRole('button', { name: '向右滑动章节' }))
     expect(scrollBy).toHaveBeenNthCalledWith(1, { left: -240, behavior: 'smooth' })
     expect(scrollBy).toHaveBeenNthCalledWith(2, { left: 240, behavior: 'smooth' })
+  })
+
+  it('顶部章节与书籍目录一致，未建笔记的章节也可按需创建', async () => {
+    const created = { path: 'notes/conclusion.md', created: true }
+    const findOrCreateArticleNote = vi.fn(async () => created)
+    useStore.setState({ findOrCreateArticleNote })
+    const screen = render(<BookNoteWorkspace entry={whole}><div /></BookNoteWorkspace>)
+
+    const conclusion = await screen.findByTestId('book-note-top-new-chapters/03-conclusion.md')
+    expect(conclusion).toHaveTextContent('第 3 章')
+    expect(conclusion).toHaveTextContent('Conclusion')
+    fireEvent.click(conclusion)
+
+    expect(findOrCreateArticleNote).toHaveBeenCalledWith({
+      title: '书 · Conclusion', url: '', source: 'book', book: '书', chapter: 'Conclusion',
+    })
+    await waitFor(() => expect(useStore.getState().selectWritingFile).toHaveBeenCalledWith(created.path))
   })
 
   it('整书笔记信息默认收为信息按钮，点击后展开并可再收起', async () => {

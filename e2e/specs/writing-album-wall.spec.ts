@@ -7,7 +7,7 @@ import { SELECTORS } from '../helpers/selectors'
 import { seedRepository, seedWritingTree } from '../helpers/test-library'
 
 test.describe('@p1 writing album wall', () => {
-  test('分组、返回保存、封面选择与删除清理完整链路', async ({ window, testLibraryPath }) => {
+  test('分组、列表返回保存与删除完整链路', async ({ window, testLibraryPath }) => {
     seedWritingTree(testLibraryPath)
     seedRepository(testLibraryPath)
     const rootArticle = path.join(testLibraryPath, 'writing', '根文章.md')
@@ -28,15 +28,13 @@ test.describe('@p1 writing album wall', () => {
     await expect(window.getByTestId('writing-wall-writing-group-header-writing/技术笔记/子组')).toContainText('子组')
     await expect(window.getByTestId('writing-wall-writing-group-header-writing')).toContainText('未分组')
 
-    const rootCard = window.getByTestId('writing-wall-card-writing/根文章.md')
-    await window.getByTestId('writing-wall-view-list-writing').click()
-    await expect(window.getByTestId('writing-wall-row-writing/根文章.md')).toBeVisible()
+    const rootRow = window.getByTestId('writing-wall-row-writing/根文章.md')
+    await expect(rootRow).toBeVisible()
+    await expect(window.getByTestId('writing-wall-view-list-writing')).toHaveCount(0)
+    await expect(window.getByTestId('writing-wall-view-card-writing')).toHaveCount(0)
     await expect(window.getByTestId('writing-cover-generate')).toHaveCount(0)
-    await window.getByTestId('writing-wall-view-card-writing').click()
-    await expect(rootCard).toBeVisible()
-    await rootCard.hover()
     await expect(window.getByTestId('writing-wall-word-count-writing/根文章.md')).toHaveText('3 字')
-    await rootCard.click()
+    await window.getByTestId('writing-wall-open-writing/根文章.md').click()
     await expect(window.getByTestId('writing-editor')).toBeVisible()
     await window.getByTestId('writing-editor').locator('.ProseMirror').fill('更新后的正文')
     await window.waitForTimeout(100)
@@ -44,30 +42,13 @@ test.describe('@p1 writing album wall', () => {
     await expect(wall).toBeVisible()
     await expect.poll(() => fs.readFileSync(rootArticle, 'utf8')).toContain('更新后的正文')
 
-    await rootCard.hover()
-    await rootCard.getByTestId('writing-cover-generate').click()
-    await expect(rootCard.getByTestId('writing-cover-generate')).toHaveText('待挑选')
-    await expect(window.getByTestId('writing-cover-dialog')).toHaveCount(0)
-    await rootCard.getByTestId('writing-cover-generate').click()
-    await expect(window.getByTestId('writing-cover-dialog')).toBeVisible()
-    await expect(window.getByTestId('writing-cover-candidate')).toHaveCount(3)
-    await window.getByTestId('writing-cover-select').nth(1).click()
-    await expect(window.getByTestId('writing-cover-dialog')).toHaveCount(0)
-    await expect(rootCard.getByRole('img', { name: '根文章.md 封面' })).toBeVisible()
     await expect(wall).toBeVisible()
-
-    const coverRelative = matter(fs.readFileSync(rootArticle, 'utf8')).data.cover as string
-    expect(coverRelative).toMatch(/^writing\/\.covers\/.+\.svg$/)
-    expect(fs.existsSync(path.join(testLibraryPath, coverRelative))).toBe(true)
-
-    await rootCard.hover()
-    await rootCard.getByTestId('writing-wall-delete-writing/根文章.md').click()
+    await rootRow.getByTestId('writing-wall-delete-writing/根文章.md').click()
     await window.getByTestId('confirm-dialog-confirm').click()
-    await expect(rootCard).toHaveCount(0)
+    await expect(rootRow).toHaveCount(0)
     await expect(window.getByTestId('writing-editor')).toHaveCount(0)
     await expect(wall).toBeVisible()
     expect(fs.existsSync(rootArticle)).toBe(false)
-    expect(fs.existsSync(path.join(testLibraryPath, coverRelative))).toBe(false)
 
     await window.locator(SELECTORS.writing.listTabRepository).click()
     await expect(window.getByTestId('writing-editor')).toBeVisible({ timeout: 15000 })

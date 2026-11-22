@@ -25,6 +25,7 @@ export function StudySourcePanel() {
   const selectedSessionNumber = useStore(state => state.studySelectedSessionNumber)
   const query = useStore(state => state.studySearchQuery)
   const studyFontSize = useStore(state => state.studyFontSize)
+  const demoNotesHidden = useStore(state => state.demoNotesHidden)
   const openPreStudy = useStore(state => state.openPreStudy)
   const [creating, setCreating] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
@@ -74,7 +75,7 @@ export function StudySourcePanel() {
       width={80}
       title="学习"
       uiFontSize={uiFontSize}
-      headerExtra={<button ref={guideRef} type="button" data-testid="group-guide-button" onClick={() => setGuideOpen(true)} className="text-xs opacity-60 hover:opacity-100" title="分组使用指南">?</button>}
+      headerExtra={demoNotesHidden.includes('study-source') ? undefined : <button ref={guideRef} type="button" data-testid="group-guide-button" onClick={() => setGuideOpen(true)} className="text-xs opacity-60 hover:opacity-100" title="分组使用指南">?</button>}
     >
       <div className="space-y-3 p-3">
         <button data-testid="new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '' })} className="w-full rounded-md bg-ember px-3 py-2 text-[0.9em] font-medium text-ink">新学习</button>

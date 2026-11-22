@@ -7,7 +7,7 @@ vi.mock('@/components/Quote', () => ({ Quote: () => <div data-testid="quote" /> 
 vi.mock('@/components/StudyControlsGroup', () => ({ StudyControlsGroup: () => <div /> }))
 vi.mock('@/components/WildCardRecCard', () => ({ WildCardRecCard: ({ onClickTopic }: { onClickTopic: (topic: string) => void }) => <button data-testid="wild-card" onClick={() => onClickTopic('随机主题')} /> }))
 vi.mock('@/components/GroupRecCard', () => ({ GroupRecCard: () => <div data-testid="group-rec" /> }))
-vi.mock('@/components/StrategyToggle', () => ({ StrategyToggle: () => <div /> }))
+vi.mock('@/components/StrategyToggle', () => ({ StrategyToggle: () => <div data-testid="strategy-toggle" /> }))
 vi.mock('@/components/demo/DemoNotePopover', () => ({ DemoInfoButton: () => <button />, DemoNotePopover: () => null }))
 
 describe('StudyWall', () => {
@@ -54,6 +54,12 @@ describe('StudyWall', () => {
     fireEvent.click(screen.getByTestId('wall-burn-unsaved-button'))
     expect(burnLiveSession).toHaveBeenCalledWith('live-1')
     expect(removeUnsavedSession).toHaveBeenCalledWith('live-1')
+  })
+
+  it('推荐策略移到独立下方行，不与右上角阅读工具重合', () => {
+    render(<StudyWall />)
+    expect(screen.getByTestId('study-strategy-row')).toContainElement(screen.getByTestId('strategy-toggle'))
+    expect(screen.getByTestId('study-wall-header')).not.toContainElement(screen.getByTestId('strategy-toggle'))
   })
 
   it('passes the recommendation target group into new-study preparation', () => {

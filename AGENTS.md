@@ -191,7 +191,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 学习来源（2026-11-21）
 
 - 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行最右固定「报告｜图表｜寓言｜复习／复检记录｜注销」五列，不展示对话或待复习／已复习状态。报告摘要与正文共用 720px 居中栏，产物滚动条仅滚动时短暂显示。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行最右固定「报告｜图表｜寓言｜复习／复检记录｜注销」五列，不展示对话或待复习／已复习状态。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
@@ -207,7 +207,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **主进程模块**: `electron/lib/writing-tree.ts` (CRUD)、`electron/lib/writing-catalog.ts` (摘要)、`electron/lib/writing-assistant/` (工具协议/循环)
 - **IPC**: `electron/ipc/writing.ts` (文件树)、`electron/ipc/writing-assistant.ts` (AI 对话)
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
-- **专辑墙视图**: 文章／仓库支持卡片与列表，`writingWallViewMode` 按 root 持久化；列表不生成封面，卡片保留三候选封面链路与全部现有操作。
+- **专辑墙视图**: 文章／仓库固定使用列表，显示小封面、字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
@@ -235,7 +235,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 笔记封面与阅读标注（2026-11-02）
 
 - **章节聚合**: `src/lib/notes-list.ts` 派生书组，专辑墙、笔记列与对照挑选器共用 `BookChapterSelect`；不合并或改写用户原始笔记，旧标题只在视图层补章节。
-- **整书笔记工作区（2026-11-22）**: `NoteMeta.bookScope: 'whole'` 标识独立整书笔记；书籍笔记页顶部切换整书／章节主笔记，右侧 `BookNoteWorkspace` 复用 `ArticleDivider`，独立选章和切换笔记／导读。整书可重复 AI 整理，入参仅章节主笔记、全书导读、目录和末尾已有全书原笔迹；排除旁注、章节导读／原文与上一版 AI 正文，普通章节笔记仍为一次性生成。
+- **整书笔记工作区（2026-11-22）**: `NoteMeta.bookScope: 'whole'` 标识独立整书笔记；书籍笔记页顶部按目录列出整书与全部章节，未建主笔记的章节点击后按需创建，右侧 `BookNoteWorkspace` 复用 `ArticleDivider`，独立选章和切换笔记／导读。整书可重复 AI 整理，入参仅章节主笔记、全书导读、目录和末尾已有全书原笔迹；排除旁注、章节导读／原文与上一版 AI 正文，普通章节笔记仍为一次性生成。
 - **封面生成**: `electron/prompts/note-cover.md` 让模型根据正文自由创造三枚内容专属符号；`electron/lib/note-covers.ts` 严格校验七类图元并本地装配 SVG，禁止任意 SVG、脚本、外部资源、transform/style。候选仅在内存预览，选中后写 `notes/covers/` 并原子更新 `NoteMeta.cover`；读取只接受该目录内 SVG。
 - **封面显示**: `NoteEntry.coverUrl` 使用安全 data URL，优先级为生成封面 → Anthropic 原图 → 来源渐变；书组复用任一章节已有生成封面。无图卡片提供生成入口，已有生成封面可在笔记信息区重新生成；点击生成后整个封面画幅显示动画并静默运行，不自动弹窗，入口依次显示「生成中」「待挑选」，完成后由用户点击打开未选候选。
 - **阅读标注**: `ArticleAnnotations` 支持备注与 ember / gold / yellow / green / blue 五色高亮；切换标记时旧卡片延迟关闭只作用于原 anchor。

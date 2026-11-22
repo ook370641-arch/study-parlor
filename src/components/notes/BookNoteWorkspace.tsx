@@ -117,11 +117,6 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
     return () => { active = false }
   }, [mode, selectedChapterPath])
 
-  const topNotes = [...chapterNotes].sort((a, b) => {
-    const aIndex = toc.findIndex(item => item.title === noteChapter(a))
-    const bIndex = toc.findIndex(item => item.title === noteChapter(b))
-    return (aIndex < 0 ? Number.MAX_SAFE_INTEGER : aIndex) - (bIndex < 0 ? Number.MAX_SAFE_INTEGER : bIndex)
-  })
   const selectedIndex = selectedToc ? toc.indexOf(selectedToc) : -1
   const openWhole = async () => {
     if (!entry.meta.book) return
@@ -135,6 +130,20 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
   const moveMaterialChapter = (offset: number) => {
     const next = toc[selectedIndex + offset]
     if (book && next) setSelectedChapterPath(chapterPath(book.dir, next))
+  }
+  const openChapter = async (item: BookTocItem) => {
+    const existing = chapterNotes.find(note => noteChapter(note) === item.title)
+    if (existing) {
+      await selectWritingFile(existing.path)
+      return
+    }
+    if (!entry.meta.book) return
+    try {
+      const result = await findOrCreateArticleNote({ title: `${entry.meta.book} · ${item.title}`, url: '', source: 'book', book: entry.meta.book, chapter: item.title })
+      await selectWritingFile(result.path)
+    } catch {
+      showToast('章节笔记创建失败')
+    }
   }
 
   const isAcademic = theme !== 'newspaper'
@@ -153,14 +162,14 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
             className={`min-w-32 border-r px-4 text-left text-xs ${entry.meta.bookScope === 'whole' ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'border-parchment/10 text-parchment/55'}`}>
             <span className="mb-1 block text-[8px] tracking-widest opacity-55">WHOLE BOOK</span>✦ 整书笔记
           </button>
-          {topNotes.map(note => {
-            const chapterIndex = toc.findIndex(item => item.title === noteChapter(note))
-            const active = entry.path === note.path
+          {toc.map((item, chapterIndex) => {
+            const note = chapterNotes.find(note => noteChapter(note) === item.title)
+            const active = note?.path === entry.path || entry.meta.chapter === item.title
             return (
-              <button key={note.path} data-testid={`book-note-top-${note.path}`} onClick={() => { void selectWritingFile(note.path) }} aria-current={active ? 'page' : undefined}
+              <button key={item.chapterFile} data-testid={note ? `book-note-top-${note.path}` : `book-note-top-new-${item.chapterFile}`} onClick={() => { void openChapter(item) }} aria-current={active ? 'page' : undefined}
                 className={`min-w-32 max-w-44 border-r px-4 text-left text-xs ${active ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'border-parchment/10 text-parchment/55'}`}>
                 <span className="mb-1 block text-[10px] font-medium text-ember/80">{chapterIndex >= 0 ? `第 ${chapterIndex + 1} 章` : '章节笔记'}</span>
-                <span className={`block truncate ${active ? 'text-sm font-medium text-ember' : ''}`}>{noteChapter(note)}</span>
+                <span className={`block truncate ${active ? 'text-sm font-medium text-ember' : ''}`}>{item.title}</span>
               </button>
             )
           })}

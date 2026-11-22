@@ -18,5 +18,6 @@ describe('SessionFileContent', () => {
     const header = document.querySelector('.report-header')
     expect(header).not.toBeNull()
     expect(header?.closest('.study-session-file')).not.toBeNull()
+    expect(header?.closest('.study-session-file')).toHaveClass('briefing-article-body', 'px-8')
   })
 })

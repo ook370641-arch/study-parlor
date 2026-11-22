@@ -271,16 +271,16 @@ describe('Settings · AI 服务', () => {
     await waitFor(() => expect(ipc.configSetLibraryPath).toHaveBeenCalledWith('D:/new-lib'))
   })
 
-  it('信息说明显示开关覆盖六类入口并持久化隐藏项', async () => {
+  it('信息说明显示开关覆盖七类入口并持久化隐藏项', async () => {
     render(<Settings />)
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getByTestId('settings-general-appearance'))
 
-    expect(screen.getAllByTestId(/^settings-demo-note-toggle-/)).toHaveLength(6)
-    fireEvent.click(screen.getByTestId('settings-demo-note-toggle-book-source'))
+    expect(screen.getAllByTestId(/^settings-demo-note-toggle-/)).toHaveLength(7)
+    fireEvent.click(screen.getByTestId('settings-demo-note-toggle-study-source'))
 
-    await waitFor(() => expect(useStore.getState().demoNotesHidden).toEqual(['book-source']))
-    expect(ipc.patchState).toHaveBeenCalledWith({ demoNotesHidden: ['book-source'] })
+    await waitFor(() => expect(useStore.getState().demoNotesHidden).toEqual(['study-source']))
+    expect(ipc.patchState).toHaveBeenCalledWith({ demoNotesHidden: ['study-source'] })
   })
 
   it('报纸主题：页面根铺纸白背景', async () => {

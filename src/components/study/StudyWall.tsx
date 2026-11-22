@@ -56,18 +56,18 @@ export function StudyWall() {
       style={{ fontSize, '--briefing-body-size': fontSize } as CSSProperties}
       className={isAcademic ? 'text-parchment' : 'bg-[#f5f2ed] text-[#1a1a1a]'}
     >
-      <header className="relative mb-6 flex flex-col items-start justify-between gap-4 lg:flex-row">
+      <header data-testid="study-wall-header" className="relative mb-6 flex flex-col items-start justify-between gap-4 lg:flex-row">
         <div>
           <div data-testid="home-greeting" className="font-serif text-[1.25em]">{t.homeGreeting}，{profile.name}</div>
           <p className="mt-1 text-[0.65em] opacity-50">沿分组整理主题，从任何一行继续夜谈。</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1">
-          <StrategyToggle />
           <span ref={reviewInfoRef} className="contents"><DemoInfoButton noteId="review" testId="demo-info-review" size="icon" label="复习是怎么来的" theme={theme} active={openNote === 'review'} onClick={() => setOpenNote(value => value === 'review' ? null : 'review')} /></span>
           <span ref={chartInfoRef} className="contents"><DemoInfoButton noteId="learning-chart" testId="demo-info-learning-chart" size="icon" label="学习图表是怎么来的" theme={theme} active={openNote === 'learning-chart'} onClick={() => setOpenNote(value => value === 'learning-chart' ? null : 'learning-chart')} /></span>
           <StudyControlsGroup surface="home" fontMode="study" />
         </div>
       </header>
+      <div data-testid="study-strategy-row" className="mb-3 flex justify-end"><StrategyToggle /></div>
       <DemoNotePopover noteId={openNote} anchorRef={openNote === 'learning-chart' ? chartInfoRef : reviewInfoRef} onClose={() => setOpenNote(null)} theme={theme} />
       <Quote surface="home" />
 

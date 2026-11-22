@@ -87,16 +87,16 @@
 
 ### 12. 写作功能
 
-**现状**：Typora 式 WYSIWYG 编辑 + 目录树 + AI 写作助手全链在用（AGENTS.md「写作功能」）。文章与仓库主区支持按实际目录分区的专辑墙，均保留父子层级，子组缩进嵌套且默认收起，父组计数包含后代文章。根文件归入「未分组」，组内排序与折叠沿用；卡片显示字数、删除入口和三候选 AI 封面，列表显示小封面、字数／类型、修改时间与删除但不生成封面，视图按 root 持久化。编辑器可保存后返回墙。字数使用独立 `wallMtimeMs` 缓存，写作封面保存在对应 root 的 `.covers/`，不影响 AI 摘要与笔记封面。
+**现状**：Typora 式 WYSIWYG 编辑 + 目录树 + AI 写作助手全链在用（AGENTS.md「写作功能」）。文章与仓库主区使用按实际目录分区的列表墙，均保留父子层级，子组缩进嵌套且默认收起，父组计数包含后代文章。根文件归入「未分组」，组内排序与折叠沿用；文件行显示小封面、字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；排序控件下移避开右上阅读工具。编辑器可保存后返回墙。字数使用独立 `wallMtimeMs` 缓存，既有写作封面仍保存在对应 root 的 `.covers/` 并作为列表缩略图，不影响 AI 摘要与笔记封面。
 - current：`specs/2026-11-14-writing-album-wall-design.md` + `plans/2026-11-14-writing-album-wall.md`（分区分组墙、共享展示骨架、字数缓存、写作 SVG 封面与删除链路）
-- current：`specs/2026-11-22-study-and-writing-wall-list-design.md`（文章／仓库卡片与列表切换、文件行和按 root 持久化；学习部分见域 6）
+- current：`specs/2026-11-22-study-and-writing-wall-list-design.md`（文章／仓库固定列表、文件行与工具区避让；学习部分见域 6）
 - current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）
 **历史链**：07-19 writing-feature → 07-26 job-writing-assistant（求职半边已随三来源移除，写作助手 UI 统一半边仍在）→ 08-08 writing-ux-fixes → 08-09 writing-table-ui → 08-09 writing-tree-inline → 08-09 writing-list-behavior → 08-10 writing-assistant-agent-loop → 08-11 writing-paste-and-formatting（=current）→ 08-12 writing-repository-ux → 08-12 non-md-preview → 08-12 writing-format-fixes → 08-17 writing-daily-backup → 08-20 writing-companion-pane → 08-20 writing-html-preview → 08-23 writing-codeblock → 08-24 writing-html-delete-mode → 09-16 writing-html-file-display → 09-16 blog-companion-writing-picker → 11-14 writing-album-wall
 
 ### 13. 笔记系统（书架/专辑墙）
 
 **现状**：在用——书架（分组/星标/排序/导入）+ 专辑墙 + 阅读室（`ipc/notes.ts`、`src/components/notes/`），笔记来源四类归类。同书章节在墙、列表与对照挑选器聚合为一个书组，下拉始终指向原始笔记路径；无原图笔记可由 Kimi 根据正文创造三版独立 SVG 符号，生成时整个封面画幅显示动画且不自动弹窗，完成后通过「待挑选」入口打开候选，选中后才写入 `notes/covers/`，封面优先级为生成封面 → Anthropic 原图 → 来源渐变。笔记墙增加 hover 字数，并与博客、文章/仓库共用 `AlbumWall` 展示骨架和 `CoverGenerator` 候选交互；评分、书籍章节聚合及各领域存储仍独立。博客／章节笔记支持一次性 AI 两轮检索蒸馏：写作后增加独立措辞优化，先交代问题、答案与核心矛盾，再用日常语言解释概念；书籍章节会接收完整目录标题与当前章节标记，在材料足够时用一句话点明本章在全书中的作用，不注入其他章节正文；主笔记与精确匹配的对照页共用 Sparkles 入口，多篇笔记可按路径并行生成，主笔记顶部显示阶段，对照页正文区复用导读罗盘展示进度，点击「查看原笔迹」才打开弹窗；生成完成后自动把 AI 正文与原笔迹附录原子写回同一文件，写入失败保留候选供重试或取消（2026-11-10）。
-- **整书笔记工作区（2026-11-22）**：书籍笔记页顶部切换整书与已有章节主笔记，显示目录章节序号并提供最右侧横滑按钮，阅读工具栏下移到章节导航下方；整书元信息默认收为信息按钮，整书与章节正文复用同一编辑器并完整展示原笔迹。右侧复用可拖宽／折叠侧栏，独立选章并切换笔记／导读，不改变中间编辑路径，笔记与导读随笔记页字号变化。整书笔记以 `bookScope: 'whole'` 标识，可重复 AI 整理；与章节笔记复用网络搜索及写作管线，入参仅含章节主笔记、短全书导读、目录和已有全书原笔迹，排除旁注、章节导读／原文与上一版 AI 正文，原笔迹始终保留在文件末尾。
+- **整书笔记工作区（2026-11-22）**：书籍笔记页顶部按书籍目录切换整书与全部章节，显示章节序号并提供最右侧横滑按钮；没有主笔记的章节仍可见，点击后按需创建，阅读工具栏下移到章节导航下方。整书元信息默认收为信息按钮，整书与章节正文复用同一编辑器并完整展示原笔迹。右侧复用可拖宽／折叠侧栏，独立选章并切换笔记／导读，不改变中间编辑路径，笔记与导读随笔记页字号变化。整书笔记以 `bookScope: 'whole'` 标识，可重复 AI 整理；与章节笔记复用网络搜索及写作管线，入参仅含章节主笔记、短全书导读、目录和已有全书原笔迹，排除旁注、章节导读／原文与上一版 AI 正文，原笔迹始终保留在文件末尾。
 - current：`specs/2026-11-22-whole-book-note-workspace-design.md` + `plans/2026-11-22-whole-book-note-workspace.md`（整书身份、材料边界、统一工作区与独立章节资料栏）
 - current：`specs/2026-11-05-ai-note-generation-design.md` + `plans/2026-11-05-ai-note-generation.md`（两轮检索与资料策展、单文件原笔迹附录、双入口与永久防重；含验证记录）
 - current：`specs/2026-11-02-notes-annotations-and-covers-design.md`（同书章节聚合与正文驱动的三版 SVG 封面生成；含九符号实验与验证记录）
@@ -124,7 +124,7 @@
 
 ### 16. 设置 / 向导 / LLM 配置
 
-**现状**：首次配置向导（`SetupWizard`）+ B 三栏设置中心 + 多 LLM 配置切换（`electron/lib/llm-configs.ts`）在用。左栏保留简报来源，中栏标题为「设置」，合并展示「常规 / 卷宗 / 扩展」与全部子导航，右栏由 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` 承载。设置页右上角保留换画，版式切换替换为界面字号的 `− / +`，与写作页共用 `writingUIFontSize` 并直接缩放设置页文字。卷宗由 `profile-prompt.ts` 在 `kimi.ts` 的 `buildChatBody` 全局注入流式与非流式请求。配置按厂商命名；Model 下拉框可探活 `/models`，并按配置持久化最近成功获取的模型列表。Demo 信息说明默认只读、点击「编辑」才可修改；六个信息入口的显隐持久化到 `demoNotesHidden`。烛光随行已移除，简报原位置改为设置入口。
+**现状**：首次配置向导（`SetupWizard`）+ B 三栏设置中心 + 多 LLM 配置切换（`electron/lib/llm-configs.ts`）在用。左栏保留简报来源，中栏标题为「设置」，合并展示「常规 / 卷宗 / 扩展」与全部子导航，右栏由 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` 承载。设置页右上角保留换画，版式切换替换为界面字号的 `− / +`，与写作页共用 `writingUIFontSize` 并直接缩放设置页文字。卷宗由 `profile-prompt.ts` 在 `kimi.ts` 的 `buildChatBody` 全局注入流式与非流式请求。配置按厂商命名；Model 下拉框可探活 `/models`，并按配置持久化最近成功获取的模型列表。Demo 信息说明默认只读、点击「编辑」才可修改；包括学习分组指南在内的七个信息入口显隐持久化到 `demoNotesHidden`。烛光随行已移除，简报原位置改为设置入口。
 **历史链**：06-05 setup-wizard → 06-14 settings → 06-14 settings-page → 09-19 llm-config-switch → 11-11 settings-center（plan）→ 11-11 settings-center-and-notepad-claims（设置中心、全局卷宗注入与烛光移除墓碑）
 
 ### 17. DIY 术语
