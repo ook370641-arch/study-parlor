@@ -65,26 +65,21 @@ export function recommendationExistsInLibrary(recommendationTopic: string, libra
     topic.title.trim().toLocaleLowerCase() === normalized || topic.dirName.toLocaleLowerCase() === normalized)
 }
 
-export type StudyWallRecommendationKind = 'wildcard' | 'group'
+export type StudyWallRecommendationKind = 'group'
 
 export function buildStudyWallGroups(
   groups: Group[],
   library: TopicMeta[],
   activeGroupId: string | null,
   query: string,
-  wildcard: NewTopic | null,
   groupInspirations: Record<string, NewTopic>,
 ): { group: Group; topics: TopicMeta[]; recommendations: StudyWallRecommendationKind[] }[] {
   const visibleGroups = activeGroupId ? groups.filter(group => group.id === activeGroupId) : groups
   const recommendationGroups = selectRecommendationGroups(groups, library, activeGroupId)
-  const wildcardGroupId = activeGroupId ?? 'default'
 
   return visibleGroups.map(group => {
     const groupRecommendation = groupInspirations[group.id]
     const recommendations: StudyWallRecommendationKind[] = []
-    if (group.id === wildcardGroupId && (!wildcard || !recommendationExistsInLibrary(wildcard.topic, library))) {
-      recommendations.push('wildcard')
-    }
     if (recommendationGroups.some(item => item.id === group.id)
       && (!groupRecommendation || !recommendationExistsInLibrary(groupRecommendation.topic, library))) {
       recommendations.push('group')

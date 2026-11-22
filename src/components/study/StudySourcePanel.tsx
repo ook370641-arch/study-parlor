@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { GuidePopover } from '@/components/GuidePopover'
 import { openStudyTopicFromTree, withSessionReplaced, withStudySaved } from '@/lib/study-navigation'
 import { filterStudyTopics, mergePendingArchives } from '@/lib/study-wall'
-import { STUDY_UI_STYLES, normalizeStudyFontSize } from '@/lib/study-font-size'
+import { STUDY_FONT_STYLES, normalizeStudyFontSize } from '@/lib/study-font-size'
 import { useStore } from '@/store'
 
 export function StudySourcePanel() {
@@ -40,7 +40,7 @@ export function StudySourcePanel() {
   const firstUnsaved = unsavedSessions[0]
   const pendingReport = reportDirName ? pendingReports[reportDirName] ?? merged.find(topic => topic.dirName === reportDirName)?.pendingReport : undefined
   const isAcademic = theme !== 'newspaper'
-  const uiFontSize = STUDY_UI_STYLES[normalizeStudyFontSize(studyFontSize)]
+  const uiFontSize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
 
   const openWall = async (groupId: string | null) => {
     await withStudySaved(async () => {

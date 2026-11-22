@@ -19,6 +19,15 @@
   .divider      { @apply border-t border-slate/30; }
 }
 
+.study-topic-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.study-topic-scroll::-webkit-scrollbar-thumb { background: transparent; }
+.study-topic-scroll:not(.is-scrolling)::-webkit-scrollbar-thumb:hover { background: transparent; }
+.study-topic-scroll.is-scrolling { scrollbar-color: rgba(148, 163, 184, .45) transparent; }
+.study-topic-scroll.is-scrolling::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, .45); }
+
 @keyframes fadeInDown {
   from { opacity: 0; transform: translate(-50%, -8px); }
   to { opacity: 1; transform: translate(-50%, 0); }

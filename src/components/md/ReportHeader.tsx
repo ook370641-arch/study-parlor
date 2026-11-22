@@ -71,7 +71,7 @@ export function ReportHeader({ frontmatter }: Props) {
   const showSourceTopic = type === 'fable'
 
   return (
-    <div className="mb-6">
+    <div className="report-header mb-6">
       {/* Top row: badges left, metadata right */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

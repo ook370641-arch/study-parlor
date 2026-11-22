@@ -191,7 +191,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 学习来源（2026-11-21）
 
 - 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树）+ `StudyWall`（分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题行只提供打开、续谈、重命名、归档；session 行最右固定「报告｜图表｜寓言｜复习／复检记录｜注销」五列，不展示对话或待复习／已复习状态。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行最右固定「报告｜图表｜寓言｜复习／复检记录｜注销」五列，不展示对话或待复习／已复习状态。报告摘要与正文共用 720px 居中栏，产物滚动条仅滚动时短暂显示。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。

@@ -28,6 +28,7 @@ test.describe('@p1 study source layout', () => {
     await expect(studyColumn).toHaveClass(/w-14/)
 
     await window.getByTestId('topic-card').first().click()
+    await window.locator('[data-testid^="session-report-button-"]').first().click()
     await expect(window.getByTestId('study-topic-board')).toBeVisible()
     await expect(sourceColumn).toHaveClass(/w-14/)
     await expect(studyColumn).toHaveClass(/w-14/)

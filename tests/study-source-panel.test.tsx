@@ -41,6 +41,15 @@ describe('StudySourcePanel', () => {
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '' })
   })
 
+  it('uses the same font size steps as the study workspace', () => {
+    useStore.setState({ studyFontSize: 'lg' })
+    const { rerender } = render(<StudySourcePanel />)
+    expect(screen.getByTestId('briefing-list-column')).toHaveStyle({ fontSize: '18px' })
+    useStore.setState({ studyFontSize: 'xl' })
+    rerender(<StudySourcePanel />)
+    expect(screen.getByTestId('briefing-list-column')).toHaveStyle({ fontSize: '20px' })
+  })
+
   it('opens and dismisses a background report from the topic tree', () => {
     const dismissPendingReport = vi.fn()
     useStore.setState({

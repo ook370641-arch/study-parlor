@@ -48,4 +48,13 @@ describe('StudyTopicBoard', () => {
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'))
     expect(deleteArchivedSession).toHaveBeenCalledWith('memory', 1)
   })
+
+  it('shows the scrollbar only while the study artifact is scrolling', () => {
+    render(<StudyTopicBoard />)
+    const content = screen.getByTestId('study-topic-content')
+    expect(content).toHaveClass('study-topic-scroll')
+    expect(content).not.toHaveClass('is-scrolling')
+    fireEvent.scroll(content)
+    expect(content).toHaveClass('is-scrolling')
+  })
 })

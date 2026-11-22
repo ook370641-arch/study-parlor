@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { SessionMeta, StudyTopicTab } from '@shared/index'
 import { ArchiveReportModal } from '@/components/ArchiveReportModal'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -66,6 +66,8 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
   pendingArchives: ReturnType<typeof useStore.getState>['pendingArchives']
 }) {
   const actions = useStudyTopicActions(topic)
+  const [scrolling, setScrolling] = useState(false)
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedSessionNumber = useStore(state => state.studySelectedSessionNumber)
   const diagramTasks = useStore(state => state.studyDiagramTasks)
   const fableTasks = useStore(state => state.studyFableTasks)
@@ -79,6 +81,9 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
   const generating = tab === 'diagram' ? diagramTasks[key] : tab === 'fable' ? fableTasks[key] : false
   const attachments = [selectedSession.hasReport && '学习报告.md', selectedSession.hasTranscript && '对话记录.md', selectedSession.hasReview && '复习记录.md', selectedSession.hasFable && (selectedSession.fableCount > 1 ? `寓言(×${selectedSession.fableCount}).md` : '寓言.md'), selectedSession.hasDiagram && '学习图表.svg'].filter(Boolean)
   const bodySize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
+  useEffect(() => () => {
+    if (scrollTimer.current) clearTimeout(scrollTimer.current)
+  }, [])
 
   return (
     <div data-testid="study-topic-board" style={{ fontSize: bodySize, '--briefing-body-size': bodySize } as CSSProperties} className={`flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}>
@@ -101,7 +106,15 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
         {actions.pendingReport && <button data-testid="topic-pending-report-badge" onClick={actions.openPendingReport} className="text-xs text-ember">查看新报告</button>}
         <button data-testid="delete-session-button" onClick={() => setDeleteOpen(true)} className="text-xs text-red-400/60 hover:text-red-400">注销本次</button>
       </div>
-      <main data-testid="study-topic-content" className="min-h-0 flex-1 overflow-y-auto">
+      <main
+        data-testid="study-topic-content"
+        onScroll={() => {
+          setScrolling(true)
+          if (scrollTimer.current) clearTimeout(scrollTimer.current)
+          scrollTimer.current = setTimeout(() => setScrolling(false), 700)
+        }}
+        className={`study-topic-scroll min-h-0 flex-1 overflow-y-auto ${scrolling ? 'is-scrolling' : ''}`}
+      >
         {isPending && tab === 'report' ? <div className="flex h-full items-center justify-center opacity-50">正在整理这次学习…</div> : fileName ? <SessionFileContent dirName={topic.dirName} sessionNumber={selectedSession.sessionNumber} fileName={fileName} title={`${topic.title} · 第 ${selectedSession.sessionNumber} 次`} version={versions[key] ?? 0} /> : <div className="flex h-full flex-col items-center justify-center gap-3"><p className="opacity-45">{generating ? '生成中…' : tab === 'review' ? '还没有复习记录。' : `还没有${TABS.find(item => item.id === tab)?.label}。`}</p>{tab === 'diagram' && selectedSession.reportFile && <button data-testid="generate-diagram-button" disabled={generating} onClick={() => void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber)} className="text-ember underline">生成学习图表</button>}{tab === 'fable' && selectedSession.reportFile && <button data-testid="generate-fable-button" disabled={generating} onClick={() => setStyleDialogOpen(true)} className="text-ember underline">唤醒寓言</button>}{tab === 'review' && <button onClick={() => setReviewFlash(true)} className="text-ember underline">开始复习</button>}</div>}
         {fileName && (tab === 'diagram' || tab === 'fable') && <div className="border-t border-parchment/10 p-3 text-center"><button disabled={generating} onClick={() => tab === 'diagram' ? void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber) : setStyleDialogOpen(true)} className="text-xs text-ember disabled:opacity-40">{generating ? '生成中…' : `重新生成${tab === 'diagram' ? '图表' : '寓言'}`}</button></div>}
       </main>

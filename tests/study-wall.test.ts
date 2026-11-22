@@ -70,32 +70,30 @@ describe('study wall models', () => {
       [{ ...topic, groupId: 'g2' }],
       null,
       '',
-      { topic: '随机', hook: '随机钩子' },
       { g2: { topic: '分组推荐', hook: '分组钩子' } },
     )
 
     expect(result.map(group => ({ id: group.group.id, recommendations: group.recommendations, count: group.topics.length }))).toEqual([
-      { id: 'default', recommendations: ['wildcard'], count: 0 },
+      { id: 'default', recommendations: [], count: 0 },
       { id: 'g2', recommendations: ['group'], count: 1 },
       { id: 'g3', recommendations: [], count: 0 },
     ])
   })
 
-  it('targets wildcard and group recommendations to the active group', () => {
-    const result = buildStudyWallGroups(groups, [{ ...topic, groupId: 'g3' }], 'g3', '', null, {})
+  it('targets group recommendations to the active group', () => {
+    const result = buildStudyWallGroups(groups, [{ ...topic, groupId: 'g3' }], 'g3', '', {})
     expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({ group: { id: 'g3' }, recommendations: ['wildcard', 'group'] })
+    expect(result[0]).toMatchObject({ group: { id: 'g3' }, recommendations: ['group'] })
   })
 
   it('keeps recommendations out when their topic already exists', () => {
     const result = buildStudyWallGroups(
       groups,
-      [{ ...topic, title: '随机', groupId: 'default' }],
+      [{ ...topic, title: '分组推荐', groupId: 'g2' }],
       null,
       '',
-      { topic: '随机', hook: '随机钩子' },
-      {},
+      { g2: { topic: '分组推荐', hook: '分组钩子' } },
     )
-    expect(result[0].recommendations).not.toContain('wildcard')
+    expect(result.find(group => group.group.id === 'g2')?.recommendations).not.toContain('group')
   })
 })

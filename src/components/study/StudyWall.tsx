@@ -10,8 +10,8 @@ import { StudyControlsGroup } from '@/components/StudyControlsGroup'
 import { WildCardRecCard } from '@/components/WildCardRecCard'
 import type { DemoNote } from '@/lib/demo-notes'
 import { STUDY_FONT_STYLES, normalizeStudyFontSize } from '@/lib/study-font-size'
-import { openStudyTopicFromTree, withSessionReplaced } from '@/lib/study-navigation'
-import { buildStudyWallGroups, filterStudyTopics, mergePendingArchives } from '@/lib/study-wall'
+import { withSessionReplaced } from '@/lib/study-navigation'
+import { buildStudyWallGroups, filterStudyTopics, mergePendingArchives, recommendationExistsInLibrary } from '@/lib/study-wall'
 import { useTerminology } from '@/lib/terminology'
 import { useStore } from '@/store'
 import { StudyTopicRow } from './StudyTopicRow'
@@ -39,13 +39,15 @@ export function StudyWall() {
   const merged = useMemo(() => mergePendingArchives(library, pendingArchives), [library, pendingArchives])
   const effectiveGroups = useMemo(() => groups.length > 0 ? groups : [{ id: 'default', name: '默认', color: '#d97757' }], [groups])
   const wallGroups = useMemo(
-    () => buildStudyWallGroups(effectiveGroups, merged, activeGroupId, query, wildcard, groupInspirations),
-    [effectiveGroups, merged, activeGroupId, query, wildcard, groupInspirations],
+    () => buildStudyWallGroups(effectiveGroups, merged, activeGroupId, query, groupInspirations),
+    [effectiveGroups, merged, activeGroupId, query, groupInspirations],
   )
   const isAcademic = theme !== 'newspaper'
   const firstUnsaved = unsavedSessions[0]
   const visibleTopics = filterStudyTopics(merged, activeGroupId, query)
   const fontSize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
+  const showWildcard = !wildcard || !recommendationExistsInLibrary(wildcard.topic, merged)
+  const wildcardGroupId = activeGroupId ?? 'default'
 
   return (
     <AlbumWall
@@ -73,6 +75,7 @@ export function StudyWall() {
 
       {visibleTopics.length === 0 && query && <div className="py-8 text-center"><p className="opacity-50">没有找到相关主题。</p><button onClick={() => useStore.getState().setStudySearchQuery('')} className="mt-3 text-ember underline">清除搜索</button></div>}
       {merged.length === 0 && <div className="py-8 text-center"><p className="opacity-50">还没有学习主题。</p><button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: activeGroupId ?? 'default' })} className="mt-4 rounded bg-ember px-4 py-2 text-ink">开始新学习</button></div>}
+      {showWildcard && <div data-testid="study-wildcard-slot" className="mb-5"><WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: wildcardGroupId })} /></div>}
 
       {wallGroups.map(({ group, topics, recommendations }) => {
         const hasRecommendations = recommendations.length > 0
@@ -81,14 +84,13 @@ export function StudyWall() {
         return (
           <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={topics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
             <div className="space-y-3">
-              {recommendations.includes('wildcard') && <WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
               {recommendations.includes('group') && <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
             </div>
             {topics.length === 0 ? merged.length > 0 ? (
               <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>
             ) : null : (
               <div data-testid={`study-group-list-${group.id}`} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-                {topics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onOpen={selected => void openStudyTopicFromTree(selected.dirName)} onBeginDrag={beginDrag} />)}
+                {topics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onBeginDrag={beginDrag} />)}
               </div>
             )}
           </AlbumGroupSection>

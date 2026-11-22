@@ -30,5 +30,5 @@ export function SessionFileContent({ dirName, sessionNumber, fileName, title, ve
   if (!state.content) return <div data-testid="session-file-empty" className="p-8 text-center opacity-60">这份文件没有正文。</div>
   if (fileName.endsWith('.svg')) return <SVGRenderer source={state.content} />
   if (state.mimeType.startsWith('image/')) return <img src={`data:${state.mimeType};base64,${state.content}`} alt={title} />
-  return <MarkdownRenderer content={state.content} fileName={fileName} />
+  return <div className="study-session-file"><MarkdownRenderer content={state.content} fileName={fileName} /></div>
 }

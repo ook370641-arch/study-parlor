@@ -42,7 +42,7 @@ describe('StudyTopicRow', () => {
   })
 
   it('keeps topic and session capabilities at their own granularity', () => {
-    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} onOpen={vi.fn()} />)
+    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
 
     expect(screen.queryByText('待复习')).not.toBeInTheDocument()
     expect(screen.queryByText('已复习')).not.toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('StudyTopicRow', () => {
   })
 
   it('uses five fixed action columns and opens the selected session artifact', () => {
-    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} onOpen={vi.fn()} />)
+    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
 
     const actionGroups = screen.getAllByTestId('session-action-grid')
     expect(actionGroups).toHaveLength(2)
@@ -70,7 +70,7 @@ describe('StudyTopicRow', () => {
   it('starts review through the flash and generates a missing diagram for that session', () => {
     const generateStudyDiagram = vi.fn()
     useStore.setState({ generateStudyDiagram })
-    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} onOpen={vi.fn()} />)
+    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
 
     fireEvent.click(screen.getByTestId('session-review-button-1'))
     fireEvent.click(screen.getByTestId('review-flash'))
@@ -81,7 +81,14 @@ describe('StudyTopicRow', () => {
 
   it('keeps session actions readable in newspaper mode', () => {
     useStore.setState({ briefingTheme: 'newspaper' })
-    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} onOpen={vi.fn()} />)
+    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
     expect(screen.getByTestId('session-report-button-2')).toHaveClass('text-[#555]')
+  })
+
+  it('expands the topic instead of opening the topic workspace from the title area', () => {
+    render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
+    fireEvent.click(screen.getByTestId('topic-toggle-button'))
+    expect(useStore.getState().studyExpandedTopics.memory).toBe(false)
+    expect(navigation.openStudyTopicFromTree).not.toHaveBeenCalled()
   })
 })

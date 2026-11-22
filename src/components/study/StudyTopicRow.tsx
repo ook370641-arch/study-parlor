@@ -40,10 +40,9 @@ function attachmentsFor(session: SessionMeta): string[] {
   ].filter((file): file is string => Boolean(file))
 }
 
-export function StudyTopicRow({ topic, group, onOpen, onBeginDrag }: {
+export function StudyTopicRow({ topic, group, onBeginDrag }: {
   topic: TopicMeta
   group: Group
-  onOpen: (topic: TopicMeta) => void
   onBeginDrag?: (topic: TopicMeta, x: number, y: number) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -104,7 +103,7 @@ export function StudyTopicRow({ topic, group, onOpen, onBeginDrag }: {
               autoFocus
             />
           ) : (
-            <button type="button" data-testid="topic-open-button" onClick={() => onOpen(topic)} className="block w-full truncate text-left">
+            <button type="button" data-testid="topic-toggle-button" aria-expanded={expanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="block w-full truncate text-left">
               <span className={`block truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{topic.title}</span>
               <span className="mt-1 block text-[0.65em] opacity-45">{topic.sessionCount} 次学习 · {topic.last_studied_days === 0 ? '今天' : `${topic.last_studied_days} 天前`}</span>
             </button>

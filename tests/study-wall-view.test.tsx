@@ -31,7 +31,8 @@ describe('StudyWall', () => {
     expect(screen.queryByText('新主题推荐')).not.toBeInTheDocument()
     const group = screen.getByTestId('study-group-list-default')
     expect(within(group).getAllByTestId('topic-card')).toHaveLength(12)
-    expect(within(screen.getByTestId('study-group-content-default')).getByTestId('wild-card')).toBeInTheDocument()
+    expect(within(screen.getByTestId('study-wildcard-slot')).getByTestId('wild-card')).toBeInTheDocument()
+    expect(within(screen.getByTestId('study-group-content-default')).queryByTestId('wild-card')).not.toBeInTheDocument()
   })
 
   it('keeps a new-study action in an empty library', () => {
