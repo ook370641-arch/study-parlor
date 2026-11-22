@@ -150,7 +150,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 **关键字段（notepad.json）**：
 
-- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底；`images` 为随条目持久化的图片 data URL，输入框可选择/粘贴图片并显示可移除缩略图
+- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底；`images` 为随条目持久化的图片 data URL，输入框可选择/粘贴图片并显示可移除缩略图，待办与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）
 - `notepadLog: [{ id, title?, text, category, createdAt, resolvedAt, source: 'user' | 'agent', comments? }]` — 迭代档案（已解决），面板「已完成」时间线数据源；`title` 短标题 ≤15 字，skill 归档时由 agent 总结；`comments: [{ id, text, createdAt, resolvedAt?, resolution? }]` 是用户对已完成条目的反馈，点「评论」按钮才展开右侧输入框，输入即自动保存，无保存/取消按钮，点评论区域外自动收起；已有评论（含已处理）可双击继续编辑，清空全部文字即自动删除，无删除按钮
 - `notepadFontSize: 'sm' | 'base' | 'lg'`、`notepadPanelSize: { w, h } | null` — 面板字号与自定义尺寸
 - `coverNotepad`（纯字符串）已废弃，仅作一次性迁移源（非空且 notepadItems 为空时按行迁入后清空）
@@ -208,7 +208,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **主进程模块**: `electron/lib/writing-tree.ts` (CRUD)、`electron/lib/writing-catalog.ts` (摘要)、`electron/lib/writing-assistant/` (工具协议/循环)
 - **IPC**: `electron/ipc/writing.ts` (文件树)、`electron/ipc/writing-assistant.ts` (AI 对话)
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
-- **专辑墙视图**: 文章／仓库固定使用列表，显示小封面、字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
+- **专辑墙视图**: 文章／仓库固定使用列表，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
@@ -226,11 +226,11 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **类型**: `BriefingSourceId` 含 `'book'`；`NoteSource` 含 `'book'`，`NoteMeta.book` / `chapter` 记书名与章节（笔记按书聚合）
 - **记录**: `docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与封面现状见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）
 
-### 阅读右栏内置浏览器（2026-11-16）
+### 右栏内置浏览器（2026-11-16；2026-11-22 接入写作）
 
-- **交互**: 博客与书籍右栏共用「导读 / 对照 / 浏览器」；单页面、紧凑单排工具栏，支持 URL/Bing 搜索、导航、滚动、网页内查找与外部打开。
+- **交互**: 博客与书籍右栏共用「导读 / 对照 / 浏览器」，写作右栏提供「助手 / 对照 / 浏览器」；三来源复用同一 `BrowserPanel`。单页面、紧凑单排工具栏，支持 URL/Bing 搜索、导航、滚动、网页内查找与外部打开。
 - **实现**: `electron/lib/browser-view.ts` 懒创建单个 `WebContentsView`，`electron/ipc/browser.ts` 提供固定用途 IPC，`src/components/article-assistant/BrowserPanel.tsx` 承载工具栏与占位区；切页签、文章来源或折叠只隐藏视图，不销毁页面。
-- **持久化**: session 固定为 `persist:study-parlor-browser`；`browserLastUrl` 保存最后合法导航地址。启动时浏览器页签回退导读，不自动请求网页，点击浏览器后才恢复地址。
+- **持久化**: session 固定为 `persist:study-parlor-browser`；`browserLastUrl` 保存最后合法导航地址。博客/书籍启动时回退导读；写作恢复 `writingPanelMode`，仅当写作右栏打开且停留在浏览器页签时恢复地址，其余情况不自动请求网页。
 - **边界**: 仅允许 HTTP(S)，拒绝网页新窗口与权限请求，保持 sandbox / contextIsolation；页内查找通过主进程注入 DOM 选区完成，不向网页暴露应用 IPC。
 
 ### 笔记封面与阅读标注（2026-11-02）

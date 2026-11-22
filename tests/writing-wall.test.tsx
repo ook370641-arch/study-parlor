@@ -59,6 +59,17 @@ describe('WritingWall', () => {
     expect(useStore.getState().selectWritingFile).toHaveBeenCalledWith('writing/根.md')
   })
 
+  it('文章列表不显示 MD 占位标识和文件路径', () => {
+    render(<WritingWall root="writing" />)
+    const row = screen.getByTestId('writing-wall-row-writing/根.md')
+
+    expect(within(row).getByText('根')).toBeInTheDocument()
+    expect(within(row).queryByText('文章')).not.toBeInTheDocument()
+    expect(within(row).queryByText('writing/根.md')).not.toBeInTheDocument()
+    expect(within(row).getByTestId('writing-wall-word-count-writing/根.md')).toHaveTextContent('5 字')
+    expect(within(row).getByTestId('writing-wall-delete-writing/根.md')).toBeInTheDocument()
+  })
+
   it('仓库子组嵌套且默认收起，展开后显示文章列表', () => {
     const repositoryTree = [{ ...nestedTree[0], path: 'repository/研究', children: [{ ...nestedTree[0].children![0], path: 'repository/研究/访谈', children: nestedTree[0].children![0].children!.map(file => ({ ...file, path: file.path.replace('writing/', 'repository/') })) }] }]
     useStore.setState({ writingTree: { writing: [], repository: repositoryTree } } as any)

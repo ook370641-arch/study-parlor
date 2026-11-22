@@ -338,4 +338,47 @@ describe('NotepadPanel 图片附件', () => {
     fireEvent.click(screen.getByText('带图待办'))
     expect(screen.getByTestId('notepad-log-image-with-image-0')).toHaveAttribute('src', image)
   })
+
+  it('双击已挂载图片打开预览，单击不打开', () => {
+    const image = 'data:image/png;base64,PREVIEW_IMAGE'
+    store.notepadItems = [{
+      id: 'preview-item', text: '双击看图', category: 'bug', createdAt: '2026-11-21T00:00:00Z', images: [image],
+    }]
+    const onClose = renderPanel()
+    const thumbnail = screen.getByTestId('notepad-item-image-preview-item-0')
+
+    fireEvent.click(thumbnail)
+    expect(screen.queryByTestId('notepad-image-preview')).not.toBeInTheDocument()
+
+    fireEvent.doubleClick(thumbnail)
+    expect(screen.getByTestId('notepad-image-preview')).toHaveAttribute('role', 'dialog')
+    expect(screen.getByTestId('notepad-image-preview-image')).toHaveAttribute('src', image)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('图片预览可关闭，且不触发档案条目折叠或关闭面板', () => {
+    const image = 'data:image/png;base64,LOG_PREVIEW_IMAGE'
+    store.notepadLog = [{
+      id: 'preview-log', text: '档案看图', category: 'bug', createdAt: '2026-11-21T00:00:00Z',
+      resolvedAt: '2026-11-21T01:00:00Z', source: 'agent', images: [image],
+    }]
+    const onClose = renderPanel()
+    fireEvent.click(screen.getByTestId('notepad-tab-done'))
+    fireEvent.click(screen.getByText('档案看图'))
+    const thumbnail = screen.getByTestId('notepad-log-image-preview-log-0')
+
+    fireEvent.click(thumbnail)
+    expect(screen.getByTestId('notepad-log-image-preview-log-0')).toBeInTheDocument()
+    fireEvent.doubleClick(thumbnail)
+    fireEvent.click(screen.getByTestId('notepad-image-preview-close'))
+    expect(screen.queryByTestId('notepad-image-preview')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.doubleClick(screen.getByTestId('notepad-log-image-preview-log-0'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('notepad-image-preview')).not.toBeInTheDocument()
+    expect(screen.getByTestId('notepad-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('notepad-log-image-preview-log-0')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

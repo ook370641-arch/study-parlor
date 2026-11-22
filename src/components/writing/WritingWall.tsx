@@ -74,13 +74,14 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
               return (
                 <div key={file.path} data-testid={`writing-wall-row-${file.path}`} className={`flex min-h-[4.5em] items-center gap-3 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}>
                   <button type="button" data-testid={`writing-wall-open-${file.path}`} onClick={() => { void selectWritingFile(file.path) }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                    <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-parchment/10 text-[0.75em] text-white/65" style={{ background: `linear-gradient(135deg, ${coverColor(file.path)}99, ${coverColor(file.path)}22 58%, #1a120d)` }}>
-                      {extension === 'MD' ? label : extension}
-                      {file.coverUrl && <img src={file.coverUrl} alt={`${file.name} 封面`} className="absolute inset-0 h-full w-full object-cover" />}
-                    </span>
+                    {(file.coverUrl || extension !== 'MD') && (
+                      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-parchment/10 text-[0.75em] text-white/65" style={{ background: `linear-gradient(135deg, ${coverColor(file.path)}99, ${coverColor(file.path)}22 58%, #1a120d)` }}>
+                        {extension === 'MD' ? label : extension}
+                        {file.coverUrl && <img src={file.coverUrl} alt={`${file.name} 封面`} className="absolute inset-0 h-full w-full object-cover" />}
+                      </span>
+                    )}
                     <span className="min-w-0">
                       <span className={`block truncate font-serif text-[1em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{title}</span>
-                      <span className="mt-1 block truncate text-[0.75em] opacity-35">{file.path}</span>
                     </span>
                   </button>
                   <span data-testid={`writing-wall-word-count-${file.path}`} className="w-20 shrink-0 text-right text-[0.75em] opacity-45">{typeof file.wordCount === 'number' ? `${file.wordCount.toLocaleString('zh-CN')} 字` : extension}</span>

@@ -708,7 +708,7 @@ export type StateJson = {
   /** LLM 多配置：首条由 .env 迁移播种；切换免重启 */
   llmConfigs?: LlmConfig[]
   activeLlmConfigId?: string | null
-  writingPanelMode?: 'assistant' | 'companion'
+  writingPanelMode?: 'assistant' | 'companion' | 'browser'
   writingCompanionMap?: Record<string, string>
   articlePanelMode?: Record<'anthropic' | 'book', ArticlePanelMode>
   browserLastUrl?: string | null

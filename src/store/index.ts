@@ -426,7 +426,7 @@ type AppStore = {
   notesCategory: 'all' | NoteSource
   writingAssistantWidth: number
   writingAssistantOpen: boolean
-  writingPanelMode: 'assistant' | 'companion'
+  writingPanelMode: 'assistant' | 'companion' | 'browser'
   writingCompanionMap: Record<string, string>
   companionFile: { path: string; body: string; kind: WritingPreviewKind; truncated?: boolean; previewError?: string; dirty: boolean; saving: 'idle' | 'saving' | 'saved' | 'error' } | null
   writingEditorAction: ((fn: (ctx: any) => void) => void) | null
@@ -487,7 +487,7 @@ type AppStore = {
   closeNoteToWall: () => Promise<void>
   updateWritingBody: (body: string) => void
   saveWritingFile: () => Promise<void>
-  setWritingPanelMode: (mode: 'assistant' | 'companion') => void
+  setWritingPanelMode: (mode: 'assistant' | 'companion' | 'browser') => void
   selectCompanionFile: (path: string) => Promise<void>
   updateCompanionBody: (body: string) => void
   saveCompanionFile: () => Promise<void>

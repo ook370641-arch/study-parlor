@@ -4,6 +4,7 @@ import { ArticleDivider } from '@/components/article-assistant/ArticleDivider'
 import { WritingAssistantMessages } from './WritingAssistantMessages'
 import { WritingAssistantInput } from './WritingAssistantInput'
 import { CompanionBoard } from '@/components/writing/CompanionBoard'
+import { BrowserPanel } from '@/components/article-assistant/BrowserPanel'
 
 export function WritingAssistantPanel() {
   const open = useStore((s) => s.writingAssistantOpen)
@@ -67,6 +68,13 @@ export function WritingAssistantPanel() {
                 >
                   对照
                 </button>
+                <button
+                  data-testid="writing-panel-tab-browser"
+                  className={`text-[11px] tracking-[0.2em] font-serif px-2 py-1 rounded transition-colors ${panelMode === 'browser' ? 'text-ember bg-ember/10' : 'text-parchment/60 hover:text-parchment/90'}`}
+                  onClick={() => setPanelMode('browser')}
+                >
+                  浏览器
+                </button>
               </div>
               <button
                 data-testid="writing-assistant-close-btn"
@@ -82,8 +90,10 @@ export function WritingAssistantPanel() {
                 <WritingAssistantMessages />
                 <WritingAssistantInput />
               </>
-            ) : (
+            ) : panelMode === 'companion' ? (
               <CompanionBoard />
+            ) : (
+              <BrowserPanel />
             )}
           </div>
         </div>

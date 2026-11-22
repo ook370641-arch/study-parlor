@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { NotepadImagePreview } from '@/components/NotepadImagePreview'
 import { NOTEPAD_CATEGORY_LABELS, computeNotepadStats, deriveTitle, isResolvedToday, newNotepadId } from '@/lib/notepad'
 import type { NotepadCategory, NotepadFontSize, NotepadItem } from '@shared/index'
 
@@ -61,6 +62,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
   const [tab, setTab] = useState<'pending' | 'done'>('pending')
   const [draft, setDraft] = useState('')
   const [draftImages, setDraftImages] = useState<string[]>([])
+  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null)
   const [draftCategory, setDraftCategory] = useState<NotepadCategory>('feature')
   const [completingId, setCompletingId] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -94,18 +96,27 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
       const t = e.target as HTMLElement
       if (commentingId && commentAreaRef.current && !commentAreaRef.current.contains(t)) collapseComment()
       if (panelRef.current?.contains(t)) return
+      if (t.closest('[data-testid="notepad-image-preview"]')) return
       if (t.closest('[data-testid="notepad-fab-button"]')) return
       if (t.closest('[data-testid="article-assistant-tab"], [data-testid="article-assistant-chat-window"]')) return
       onClose()
     }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { collapseComment(); onClose() } }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (previewImage) {
+        setPreviewImage(null)
+        return
+      }
+      collapseComment()
+      onClose()
+    }
     document.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('mousedown', onDown)
       window.removeEventListener('keydown', onKey)
     }
-  }, [open, onClose, commentingId])
+  }, [open, onClose, commentingId, previewImage])
 
   if (!open) return null
 
@@ -356,7 +367,13 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                                 data-testid={`notepad-item-image-${item.id}-${index}`}
                                 src={image}
                                 alt={`待办图片 ${index + 1}`}
-                                className="h-16 w-16 rounded border border-parchment/15 object-cover"
+                                title="双击预览"
+                                onClick={e => e.stopPropagation()}
+                                onDoubleClick={e => {
+                                  e.stopPropagation()
+                                  setPreviewImage({ src: image, alt: `待办图片 ${index + 1}` })
+                                }}
+                                className="h-16 w-16 cursor-zoom-in rounded border border-parchment/15 object-cover"
                               />
                             ))}
                           </span>
@@ -662,7 +679,13 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                                       data-testid={`notepad-log-image-${entry.id}-${index}`}
                                       src={image}
                                       alt={`档案图片 ${index + 1}`}
-                                      className="h-20 w-20 rounded border border-parchment/15 object-cover"
+                                      title="双击预览"
+                                      onClick={e => e.stopPropagation()}
+                                      onDoubleClick={e => {
+                                        e.stopPropagation()
+                                        setPreviewImage({ src: image, alt: `档案图片 ${index + 1}` })
+                                      }}
+                                      className="h-20 w-20 cursor-zoom-in rounded border border-parchment/15 object-cover"
                                     />
                                   ))}
                                 </div>
@@ -746,6 +769,13 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
           <path d="M17 3 L3 17" /><path d="M17 9 L9 17" /><path d="M17 15 L15 17" />
         </svg>
       </div>
+      {previewImage && (
+        <NotepadImagePreview
+          src={previewImage.src}
+          alt={previewImage.alt}
+          onClose={() => setPreviewImage(null)}
+        />
+      )}
       {deletingLogId && createPortal(
         <ConfirmDialog
           open
