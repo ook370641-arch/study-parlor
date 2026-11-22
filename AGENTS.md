@@ -204,6 +204,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **存储**: `<学习库>/writing/` (新写作) + `<学习库>/repository/` (过去积累)，分组 = 嵌套子目录
 - **编辑器**: Milkdown v7 (ProseMirror)，所见即所得，产出纯 `.md`
 - **AI 助手**: 停靠式右栏面板，渐进式披露（`read_local` 单一本地读取工具），网络搜索 + 思考深度开关
+- **对照冻结**: 对照面板展开时，文章、仓库、笔记等所有打开请求只切换对照文，主文保持冻结；折叠面板后才恢复正常主文切换。
 - **主进程模块**: `electron/lib/writing-tree.ts` (CRUD)、`electron/lib/writing-catalog.ts` (摘要)、`electron/lib/writing-assistant/` (工具协议/循环)
 - **IPC**: `electron/ipc/writing.ts` (文件树)、`electron/ipc/writing-assistant.ts` (AI 对话)
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)

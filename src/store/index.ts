@@ -2996,6 +2996,11 @@ export const useStore = create<AppStore>((set, get) => ({
   registerHtmlDeleteFlush: (fn) => set({ htmlDeleteFlush: fn }),
 
   selectWritingFile: async (filePath: string | null) => {
+    // 对照面板展开时，所有来源的打开请求都只替换对照文，主文保持冻结。
+    if (filePath && get().writingAssistantOpen && get().writingPanelMode === 'companion') {
+      await get().selectCompanionFile(filePath)
+      return
+    }
     const seq = ++writingSelectSeq
     // HTML 删除模式有未写回删除时先 flush（退出=自动写回）；失败中止切换，避免静默丢改动
     const htmlFlush = get().htmlDeleteFlush

@@ -40,6 +40,7 @@ describe('writing companion store', () => {
       writingAssistantSnapshotLit: false,
       writingError: null,
       toast: null,
+      writingAssistantOpen: false,
     })
     // 新字段隔离重置仅在实现挂载后生效，保持「初始值」用例的 RED 真实性
     const s = useStore.getState() as any
@@ -79,6 +80,23 @@ describe('writing companion store', () => {
     expect(c).toMatchObject({ path: 'writing/comp.md', body: '# 对照文', kind: 'md', dirty: false, saving: 'idle' })
     expect(useStore.getState().writingCompanionMap).toEqual({ 'writing/main.md': 'writing/comp.md' })
     expect(ipc.patchState).toHaveBeenCalledWith({ writingCompanionMap: { 'writing/main.md': 'writing/comp.md' } })
+  })
+
+  it('对照面板展开时，文章、仓库和笔记的打开请求都只切换对照文并冻结主文', async () => {
+    useStore.setState({
+      writingAssistantOpen: true,
+      writingPanelMode: 'companion',
+      writingFile: mdFile('writing/main.md', '# 主文'),
+    })
+    vi.mocked(ipc.writingRead).mockImplementation(async ({ path }: any) => ({
+      ok: true, value: { frontmatter: {}, body: `# ${path}` },
+    }) as any)
+
+    for (const path of ['writing/other.md', 'repository/reference.md', 'notes/note.md']) {
+      await useStore.getState().selectWritingFile(path)
+      expect(useStore.getState().writingFile?.path).toBe('writing/main.md')
+      expect(useStore.getState().companionFile?.path).toBe(path)
+    }
   })
 
   it('selectCompanionFile：path 等于当前主文 → 拒绝，toast，状态不变', async () => {
