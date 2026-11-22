@@ -1,5 +1,6 @@
 // 注意:本文件被渲染进程使用,禁止引入 node 内置模块(ipc-state §5)。
-// 空/伪空列表项 Backspace 退出列表(2026-08-22 用户反馈:列表吞并后文;
+// 列表项行首 Backspace 退出列表(2026-08-22 用户反馈:列表吞并后文;
+// 2026-11-22 补充非空首段:标记消失但缩进残留;
 // 2026-09-22 补充伪空边界:building effective agents 编辑中「删列表后无法缩进/
 // 无新行/无加号」):
 // Milkdown 默认 Backspace 走 liftFirstListItem → joinBackward,空项(空段落是
@@ -10,9 +11,10 @@
 // 项内尾随段落里——行无 bullet、gutter 加号锚在项首行(看着没有加号)、
 // Tab sink 失败无法缩进。
 // 本插件:
-//   1. 单子块空项 → liftListItem 抬出列表(原有行为);
-//   2. 单子块伪空项(行首) → 清不可见空白后 liftListItem;
-//   3. 多子块项内伪空段落(行首,即已形成的尾随段落) → 清不可见空白后
+//   1. 首段非空项(行首) → liftListItem 抬出列表,避免变成项内无标记缩进段;
+//   2. 单子块空项 → liftListItem 抬出列表(原有行为);
+//   3. 单子块伪空项(行首) → 清不可见空白后 liftListItem;
+//   4. 多子块项内伪空段落(行首,即已形成的尾随段落) → 清不可见空白后
 //      joinBackward:空段落被删、光标并入项内上一段末尾,上一段文本不被 nbsp 污染。
 // 多子块真空段落不拦截——默认 joinBackward 本就能自愈(删空段并入上一段)。
 // 空白串中段退格不拦截——默认逐字符删除。
@@ -27,7 +29,7 @@ import type { MilkdownPlugin } from '@milkdown/ctx'
 // (不可见字符一律用转义,不写字面量——字面量在工具链中会被非确定性规范化)
 const WHITESPACE_ONLY = /^[\s\u200B\uFEFF]*$/
 
-const liftEmptyListItem: Command = (state, dispatch, view) => {
+const exitListItemAtStart: Command = (state, dispatch, view) => {
   const { selection } = state
   if (!selection.empty) return false
   const { $from } = selection
@@ -35,6 +37,11 @@ const liftEmptyListItem: Command = (state, dispatch, view) => {
   const item = $from.node(-1)
   if (item.type.name !== 'list_item') return false
   if ($from.parent.type.name !== 'paragraph') return false
+
+  // 非空项首段行首:退格是退出列表,不是并入上一项留下无 bullet 的缩进段落
+  if ($from.parentOffset === 0 && $from.index(-1) === 0 && !WHITESPACE_ONLY.test($from.parent.textContent)) {
+    return liftListItem(item.type)(state, dispatch)
+  }
 
   // 真空项:只处理「空段落是项的唯一子块」,交抬出(原有行为)
   if ($from.parent.content.size === 0) {
@@ -62,7 +69,7 @@ const listBackspaceKeymap = $useKeymap('listBackspace', {
   LiftEmptyListItem: {
     shortcuts: 'Backspace',
     priority: 60,
-    command: () => liftEmptyListItem,
+    command: () => exitListItemAtStart,
   },
 })
 

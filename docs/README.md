@@ -90,7 +90,7 @@
 **现状**：Typora 式 WYSIWYG 编辑 + 目录树 + AI 写作助手全链在用（AGENTS.md「写作功能」）。写作右栏提供「助手 / 对照 / 浏览器」，浏览器复用博客与书籍的 `BrowserPanel`。对照面板展开时，文章、仓库和笔记的打开请求统一只切换对照文并冻结主文，折叠后恢复主文切换。文章与仓库主区使用按实际目录分区的列表墙，均保留父子层级，子组缩进嵌套且默认收起，父组计数包含后代文章。根文件归入「未分组」，组内排序与折叠沿用；文件行在有封面时显示缩略图，无封面的 Markdown 不占位且不显示文件路径，保留字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；排序控件下移避开右上阅读工具。编辑器可保存后返回墙。字数使用独立 `wallMtimeMs` 缓存，既有写作封面仍保存在对应 root 的 `.covers/` 并作为列表缩略图，不影响 AI 摘要与笔记封面。
 - current：`specs/2026-11-14-writing-album-wall-design.md` + `plans/2026-11-14-writing-album-wall.md`（分区分组墙、共享展示骨架、字数缓存、写作 SVG 封面与删除链路）
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md`（文章／仓库固定列表、文件行与工具区避让；学习部分见域 6）
-- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）
+- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）；列表行首 Backspace 退出契约见 `specs/2026-08-09-writing-list-behavior-design.md` 的 2026-11-22 补充
 **历史链**：07-19 writing-feature → 07-26 job-writing-assistant（求职半边已随三来源移除，写作助手 UI 统一半边仍在）→ 08-08 writing-ux-fixes → 08-09 writing-table-ui → 08-09 writing-tree-inline → 08-09 writing-list-behavior → 08-10 writing-assistant-agent-loop → 08-11 writing-paste-and-formatting（=current）→ 08-12 writing-repository-ux → 08-12 non-md-preview → 08-12 writing-format-fixes → 08-17 writing-daily-backup → 08-20 writing-companion-pane → 08-20 writing-html-preview → 08-23 writing-codeblock → 08-24 writing-html-delete-mode → 09-16 writing-html-file-display → 09-16 blog-companion-writing-picker → 11-14 writing-album-wall
 
 ### 13. 笔记系统（书架/专辑墙）
