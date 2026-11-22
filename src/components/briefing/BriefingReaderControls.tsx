@@ -13,6 +13,7 @@ type Props = {
   disabledTitle?: string
   label?: string
   immersiveDisabled?: boolean
+  belowTopNav?: boolean
 }
 
 export function BriefingReaderControls({
@@ -26,6 +27,7 @@ export function BriefingReaderControls({
   disabledTitle,
   label = '字号',
   immersiveDisabled = false,
+  belowTopNav = false,
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const immersive = useStore((s) => s.immersiveMode)
@@ -33,7 +35,7 @@ export function BriefingReaderControls({
   const fontSizeBtnCls = `pointer-events-auto ${isAcademic ? 'swap-btn' : 'swap-btn-newspaper w-9 h-9 flex items-center justify-center'}`
 
   return (
-    <div className={`absolute top-4 right-4 z-20 ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
+    <div className={`absolute ${belowTopNav ? 'top-[84px]' : 'top-4'} right-4 z-20 ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
       <div
         data-testid="reader-controls"
         className={`pointer-events-none flex items-start gap-1 transition-opacity duration-200 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}

@@ -148,7 +148,7 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
       '--writing-tone-color': isAcademic ? '#e8d5b7' : '#1a1a1a',
     } as React.CSSProperties}>
       <div className={`relative h-[68px] shrink-0 border-b ${isAcademic ? 'border-parchment/10 bg-[#211915]' : 'border-[#1a1a1a]/10 bg-white/40'}`}>
-        <nav ref={topNavRef} className="flex h-full items-stretch overflow-x-auto pr-60" aria-label="书籍笔记章节">
+        <nav ref={topNavRef} className="flex h-full items-stretch overflow-x-auto pr-20" aria-label="书籍笔记章节">
           <button data-testid="book-note-top-whole" onClick={() => { void openWhole() }} aria-current={entry.meta.bookScope === 'whole' ? 'page' : undefined}
             className={`min-w-32 border-r px-4 text-left text-xs ${entry.meta.bookScope === 'whole' ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'border-parchment/10 text-parchment/55'}`}>
             <span className="mb-1 block text-[8px] tracking-widest opacity-55">WHOLE BOOK</span>✦ 整书笔记
@@ -165,7 +165,7 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
             )
           })}
         </nav>
-        <div className={`absolute inset-y-0 right-40 flex items-center gap-1 border-l px-2 ${isAcademic ? 'border-parchment/10 bg-[#211915]' : 'border-[#1a1a1a]/10 bg-[#f5efe5]'}`}>
+        <div className={`absolute inset-y-0 right-0 flex items-center gap-1 border-l px-2 ${isAcademic ? 'border-parchment/10 bg-[#211915]' : 'border-[#1a1a1a]/10 bg-[#f5efe5]'}`}>
           <button type="button" aria-label="向左滑动章节" onClick={() => topNavRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
             className={`h-8 w-7 rounded border text-sm ${isAcademic ? 'border-parchment/15 text-parchment/60 hover:bg-parchment/10 hover:text-parchment' : 'border-[#1a1a1a]/15 text-[#6b5d52] hover:bg-[#1a1a1a]/5'}`}>←</button>
           <button type="button" aria-label="向右滑动章节" onClick={() => topNavRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}

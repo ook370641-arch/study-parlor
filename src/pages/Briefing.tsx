@@ -36,6 +36,11 @@ export function Briefing() {
   const writingTab = useStore((s) => s.writingListTab)
   const writingWallVisible = useStore((s) => s.writingWallVisible)
   const writingFilePath = useStore((s) => s.writingFile?.path)
+  const bookNoteOpen = useStore((s) => {
+    if (s.writingListTab !== 'notes' || !s.writingFile) return false
+    const note = s.notesList?.find(item => item.path === s.writingFile?.path)
+    return note?.meta.source === 'book' && Boolean(note.meta.book)
+  })
   const immersive = useStore((s) => s.immersiveMode)
   const exitImmersiveMode = useStore((s) => s.exitImmersiveMode)
   const [dateColumnCollapsed, setDateColumnCollapsed] = useState(false)
@@ -140,6 +145,7 @@ export function Briefing() {
                   disabled={htmlDeleteMode}
                   disabledTitle="删除模式下不可调整字号"
                   label="界面字号"
+                  belowTopNav={bookNoteOpen}
                 />
                 {(() => {
                   const openRoot = writingFilePath ? writingRootOf(writingFilePath) : null

@@ -22,6 +22,7 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 vi.mock('@/lib/paintings', () => ({ manifest: [], pickRandom: vi.fn(() => null) }))
+vi.mock('@/components/notes/NoteBoard', () => ({ NoteBoard: () => <div data-testid="note-board" /> }))
 
 import { useStore } from '@/store'
 import { Briefing } from '@/pages/Briefing'
@@ -41,6 +42,7 @@ describe('writing UI font size', () => {
       writingListTab: 'articles',
       writingTree: { writing: [{ kind: 'file', name: 'a.md', path: 'writing/a.md' }], repository: [] },
       writingFile: null,
+      notesList: [],
       lastWritingFile: null,
       writingAssistantOpen: false,
       writingPanelMode: 'assistant',
@@ -53,11 +55,28 @@ describe('writing UI font size', () => {
   it('writing source shows writing-ui controls (not briefing font controls) and persists changes', async () => {
     render(<Briefing />)
     expect(screen.queryByTestId('briefing-font-size-increase')).not.toBeInTheDocument()
+    expect(screen.getByTestId('reader-controls').parentElement).toHaveClass('top-4')
     fireEvent.click(screen.getByTestId('writing-ui-font-size-increase'))
     await waitFor(() => {
       expect(useStore.getState().writingUIFontSize).toBe('lg')
     })
     expect(patchState).toHaveBeenCalledWith({ writingUIFontSize: 'lg' })
+  })
+
+  it('book note workspace moves reader controls below the chapter navigation', () => {
+    useStore.setState({
+      writingListTab: 'notes',
+      writingFile: { path: 'notes/whole.md', body: '# 整书', kind: 'md', dirty: false, saving: 'idle' },
+      notesList: [{
+        path: 'notes/whole.md',
+        meta: { title: '书 · 整书笔记', url: '', source: 'book', book: '书', bookScope: 'whole', rating: 0, summary: '', highlight: '', collected_at: '2026-11-22' },
+      }],
+    } as any)
+
+    render(<Briefing />)
+
+    expect(screen.getByTestId('reader-controls').parentElement).toHaveClass('top-[84px]')
+    expect(screen.getByTestId('reader-controls').parentElement).not.toHaveClass('top-4')
   })
 
   it('writing list column tabs and tree nodes consume --writing-ui-size', () => {
