@@ -12,7 +12,9 @@ const mockIpc = vi.hoisted(() => ({
   patchState: vi.fn(async () => {}),
 }))
 vi.mock('@/lib/ipc', () => ({ ipc: mockIpc }))
-vi.mock('@/components/writing/WritingEditor', () => ({ WritingEditor: () => <div data-testid="main-writing-editor" /> }))
+vi.mock('@/components/writing/WritingEditor', () => ({
+  WritingEditor: ({ initial }: { initial: string }) => <div data-testid="main-writing-editor">{initial}</div>,
+}))
 
 const whole: NoteEntry = {
   path: 'notes/whole.md',
@@ -100,18 +102,18 @@ describe('书籍笔记统一工作区', () => {
     expect(setCollapsed).toHaveBeenCalledWith(true)
   })
 
-  it('书籍笔记接入统一工作区，整书正文使用原笔迹输入区', async () => {
+  it('整书与章节笔记共用正文编辑器，完整展示 AI 正文和原笔迹', async () => {
     useStore.setState({
       notesList: [whole, chapterOne],
-      writingFile: { path: whole.path, body: '已有全书笔记', kind: 'md', dirty: false, saving: 'idle' },
+      writingFile: { path: whole.path, body: 'AI 整书正文\n\n---\n\n## 原笔迹\n\n已有全书笔记', kind: 'md', dirty: false, saving: 'idle' },
       updateWritingBody: vi.fn(), saveWritingFile: vi.fn(), aiNoteGenerations: {},
     })
     const screen = render(<NoteBoard />)
 
     expect(await screen.findByTestId('book-note-workspace')).toBeVisible()
-    expect(screen.getByTestId('whole-book-note-editor')).toBeVisible()
-    expect(screen.getByLabelText('已有全书笔记')).toHaveValue('已有全书笔记')
-    expect(screen.getByText('短全书导读内容')).toBeVisible()
+    expect(screen.getByTestId('main-writing-editor')).toHaveTextContent('AI 整书正文')
+    expect(screen.getByTestId('main-writing-editor')).toHaveTextContent('已有全书笔记')
+    expect(screen.queryByText('短全书导读内容')).toBeNull()
   })
 
   it('右侧导读和章节笔记跟随笔记页字号，并使用同一正文排版', async () => {
