@@ -53,6 +53,7 @@
 **现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习来源由分组主题树、独立意外之径、分组内推荐、主题／session 列表墙、主题产物页签和正式学习双列组成；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
 阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
+- planned：`specs/2026-11-23-content-pinning-across-sources-design.md`（四来源内容置顶；学习主题、文章／仓库文件、笔记显示项、博客文章、书籍；第二列与已有专辑／列表墙同步、排序与拖拽边界、库内持久化）
 **历史链**：06-21 night-briefing → 06-22 night-briefing → 06-27 briefing-entry-and-loading → 06-27 briefing-ui-upgrade → 07-06 night-briefing-optimization → 07-14 briefing-polish → 07-15 renderer-buffer-and-startup-timing → 07-21 briefing-debug-fixes → 07-23 briefing-ui → 07-23 briefing-loop-closure → 07-25 pre-launch-briefing-fixes → 07-26 briefing-polish-batch → 08-01 briefing-background-generation → 11-17 learning-source-restructure → 11-22 study-and-writing-wall-list
 
 ### 7. 简报来源 — Anthropic 博客（含精选集与推荐流）
