@@ -257,6 +257,16 @@ describe('BookListColumn 书籍条目', () => {
     expect(screen.queryByText('章节目录')).toBeNull()
   })
 
+  it('章节行 hover 提示包含完整章节名', () => {
+    const title = 'A very long chapter title that should remain available in full'
+    useStore.setState({
+      activeBookToc: [{ title, chapterFile: 'chapters/01.md', chapterIndex: 1, pageRange: [1, 2] }],
+    })
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('chapter-row-0')).toHaveAttribute('title', title)
+  })
+
   it('按持久化顺序展示书籍，新书排在已有排序之后', () => {
     useStore.setState({
       booksList: [
@@ -284,12 +294,13 @@ describe('BookListColumn 书籍条目', () => {
         ],
       })
       render(<BookListColumn theme="academic" />)
-      const source = screen.getByTestId('book-card-0')
+      const source = screen.getByTestId('book-drop-0')
       const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => 'book-a') }
 
       expect(source).toHaveAttribute('draggable', 'false')
-      fireEvent.mouseDown(source, { button: 0 })
-      act(() => { vi.advanceTimersByTime(400) })
+      fireEvent.mouseDown(screen.getByTestId('book-chapters-toggle-0'), { button: 0 })
+      fireEvent.mouseMove(screen.getByTestId('book-chapters-toggle-0'), { clientX: 12, clientY: 8 })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(source).toHaveAttribute('draggable', 'true')
 
       fireEvent.dragStart(source, { dataTransfer })

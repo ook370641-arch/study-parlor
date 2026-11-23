@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DragEvent, MouseEvent } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { Tooltip } from '@/components/Tooltip'
@@ -61,12 +61,12 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
     setPressReadyDir(null)
   }
 
-  const startPress = (dir: string, event: MouseEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button') !== event.currentTarget) return
+  const startPress = (dir: string, event: MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null
       setPressReadyDir(dir)
-    }, 400)
+    }, 200)
   }
 
   useEffect(() => () => { if (pressTimer.current) clearTimeout(pressTimer.current) }, [])
@@ -133,7 +133,17 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
             <div key={b.dir} className="relative group">
               <div
                 data-testid={`book-drop-${i}`}
-                className={`${dropTarget?.dir === b.dir && dropTarget.position === 'before' ? 'border-t-2 border-ember' : ''} ${dropTarget?.dir === b.dir && dropTarget.position === 'after' ? 'border-b-2 border-ember' : ''}`}
+                draggable={pressReadyDir === b.dir}
+                title="长按拖拽排序"
+                onMouseDown={(event) => startPress(b.dir, event)}
+                onMouseUp={cancelPress}
+                onMouseLeave={() => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null }}
+                onDragStart={(event) => {
+                  if (pressReadyDir !== b.dir) { event.preventDefault(); return }
+                  event.dataTransfer.setData('text/book-dir', b.dir)
+                }}
+                onDragEnd={cancelPress}
+                className={`relative cursor-grab select-none active:cursor-grabbing ${dropTarget?.dir === b.dir && dropTarget.position === 'before' ? 'border-t-2 border-ember' : ''} ${dropTarget?.dir === b.dir && dropTarget.position === 'after' ? 'border-b-2 border-ember' : ''}`}
                 onDragOver={(event) => {
                   event.preventDefault()
                   const rect = event.currentTarget.getBoundingClientRect()
@@ -156,18 +166,8 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
               <button
                 type="button"
                 data-testid={`book-card-${i}`}
-                draggable={pressReadyDir === b.dir}
-                onMouseDown={(event) => startPress(b.dir, event)}
-                onMouseUp={cancelPress}
-                onMouseLeave={() => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null }}
-                onDragStart={(event: DragEvent<HTMLButtonElement>) => {
-                  if (pressReadyDir !== b.dir) { event.preventDefault(); return }
-                  event.dataTransfer.setData('text/book-dir', b.dir)
-                }}
-                onDragEnd={cancelPress}
                 onClick={() => { setExpandedOverrides(prev => ({ ...prev, [b.dir]: true })); void selectBook(b.dir) }}
-                title="长按拖拽排序"
-                className={`w-full cursor-grab text-left rounded pl-8 pr-6 py-2 transition-colors active:cursor-grabbing ${
+                className={`w-full text-left rounded pl-8 pr-6 py-2 transition-colors ${
                   active
                     ? isAcademic
                       ? 'bg-ember/15 border border-ember/40'
@@ -217,7 +217,6 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   </Tooltip>
                 )}
               </button>
-              </div>
               {!b.bookGuide && (
                 <button
                   type="button"
@@ -270,6 +269,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   </svg>
                 </button>
               )}
+              </div>
               {expanded && (
                 <div data-testid="book-chapter-list" className={`ml-2 mr-1 mt-1 overflow-hidden rounded-md border ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/25'}`}>
                   {loadingDirs[b.dir] ? (
@@ -289,9 +289,10 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                           && entry.meta.book === b.title
                           && noteChapter(entry) === chapter.title)
                         return (
-                          <Tooltip key={chapter.chapterFile} content={chapter.title} theme={tipTheme}>
+                          <Fragment key={chapter.chapterFile}>
                             <button
                               type="button"
+                              title={chapter.title}
                               ref={(node) => { chapterRows.current[path] = node }}
                               data-testid={active ? `chapter-row-${chapterIndex}` : `${b.dir}-chapter-row-${chapterIndex}`}
                               onClick={() => {
@@ -339,7 +340,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                                 </span>
                               )}
                             </button>
-                          </Tooltip>
+                          </Fragment>
                         )
                       })}
                     </div>
