@@ -716,6 +716,7 @@ export type StateJson = {
   booksLastBook?: string | null
   booksLastChapter?: string | null
   booksLastChapters?: Record<string, string>
+  booksOrder?: string[]
   bookScrollMemory?: ScrollMemorySlot | null
   annotationHighlightColor?: AnnotationHighlightColor
   articleCompanionMap?: Record<string, string>

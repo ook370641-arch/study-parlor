@@ -180,6 +180,7 @@ type AppStore = {
   booksLastBook: string | null
   booksLastChapter: string | null
   booksLastChapters: Record<string, string>
+  booksOrder: string[]
   bookScrollMemory: ScrollMemorySlot | null
   annotationHighlightColor: AnnotationHighlightColor
   setAnnotationHighlightColor: (color: AnnotationHighlightColor) => void
@@ -191,6 +192,7 @@ type AppStore = {
   removeBook: (dir: string) => Promise<void>
   /** 用当前解析器原地重解析旧书（正文档落格式升级）；成功后刷新书架与当前章节 */
   reparseBook: (dir: string) => Promise<void>
+  reorderBook: (args: { src: string; target: string; position: 'before' | 'after'; siblings: string[] }) => void
   booksReparsing: boolean
   discoverAnthropicArticles: (
     opts?: { commit?: boolean }
@@ -713,6 +715,7 @@ export const useStore = create<AppStore>((set, get) => ({
   booksLastBook: null,
   booksLastChapter: null,
   booksLastChapters: {},
+  booksOrder: [],
   bookScrollMemory: null,
   annotationHighlightColor: 'gold',
   anthropicBlogCache: { lastFetchedAt: null, articles: [], loading: false, error: null, sectionStatus: {} },
@@ -826,6 +829,7 @@ export const useStore = create<AppStore>((set, get) => ({
       booksLastBook: state.booksLastBook ?? null,
       booksLastChapter: state.booksLastChapter ?? null,
       booksLastChapters: state.booksLastChapters ?? {},
+      booksOrder: state.booksOrder ?? [],
       bookScrollMemory: state.bookScrollMemory ?? null,
       annotationHighlightColor: state.annotationHighlightColor ?? 'gold',
       articleCompanionMap: state.articleCompanionMap ?? {},
@@ -1628,6 +1632,16 @@ export const useStore = create<AppStore>((set, get) => ({
     } finally {
       set({ booksReparsing: false })
     }
+  },
+
+  reorderBook: ({ src, target, position, siblings }) => {
+    if (src === target) return
+    const next = siblings.filter(dir => dir !== src)
+    const targetIndex = next.indexOf(target)
+    if (targetIndex < 0) return
+    next.splice(targetIndex + (position === 'after' ? 1 : 0), 0, src)
+    set({ booksOrder: next })
+    void ipc.patchState({ booksOrder: next } as Partial<StateJson>)
   },
 
   discoverAnthropicArticles: async (opts) => {

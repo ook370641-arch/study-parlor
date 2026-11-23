@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { DragEvent, MouseEvent } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { Tooltip } from '@/components/Tooltip'
@@ -15,8 +16,12 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({})
   const [chapterLists, setChapterLists] = useState<Record<string, BookTocItem[]>>({})
   const [loadingDirs, setLoadingDirs] = useState<Record<string, boolean>>({})
+  const [pressReadyDir, setPressReadyDir] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{ dir: string; position: 'before' | 'after' } | null>(null)
   const chapterRows = useRef<Record<string, HTMLButtonElement | null>>({})
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const books = useStore((s) => s.booksList)
+  const booksOrder = useStore((s) => s.booksOrder)
   const previousBooks = useRef(books)
   const loading = useStore((s) => s.booksLoading)
   const importing = useStore((s) => s.booksImporting)
@@ -29,12 +34,41 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
   const loadNotes = useStore((s) => s.loadNotes)
   const selectBook = useStore((s) => s.selectBook)
   const selectChapter = useStore((s) => s.selectChapter)
+  const reorderBook = useStore((s) => s.reorderBook)
   const showToast = useStore((s) => s.showToast)
   const importBook = useStore((s) => s.importBook)
   const reparseBook = useStore((s) => s.reparseBook)
   const isAcademic = theme !== 'newspaper'
   const tipTheme = isAcademic ? 'academic' : 'newspaper'
   const recentChapterPath = booksLastChapter?.replace(/\\/g, '/')
+  const orderIndexes = new Map(booksOrder.map((dir, index) => [dir, index]))
+  const orderedBooks = books
+    .map((book, index) => ({ book, index }))
+    .sort((a, b) => {
+      const aOrder = orderIndexes.get(a.book.dir)
+      const bOrder = orderIndexes.get(b.book.dir)
+      if (aOrder !== undefined && bOrder !== undefined) return aOrder - bOrder
+      if (aOrder !== undefined) return -1
+      if (bOrder !== undefined) return 1
+      return a.index - b.index
+    })
+    .map(({ book }) => book)
+
+  const cancelPress = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current)
+    pressTimer.current = null
+    setPressReadyDir(null)
+  }
+
+  const startPress = (dir: string, event: MouseEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button') !== event.currentTarget) return
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null
+      setPressReadyDir(dir)
+    }, 400)
+  }
+
+  useEffect(() => () => { if (pressTimer.current) clearTimeout(pressTimer.current) }, [])
 
   useEffect(() => {
     if (notesList === null) void loadNotes()
@@ -90,17 +124,49 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
             还没有书籍，点击下方导入 PDF 或 Markdown 文档序列。
           </div>
         )}
-        {books.map((b, i) => {
+        {orderedBooks.map((b, i) => {
           const active = activeDir === b.dir
           const expanded = expandedOverrides[b.dir] ?? active
           const chapters = active ? toc : chapterLists[b.dir] ?? []
           return (
             <div key={b.dir} className="relative group">
+              <div
+                data-testid={`book-drop-${i}`}
+                className={`${dropTarget?.dir === b.dir && dropTarget.position === 'before' ? 'border-t-2 border-ember' : ''} ${dropTarget?.dir === b.dir && dropTarget.position === 'after' ? 'border-b-2 border-ember' : ''}`}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 1
+                  setDropTarget({ dir: b.dir, position: ratio < 0.5 ? 'before' : 'after' })
+                }}
+                onDragLeave={() => setDropTarget(null)}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  const src = event.dataTransfer.getData('text/book-dir')
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 1
+                  const position = ratio < 0.5 ? 'before' : 'after'
+                  setDropTarget(null)
+                  cancelPress()
+                  if (!src || src === b.dir) return
+                  reorderBook({ src, target: b.dir, position, siblings: orderedBooks.map(book => book.dir) })
+                }}
+              >
               <button
                 type="button"
                 data-testid={`book-card-${i}`}
+                draggable={pressReadyDir === b.dir}
+                onMouseDown={(event) => startPress(b.dir, event)}
+                onMouseUp={cancelPress}
+                onMouseLeave={() => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null }}
+                onDragStart={(event: DragEvent<HTMLButtonElement>) => {
+                  if (pressReadyDir !== b.dir) { event.preventDefault(); return }
+                  event.dataTransfer.setData('text/book-dir', b.dir)
+                }}
+                onDragEnd={cancelPress}
                 onClick={() => { setExpandedOverrides(prev => ({ ...prev, [b.dir]: true })); void selectBook(b.dir) }}
-                className={`w-full text-left rounded pl-8 pr-6 py-2 transition-colors ${
+                title="长按拖拽排序"
+                className={`w-full cursor-grab text-left rounded pl-8 pr-6 py-2 transition-colors active:cursor-grabbing ${
                   active
                     ? isAcademic
                       ? 'bg-ember/15 border border-ember/40'
@@ -108,7 +174,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                     : isAcademic
                       ? 'bg-parchment/5 hover:bg-parchment/10 border border-parchment/10'
                       : 'hover:bg-[#1a1a1a]/[0.04] border border-transparent'
-                }`}
+                } ${pressReadyDir === b.dir ? 'ring-1 ring-ember/60' : ''}`}
               >
                 <Tooltip content={b.title} theme={tipTheme}>
                   <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
@@ -150,6 +216,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   </Tooltip>
                 )}
               </button>
+              </div>
               <button
                 type="button"
                 data-testid={`book-chapters-toggle-${i}`}
@@ -193,10 +260,6 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
               )}
               {expanded && (
                 <div data-testid="book-chapter-list" className={`ml-2 mr-1 mt-1 overflow-hidden rounded-md border ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/25'}`}>
-                  <div className={`flex items-center justify-between border-b px-2.5 py-1.5 text-[10px] tracking-[0.12em] ${isAcademic ? 'border-parchment/10 text-parchment/35' : 'border-[#1a1a1a]/10 text-[#6b5d52]/60'}`}>
-                    <span>章节目录</span>
-                    <span className="tabular-nums">{chapters.length} 章</span>
-                  </div>
                   {loadingDirs[b.dir] ? (
                     <div className={`px-3 py-3 text-[11px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>读取章节…</div>
                   ) : (
@@ -207,6 +270,10 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                         const recent = recentChapterPath === path
                         const hasAiNote = !!notesList?.some(entry => entry.meta.source === 'book'
                           && entry.meta.ai_generated_at
+                          && entry.meta.book === b.title
+                          && noteChapter(entry) === chapter.title)
+                        const hasNote = !hasAiNote && !!notesList?.some(entry => entry.meta.source === 'book'
+                          && (entry.wordCount ?? 0) > 0
                           && entry.meta.book === b.title
                           && noteChapter(entry) === chapter.title)
                         return (
@@ -246,6 +313,17 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                                   className={`shrink-0 text-[10px] ${isAcademic ? 'text-ember/70' : 'text-[#b0503c]/70'}`}
                                 >
                                   ✦
+                                </span>
+                              )}
+                              {hasNote && (
+                                <span
+                                  data-testid="book-note-marker"
+                                  role="img"
+                                  aria-label="本章已有笔记"
+                                  title="本章已有笔记"
+                                  className={`shrink-0 text-[9px] ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]/70'}`}
+                                >
+                                  ●
                                 </span>
                               )}
                             </button>

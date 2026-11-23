@@ -31,9 +31,11 @@ beforeEach(() => {
     activeBookToc: [{ title: 'Chapter 1', chapterFile: 'chapters/01.md', chapterIndex: 1, pageRange: [1, 2] }],
     activeChapter: null,
     booksLastChapter: null,
+    booksOrder: [],
     notesList: [],
     selectBook: vi.fn(),
     selectChapter: vi.fn(),
+    reorderBook: vi.fn(),
     importBook: vi.fn(),
     reparseBook: vi.fn(),
   } as any)
@@ -199,5 +201,94 @@ describe('BookListColumn 书籍条目', () => {
     expect(marker).toHaveAttribute('title', '最近阅读')
     expect(marker).toHaveClass('rounded-full')
     expect(marker).toHaveTextContent('')
+  })
+
+  it('非空章节笔记显示普通笔记标识，空笔记不显示', () => {
+    const note = {
+      path: 'notes/chapter.md',
+      meta: { source: 'book', book: 'Book A', chapter: 'Chapter 1', title: 'Book A · Chapter 1' },
+      wordCount: 0,
+    }
+    useStore.setState({ notesList: [note] } as any)
+    const { rerender } = render(<BookListColumn theme="academic" />)
+
+    expect(screen.queryByTestId('book-note-marker')).toBeNull()
+
+    useStore.setState({ notesList: [{ ...note, wordCount: 12 }] } as any)
+    rerender(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('book-note-marker')).toHaveAttribute('title', '本章已有笔记')
+  })
+
+  it('AI 笔记标识覆盖同一章节的普通笔记标识', () => {
+    useStore.setState({
+      notesList: [{
+        path: 'notes/chapter.md',
+        meta: {
+          source: 'book', book: 'Book A', chapter: 'Chapter 1', title: 'Book A · Chapter 1',
+          ai_generated_at: '2026-11-22T00:00:00.000Z',
+        },
+        wordCount: 12,
+      }],
+    } as any)
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('book-ai-note-marker')).toBeTruthy()
+    expect(screen.queryByTestId('book-note-marker')).toBeNull()
+  })
+
+  it('章节列表直接附属书卡，不显示章节目录标题行', () => {
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('chapter-row-0')).toBeTruthy()
+    expect(screen.queryByText('章节目录')).toBeNull()
+  })
+
+  it('按持久化顺序展示书籍，新书排在已有排序之后', () => {
+    useStore.setState({
+      booksList: [
+        ...useStore.getState().booksList,
+        { dir: 'book-b', title: 'Book B', importedAt: '2026-10-28T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
+        { dir: 'book-c', title: 'Book C', importedAt: '2026-10-29T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
+      ],
+      booksOrder: ['book-c', 'book-a'],
+    } as any)
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('book-card-0')).toHaveTextContent('Book C')
+    expect(screen.getByTestId('book-card-1')).toHaveTextContent('Book A')
+    expect(screen.getByTestId('book-card-2')).toHaveTextContent('Book B')
+  })
+
+  it('书卡长按后拖拽到目标位置并请求重排', () => {
+    vi.useFakeTimers()
+    try {
+      useStore.setState({
+        booksList: [
+          ...useStore.getState().booksList,
+          { dir: 'book-b', title: 'Book B', importedAt: '2026-10-28T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
+          { dir: 'book-c', title: 'Book C', importedAt: '2026-10-29T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
+        ],
+      })
+      render(<BookListColumn theme="academic" />)
+      const source = screen.getByTestId('book-card-0')
+      const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => 'book-a') }
+
+      expect(source).toHaveAttribute('draggable', 'false')
+      fireEvent.mouseDown(source, { button: 0 })
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(source).toHaveAttribute('draggable', 'true')
+
+      fireEvent.dragStart(source, { dataTransfer })
+      fireEvent.dragOver(screen.getByTestId('book-drop-2'), { clientY: 10 })
+      fireEvent.drop(screen.getByTestId('book-drop-2'), { dataTransfer, clientY: 10 })
+
+      expect(useStore.getState().reorderBook).toHaveBeenCalledWith({
+        src: 'book-a', target: 'book-c', position: 'after',
+        siblings: ['book-a', 'book-b', 'book-c'],
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

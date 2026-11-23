@@ -53,6 +53,7 @@ beforeEach(() => {
     booksLastBook: null,
     booksLastChapter: null,
     booksLastChapters: {},
+    booksOrder: [],
     bookScrollMemory: null,
     annotationHighlightColor: 'gold',
     articleCompanion: null,
@@ -269,6 +270,18 @@ describe('书籍阅读记忆', () => {
 
     expect(useStore.getState().annotationHighlightColor).toBe('blue')
     expect(patchStateMock).toHaveBeenCalledWith({ annotationHighlightColor: 'blue' })
+  })
+})
+
+describe('书籍排序', () => {
+  it('把书移动到目标书之后并持久化完整顺序', () => {
+    useStore.getState().reorderBook({
+      src: 'book-a', target: 'book-c', position: 'after',
+      siblings: ['book-a', 'book-b', 'book-c'],
+    })
+
+    expect(useStore.getState().booksOrder).toEqual(['book-b', 'book-c', 'book-a'])
+    expect(patchStateMock).toHaveBeenCalledWith({ booksOrder: ['book-b', 'book-c', 'book-a'] })
   })
 })
 

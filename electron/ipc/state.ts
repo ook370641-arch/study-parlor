@@ -57,6 +57,7 @@ const DEFAULT: StateJson = {
   booksLastBook: null,
   booksLastChapter: null,
   booksLastChapters: {},
+  booksOrder: [],
   bookScrollMemory: null,
   annotationHighlightColor: 'gold',
   articleCompanionMap: {},
