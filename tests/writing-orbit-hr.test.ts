@@ -14,7 +14,7 @@
 // 2) 组件层:工具栏按钮 mousedown 必须 preventDefault(不夺焦),否则 Enter 会重触发。
 import { describe, it, expect, beforeEach } from 'vitest'
 import React from 'react'
-import { render, cleanup } from '@testing-library/react'
+import { render, cleanup, fireEvent } from '@testing-library/react'
 import { Editor, rootCtx, defaultValueCtx, editorViewCtx } from '@milkdown/core'
 import { commonmark, insertHrCommand, wrapInOrderedListCommand } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
@@ -26,6 +26,7 @@ import { gutterInsertPlugins } from '@/lib/milkdown-gutter-insert'
 import { orbitHrPlugins } from '@/lib/milkdown-orbit-hr'
 import { runCollapsedBlockCommand } from '@/lib/milkdown-collapse-selection'
 import { WritingToolbar } from '@/components/writing/WritingToolbar'
+import { useStore } from '@/store'
 
 type TestEditor = Awaited<ReturnType<typeof makeEditor>>
 
@@ -175,5 +176,27 @@ describe('工具栏按钮不夺焦(WritingToolbar 层)', () => {
       btn.dispatchEvent(ev)
       expect(ev.defaultPrevented).toBe(true)
     }
+  })
+
+  it('嵌入浏览器持有焦点时，分割线命令执行后焦点回到主编辑器', async () => {
+    const editor = await makeEditor('前文\n')
+    const browserFocus = document.createElement('button')
+    document.body.appendChild(browserFocus)
+    browserFocus.focus()
+    useStore.setState({
+      writingEditorAction: (fn: (ctx: any) => void) => { editor.action(fn) },
+    } as any)
+
+    const { getByTestId } = render(React.createElement(WritingToolbar))
+    const button = getByTestId('writing-toolbar-hr')
+    fireEvent.mouseDown(button)
+    fireEvent.click(button)
+
+    expect(orbitHrCount(editor)).toBe(1)
+    expect(editor.action(ctx => ctx.get(editorViewCtx).hasFocus())).toBe(true)
+
+    useStore.setState({ writingEditorAction: null } as any)
+    browserFocus.remove()
+    editor.destroy()
   })
 })

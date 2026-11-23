@@ -36,6 +36,7 @@ beforeEach(() => {
     selectBook: vi.fn(),
     selectChapter: vi.fn(),
     reorderBook: vi.fn(),
+    generateBookGuide: vi.fn(),
     importBook: vi.fn(),
     reparseBook: vi.fn(),
   } as any)
@@ -52,6 +53,18 @@ describe('BookListColumn 书籍条目', () => {
 
     fireEvent.click(button)
     expect(onRequestDelete).toHaveBeenCalledWith('book-a', 'Book A')
+    expect(useStore.getState().selectBook).not.toHaveBeenCalled()
+  })
+
+  it('无全书导读时提供按钮，点击只生成导读且不触发选书', () => {
+    render(<BookListColumn theme="academic" />)
+
+    const generateBookGuide = useStore.getState().generateBookGuide
+    expect(generateBookGuide).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '生成全书导读' }))
+
+    expect(generateBookGuide).toHaveBeenCalledWith('book-a')
     expect(useStore.getState().selectBook).not.toHaveBeenCalled()
   })
 

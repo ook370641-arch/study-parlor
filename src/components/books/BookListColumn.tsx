@@ -33,6 +33,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
   const notesList = useStore((s) => s.notesList)
   const loadNotes = useStore((s) => s.loadNotes)
   const selectBook = useStore((s) => s.selectBook)
+  const generateBookGuide = useStore((s) => s.generateBookGuide)
   const selectChapter = useStore((s) => s.selectChapter)
   const reorderBook = useStore((s) => s.reorderBook)
   const showToast = useStore((s) => s.showToast)
@@ -217,6 +218,17 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                 )}
               </button>
               </div>
+              {!b.bookGuide && (
+                <button
+                  type="button"
+                  onClick={() => void generateBookGuide(b.dir)}
+                  className={`ml-8 mt-1 rounded px-2 py-1 text-[10px] transition-colors ${
+                    isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
+                  }`}
+                >
+                  生成全书导读
+                </button>
+              )}
               <button
                 type="button"
                 data-testid={`book-chapters-toggle-${i}`}

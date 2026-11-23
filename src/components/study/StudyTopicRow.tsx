@@ -71,7 +71,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag }: {
       <div
         className={`flex min-h-[3.5em] items-center gap-2 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}
         onMouseDown={event => {
-          if (event.button !== 0 || !onBeginDrag || (event.target as HTMLElement).closest('button,input')) return
+          if (event.button !== 0 || !onBeginDrag || (event.target as HTMLElement).closest('button:not([data-gravity-drag-handle]),input')) return
           event.preventDefault()
           onBeginDrag(topic, event.clientX, event.clientY)
         }}
@@ -103,7 +103,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag }: {
               autoFocus
             />
           ) : (
-            <button type="button" data-testid="topic-toggle-button" aria-expanded={expanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="block w-full truncate text-left">
+            <button type="button" data-testid="topic-toggle-button" data-gravity-drag-handle aria-expanded={expanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="block w-full truncate text-left">
               <span className={`block truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{topic.title}</span>
               <span className="mt-1 block text-[0.65em] opacity-45">{topic.sessionCount} 次学习 · {topic.last_studied_days === 0 ? '今天' : `${topic.last_studied_days} 天前`}</span>
             </button>

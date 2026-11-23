@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store'
 import { callCommand } from '@milkdown/utils'
+import { editorViewCtx } from '@milkdown/core'
 import {
   wrapInBlockquoteCommand,
   wrapInHeadingCommand,
@@ -40,7 +41,10 @@ export function WritingToolbar() {
     if (!act) return
     let ok: boolean | undefined
     const runner = opts?.block ? runCollapsedBlockCommand(cmd, payload) : callCommand(cmd, payload)
-    act((ctx: any) => { ok = runner(ctx) })
+    act((ctx: any) => {
+      ctx.get(editorViewCtx).focus()
+      ok = runner(ctx)
+    })
     if (ok === false) showHint(opts?.failMsg ?? '当前位置不支持该操作')
   }
 
@@ -69,7 +73,7 @@ export function WritingToolbar() {
       <button
         data-testid="writing-toolbar-hr"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => { if (!act) return; act((ctx: any) => { const ok = insertHrBelow(ctx); if (ok === false) showHint('当前位置不支持该操作') }) }}
+        onClick={() => { if (!act) return; act((ctx: any) => { ctx.get(editorViewCtx).focus(); const ok = insertHrBelow(ctx); if (ok === false) showHint('当前位置不支持该操作') }) }}
         className="px-1.5 py-0.5 text-xs text-parchment/60 hover:text-parchment rounded hover:bg-parchment/10"
         title="分割线"
       >
