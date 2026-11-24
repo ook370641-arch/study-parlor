@@ -5,6 +5,8 @@ import type { AiNoteCandidate, AiNoteProgress, NoteCoverDesign, NoteMeta, NoteSo
 import { scanNotes, createNoteFile, updateNoteMeta, deleteNoteFile, importReadNotes, applyAiNote } from '../lib/notes'
 import { saveNoteCover } from '../lib/note-covers'
 import { generateNoteCoverCandidates } from '../lib/llm-tasks'
+import { ensureBookCover } from '../lib/book-cover'
+import { scanBooks } from '../lib/books'
 import { assembleAiNoteInput, readAiNoteSnapshot } from '../lib/note-ai-source'
 import { generateAiNoteBody } from '../lib/note-ai-generation'
 
@@ -82,7 +84,11 @@ export function createNotesAiHandlers(config: AppConfig, dependencies: NotesAiDe
 
 export function registerNotesIpc(cfg: AppConfig) {
   const aiHandlers = createNotesAiHandlers(cfg)
-  ipcMain.handle('notes:list', () => scanNotes(cfg.libraryPath))
+  ipcMain.handle('notes:list', async () => {
+    // 旧 PDF 书即使在打开书籍页之前先进入笔记，也能补齐并使用原封面。
+    for (const book of scanBooks(cfg.libraryPath)) await ensureBookCover(book)
+    return scanNotes(cfg.libraryPath)
+  })
   ipcMain.handle('notes:create', (_e, a: { title: string; url: string; source?: NoteSource; book?: string; bookScope?: 'whole'; chapter?: string; body?: string }) => createNoteFile(cfg.libraryPath, a))
   ipcMain.handle('notes:updateMeta', (_e, a: { path: string; patch: Partial<NoteMeta> }) => updateNoteMeta(cfg.libraryPath, a.path, a.patch))
   ipcMain.handle('notes:delete', (_e, a: { path: string }) => deleteNoteFile(cfg.libraryPath, a.path))

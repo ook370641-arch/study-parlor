@@ -52,6 +52,7 @@ export interface BookJson {
   hasToc: boolean
   toc: BookTocItem[]
   bookGuide?: { content: string; generatedAt: string }
+  cover?: { file: string; sourcePage: number }
   /** 解析器版本；缺失视为 1（旧解析产物） */
   parserVersion?: number
 }
@@ -98,6 +99,12 @@ export function readBookJson(dirAbs: string): BookJson | null {
       typeof (data.bookGuide as Record<string, unknown>).generatedAt === 'string'
         ? (data.bookGuide as BookJson['bookGuide'])
         : undefined
+    const cover =
+      data.cover &&
+      (data.cover as Record<string, unknown>).file === 'cover.png' &&
+      (data.cover as Record<string, unknown>).sourcePage === 1
+        ? { file: 'cover.png', sourcePage: 1 }
+        : undefined
     return {
       title: data.title,
       importedAt: data.importedAt,
@@ -105,6 +112,7 @@ export function readBookJson(dirAbs: string): BookJson | null {
       hasToc: data.hasToc,
       toc: data.toc,
       ...(bookGuide ? { bookGuide } : {}),
+      ...(cover ? { cover } : {}),
       // 旧书没有该字段：保持「不存在」，交给前端按 1 处理
       ...(typeof data.parserVersion === 'number' && Number.isFinite(data.parserVersion)
         ? { parserVersion: data.parserVersion }

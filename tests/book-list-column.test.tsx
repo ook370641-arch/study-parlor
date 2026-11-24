@@ -43,6 +43,23 @@ beforeEach(() => {
 })
 
 describe('BookListColumn 书籍条目', () => {
+  it('有原封面时显示缩略图，无封面时不保留图片占位', () => {
+    act(() => useStore.setState({
+      booksList: [
+        { ...useStore.getState().booksList[0], coverUrl: 'data:image/png;base64,cover' },
+        {
+          dir: 'book-b', title: 'Book B', importedAt: '2026-10-28T00:00:00.000Z',
+          hasToc: true, chapterCount: 2, parserVersion: 5,
+        },
+      ],
+    }))
+
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('book-cover-0')).toHaveAttribute('src', 'data:image/png;base64,cover')
+    expect(screen.queryByTestId('book-cover-1')).not.toBeInTheDocument()
+  })
+
   it('当前书显示垃圾桶图标并保留原删除行为', () => {
     const onRequestDelete = vi.fn()
     render(<BookListColumn theme="academic" onRequestDelete={onRequestDelete} />)

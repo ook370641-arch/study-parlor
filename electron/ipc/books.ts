@@ -6,19 +6,27 @@ import type { AppConfig } from '../env'
 import type { BookEntry, BookTocItem, ChapterMeta } from '@shared/index'
 import { scanBooks, readBookJson, assertInsideBooks, booksDirAbs, importPdfBook, importMarkdownBook, reparseBook, BookImportError } from '../lib/books'
 import { generateBookOverview } from '../lib/llm-tasks'
+import { bookCoverDataUrl, ensureBookCover } from '../lib/book-cover'
 
 export function registerBooksIpc(cfg: AppConfig) {
-  ipcMain.handle('books:list', (): BookEntry[] =>
-    scanBooks(cfg.libraryPath).map((b) => ({
-      dir: b.dir,
-      title: b.title,
-      importedAt: b.importedAt,
-      hasToc: b.hasToc,
-      chapterCount: b.chapterCount,
-      ...(b.bookGuide ? { bookGuide: b.bookGuide.content } : {}),
-      ...(typeof b.parserVersion === 'number' ? { parserVersion: b.parserVersion } : {}),
-    }))
-  )
+  ipcMain.handle('books:list', async (): Promise<BookEntry[]> => {
+    const scanned = scanBooks(cfg.libraryPath)
+    const books = []
+    for (const book of scanned) books.push(await ensureBookCover(book))
+    return books.map((b) => {
+      const coverUrl = bookCoverDataUrl(b.dir, b.cover)
+      return {
+        dir: b.dir,
+        title: b.title,
+        importedAt: b.importedAt,
+        hasToc: b.hasToc,
+        chapterCount: b.chapterCount,
+        ...(b.bookGuide ? { bookGuide: b.bookGuide.content } : {}),
+        ...(coverUrl ? { coverUrl } : {}),
+        ...(typeof b.parserVersion === 'number' ? { parserVersion: b.parserVersion } : {}),
+      }
+    })
+  })
 
   ipcMain.handle('books:chapters', (_e, a: { bookDir: string }): BookTocItem[] => {
     assertInsideBooks(cfg.libraryPath, a.bookDir)
@@ -66,15 +74,18 @@ export function registerBooksIpc(cfg: AppConfig) {
     const isMarkdownSequence = filePaths.every((filePath) => path.extname(filePath).toLowerCase() === '.md')
     if (!isPdf && !isMarkdownSequence) return { error: '请选择一本 PDF，或同一文档序列的多个 Markdown 文件' }
     try {
-      const book = isPdf
+      const imported = isPdf
         ? await importPdfBook(cfg.libraryPath, filePaths[0])
         : await importMarkdownBook(cfg.libraryPath, filePaths)
+      const book = isPdf ? await ensureBookCover(imported) : imported
+      const coverUrl = bookCoverDataUrl(book.dir, book.cover)
       const entry: BookEntry = {
         dir: book.dir,
         title: book.title,
         importedAt: book.importedAt,
         hasToc: book.hasToc,
         chapterCount: book.toc.length,
+        ...(coverUrl ? { coverUrl } : {}),
       }
       return { book: entry }
     } catch (err) {

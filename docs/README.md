@@ -108,9 +108,11 @@
 - **体验打磨（2026-10-27 已落地）**：折叠列即卸载内容（`BriefingListColumn.renderWhenCollapsed` 为博客 rail 保留逃生口）、导读 SVG 三阶段罗盘（`GuideCompass`）、书籍对照「＋ 新建笔记」、截断文本 hover 全展示（`Tooltip`）。
 - **解析器 v5（2026-11-22）**：`itemsToRows → rowsToBlocks → blocksToMarkdown`（行距 / 字号 / 缩进判段 + `##`/`###` 标题层级 + 页眉页脚过滤）；编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移；重解析按章节对齐保留旧导读，目录未变时保留全书导读；`BOOK_PARSER_VERSION = 5`。已知边界：表格仍拍平、双栏段落顺序可能不等于阅读顺序。
 - **新用户内置书（2026-11-16）**：仓库 `resources/default-books/` 保存《DeepSeek SuperAgent》与《Intercom on Jobs-to-be-Done》的独立分发快照，仅含原件、`book.json` 与解析章节，不含全书导读、章节导读、AI 对话或个人标注。仅在首次配置向导完成时复制到所选学习库；同名目录跳过且失败可重试，后续换库、应用升级或用户删书均不补发。打包通过 `extraResources` 携带，现有学习库不会被清理或改写。
+- **PDF 原封面（2026-11-24）**：完整渲染 PDF 首页为 `cover.png`，兼容纯图片、文字与矢量封面；新导入自动生成，旧书在书籍/笔记列表加载时回填，失败仅降级无封面。书籍列显示原封面缩略图，书籍笔记优先复用原封面。
 - **章节笔记聚合（2026-11-02）**：新笔记写入 `NoteMeta.chapter`，旧笔记按标题兼容推导；同书在笔记墙、笔记列与对照挑选器按书聚合，章节下拉可定位每章正文笔记与旁注原始文件。
 - current：`specs/2026-10-27-books-reading-polish-design.md`（设计 + 实现记录；§6 记了三处实现期修正）
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（含最后章节/滚动位置记忆、段间距、备注锚点与垃圾桶删除入口）
+- current：`specs/2026-11-23-book-pdf-cover-design.md` + `plans/2026-11-23-book-pdf-cover.md`（PDF 首页渲染、旧书回填与书籍列/笔记复用）
 - historical：`specs/2026-10-27-books-source-design.md` + `plans/2026-10-27-books-source.md`（设计与实施记录；当前事实以代码和 AGENTS.md 为准）
 - 验证：书籍单测 96/96 通过（10 个 `tests/book*.test.ts`，2026-10-28 复核实跑）；E2E 3 用例（books + books-import spec，source-map 已登记 books group，实现者报告通过）；`tsc --noEmit` 双 tsconfig 通过
 - **历史链**：10-27 books-source → 10-27 books-reading-polish

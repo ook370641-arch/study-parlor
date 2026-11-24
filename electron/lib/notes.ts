@@ -6,6 +6,8 @@ import type { NoteEntry, NoteMeta, NoteSource } from '@shared/index'
 import { loadCollection } from './blog-collection'
 import { assertInsideRoots } from './writing-tree'
 import { noteCoverDataUrl } from './note-covers'
+import { scanBooks } from './books'
+import { bookCoverDataUrl } from './book-cover'
 import { countTextWords } from './text-stats'
 
 export const NOTES_DIR = 'notes'
@@ -138,12 +140,14 @@ function uniqueNoteName(absDir: string, base: string): string {
 
 export function scanNotes(lib: string): NoteEntry[] {
   const dir = notesDirAbs(lib)
+  const bookCovers = new Map(scanBooks(lib).map(book => [book.title, bookCoverDataUrl(book.dir, book.cover)]))
   const entries = fs
     .readdirSync(dir)
     .filter(f => f.endsWith('.md') && !f.startsWith('.') && !SIDECAR_PATTERN.test(f))
     .map(f => parseNoteFile(`${NOTES_DIR}/${f}`, fs.readFileSync(path.join(dir, f), 'utf8')))
     .map(entry => {
-      const coverUrl = entry.meta.cover ? noteCoverDataUrl(lib, entry.meta.cover) : null
+      const pdfCover = entry.meta.source === 'book' && entry.meta.book ? bookCovers.get(entry.meta.book) : null
+      const coverUrl = pdfCover ?? (entry.meta.cover ? noteCoverDataUrl(lib, entry.meta.cover) : null)
       return coverUrl ? { ...entry, coverUrl } : entry
     })
   entries.sort((a, b) => b.meta.collected_at.localeCompare(a.meta.collected_at))

@@ -125,4 +125,26 @@ describe('NoteCoverGenerator', () => {
     fireEvent.click(getByTestId('note-meta-info-toggle'))
     expect(getByText('重新生成')).toBeTruthy()
   })
+
+  it('书籍笔记使用 PDF 原封面时不提供重新生成入口', () => {
+    const covered: NoteEntry = {
+      ...entry,
+      meta: { ...entry.meta, source: 'book', book: 'Book A' },
+      coverUrl: 'data:image/png;base64,pdf-cover',
+    }
+    const { getByTestId, queryByTestId } = render(<NoteMetaHeader entry={covered} />)
+    fireEvent.click(getByTestId('note-meta-info-toggle'))
+    expect(queryByTestId('note-cover-generate')).toBeNull()
+  })
+
+  it('没有 PDF 原封面的 Markdown 书籍仍保留生成封面入口', () => {
+    const covered: NoteEntry = {
+      ...entry,
+      meta: { ...entry.meta, source: 'book', book: 'Markdown Book' },
+      coverUrl: 'data:image/svg+xml;base64,generated-cover',
+    }
+    const { getByTestId } = render(<NoteMetaHeader entry={covered} />)
+    fireEvent.click(getByTestId('note-meta-info-toggle'))
+    expect(getByTestId('note-cover-generate')).toHaveTextContent('重新生成')
+  })
 })

@@ -281,6 +281,7 @@
       "sources": [
         "electron/lib/book-parse.ts",
         "electron/lib/books.ts",
+    "electron/lib/book-cover.ts",
         "electron/lib/book-guide.ts",
         "electron/lib/guide-v2.ts",
         "electron/lib/guide-v2-pipeline.ts",

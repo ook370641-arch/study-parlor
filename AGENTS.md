@@ -218,13 +218,14 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 - **新用户内置书（2026-11-16）**：`resources/default-books/` 保存两本书的净化快照（原件 + `book.json` + 解析章节，不含任何导读/对话/标注）。仅在首次 `setup:writeConfig` 时由 `electron/lib/default-books.ts` 复制；同名目录跳过，失败留在向导供重试。后续换库、升级与删书不补发，现有学习库不受影响；打包经 `electron-builder.yml` 的 `extraResources` 携带。
 
-- **主进程**: `electron/lib/book-parse.ts`（目录页解析/页码偏移/章节切分 + 版面重建纯逻辑）+ `electron/lib/books.ts`（库 IO）+ `electron/lib/book-guide.ts`（章节导读）+ `electron/ipc/books.ts`（`books:list / import / chapters / readChapter / bookGuide / delete` 六通道）
+- **主进程**: `electron/lib/book-parse.ts`（目录页解析/页码偏移/章节切分 + 版面重建纯逻辑）+ `electron/lib/books.ts`（库 IO）+ `electron/lib/book-cover.ts`（PDF 首页原封面渲染与回填）+ `electron/lib/book-guide.ts`（章节导读）+ `electron/ipc/books.ts`（`books:list / import / chapters / readChapter / bookGuide / delete` 六通道）
+- **原封面（2026-11-24）**：PDF 导入后完整渲染第 1 页为 `cover.png`，`book.json.cover` 记录 `{ file, sourcePage }`；已有 PDF 书在书籍或笔记列表加载时补齐，失败不阻断导入或阅读。书籍列显示 40×56 缩略图，无封面不占位；书籍笔记优先使用对应 PDF 原封面，不再为其提供重新生成入口。Markdown 文档序列没有 PDF，不生成原封面。
 - **正文重建（parserVersion 5）**: `itemsToRows` 保留每行的 `y/h/x0/x1` → `rowsToBlocks` 按行距（1.4× 常规行距）/字号（1.45×、1.2× 正文）/首行缩进判段与标题层级 → `blocksToMarkdown` 输出 `##`/`###`；左边距与栏宽只由正文字号附近的行估计，避免较小字号脚注带偏正文。编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移。页眉页脚按页顶页底 6% 区域过滤。表格仍会被拍平，双栏段落顺序可能不等于阅读顺序。
 - **重解析**: `books:reparse` 原子替换 `chapters/`；旧章节导读按「章节文件同名 → 标题同名」保留，目录未变时保留全书导读。`parserVersion < 5` 的旧书在书架显示「重新解析」。
 - **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；各书独立展开章节且切换保留状态，展开不选书，章节直接附属书卡、不显示目录标题行，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 复用博客滚动记忆，划词备注/五色高亮与博客共用 `ArticleAnnotations`
 - **导读**: 全书导读只传目录不传正文（prompt `electron/prompts/book-overview.md`，装配在 `llm-tasks.ts` 的 `buildBookOverviewPrompt`，缓存进 `book.json`）；章节导读 prompt `electron/prompts/book-guide-v2.md`，无缓存时右栏显示手动「生成导读」入口，打开章节或切换页签不自动调用模型；生成动画提供取消，中断规划/搜索/写作且不保存半成品
 - **类型**: `BriefingSourceId` 含 `'book'`；`NoteSource` 含 `'book'`，`NoteMeta.book` / `chapter` 记书名与章节（笔记按书聚合）
-- **记录**: `docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与封面现状见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）
+- **记录**: `docs/superpowers/specs/2026-11-23-book-pdf-cover-design.md`（原封面 current）；`docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与笔记封面通用机制见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）
 
 ### 右栏内置浏览器（2026-11-16；2026-11-22 接入写作）
 
@@ -238,7 +239,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **章节聚合**: `src/lib/notes-list.ts` 派生书组，专辑墙、笔记列与对照挑选器共用 `BookChapterSelect`；不合并或改写用户原始笔记，旧标题只在视图层补章节。
 - **整书笔记工作区（2026-11-22）**: `NoteMeta.bookScope: 'whole'` 标识独立整书笔记；书籍笔记页顶部按目录列出整书与全部章节，未建主笔记的章节点击后按需创建，右侧 `BookNoteWorkspace` 复用 `ArticleDivider`，独立选章和切换笔记／导读。整书可重复 AI 整理，入参仅章节主笔记、全书导读、目录和末尾已有全书原笔迹；排除旁注、章节导读／原文与上一版 AI 正文，普通章节笔记仍为一次性生成。
 - **封面生成**: `electron/prompts/note-cover.md` 让模型根据正文自由创造三枚内容专属符号；`electron/lib/note-covers.ts` 严格校验七类图元并本地装配 SVG，禁止任意 SVG、脚本、外部资源、transform/style。候选仅在内存预览，选中后写 `notes/covers/` 并原子更新 `NoteMeta.cover`；读取只接受该目录内 SVG。
-- **封面显示**: `NoteEntry.coverUrl` 使用安全 data URL，优先级为生成封面 → Anthropic 原图 → 来源渐变；书组复用任一章节已有生成封面。无图卡片提供生成入口，已有生成封面可在笔记信息区重新生成；点击生成后整个封面画幅显示动画并静默运行，不自动弹窗，入口依次显示「生成中」「待挑选」，完成后由用户点击打开未选候选。
+- **封面显示**: `NoteEntry.coverUrl` 使用安全 data URL；书籍笔记优先对应 PDF 首页原封面，其余为生成封面 → Anthropic 原图 → 来源渐变；无 PDF 封面的书组仍可复用任一章节已有生成封面。无图卡片提供生成入口，非书籍笔记的已有生成封面可在笔记信息区重新生成；点击生成后整个封面画幅显示动画并静默运行，不自动弹窗，入口依次显示「生成中」「待挑选」，完成后由用户点击打开未选候选。
 - **阅读标注**: `ArticleAnnotations` 支持备注与 ember / gold / yellow / green / blue 五色高亮；切换标记时旧卡片延迟关闭只作用于原 anchor。
 
 ## 画作策展（Pictures 画库）

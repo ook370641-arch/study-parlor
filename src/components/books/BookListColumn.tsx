@@ -177,45 +177,57 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                       : 'hover:bg-[#1a1a1a]/[0.04] border border-transparent'
                 } ${pressReadyDir === b.dir ? 'ring-1 ring-ember/60' : ''}`}
               >
-                <Tooltip content={b.title} theme={tipTheme}>
-                  <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
-                    {b.title}
-                    {!b.hasToc && (
-                      <span className={`ml-1 text-[10px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>无目录</span>
+                <div className={b.coverUrl ? 'flex items-start gap-2' : undefined}>
+                  {b.coverUrl && (
+                    <img
+                      data-testid={`book-cover-${i}`}
+                      src={b.coverUrl}
+                      alt={`${b.title} 封面`}
+                      className="h-14 w-10 shrink-0 rounded-sm object-cover shadow-sm"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <Tooltip content={b.title} theme={tipTheme}>
+                      <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
+                        {b.title}
+                        {!b.hasToc && (
+                          <span className={`ml-1 text-[10px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>无目录</span>
+                        )}
+                      </div>
+                    </Tooltip>
+                    <div className={`text-[11px] mt-0.5 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
+                      {b.chapterCount} 章
+                    </div>
+                    {/* 旧解析器产物：正文档落会挤在一起 / 无标题层级，提示并允许原地重解析 */}
+                    {/* 阈值与 electron/lib/books.ts 的 BOOK_PARSER_VERSION 保持一致 */}
+                    {(b.parserVersion ?? 1) < 3 && (
+                      <div data-testid={`book-reparse-hint-${i}`} className="mt-1 flex items-center gap-1 text-[10px] leading-relaxed">
+                        <span className={isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]/70'}>解析格式较旧</span>
+                        <button
+                          type="button"
+                          data-testid={`book-reparse-${i}`}
+                          disabled={reparsing}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void reparseBook(b.dir)
+                          }}
+                          className={`shrink-0 rounded px-1 disabled:opacity-40 ${
+                            isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
+                          }`}
+                        >
+                          {reparsing ? '重解析中…' : '重新解析'}
+                        </button>
+                      </div>
+                    )}
+                    {b.bookGuide && (
+                      <Tooltip content={b.bookGuide} theme={tipTheme}>
+                        <div className={`text-[11px] mt-1 line-clamp-2 leading-relaxed ${isAcademic ? 'text-parchment/60' : 'text-[#6b5d52]'}`}>
+                          {b.bookGuide}
+                        </div>
+                      </Tooltip>
                     )}
                   </div>
-                </Tooltip>
-                <div className={`text-[11px] mt-0.5 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
-                  {b.chapterCount} 章
                 </div>
-                {/* 旧解析器产物：正文档落会挤在一起 / 无标题层级，提示并允许原地重解析 */}
-                {/* 阈值与 electron/lib/books.ts 的 BOOK_PARSER_VERSION 保持一致 */}
-                {(b.parserVersion ?? 1) < 3 && (
-                  <div data-testid={`book-reparse-hint-${i}`} className="mt-1 flex items-center gap-1 text-[10px] leading-relaxed">
-                    <span className={isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]/70'}>解析格式较旧</span>
-                    <button
-                      type="button"
-                      data-testid={`book-reparse-${i}`}
-                      disabled={reparsing}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void reparseBook(b.dir)
-                      }}
-                      className={`shrink-0 rounded px-1 disabled:opacity-40 ${
-                        isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
-                      }`}
-                    >
-                      {reparsing ? '重解析中…' : '重新解析'}
-                    </button>
-                  </div>
-                )}
-                {b.bookGuide && (
-                  <Tooltip content={b.bookGuide} theme={tipTheme}>
-                    <div className={`text-[11px] mt-1 line-clamp-2 leading-relaxed ${isAcademic ? 'text-parchment/60' : 'text-[#6b5d52]'}`}>
-                      {b.bookGuide}
-                    </div>
-                  </Tooltip>
-                )}
               </button>
               {!b.bookGuide && (
                 <button
