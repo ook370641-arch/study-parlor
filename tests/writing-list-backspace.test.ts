@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// 空列表项 Backspace 退出列表 —— src/lib/milkdown-list-backspace.ts
+// 列表项行首 Backspace 退出列表 —— src/lib/milkdown-list-backspace.ts
 //
 // 背景(2026-08-22 用户反馈):空列表项上按 Backspace,Milkdown 默认走
 // liftFirstListItem → joinBackward,会把空段落**并进上一项**(项内多出尾随空段落),
 // 而不是退出列表。用户继续输入的内容落进列表项,序列化成缩进续行(`  后文`),
 // 重新解析时被 CommonMark 列表延续规则永久吸回列表——「之后所有内容都归列表管」。
 // 本插件在「空段落且是 list_item 唯一子块」(=空项)时优先 liftListItem 抬出列表。
+// 2026-11-22:非空项首段行首也必须抬出;默认并入上一项会产生无 bullet 的缩进段落。
 import { describe, it, expect } from 'vitest'
 import { Editor, rootCtx, defaultValueCtx, editorViewCtx } from '@milkdown/core'
 import { commonmark } from '@milkdown/preset-commonmark'
@@ -80,7 +81,7 @@ function topLevelTypes(te: TestEditor): string[] {
   return docJSON(te).content.map((c: any) => c.type)
 }
 
-describe('空列表项 Backspace 退出列表', () => {
+describe('列表项 Backspace 退出列表', () => {
   it('末位空项 Backspace → 抬出成顶层段落,列表只留一/二', async () => {
     const te = await makeEditor('- 一\n- 二\n')
     placeCursor(te, '二')
@@ -130,20 +131,34 @@ describe('空列表项 Backspace 退出列表', () => {
     te.destroy()
   })
 
-  it('非空项行首 Backspace → 保持默认(join 进上一项),不被本插件拦截', async () => {
-    const te = await makeEditor('- 一\n- 二\n')
-    placeCursor(te, '二')
-    te.action(ctx => {
-      const v = ctx.get(editorViewCtx)
-      const { $from } = v.state.selection
-      v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, $from.start())))
-    })
+  it('无序非空项行首 Backspace → 保留文字并抬出列表,不留项内缩进段落', async () => {
+    const te = await makeEditor('- 一\n- 目标\n- 行动\n')
+    placeCursorAtTextStart(te, '目标')
     pressKey(te, 'Backspace')
     const doc = docJSON(te)
-    // 默认行为:二 的段落并入上一项(项内两个段落,文本不拼接)
-    expect(doc.content[0].content.length).toBe(1)
-    const paras = doc.content[0].content[0].content
-    expect(paras.map((p: any) => p.content?.[0]?.text)).toEqual(['一', '二'])
+    expect(topLevelTypes(te)).toEqual(['bullet_list', 'paragraph', 'bullet_list'])
+    expect(doc.content[0].content[0].content[0].content?.[0]?.text).toBe('一')
+    expect(doc.content[1].content?.[0]?.text).toBe('目标')
+    expect(doc.content[2].content[0].content[0].content?.[0]?.text).toBe('行动')
+    expect(view(te).state.selection.$from.depth).toBe(1)
+    const exitDom = Array.from(view(te).dom.children).find(el => el.textContent === '目标')
+    expect(exitDom?.tagName).toBe('P')
+    expect(exitDom?.closest('li')).toBeNull()
+    te.destroy()
+  })
+
+  it('有序非空项行首 Backspace → 保留文字并抬出列表,后续列表不并入当前段', async () => {
+    const te = await makeEditor('1. 一\n2. 目标\n3. 行动\n')
+    placeCursorAtTextStart(te, '目标')
+    pressKey(te, 'Backspace')
+    const doc = docJSON(te)
+    expect(topLevelTypes(te)).toEqual(['ordered_list', 'paragraph', 'ordered_list'])
+    expect(doc.content[1].content?.[0]?.text).toBe('目标')
+    expect(doc.content[2].content[0].content[0].content?.[0]?.text).toBe('行动')
+    expect(view(te).state.selection.$from.depth).toBe(1)
+    const exitDom = Array.from(view(te).dom.children).find(el => el.textContent === '目标')
+    expect(exitDom?.tagName).toBe('P')
+    expect(exitDom?.closest('li')).toBeNull()
     te.destroy()
   })
 

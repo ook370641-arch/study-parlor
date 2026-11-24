@@ -285,6 +285,30 @@ describe('书籍排序', () => {
   })
 })
 
+describe('全书导读生成触发', () => {
+  it('首次选择与重选书籍都不自动生成全书导读', async () => {
+    useStore.setState({ booksList: [book('book-a', 'A')] } as any)
+
+    await useStore.getState().selectBook('book-a')
+    useStore.setState({
+      activeBookToc: [{ title: 'C1', chapterFile: 'chapters/01.md', pageStart: 1, pageEnd: 2 }],
+    } as any)
+    await useStore.getState().selectBook('book-a')
+
+    expect(booksBookGuideMock).not.toHaveBeenCalled()
+  })
+
+  it('只有显式生成全书导读才调用模型并刷新书架', async () => {
+    useStore.setState({ booksList: [book('book-a', 'A')] } as any)
+
+    await useStore.getState().generateBookGuide('book-a')
+
+    expect(booksBookGuideMock).toHaveBeenCalledTimes(1)
+    expect(booksBookGuideMock).toHaveBeenCalledWith({ bookDir: 'book-a' })
+    expect(booksListMock).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('loadBooks', () => {
   it('非书籍栏目启动时不自动选书（避免全书导读 LLM）', async () => {
     booksListMock.mockResolvedValue([book('/lib/books/A', 'A')])
@@ -305,6 +329,7 @@ describe('loadBooks', () => {
 
     expect(useStore.getState().activeBookDir).toBe('/lib/books/B')
     expect(booksChaptersMock).toHaveBeenCalledWith({ bookDir: '/lib/books/B' })
+    expect(booksBookGuideMock).not.toHaveBeenCalled()
   })
 
   it('activeBookDir 已不在列表时清空活动状态', async () => {

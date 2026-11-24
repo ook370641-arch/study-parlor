@@ -186,6 +186,7 @@ type AppStore = {
   setAnnotationHighlightColor: (color: AnnotationHighlightColor) => void
   loadBooks: () => Promise<void>
   selectBook: (dir: string) => Promise<void>
+  generateBookGuide: (dir: string) => Promise<void>
   selectChapter: (chapterPath: string) => Promise<void>
   syncBookCompanion: (chapterPath: string) => Promise<void>
   importBook: () => Promise<void>
@@ -571,7 +572,7 @@ function aiNoteErrorMessage(error: unknown): string {
 // 书籍：切换书/章节的单调序号，丢弃过期读取结果
 let bookSelectSeq = 0
 let chapterSelectSeq = 0
-// 全书导读生成中的书（避免重复选中/刷新时并发打两次 LLM）
+// 全书导读生成中的书（避免重复点击并发打两次 LLM）
 const bookGuideInFlight = new Set<string>()
 const deletedBookScrollDirs = new Set<string>()
 
@@ -1398,7 +1399,7 @@ export const useStore = create<AppStore>((set, get) => ({
         ++chapterSelectSeq
         set({ activeBookDir: null, activeBookToc: [], activeChapter: null, bookContext: null })
       }
-      // 只有用户当前就在书籍来源时才自动恢复/选中，避免应用启动即触发全书导读 LLM
+      // 只有用户当前就在书籍来源时才自动恢复/选中，避免应用启动时额外读取章节
       if (!get().activeBookDir && booksList.length > 0 && get().briefingSource === 'book') {
         const last = get().booksLastBook
         const target = booksList.find((b) => b.dir === last) ?? booksList[0]
@@ -1412,18 +1413,6 @@ export const useStore = create<AppStore>((set, get) => ({
   selectBook: async (dir) => {
     // 重选当前书（如导读生成后刷新书架）不重置章节与阅读位置
     if (get().activeBookDir === dir && get().activeBookToc.length > 0) {
-      const entry = get().booksList.find((b) => b.dir === dir)
-      // 上次全书导读失败时，再点书卡允许重试
-      if (entry && !entry.bookGuide && !bookGuideInFlight.has(dir)) {
-        bookGuideInFlight.add(dir)
-        void ipc
-          .booksBookGuide({ bookDir: dir })
-          .then(() => get().loadBooks())
-          .catch((err) => {
-            if (get().activeBookDir === dir) get().showToast(err instanceof Error ? err.message : '全书导读生成失败')
-          })
-          .finally(() => bookGuideInFlight.delete(dir))
-      }
       return
     }
     // 实际换书才让上一本书仍在途的章节读取失效，避免旧书结果回写到新书语境。
@@ -1447,20 +1436,19 @@ export const useStore = create<AppStore>((set, get) => ({
     const normalizedDir = dir.replace(/\\/g, '/')
     const restoreItem = get().activeBookToc.find((item) => lastChapter === `${normalizedDir}/${item.chapterFile}`)
     if (restoreItem) await get().selectChapter(`${dir}/${restoreItem.chapterFile}`)
-    if (seq !== bookSelectSeq || get().activeBookDir !== dir) return
+  },
+
+  generateBookGuide: async (dir) => {
     const entry = get().booksList.find((b) => b.dir === dir)
-    if (entry && !entry.bookGuide && !bookGuideInFlight.has(dir)) {
-      // 懒生成全书导读；完成后刷新书架卡片（不覆盖当前选中的书）
-      bookGuideInFlight.add(dir)
-      void ipc
-        .booksBookGuide({ bookDir: dir })
-        .then(() => {
-          if (seq === bookSelectSeq && get().activeBookDir === dir) return get().loadBooks()
-        })
-        .catch((err) => {
-          if (get().activeBookDir === dir) get().showToast(err instanceof Error ? err.message : '全书导读生成失败')
-        })
-        .finally(() => bookGuideInFlight.delete(dir))
+    if (!entry || entry.bookGuide || bookGuideInFlight.has(dir)) return
+    bookGuideInFlight.add(dir)
+    try {
+      await ipc.booksBookGuide({ bookDir: dir })
+      await get().loadBooks()
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : '全书导读生成失败')
+    } finally {
+      bookGuideInFlight.delete(dir)
     }
   },
 

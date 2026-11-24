@@ -91,7 +91,7 @@
 **现状**：Typora 式 WYSIWYG 编辑 + 目录树 + AI 写作助手全链在用（AGENTS.md「写作功能」）。写作右栏提供「助手 / 对照 / 浏览器」，浏览器复用博客与书籍的 `BrowserPanel`。对照面板展开时，文章、仓库和笔记的打开请求统一只切换对照文并冻结主文，折叠后恢复主文切换。文章与仓库主区使用按实际目录分区的列表墙，均保留父子层级，子组缩进嵌套且默认收起，父组计数包含后代文章。根文件归入「未分组」，组内排序与折叠沿用；文件行在有封面时显示缩略图，无封面的 Markdown 不占位且不显示文件路径，保留字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；排序控件下移避开右上阅读工具。编辑器可保存后返回墙。字数使用独立 `wallMtimeMs` 缓存，既有写作封面仍保存在对应 root 的 `.covers/` 并作为列表缩略图，不影响 AI 摘要与笔记封面。
 - current：`specs/2026-11-14-writing-album-wall-design.md` + `plans/2026-11-14-writing-album-wall.md`（分区分组墙、共享展示骨架、字数缓存、写作 SVG 封面与删除链路）
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md`（文章／仓库固定列表、文件行与工具区避让；学习部分见域 6）
-- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）
+- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）；列表行首 Backspace 退出契约见 `specs/2026-08-09-writing-list-behavior-design.md` 的 2026-11-22 补充
 **历史链**：07-19 writing-feature → 07-26 job-writing-assistant（求职半边已随三来源移除，写作助手 UI 统一半边仍在）→ 08-08 writing-ux-fixes → 08-09 writing-table-ui → 08-09 writing-tree-inline → 08-09 writing-list-behavior → 08-10 writing-assistant-agent-loop → 08-11 writing-paste-and-formatting（=current）→ 08-12 writing-repository-ux → 08-12 non-md-preview → 08-12 writing-format-fixes → 08-17 writing-daily-backup → 08-20 writing-companion-pane → 08-20 writing-html-preview → 08-23 writing-codeblock → 08-24 writing-html-delete-mode → 09-16 writing-html-file-display → 09-16 blog-companion-writing-picker → 11-14 writing-album-wall
 
 ### 13. 笔记系统（书架/专辑墙）
@@ -105,13 +105,15 @@
 
 ### 14. 简报来源 — 书籍
 
-**现状**：简报第三来源「书籍」支持 PDF 与同一目录的 Markdown 文档序列导入，写入 `<学习库>/books/`；PDF 按目录拆分章节，Markdown 按文件名自然排序且每个文件一章，章节标题取首个 H1（无则取文件名），无页码时只显示章号（2026-11-05）。章节阅读、章节导读、全书导读、对照、旁注，以及关联书籍创建笔记均复用同一章节契约。实现入口为 `electron/lib/books.ts` + `electron/ipc/books.ts` + `src/components/books/`。书籍列支持各书独立展开结构化章节目录，展开不切换当前书，切换书籍保留各目录已有的展开/折叠状态；章节直接附属书卡、不显示目录标题行，书卡长按拖拽顺序由 `booksOrder` 持久化；最近阅读章节以带光晕的圆点标记，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先，不再占用独立章节列。每本书分别记忆最近章节，点击书卡自动恢复并滚动定位，无记录时不默认打开第一章。章节正文取消独立 `760px` 限宽，并复用三来源统一的字号/换画控制；记忆章内滚动位置，正文有段间距，书卡删除为垃圾桶图标 + 确认弹窗。
+**现状**：简报第三来源「书籍」支持 PDF 与同一目录的 Markdown 文档序列导入，写入 `<学习库>/books/`；PDF 按目录拆分章节，Markdown 按文件名自然排序且每个文件一章，章节标题取首个 H1（无则取文件名），无页码时只显示章号（2026-11-05）。章节阅读、章节导读、全书导读、对照、旁注，以及关联书籍创建笔记均复用同一章节契约。实现入口为 `electron/lib/books.ts` + `electron/ipc/books.ts` + `src/components/books/`。书籍列支持各书独立展开结构化章节目录，展开不切换当前书，切换书籍保留各目录已有的展开/折叠状态；章节直接附属书卡、不显示目录标题行，章节行 hover 显示完整标题；书卡任意区域长按 200ms 即可拖拽、卡内移动不取消计时，顺序由 `booksOrder` 持久化；最近阅读章节以带光晕的圆点标记，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先，不再占用独立章节列。每本书分别记忆最近章节，点击书卡自动恢复并滚动定位，无记录时不默认打开第一章。章节正文取消独立 `760px` 限宽，并复用三来源统一的字号/换画控制；记忆章内滚动位置，正文有段间距，书卡删除为垃圾桶图标 + 确认弹窗。
 - **体验打磨（2026-10-27 已落地）**：折叠列即卸载内容（`BriefingListColumn.renderWhenCollapsed` 为博客 rail 保留逃生口）、导读 SVG 三阶段罗盘（`GuideCompass`）、书籍对照「＋ 新建笔记」、截断文本 hover 全展示（`Tooltip`）。
 - **解析器 v5（2026-11-22）**：`itemsToRows → rowsToBlocks → blocksToMarkdown`（行距 / 字号 / 缩进判段 + `##`/`###` 标题层级 + 页眉页脚过滤）；编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移；重解析按章节对齐保留旧导读，目录未变时保留全书导读；`BOOK_PARSER_VERSION = 5`。已知边界：表格仍拍平、双栏段落顺序可能不等于阅读顺序。
 - **新用户内置书（2026-11-16）**：仓库 `resources/default-books/` 保存《DeepSeek SuperAgent》与《Intercom on Jobs-to-be-Done》的独立分发快照，仅含原件、`book.json` 与解析章节，不含全书导读、章节导读、AI 对话或个人标注。仅在首次配置向导完成时复制到所选学习库；同名目录跳过且失败可重试，后续换库、应用升级或用户删书均不补发。打包通过 `extraResources` 携带，现有学习库不会被清理或改写。
+- **PDF 原封面（2026-11-24）**：完整渲染 PDF 首页为 `cover.png`，兼容纯图片、文字与矢量封面；新导入自动生成，旧书在书籍/笔记列表加载时回填，失败仅降级无封面。书籍列显示原封面缩略图，书籍笔记优先复用原封面。
 - **章节笔记聚合（2026-11-02）**：新笔记写入 `NoteMeta.chapter`，旧笔记按标题兼容推导；同书在笔记墙、笔记列与对照挑选器按书聚合，章节下拉可定位每章正文笔记与旁注原始文件。
 - current：`specs/2026-10-27-books-reading-polish-design.md`（设计 + 实现记录；§6 记了三处实现期修正）
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（含最后章节/滚动位置记忆、段间距、备注锚点与垃圾桶删除入口）
+- current：`specs/2026-11-23-book-pdf-cover-design.md` + `plans/2026-11-23-book-pdf-cover.md`（PDF 首页渲染、旧书回填与书籍列/笔记复用）
 - historical：`specs/2026-10-27-books-source-design.md` + `plans/2026-10-27-books-source.md`（设计与实施记录；当前事实以代码和 AGENTS.md 为准）
 - 验证：书籍单测 96/96 通过（10 个 `tests/book*.test.ts`，2026-10-28 复核实跑）；E2E 3 用例（books + books-import spec，source-map 已登记 books group，实现者报告通过）；`tsc --noEmit` 双 tsconfig 通过
 - **历史链**：10-27 books-source → 10-27 books-reading-polish

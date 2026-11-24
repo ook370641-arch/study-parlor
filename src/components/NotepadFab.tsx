@@ -1,4 +1,4 @@
-// 迭代记事板全局悬浮入口：默认在右下角，旁注打开时移到左下角。
+// 迭代记事板全局悬浮入口：默认在右下角，旁注或写作原生浏览器打开时移到左下角。
 // 面板与入口同侧展开（见 NotepadPanel），尺寸/字号持久化逻辑不变。
 import { useState } from 'react'
 import { NotepadPanel } from '@/components/NotepadPanel'
@@ -8,7 +8,11 @@ export function NotepadFab() {
   const [open, setOpen] = useState(false)
   const chatOpen = useStore((s) => s.assistantSession?.isOpen ?? false)
   const immersive = useStore((s) => s.immersiveMode)
-  const placement = chatOpen ? 'left' : 'right'
+  const writingBrowserOpen = useStore((s) => s.currentPage === 'briefing'
+    && s.briefingSource === 'writing'
+    && s.writingAssistantOpen
+    && s.writingPanelMode === 'browser')
+  const placement = chatOpen || writingBrowserOpen ? 'left' : 'right'
 
   return (
     <>

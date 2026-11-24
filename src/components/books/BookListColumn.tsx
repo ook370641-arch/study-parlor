@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DragEvent, MouseEvent } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { Tooltip } from '@/components/Tooltip'
@@ -33,6 +33,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
   const notesList = useStore((s) => s.notesList)
   const loadNotes = useStore((s) => s.loadNotes)
   const selectBook = useStore((s) => s.selectBook)
+  const generateBookGuide = useStore((s) => s.generateBookGuide)
   const selectChapter = useStore((s) => s.selectChapter)
   const reorderBook = useStore((s) => s.reorderBook)
   const showToast = useStore((s) => s.showToast)
@@ -60,12 +61,12 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
     setPressReadyDir(null)
   }
 
-  const startPress = (dir: string, event: MouseEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button') !== event.currentTarget) return
+  const startPress = (dir: string, event: MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null
       setPressReadyDir(dir)
-    }, 400)
+    }, 200)
   }
 
   useEffect(() => () => { if (pressTimer.current) clearTimeout(pressTimer.current) }, [])
@@ -132,7 +133,17 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
             <div key={b.dir} className="relative group">
               <div
                 data-testid={`book-drop-${i}`}
-                className={`${dropTarget?.dir === b.dir && dropTarget.position === 'before' ? 'border-t-2 border-ember' : ''} ${dropTarget?.dir === b.dir && dropTarget.position === 'after' ? 'border-b-2 border-ember' : ''}`}
+                draggable={pressReadyDir === b.dir}
+                title="长按拖拽排序"
+                onMouseDown={(event) => startPress(b.dir, event)}
+                onMouseUp={cancelPress}
+                onMouseLeave={() => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null }}
+                onDragStart={(event) => {
+                  if (pressReadyDir !== b.dir) { event.preventDefault(); return }
+                  event.dataTransfer.setData('text/book-dir', b.dir)
+                }}
+                onDragEnd={cancelPress}
+                className={`relative cursor-grab select-none active:cursor-grabbing ${dropTarget?.dir === b.dir && dropTarget.position === 'before' ? 'border-t-2 border-ember' : ''} ${dropTarget?.dir === b.dir && dropTarget.position === 'after' ? 'border-b-2 border-ember' : ''}`}
                 onDragOver={(event) => {
                   event.preventDefault()
                   const rect = event.currentTarget.getBoundingClientRect()
@@ -155,18 +166,8 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
               <button
                 type="button"
                 data-testid={`book-card-${i}`}
-                draggable={pressReadyDir === b.dir}
-                onMouseDown={(event) => startPress(b.dir, event)}
-                onMouseUp={cancelPress}
-                onMouseLeave={() => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null }}
-                onDragStart={(event: DragEvent<HTMLButtonElement>) => {
-                  if (pressReadyDir !== b.dir) { event.preventDefault(); return }
-                  event.dataTransfer.setData('text/book-dir', b.dir)
-                }}
-                onDragEnd={cancelPress}
                 onClick={() => { setExpandedOverrides(prev => ({ ...prev, [b.dir]: true })); void selectBook(b.dir) }}
-                title="长按拖拽排序"
-                className={`w-full cursor-grab text-left rounded pl-8 pr-6 py-2 transition-colors active:cursor-grabbing ${
+                className={`w-full text-left rounded pl-8 pr-6 py-2 transition-colors ${
                   active
                     ? isAcademic
                       ? 'bg-ember/15 border border-ember/40'
@@ -176,47 +177,69 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                       : 'hover:bg-[#1a1a1a]/[0.04] border border-transparent'
                 } ${pressReadyDir === b.dir ? 'ring-1 ring-ember/60' : ''}`}
               >
-                <Tooltip content={b.title} theme={tipTheme}>
-                  <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
-                    {b.title}
-                    {!b.hasToc && (
-                      <span className={`ml-1 text-[10px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>无目录</span>
+                <div className={b.coverUrl ? 'flex items-start gap-2' : undefined}>
+                  {b.coverUrl && (
+                    <img
+                      data-testid={`book-cover-${i}`}
+                      src={b.coverUrl}
+                      alt={`${b.title} 封面`}
+                      className="h-14 w-10 shrink-0 rounded-sm object-cover shadow-sm"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <Tooltip content={b.title} theme={tipTheme}>
+                      <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
+                        {b.title}
+                        {!b.hasToc && (
+                          <span className={`ml-1 text-[10px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>无目录</span>
+                        )}
+                      </div>
+                    </Tooltip>
+                    <div className={`text-[11px] mt-0.5 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
+                      {b.chapterCount} 章
+                    </div>
+                    {/* 旧解析器产物：正文档落会挤在一起 / 无标题层级，提示并允许原地重解析 */}
+                    {/* 阈值与 electron/lib/books.ts 的 BOOK_PARSER_VERSION 保持一致 */}
+                    {(b.parserVersion ?? 1) < 3 && (
+                      <div data-testid={`book-reparse-hint-${i}`} className="mt-1 flex items-center gap-1 text-[10px] leading-relaxed">
+                        <span className={isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]/70'}>解析格式较旧</span>
+                        <button
+                          type="button"
+                          data-testid={`book-reparse-${i}`}
+                          disabled={reparsing}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void reparseBook(b.dir)
+                          }}
+                          className={`shrink-0 rounded px-1 disabled:opacity-40 ${
+                            isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
+                          }`}
+                        >
+                          {reparsing ? '重解析中…' : '重新解析'}
+                        </button>
+                      </div>
+                    )}
+                    {b.bookGuide && (
+                      <Tooltip content={b.bookGuide} theme={tipTheme}>
+                        <div className={`text-[11px] mt-1 line-clamp-2 leading-relaxed ${isAcademic ? 'text-parchment/60' : 'text-[#6b5d52]'}`}>
+                          {b.bookGuide}
+                        </div>
+                      </Tooltip>
                     )}
                   </div>
-                </Tooltip>
-                <div className={`text-[11px] mt-0.5 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
-                  {b.chapterCount} 章
                 </div>
-                {/* 旧解析器产物：正文档落会挤在一起 / 无标题层级，提示并允许原地重解析 */}
-                {/* 阈值与 electron/lib/books.ts 的 BOOK_PARSER_VERSION 保持一致 */}
-                {(b.parserVersion ?? 1) < 3 && (
-                  <div data-testid={`book-reparse-hint-${i}`} className="mt-1 flex items-center gap-1 text-[10px] leading-relaxed">
-                    <span className={isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]/70'}>解析格式较旧</span>
-                    <button
-                      type="button"
-                      data-testid={`book-reparse-${i}`}
-                      disabled={reparsing}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void reparseBook(b.dir)
-                      }}
-                      className={`shrink-0 rounded px-1 disabled:opacity-40 ${
-                        isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
-                      }`}
-                    >
-                      {reparsing ? '重解析中…' : '重新解析'}
-                    </button>
-                  </div>
-                )}
-                {b.bookGuide && (
-                  <Tooltip content={b.bookGuide} theme={tipTheme}>
-                    <div className={`text-[11px] mt-1 line-clamp-2 leading-relaxed ${isAcademic ? 'text-parchment/60' : 'text-[#6b5d52]'}`}>
-                      {b.bookGuide}
-                    </div>
-                  </Tooltip>
-                )}
               </button>
-              </div>
+              {!b.bookGuide && (
+                <button
+                  type="button"
+                  onClick={() => void generateBookGuide(b.dir)}
+                  className={`ml-8 mt-1 rounded px-2 py-1 text-[10px] transition-colors ${
+                    isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
+                  }`}
+                >
+                  生成全书导读
+                </button>
+              )}
               <button
                 type="button"
                 data-testid={`book-chapters-toggle-${i}`}
@@ -258,6 +281,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   </svg>
                 </button>
               )}
+              </div>
               {expanded && (
                 <div data-testid="book-chapter-list" className={`ml-2 mr-1 mt-1 overflow-hidden rounded-md border ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/25'}`}>
                   {loadingDirs[b.dir] ? (
@@ -277,9 +301,10 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                           && entry.meta.book === b.title
                           && noteChapter(entry) === chapter.title)
                         return (
-                          <Tooltip key={chapter.chapterFile} content={chapter.title} theme={tipTheme}>
+                          <Fragment key={chapter.chapterFile}>
                             <button
                               type="button"
+                              title={chapter.title}
                               ref={(node) => { chapterRows.current[path] = node }}
                               data-testid={active ? `chapter-row-${chapterIndex}` : `${b.dir}-chapter-row-${chapterIndex}`}
                               onClick={() => {
@@ -327,7 +352,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                                 </span>
                               )}
                             </button>
-                          </Tooltip>
+                          </Fragment>
                         )
                       })}
                     </div>

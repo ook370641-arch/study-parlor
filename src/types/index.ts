@@ -571,6 +571,8 @@ export interface BookEntry {
   hasToc: boolean
   chapterCount: number
   bookGuide?: string
+  /** PDF 首页原封面的安全 data URL */
+  coverUrl?: string
   /** 解析器版本；缺省视为 1（旧解析产物，正文档落会挤在一起，可重新解析） */
   parserVersion?: number
 }

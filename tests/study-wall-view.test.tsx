@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '@/store'
 import { StudyWall } from '@/components/study/StudyWall'
@@ -68,5 +68,31 @@ describe('StudyWall', () => {
     render(<StudyWall />)
     fireEvent.click(screen.getByTestId('wild-card'))
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '随机主题', groupId: 'default' })
+  })
+
+  it('opens the satellite field from the topic title and drags the topic to another group', async () => {
+    const moveTopicToGroup = vi.fn().mockResolvedValue(undefined)
+    window.innerWidth = 1000
+    window.innerHeight = 800
+    useStore.setState({
+      groups: [
+        { id: 'default', name: '默认', color: '#d97757' },
+        { id: 'archive', name: '归档', color: '#8b5cf6' },
+      ],
+      library: useStore.getState().library.slice(0, 1),
+      moveTopicToGroup,
+      gravityFieldOpen: false,
+      draggingTopic: null,
+    })
+    render(<StudyWall />)
+
+    fireEvent.mouseDown(screen.getByTestId('topic-toggle-button'), { button: 0, clientX: 100, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 107, clientY: 100 })
+
+    expect(screen.getByTestId('gravity-field')).toBeVisible()
+
+    fireEvent.mouseUp(window, { clientX: 500, clientY: 640 })
+    await waitFor(() => expect(moveTopicToGroup).toHaveBeenCalledWith('t0', 'archive'))
+    expect(screen.queryByTestId('gravity-field')).not.toBeInTheDocument()
   })
 })

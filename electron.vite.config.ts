@@ -46,7 +46,7 @@ export default defineConfig(({ command }) => ({
         // pdfjs-dist 不在 external 列表：file-preview.ts 用「运行时计算路径」的动态
         // import（import(变量)），rollup 无法静态解析从而不会打包它——worker/cmaps
         // 相邻文件保留在 node_modules，随包进入 asar（asar 内 ESM import 已验证）。
-        external: ['electron']
+        external: ['electron', '@napi-rs/canvas']
       },
       outDir: 'out/main'
     }
