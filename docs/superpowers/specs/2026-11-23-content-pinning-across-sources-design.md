@@ -1,6 +1,7 @@
 ---
-status: planned
-note: 2026-11-23 设计评审稿，尚未实现
+status: superseded
+superseded-by: docs/superpowers/specs/2026-11-24-content-pinning-across-sources-design.md
+note: 2026-11-24 用户评审后改为全局置顶区，本文保留决策历史
 ---
 
 # 四来源内容置顶与双视图同步设计
