@@ -1,0 +1,41 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ patchState: vi.fn() }))
+vi.mock('@/lib/ipc', () => ({
+  ipc: new Proxy({ patchState: mocks.patchState }, {
+    get: (target, key) => (target as Record<PropertyKey, unknown>)[key] ?? vi.fn(),
+  }),
+}))
+
+import { useStore } from '../src/store'
+const patchState = mocks.patchState
+
+describe('content pins store', () => {
+  beforeEach(() => {
+    patchState.mockReset()
+    patchState.mockResolvedValue(undefined)
+  })
+
+  it('toggles and reorders pins while persisting the latest snapshot', async () => {
+    const scope = 'books'
+    const first = `store-first-${Date.now()}`
+    const second = `store-second-${Date.now()}`
+    await useStore.getState().toggleContentPin(scope, first)
+    await useStore.getState().toggleContentPin(scope, second)
+    expect(useStore.getState().contentPins[scope]).toEqual(expect.arrayContaining([first, second]))
+    await useStore.getState().reorderContentPins(scope, [second, first])
+    expect(useStore.getState().contentPins.order[scope][0]).toBe(second)
+    expect(patchState).toHaveBeenLastCalledWith({ contentPins: useStore.getState().contentPins })
+  })
+
+  it('rolls back to the last confirmed snapshot when the final write fails', async () => {
+    const scope = 'books'
+    const confirmedKey = `store-confirmed-${Date.now()}`
+    await useStore.getState().toggleContentPin(scope, confirmedKey)
+    const confirmed = useStore.getState().contentPins
+    patchState.mockRejectedValueOnce(new Error('disk full'))
+    await useStore.getState().toggleContentPin(scope, 'store-failed-write')
+    expect(useStore.getState().contentPins).toEqual(confirmed)
+    expect(useStore.getState().toast?.message).toContain('置顶保存失败')
+  })
+})

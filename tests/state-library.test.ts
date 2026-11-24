@@ -7,7 +7,8 @@ import path from 'node:path'
 
 import { setStateDir } from '../electron/env'
 import { registerStateIpc, getCurrentState, patchState } from '../electron/ipc/state'
-import { profilePathFor, blogCachePathFor, loadProfile } from '../electron/lib/library-data'
+import { profilePathFor, blogCachePathFor, loadProfile, loadContentPins } from '../electron/lib/library-data'
+import { createEmptyContentPins, toggleContentPin } from '../src/lib/content-pins'
 import type { AppConfig } from '../electron/env'
 
 let lib: string
@@ -35,6 +36,14 @@ function readStateRaw(): Record<string, unknown> {
 }
 
 describe('patchState 路由', () => {
+  it('patch contentPins 写当前学习库 .pins.json，不写入全局 state.json', () => {
+    const pins = toggleContentPin(createEmptyContentPins(), 'studyTopics', 'topic-a')
+    patchState({ contentPins: pins })
+    expect(loadContentPins(lib)).toEqual(pins)
+    expect(readStateRaw().contentPins).toBeUndefined()
+    expect(getCurrentState().contentPins).toEqual(pins)
+  })
+
   it('patch profile 写库内文件，state.json 不含 profile', () => {
     patchState({ profile: { name: '夜话', profile_text: 'p', preferred_topics: [] } })
     expect(loadProfile(lib).name).toBe('夜话')

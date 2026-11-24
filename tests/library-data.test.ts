@@ -15,7 +15,11 @@ import {
   loadBlogCache,
   saveBlogCache,
   migrateLibraryData,
+  contentPinsPathFor,
+  loadContentPins,
+  saveContentPins,
 } from '../electron/lib/library-data'
+import { createEmptyContentPins, toggleContentPin } from '../src/lib/content-pins'
 
 let lib: string
 let stateDir: string
@@ -23,6 +27,16 @@ let stateDir: string
 beforeEach(() => {
   lib = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lib-'))
   stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-state-'))
+})
+
+describe('content pins library data', () => {
+  it('returns empty pins for a new library and round-trips valid pins', () => {
+    expect(loadContentPins(lib)).toEqual(createEmptyContentPins())
+    const pins = toggleContentPin(createEmptyContentPins(), 'books', 'book-a')
+    saveContentPins(lib, pins)
+    expect(contentPinsPathFor(lib)).toContain('.pins.json')
+    expect(loadContentPins(lib)).toEqual(pins)
+  })
 })
 afterEach(() => {
   fs.rmSync(lib, { recursive: true, force: true })

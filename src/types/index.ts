@@ -161,6 +161,17 @@ export type NoteMeta = {
 /** 笔记书架条目；path 为库内相对路径（正斜杠），如 notes/foo.md */
 export type NoteEntry = { path: string; meta: NoteMeta; parseError?: boolean; coverUrl?: string; wordCount?: number }
 
+export type ContentPinScope = 'studyTopics' | 'writingFiles' | 'notes' | 'blogArticles' | 'books'
+export type ContentPins = {
+  version: 1
+  studyTopics: string[]
+  writingFiles: string[]
+  notes: string[]
+  blogArticles: string[]
+  books: string[]
+  order: Record<ContentPinScope, string[]>
+}
+
 export type AiNoteStage = 'reading' | 'round1' | 'round2' | 'curating' | 'writing'
 export type AiNoteProgress = { generationId: string; path: string; stage: AiNoteStage }
 export type AiNoteCandidate = { generationId: string; path: string; body: string }
@@ -642,6 +653,7 @@ export type BrowserShortcut = 'find' | 'closeFind'
 
 export type StateJson = {
   version: 1
+  contentPins?: ContentPins
   profile: Profile
   lastUsed: { difficulty: Difficulty; temperature: Temperature }
   groupInspirations: Record<string, NewTopic>

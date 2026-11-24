@@ -9,11 +9,14 @@ import {
   saveProfile,
   loadBlogCache,
   saveBlogCache,
+  loadContentPins,
+  saveContentPins,
   migrateLibraryData,
 } from '../lib/library-data'
 import { mergeNotepadClaims, pruneNotepadClaims, readNotepadClaims } from '../lib/notepad-claims'
 import { loadNotepadData, migrateNotepadData, saveNotepadData } from '../lib/notepad-data'
-import type { StateJson, Profile, AnthropicBlogCache, NotepadItem } from '@shared/index'
+import type { StateJson, Profile, AnthropicBlogCache, NotepadItem, ContentPins } from '@shared/index'
+import { createEmptyContentPins } from '../../src/lib/content-pins'
 
 function getStateFile(): string {
   return path.join(getStateDir(), 'state.json')
@@ -21,6 +24,7 @@ function getStateFile(): string {
 
 const DEFAULT: StateJson = {
   version: 1,
+  contentPins: createEmptyContentPins(),
   profile: { name: '', profile_text: '', preferred_topics: [] },
   lastUsed: { difficulty: 'mid', temperature: 0.7 },
   groupInspirations: {},
@@ -78,11 +82,12 @@ const DEFAULT: StateJson = {
   activeLlmConfigId: null,
 }
 
-/** 迁入学习库的三个 key：库内文件是真相源，state.json 不再持久化它们 */
+/** 库内文件是真相源，state.json 不再持久化这些字段 */
 const LIBRARY_KEYS = new Set([
   'profile',
   'anthropicBlogCache',
   'anthropicBlogLastSeenAt',
+  'contentPins',
 ])
 
 const NOTEPAD_KEYS = new Set(['notepadItems', 'notepadLog'])
@@ -126,6 +131,7 @@ function withLibraryData(base: StateJson): StateJson {
     profile: loadProfile(lib),
     anthropicBlogCache: cache,
     anthropicBlogLastSeenAt: lastSeenAt,
+    contentPins: loadContentPins(lib),
   }
 }
 
@@ -290,6 +296,9 @@ export function patchState(patch: Partial<StateJson>): void {
           ? (libraryPatch.anthropicBlogLastSeenAt as string | null)
           : cur.lastSeenAt
       )
+    }
+    if (libraryPatch.contentPins) {
+      saveContentPins(lib, libraryPatch.contentPins as ContentPins)
     }
   }
 }

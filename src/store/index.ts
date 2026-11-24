@@ -34,6 +34,8 @@ import { restoreArticlePanelMode } from '@/lib/article-panel-mode'
 import { normalizeBriefingSource } from '@/lib/briefing-source'
 import type { StudyTopicTab, StudyWorkspaceTab } from '@shared/index'
 import { buildFableUserPrompt, stripFrontmatter, studyArtifactKey } from '@/lib/study-artifacts'
+import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue } from '@/lib/content-pins'
+import type { ContentPins, ContentPinScope } from '@shared/index'
 
 export type AssistantSession = {
   contextId: string
@@ -450,6 +452,7 @@ type AppStore = {
   flushArticleCompanionScrollPosition: (filePath: string, blockIndex: number) => void
   flushBookScrollPosition: (filePath: string, blockIndex: number) => void
   writingOrder: Record<string, string[]>
+  contentPins: ContentPins
   writingExpandedGroups: Record<string, boolean>
   writingUIFontSize: BriefingFontSize
   writingCodeblockCollapsed: Record<string, string[]>
@@ -528,6 +531,8 @@ type AppStore = {
   appendWritingOrder: (dir: string, newPath: string) => void
   moveWritingNode: (args: { src: string; targetDir: string; index: number | null }) => Promise<void>
   writingRenamed: (oldPath: string, newPath: string) => void
+  toggleContentPin: (scope: ContentPinScope, key: string) => Promise<void>
+  reorderContentPins: (scope: ContentPinScope, orderedKeys: string[]) => Promise<void>
 
   // 右栏统一：文章旁注面板模式（导读/对照/浏览器）+ 对照槽
   articlePanelMode: Record<'anthropic' | 'book', ArticlePanelMode>
@@ -547,6 +552,27 @@ type AppStore = {
 }
 
 let wildcardRequestId = 0
+let contentPinWriteQueue: Promise<void> = Promise.resolve()
+let contentPinRevision = 0
+let lastConfirmedContentPins = createEmptyContentPins()
+
+function updateContentPins(get: () => AppStore, set: (partial: Partial<AppStore>) => void, next: ContentPins): Promise<void> {
+  const revision = ++contentPinRevision
+  set({ contentPins: next })
+  const write = async () => {
+    try {
+      await ipc.patchState({ contentPins: next } as Partial<StateJson>)
+      lastConfirmedContentPins = next
+    } catch {
+      if (revision === contentPinRevision) {
+        set({ contentPins: lastConfirmedContentPins })
+        get().showToast('置顶保存失败，已恢复操作前状态，请重试')
+      }
+    }
+  }
+  contentPinWriteQueue = contentPinWriteQueue.then(write)
+  return contentPinWriteQueue
+}
 
 // selectWritingFile 的单调序号：并发/交错的文件选中后写先赢时，丢弃过期的
 // writingRead 结果（rules general §7）。
@@ -761,6 +787,7 @@ export const useStore = create<AppStore>((set, get) => ({
   writingCompanionScrollMemory: null,
   articleCompanionScrollMemory: null,
   writingOrder: {},
+  contentPins: createEmptyContentPins(),
   writingExpandedGroups: {},
   writingUIFontSize: 'base',
   writingCodeblockCollapsed: {},
@@ -780,7 +807,9 @@ export const useStore = create<AppStore>((set, get) => ({
     const [state, library, unsaved, groupsData] = await Promise.all([
       ipc.getState(), ipc.scanLibrary(), ipc.loadSessions(), ipc.loadGroups()
     ])
+    lastConfirmedContentPins = normalizeContentPins(state.contentPins)
     set({
+      contentPins: lastConfirmedContentPins,
       profile: state.profile,
       lastUsed: state.lastUsed ?? { difficulty: 'mid', temperature: 0.7 },
       groupInspirations: state.groupInspirations ?? {},
@@ -2986,6 +3015,8 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ writingOrder: next, writingExpandedGroups: nextExp })
     ipc.patchState({ writingOrder: next, writingExpandedGroups: nextExp } as Partial<StateJson>)
   },
+  toggleContentPin: (scope, key) => updateContentPins(get, set, toggleContentPinValue(get().contentPins, scope, key)),
+  reorderContentPins: (scope, orderedKeys) => updateContentPins(get, set, reorderContentPinsValue(get().contentPins, scope, orderedKeys)),
 
   loadWritingTree: async () => {
     const r = await ipc.writingScanTree()

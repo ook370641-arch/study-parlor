@@ -2,7 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { safeReadJson, safeWriteJson } from './safe-json'
-import type { Profile, AnthropicBlogCache } from '@shared/index'
+import type { Profile, AnthropicBlogCache, ContentPins } from '@shared/index'
+import { normalizeContentPins } from '../../src/lib/content-pins'
 
 export const DEFAULT_PROFILE: Profile = { name: '', profile_text: '', preferred_topics: [] }
 
@@ -20,6 +21,17 @@ export function profilePathFor(lib: string): string {
 }
 export function blogCachePathFor(lib: string): string {
   return path.join(lib, 'Anthropic博客', '.cache.json')
+}
+export function contentPinsPathFor(lib: string): string {
+  return path.join(lib, '.pins.json')
+}
+
+export function loadContentPins(lib: string): ContentPins {
+  return normalizeContentPins(safeReadJson(contentPinsPathFor(lib), { fallback: {} }))
+}
+
+export function saveContentPins(lib: string, pins: ContentPins): void {
+  safeWriteJson(contentPinsPathFor(lib), normalizeContentPins(pins))
 }
 
 export function loadProfile(lib: string): Profile {
