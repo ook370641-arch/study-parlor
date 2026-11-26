@@ -1576,6 +1576,7 @@ export const useStore = create<AppStore>((set, get) => ({
       get().showToast(err instanceof Error ? err.message : '删除失败')
       return
     }
+    void updateContentPins(get, set, removeContentPinKey(get().contentPins, 'books', dir))
     deletedBookScrollDirs.add(dir)
     // 该书目录下的章节对照映射一并失效，避免书架里再次出现同名书/旧章节时错配
     const prevCompanionMap = get().articleCompanionMap

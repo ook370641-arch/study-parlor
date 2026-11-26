@@ -49,4 +49,11 @@ describe('content pins store', () => {
     await useStore.getState().writingDeleted(newPath)
     expect(useStore.getState().contentPins.writingFiles).not.toContain(newPath)
   })
+
+  it('removes a book pin after the book is deleted', async () => {
+    const dir = `book-delete-${Date.now()}`
+    await useStore.getState().toggleContentPin('books', dir)
+    await useStore.getState().removeBook(dir)
+    expect(useStore.getState().contentPins.books).not.toContain(dir)
+  })
 })

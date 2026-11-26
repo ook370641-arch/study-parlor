@@ -9,6 +9,7 @@ vi.mock('@/components/Tooltip', () => ({ Tooltip: ({ children }: { children: Rea
 
 import { BookListColumn } from '@/components/books/BookListColumn'
 import { useStore } from '@/store'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 beforeEach(() => {
   cleanup()
@@ -32,6 +33,7 @@ beforeEach(() => {
     activeChapter: null,
     booksLastChapter: null,
     booksOrder: [],
+    contentPins: createEmptyContentPins(),
     notesList: [],
     selectBook: vi.fn(),
     selectChapter: vi.fn(),
@@ -60,18 +62,26 @@ describe('BookListColumn 书籍条目', () => {
     expect(screen.queryByTestId('book-cover-1')).not.toBeInTheDocument()
   })
 
-  it('当前书显示垃圾桶图标并保留原删除行为', () => {
+  it('当前书通过右键菜单保留原删除行为', () => {
     const onRequestDelete = vi.fn()
     render(<BookListColumn theme="academic" onRequestDelete={onRequestDelete} />)
 
-    const button = screen.getByTestId('book-delete-0')
-    expect(button.querySelector('svg')).not.toBeNull()
-    expect(button).not.toHaveTextContent('删除')
-
-    fireEvent.click(button)
+    fireEvent.contextMenu(screen.getByTestId('book-card-0'))
+    fireEvent.click(screen.getByTestId('book-context-delete'))
     expect(onRequestDelete).toHaveBeenCalledWith('book-a', 'Book A')
     expect(useStore.getState().selectBook).not.toHaveBeenCalled()
   })
+
+  it('lifts pinned books into a global section and reveals pin only on hover/focus', () => {
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'books', 'book-a') })
+    render(<BookListColumn theme="academic" />)
+    expect(screen.getByTestId('pinned-section-books')).toBeVisible()
+    expect(screen.getAllByTestId('book-card-0')).toHaveLength(1)
+    expect(screen.getByTestId('pin-book-book-a')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+    fireEvent.click(screen.getByTestId('pin-book-book-a'))
+    expect(useStore.getState().selectBook).not.toHaveBeenCalled()
+  })
+
 
   it('无全书导读时提供按钮，点击只生成导读且不触发选书', () => {
     render(<BookListColumn theme="academic" />)

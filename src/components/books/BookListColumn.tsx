@@ -5,6 +5,10 @@ import { ipc } from '@/lib/ipc'
 import { Tooltip } from '@/components/Tooltip'
 import { noteChapter } from '@/lib/notes-list'
 import type { BookTocItem, BriefingTheme } from '@shared/index'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinToggleButton } from '@/components/PinToggleButton'
+import { ItemActionMenu } from '@/components/ItemActionMenu'
+import { globalPinnedItems, moveOrderedKey, normalItems } from '@/lib/content-pins'
 
 interface Props {
   theme: BriefingTheme
@@ -22,6 +26,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const books = useStore((s) => s.booksList)
   const booksOrder = useStore((s) => s.booksOrder)
+  const contentPins = useStore((s) => s.contentPins)
   const previousBooks = useRef(books)
   const loading = useStore((s) => s.booksLoading)
   const importing = useStore((s) => s.booksImporting)
@@ -54,6 +59,8 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
       return a.index - b.index
     })
     .map(({ book }) => book)
+  const pinnedBooks = globalPinnedItems(orderedBooks, contentPins, 'books', book => book.dir)
+  const normalBooks = normalItems(orderedBooks, contentPins, 'books', book => book.dir)
 
   const cancelPress = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current)
@@ -114,22 +121,13 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
     }
   }, [books, activeDir, expandedOverrides, showToast])
 
-  return (
-    <div data-testid="book-list-column" className="flex flex-col h-full min-h-0">
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-2">
-        {loading && books.length === 0 && (
-          <div className={`text-xs px-2 py-4 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>加载中…</div>
-        )}
-        {!loading && books.length === 0 && (
-          <div className={`text-xs px-2 py-4 leading-relaxed ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
-            还没有书籍，点击下方导入 PDF 或 Markdown 文档序列。
-          </div>
-        )}
-        {orderedBooks.map((b, i) => {
+  const renderBooks = (items: typeof orderedBooks) => items.map(b => {
+          const i = orderedBooks.findIndex(book => book.dir === b.dir)
           const active = activeDir === b.dir
           const expanded = expandedOverrides[b.dir] ?? active
           const chapters = active ? toc : chapterLists[b.dir] ?? []
           return (
+            <ItemActionMenu key={b.dir} mode="contextmenu" items={onRequestDelete ? [{ label: '从书架移除', testId: 'book-context-delete', danger: true, onSelect: () => onRequestDelete(b.dir, b.title) }] : []}>
             <div key={b.dir} className="relative group">
               <div
                 data-testid={`book-drop-${i}`}
@@ -160,7 +158,18 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   setDropTarget(null)
                   cancelPress()
                   if (!src || src === b.dir) return
-                  reorderBook({ src, target: b.dir, position, siblings: orderedBooks.map(book => book.dir) })
+                  const sourcePinned = contentPins.books.includes(src)
+                  const targetPinned = contentPins.books.includes(b.dir)
+                  if (sourcePinned !== targetPinned) {
+                    showToast('置顶项与普通项分区排序，请先用图钉改变状态')
+                    return
+                  }
+                  if (targetPinned) {
+                    const keys = moveOrderedKey(pinnedBooks.map(book => book.dir), src, b.dir, position)
+                    void useStore.getState().reorderContentPins('books', keys)
+                  } else {
+                    reorderBook({ src, target: b.dir, position, siblings: orderedBooks.map(book => book.dir) })
+                  }
                 }}
               >
               <button
@@ -263,24 +272,13 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   <path strokeLinecap="round" strokeLinejoin="round" d="m7 4 6 6-6 6" />
                 </svg>
               </button>
-              {active && onRequestDelete && (
-                <button
-                  type="button"
-                  data-testid={`book-delete-${i}`}
-                  title="从书架移除"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onRequestDelete(b.dir, b.title)
-                  }}
-                  className={`absolute top-1.5 right-1.5 px-1 text-[10px] rounded transition-opacity ${
-                    isAcademic ? 'text-parchment/40 hover:text-wine' : 'text-[#6b5d52]/60 hover:text-[#8a3a3a]'
-                  }`}
-                >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" />
-                  </svg>
-                </button>
-              )}
+              <PinToggleButton
+                testId={`pin-book-${b.dir}`}
+                title={b.title}
+                pinned={contentPins.books.includes(b.dir)}
+                onToggle={() => { void useStore.getState().toggleContentPin('books', b.dir) }}
+                className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+              />
               </div>
               {expanded && (
                 <div data-testid="book-chapter-list" className={`ml-2 mr-1 mt-1 overflow-hidden rounded-md border ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/25'}`}>
@@ -360,8 +358,25 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                 </div>
               )}
             </div>
+            </ItemActionMenu>
           )
-        })}
+        })
+
+  return (
+    <div data-testid="book-list-column" className="flex flex-col h-full min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-2">
+        {loading && books.length === 0 && (
+          <div className={`text-xs px-2 py-4 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>加载中…</div>
+        )}
+        {!loading && books.length === 0 && (
+          <div className={`text-xs px-2 py-4 leading-relaxed ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
+            还没有书籍，点击下方导入 PDF 或 Markdown 文档序列。
+          </div>
+        )}
+        <PinnedSection scope="books" count={pinnedBooks.length}>
+          <div className="space-y-2">{renderBooks(pinnedBooks)}</div>
+        </PinnedSection>
+        <div className="space-y-2">{renderBooks(normalBooks)}</div>
       </div>
       <div className={`p-2 border-t shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <button
