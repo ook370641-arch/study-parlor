@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { WritingTreeNode } from '@shared/index'
-import { buildWritingWallGroups } from '@/lib/writing-wall'
+import { buildWritingPinnedFiles, buildWritingWallGroups } from '@/lib/writing-wall'
 import { WritingWall } from '@/components/writing/WritingWall'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 vi.mock('@/lib/ipc', () => ({ ipc: { writingDelete: vi.fn(), patchState: vi.fn() } }))
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   useStore.setState({
     writingTree: { writing: nestedTree, repository: [] },
     writingOrder: {},
+    contentPins: createEmptyContentPins(),
     writingUIFontSize: 'base',
     writingWallViewMode: { writing: 'card', repository: 'card' },
     selectWritingFile: vi.fn(),
@@ -46,7 +48,35 @@ describe('buildWritingWallGroups', () => {
   })
 })
 
+describe('writing pinned files', () => {
+  it('lifts pinned files across directories and removes them from normal groups', () => {
+    let pins = createEmptyContentPins()
+    pins = toggleContentPin(pins, 'writingFiles', 'writing/研究/访谈/短.md')
+    pins = toggleContentPin(pins, 'writingFiles', 'writing/根.md')
+    expect(buildWritingPinnedFiles(nestedTree, 'default', {}, pins).map(file => file.path)).toEqual(['writing/研究/访谈/短.md', 'writing/根.md'])
+    const groups = buildWritingWallGroups(nestedTree, 'default', {}, pins)
+    expect(groups[0].children[0].files.map(file => file.path)).toEqual(['writing/研究/访谈/长.md'])
+    expect(groups.some(group => group.files.some(file => file.path === 'writing/根.md'))).toBe(false)
+  })
+})
+
 describe('WritingWall', () => {
+  it('shows a global pinned section and only offers pin actions to md/html files', () => {
+    useStore.setState({
+      writingTree: { writing: [
+        { kind: 'file', name: '根.md', path: 'writing/根.md' },
+        { kind: 'file', name: '网页.html', path: 'writing/网页.html' },
+        { kind: 'file', name: '资料.pdf', path: 'writing/资料.pdf' },
+      ], repository: [] },
+      contentPins: toggleContentPin(createEmptyContentPins(), 'writingFiles', 'writing/根.md'),
+    } as any)
+    render(<WritingWall root="writing" />)
+    expect(screen.getByTestId('pinned-section-writingFiles')).toBeVisible()
+    expect(screen.getAllByTestId('writing-wall-row-writing/根.md')).toHaveLength(1)
+    expect(screen.getByTestId('pin-writing-wall-writing/网页.html')).toBeInTheDocument()
+    expect(screen.queryByTestId('pin-writing-wall-writing/资料.pdf')).not.toBeInTheDocument()
+  })
+
   it('文章固定使用列表，没有卡片切换或封面生成入口', () => {
     render(<WritingWall root="writing" />)
     expect(screen.getByTestId('writing-wall-row-writing/根.md')).toBeInTheDocument()

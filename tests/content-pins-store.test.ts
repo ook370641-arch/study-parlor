@@ -38,4 +38,15 @@ describe('content pins store', () => {
     expect(useStore.getState().contentPins).toEqual(confirmed)
     expect(useStore.getState().toast?.message).toContain('置顶保存失败')
   })
+
+  it('migrates writing pin keys on rename and removes them after delete', async () => {
+    const oldPath = `writing/old-${Date.now()}.md`
+    const newPath = `writing/new-${Date.now()}.md`
+    await useStore.getState().toggleContentPin('writingFiles', oldPath)
+    await useStore.getState().writingRenamed(oldPath, newPath)
+    expect(useStore.getState().contentPins.writingFiles).toContain(newPath)
+    expect(useStore.getState().contentPins.writingFiles).not.toContain(oldPath)
+    await useStore.getState().writingDeleted(newPath)
+    expect(useStore.getState().contentPins.writingFiles).not.toContain(newPath)
+  })
 })

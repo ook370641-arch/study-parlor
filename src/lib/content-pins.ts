@@ -105,3 +105,11 @@ export function renameContentPinPathPrefix(pins: ContentPins, scope: ContentPinS
   next.order[scope] = next.order[scope].map(key => renameKey(key, oldPrefix, newPrefix))
   return normalizeContentPins(next)
 }
+
+export function removeContentPinPathPrefix(pins: ContentPins, scope: ContentPinScope, prefix: string): ContentPins {
+  const next = normalizeContentPins(pins)
+  const keep = (key: string) => key !== prefix && !key.startsWith(prefix + '/')
+  next[scope] = next[scope].filter(keep)
+  next.order[scope] = next.order[scope].filter(keep)
+  return next
+}

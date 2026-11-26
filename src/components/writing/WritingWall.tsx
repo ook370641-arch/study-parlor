@@ -5,9 +5,13 @@ import { AlbumGroupSection } from '@/components/album-wall/AlbumGroupSection'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
-import { buildWritingWallGroups, type WritingWallGroup, type WritingWallSort } from '@/lib/writing-wall'
+import { buildWritingPinnedFiles, buildWritingWallGroups, type WritingWallGroup, type WritingWallSort } from '@/lib/writing-wall'
 import { displayWritingName } from '@/lib/writing-tree-utils'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinToggleButton } from '@/components/PinToggleButton'
+import { canPinWritingPath } from '@/lib/content-pins'
+import { PinnedWritingFileDnd } from './PinnedWritingFileDnd'
 
 const COVER_COLORS = ['#956243', '#516b62', '#80617e', '#8b794a', '#536b87', '#8a554f']
 
@@ -23,6 +27,7 @@ function groupFileCount(group: WritingWallGroup): number {
 export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; theme?: BriefingTheme }) {
   const tree = useStore(state => state.writingTree)
   const writingOrder = useStore(state => state.writingOrder)
+  const contentPins = useStore(state => state.contentPins)
   const selectWritingFile = useStore(state => state.selectWritingFile)
   const loadWritingTree = useStore(state => state.loadWritingTree)
   const showToast = useStore(state => state.showToast)
@@ -32,7 +37,8 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
   const [pendingDelete, setPendingDelete] = useState<WritingTreeNode | null>(null)
   const [deleting, setDeleting] = useState(false)
   const sort = sortByRoot[root]
-  const groups = useMemo(() => buildWritingWallGroups(tree?.[root] ?? [], sort, writingOrder), [tree, root, sort, writingOrder])
+  const groups = useMemo(() => buildWritingWallGroups(tree?.[root] ?? [], sort, writingOrder, contentPins), [tree, root, sort, writingOrder, contentPins])
+  const pinnedFiles = useMemo(() => buildWritingPinnedFiles(tree?.[root] ?? [], sort, writingOrder, contentPins), [tree, root, sort, writingOrder, contentPins])
   const uiSize = WRITING_UI_STYLES[writingUISize]
   const isAcademic = theme !== 'newspaper'
   const label = root === 'writing' ? '文章' : '仓库'
@@ -46,11 +52,45 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
         showToast(result.message)
         return
       }
+      useStore.getState().writingDeleted(pendingDelete.path)
       setPendingDelete(null)
       await loadWritingTree()
     } finally {
       setDeleting(false)
     }
+  }
+
+  const renderFile = (file: WritingTreeNode, pinnedView = false) => {
+    const title = displayWritingName(file)
+    const extension = file.name.includes('.') ? file.name.split('.').pop()?.toUpperCase() : ''
+    const origin = file.path.split('/').slice(1, -1).pop() || '未分组'
+    const row = (
+      <div key={file.path} data-testid={`writing-wall-row-${file.path}`} className={`group/file flex min-h-[4.5em] items-center gap-3 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}>
+        <button type="button" data-testid={`writing-wall-open-${file.path}`} onClick={() => { void selectWritingFile(file.path) }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          {(file.coverUrl || extension !== 'MD') && (
+            <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-parchment/10 text-[0.75em] text-white/65" style={{ background: `linear-gradient(135deg, ${coverColor(file.path)}99, ${coverColor(file.path)}22 58%, #1a120d)` }}>
+              {extension === 'MD' ? label : extension}
+              {file.coverUrl && <img src={file.coverUrl} alt={`${file.name} 封面`} className="absolute inset-0 h-full w-full object-cover" />}
+            </span>
+          )}
+          <span className="min-w-0">
+            <span className={`block truncate font-serif text-[1em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{title}</span>
+            {pinnedView && <span className="mt-0.5 block text-[0.7em] opacity-40">{origin}</span>}
+          </span>
+        </button>
+        <span data-testid={`writing-wall-word-count-${file.path}`} className="w-20 shrink-0 text-right text-[0.75em] opacity-45">{typeof file.wordCount === 'number' ? `${file.wordCount.toLocaleString('zh-CN')} 字` : extension}</span>
+        <span className="hidden w-20 shrink-0 text-right text-[0.75em] opacity-35 md:block">{file.mtimeMs ? new Date(file.mtimeMs).toLocaleDateString('zh-CN') : '—'}</span>
+        {canPinWritingPath(file.path) && <PinToggleButton
+          testId={`pin-writing-wall-${file.path}`}
+          title={title}
+          pinned={contentPins.writingFiles.includes(file.path)}
+          onToggle={() => { void useStore.getState().toggleContentPin('writingFiles', file.path) }}
+          className="opacity-0 group-hover/file:opacity-100 group-focus-within/file:opacity-100 aria-pressed:opacity-100"
+        />}
+        <button type="button" data-testid={`writing-wall-delete-${file.path}`} title="删除文章" aria-label={`删除${title}`} onClick={() => setPendingDelete(file)} className="w-8 shrink-0 text-[0.9em] text-red-400/45 hover:text-red-400">🗑</button>
+      </div>
+    )
+    return pinnedView ? <PinnedWritingFileDnd key={file.path} file={file} orderedFiles={pinnedFiles}>{row}</PinnedWritingFileDnd> : row
   }
 
   const renderGroup = (group: WritingWallGroup, depth = 0): ReactNode => {
@@ -68,28 +108,7 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
       >
         {group.files.length > 0 && (
           <div data-testid={`writing-wall-list-${group.key}`} data-order={group.files.map(file => file.path).join(',')} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-            {group.files.map(file => {
-              const title = displayWritingName(file)
-              const extension = file.name.includes('.') ? file.name.split('.').pop()?.toUpperCase() : ''
-              return (
-                <div key={file.path} data-testid={`writing-wall-row-${file.path}`} className={`flex min-h-[4.5em] items-center gap-3 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}>
-                  <button type="button" data-testid={`writing-wall-open-${file.path}`} onClick={() => { void selectWritingFile(file.path) }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                    {(file.coverUrl || extension !== 'MD') && (
-                      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-parchment/10 text-[0.75em] text-white/65" style={{ background: `linear-gradient(135deg, ${coverColor(file.path)}99, ${coverColor(file.path)}22 58%, #1a120d)` }}>
-                        {extension === 'MD' ? label : extension}
-                        {file.coverUrl && <img src={file.coverUrl} alt={`${file.name} 封面`} className="absolute inset-0 h-full w-full object-cover" />}
-                      </span>
-                    )}
-                    <span className="min-w-0">
-                      <span className={`block truncate font-serif text-[1em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{title}</span>
-                    </span>
-                  </button>
-                  <span data-testid={`writing-wall-word-count-${file.path}`} className="w-20 shrink-0 text-right text-[0.75em] opacity-45">{typeof file.wordCount === 'number' ? `${file.wordCount.toLocaleString('zh-CN')} 字` : extension}</span>
-                  <span className="hidden w-20 shrink-0 text-right text-[0.75em] opacity-35 md:block">{file.mtimeMs ? new Date(file.mtimeMs).toLocaleDateString('zh-CN') : '—'}</span>
-                  <button type="button" data-testid={`writing-wall-delete-${file.path}`} title="删除文章" aria-label={`删除${title}`} onClick={() => setPendingDelete(file)} className="w-8 shrink-0 text-[0.9em] text-red-400/45 hover:text-red-400">🗑</button>
-                </div>
-              )
-            })}
+            {group.files.map(file => renderFile(file))}
           </div>
         )}
         {group.children.length > 0 && (
@@ -110,7 +129,7 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
       toolbar={
         <div data-testid={`writing-wall-toolbar-${root}`} className="flex items-center gap-2 pb-5 pt-10">
           <span className="font-serif text-[1.1em]">{label}专辑墙</span>
-          <span className="text-[0.833em] opacity-45">{groups.reduce((total, group) => total + groupFileCount(group), 0)} 篇</span>
+          <span className="text-[0.833em] opacity-45">{groups.reduce((total, group) => total + groupFileCount(group), 0) + pinnedFiles.length} 篇</span>
           <span className="flex-1" />
           <select
             data-testid={`writing-wall-sort-${root}`}
@@ -128,13 +147,18 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
     >
       {tree === null ? (
         <div className="flex h-[calc(100%-3rem)] items-center justify-center text-[1em] opacity-40">正在整理专辑…</div>
-      ) : groups.length === 0 ? (
+      ) : groups.length === 0 && pinnedFiles.length === 0 ? (
         <div data-testid={`writing-wall-empty-${root}`} className="flex h-[calc(100%-3rem)] items-center justify-center px-6 text-center text-[1em] opacity-40">
           {root === 'writing' ? '还没有文章，点左侧 ＋ 新建第一篇' : '仓库还空着，点左侧导入或新建'}
         </div>
       ) : (
+        <div>
+          <PinnedSection scope="writingFiles" count={pinnedFiles.length}>
+            <div>{pinnedFiles.map(file => renderFile(file, true))}</div>
+          </PinnedSection>
         <div className="space-y-7">
           {groups.map(group => renderGroup(group))}
+        </div>
         </div>
       )}
       <ConfirmDialog

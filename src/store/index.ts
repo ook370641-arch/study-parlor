@@ -34,7 +34,7 @@ import { restoreArticlePanelMode } from '@/lib/article-panel-mode'
 import { normalizeBriefingSource } from '@/lib/briefing-source'
 import type { StudyTopicTab, StudyWorkspaceTab } from '@shared/index'
 import { buildFableUserPrompt, stripFrontmatter, studyArtifactKey } from '@/lib/study-artifacts'
-import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue } from '@/lib/content-pins'
+import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue, renameContentPinPathPrefix, removeContentPinPathPrefix } from '@/lib/content-pins'
 import type { ContentPins, ContentPinScope } from '@shared/index'
 
 export type AssistantSession = {
@@ -531,6 +531,7 @@ type AppStore = {
   appendWritingOrder: (dir: string, newPath: string) => void
   moveWritingNode: (args: { src: string; targetDir: string; index: number | null }) => Promise<void>
   writingRenamed: (oldPath: string, newPath: string) => void
+  writingDeleted: (path: string) => void
   toggleContentPin: (scope: ContentPinScope, key: string) => Promise<void>
   reorderContentPins: (scope: ContentPinScope, orderedKeys: string[]) => Promise<void>
 
@@ -2987,6 +2988,7 @@ export const useStore = create<AppStore>((set, get) => ({
   moveWritingNode: async ({ src, targetDir, index }) => {
     const r = await ipc.writingMove({ path: src, targetDir })
     if (!r.ok) { set({ writingError: r.message }); return }
+    void updateContentPins(get, set, renameContentPinPathPrefix(get().contentPins, 'writingFiles', src, r.value.path))
     await get().loadWritingTree()
     if (index === null) return
     const siblings = childrenPathsOf(get().writingTree, targetDir, get().writingOrder[targetDir])
@@ -3012,8 +3014,12 @@ export const useStore = create<AppStore>((set, get) => ({
       const nk = k === oldPath ? newPath : k.startsWith(oldPath + '/') ? newPath + k.slice(oldPath.length) : k
       nextExp[nk] = v
     }
+    updateContentPins(get, set, renameContentPinPathPrefix(get().contentPins, 'writingFiles', oldPath, newPath))
     set({ writingOrder: next, writingExpandedGroups: nextExp })
     ipc.patchState({ writingOrder: next, writingExpandedGroups: nextExp } as Partial<StateJson>)
+  },
+  writingDeleted: (path) => {
+    void updateContentPins(get, set, removeContentPinPathPrefix(get().contentPins, 'writingFiles', path))
   },
   toggleContentPin: (scope, key) => updateContentPins(get, set, toggleContentPinValue(get().contentPins, scope, key)),
   reorderContentPins: (scope, orderedKeys) => updateContentPins(get, set, reorderContentPinsValue(get().contentPins, scope, orderedKeys)),

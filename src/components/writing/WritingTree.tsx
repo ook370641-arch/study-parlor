@@ -6,6 +6,12 @@ import type { WritingTreeNode, WritingRoot } from '@shared/index'
 import { PromptDialog } from './PromptDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InlineNameInput } from './InlineNameInput'
+import { PinToggleButton } from '@/components/PinToggleButton'
+import { ItemActionMenu } from '@/components/ItemActionMenu'
+import { PinnedSection } from '@/components/PinnedSection'
+import { buildWritingPinnedFiles } from '@/lib/writing-wall'
+import { canPinWritingPath } from '@/lib/content-pins'
+import { PinnedWritingFileDnd } from './PinnedWritingFileDnd'
 
 interface PromptState {
   title: string
@@ -13,7 +19,7 @@ interface PromptState {
   onSubmit: (value: string) => void
 }
 
-function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academic', inlineNew, onStartInlineNew, onInlineNewChange, onInlineNewSubmit, onInlineNewCancel, onPickFile }: {
+function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academic', inlineNew, onStartInlineNew, onInlineNewChange, onInlineNewSubmit, onInlineNewCancel, onPickFile, pinnedView = false }: {
   node: WritingTreeNode; depth: number; root: WritingRoot; parentDir: string; siblingPaths: string[];
   theme?: 'academic' | 'newspaper'
   inlineNew: { root: WritingRoot; dir: string; value: string; error?: string } | null
@@ -23,6 +29,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   onInlineNewCancel: () => void
   // 挑选模式（博客对照挑选器）：提供后文件点击走 onPickFile，且隐藏行内操作按钮
   onPickFile?: (path: string) => void
+  pinnedView?: boolean
 }) {
   const isAcademic = theme !== 'newspaper'
   const selectedPath = useStore(s => s.writingFile?.path)
@@ -36,6 +43,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   const reorderWritingSibling = useStore(s => s.reorderWritingSibling)
   const moveWritingNode = useStore(s => s.moveWritingNode)
   const writingRenamed = useStore(s => s.writingRenamed)
+  const contentPins = useStore(s => s.contentPins)
 
   const [dragOver, setDragOver] = useState(false)
   const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null)
@@ -46,6 +54,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   // 避免 companionFile 残留导致灰色框「长存」。
   const isCompanion = assistantOpen && panelMode === 'companion' && companionPath === node.path && !isSelected
   const isDir = node.kind === 'dir'
+  const pinned = contentPins.writingFiles.includes(node.path)
 
   // 展开/收起持久化：显式记录优先；无记录时默认——writing 顶层展开、其余收起（仓库默认全收起）
   const expanded = useStore(s => s.writingExpandedGroups)
@@ -116,7 +125,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           ${dropPos === 'after' ? 'border-b-2 border-ember' : ''}`}
         style={{ fontSize: 'var(--writing-ui-size)', paddingLeft: `${depth * 16 + 8}px` }}
         onClick={handleClick}
-        draggable
+        draggable={!pinnedView}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/writing-path', node.path)
         }}
@@ -179,18 +188,17 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
             <span className="truncate block">{displayWritingName(node)}</span>
           )}
         </div>
+        {pinnedView && <span className="shrink-0 text-[0.7em] opacity-40">{node.path.split('/').slice(1, -1).pop() || '未分组'}</span>}
         {/* 挑选模式下隐藏行内操作（重命名/新建/删除）：挑选器只做挑选，避免对照流程里误操作 */}
         {!onPickFile && (
         <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            data-testid="writing-node-rename"
-            data-path={node.path}
-            title="重命名"
-            className={`px-1 text-xs ${isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'}`}
-            onClick={(e) => { e.stopPropagation(); setEditing(true) }}
-          >
-            ✎
-          </button>
+          {canPinWritingPath(node.path) && <PinToggleButton
+            testId={`pin-writing-tree-${node.path}`}
+            title={displayWritingName(node)}
+            pinned={pinned}
+            onToggle={() => { void useStore.getState().toggleContentPin('writingFiles', node.path) }}
+            className="aria-pressed:opacity-100"
+          />}
           {isDir && (
             <>
               <button
@@ -213,22 +221,22 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
               </button>
             </>
           )}
-          <button
-            data-testid="writing-node-delete"
-            data-path={node.path}
-            title={isDir ? '解散分组' : '删除文章'}
-            className={`px-1 text-xs ${isAcademic ? 'text-parchment/50 hover:text-red-400' : 'text-[#6b5d52] hover:text-red-600'}`}
-            onClick={(e) => { e.stopPropagation(); setConfirmingDelete(true) }}
-          >
-            🗑
-          </button>
+          <ItemActionMenu
+            mode="click"
+            testId="writing-node-more"
+            label={isDir ? '分组更多操作' : '文件更多操作'}
+            items={[
+              { label: '重命名', testId: 'writing-node-rename', onSelect: () => setEditing(true) },
+              { label: isDir ? '解散分组' : '删除文章', testId: 'writing-node-delete', danger: true, onSelect: () => setConfirmingDelete(true) },
+            ]}
+          ><span>⋯</span></ItemActionMenu>
         </div>
         )}
       </div>
 
       {isDir && open && (() => {
         const children = node.children ?? []
-        const sorted = sortNodesByOrder(children, writingOrder[node.path])
+        const sorted = sortNodesByOrder(children, writingOrder[node.path]).filter(child => onPickFile || !contentPins.writingFiles.includes(child.path))
         const here = inlineNew != null && inlineNew.root === root && inlineNew.dir === node.path.slice(root.length + 1)
         const renderChild = (child: WritingTreeNode) => (
           <TreeNode key={child.path} node={child} depth={depth + 1} root={root} parentDir={node.path} siblingPaths={sorted.map(n => n.path)} theme={theme}
@@ -277,7 +285,10 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           setConfirmingDelete(false)
           void (async () => {
             const r = await ipc.writingDelete({ path: node.path })
-            if (r.ok) await loadWritingTree()
+            if (r.ok) {
+              useStore.getState().writingDeleted(node.path)
+              await loadWritingTree()
+            }
           })()
         }}
       >
@@ -304,11 +315,13 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
   const isAcademic = theme !== 'newspaper'
   const tree = useStore(s => s.writingTree)
   const writingOrder = useStore(s => s.writingOrder)
+  const contentPins = useStore(s => s.contentPins)
   const moveWritingNode = useStore(s => s.moveWritingNode)
   const loadWritingTree = useStore(s => s.loadWritingTree)
   const [endDrop, setEndDrop] = useState(false)
   const nodes = tree?.[root] ?? []
-  const sorted = sortNodesByOrder(nodes, writingOrder[root])
+  const sorted = sortNodesByOrder(nodes, writingOrder[root]).filter(node => onPickFile || !contentPins.writingFiles.includes(node.path))
+  const pinnedFiles = onPickFile ? [] : buildWritingPinnedFiles(nodes, 'default', writingOrder, contentPins)
   const here = inlineNew != null && inlineNew.root === root && inlineNew.dir === ''
 
   const renderChild = (n: WritingTreeNode) => (
@@ -316,10 +329,23 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
       inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel} onPickFile={onPickFile} />
   )
 
+  const pinnedSection = pinnedFiles.length > 0 ? (
+    <PinnedSection scope="writingFiles" count={pinnedFiles.length}>
+      <div>{pinnedFiles.map(file => (
+        <PinnedWritingFileDnd key={file.path} file={file} orderedFiles={pinnedFiles}>
+          <TreeNode node={file} depth={0} root={root} parentDir={root} siblingPaths={sorted.map(x => x.path)} theme={theme}
+            inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel}
+            pinnedView />
+        </PinnedWritingFileDnd>
+      ))}</div>
+    </PinnedSection>
+  ) : null
+
   if (here) {
     const idx = sortedInsertIndexForFile(nodes, writingOrder[root], inlineNew.value)
     return (
       <div className="py-1 min-h-[120px]">
+        {pinnedSection}
         {sorted.slice(0, idx).map(renderChild)}
         <InlineNameInput
           key="__inline_new__"
@@ -336,7 +362,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
     )
   }
 
-  if (sorted.length === 0) {
+  if (sorted.length === 0 && pinnedFiles.length === 0) {
     return (
       <div className={`px-3 py-4 text-xs text-center ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]/60'}`}>
         {root === 'writing' ? '还没有文章，点击上方 ＋ 新建' : '还没有文件，点击上方 ＋ 新建或 ⬆ 导入'}
@@ -366,6 +392,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
         await moveWritingNode({ src, targetDir: root, index: null })
       }}
     >
+      {pinnedSection}
       {sorted.map(renderChild)}
       {endDrop && <div data-testid="writing-drop-line" className="mx-2 border-t-2 border-ember pointer-events-none" />}
     </div>
