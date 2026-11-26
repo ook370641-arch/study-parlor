@@ -1,6 +1,6 @@
 ---
-status: planned
-note: 按用户确认的最终 Visual 交互实施
+status: historical
+note: 2026-11-26 已完成实施
 ---
 
 # 四来源全局置顶 Implementation Plan

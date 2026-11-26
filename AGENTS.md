@@ -131,6 +131,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 - **运行时状态**: Zustand 单 store (`src/store/index.ts`)
 - **持久化状态**: `~/.studyparlor/state.json` (profile / lastUsed / groupInspirations / topicContinueSuggestions / session_count 等)
+- **内容置顶**: `<学习库>/.pins.json` 按库保存五类 pin 与置顶区手动顺序；经 `state:get` 叠加、`state:patch` 分流和 Zustand 统一更新，不写入全局 `state.json`
 - **迭代记事板**: 开发时读写项目根目录 `notepad.json`（Git 追踪，跨端同步）；打包版读写 `~/.studyparlor/notepad.json`。`notepadItems` / `notepadLog` 首次读取时从 `state.json` 自动迁入，认领仍存 `~/.studyparlor/notepad-claims.json`。
 - **环境配置 (`.env`)**:
   - `npm run dev` 时读取项目根目录的 `.env`
@@ -241,6 +242,13 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **封面生成**: `electron/prompts/note-cover.md` 让模型根据正文自由创造三枚内容专属符号；`electron/lib/note-covers.ts` 严格校验七类图元并本地装配 SVG，禁止任意 SVG、脚本、外部资源、transform/style。候选仅在内存预览，选中后写 `notes/covers/` 并原子更新 `NoteMeta.cover`；读取只接受该目录内 SVG。
 - **封面显示**: `NoteEntry.coverUrl` 使用安全 data URL；书籍笔记优先对应 PDF 首页原封面，其余为生成封面 → Anthropic 原图 → 来源渐变；无 PDF 封面的书组仍可复用任一章节已有生成封面。无图卡片提供生成入口，非书籍笔记的已有生成封面可在笔记信息区重新生成；点击生成后整个封面画幅显示动画并静默运行，不自动弹窗，入口依次显示「生成中」「待挑选」，完成后由用户点击打开未选候选。
 - **阅读标注**: `ArticleAnnotations` 支持备注与 ember / gold / yellow / green / blue 五色高亮；切换标记时旧卡片延迟关闭只作用于原 anchor。
+
+### 全局置顶（2026-11-26）
+
+- 学习主题、文章／仓库的具体 MD／HTML 文件、笔记显示项（普通单篇／书籍书组）、博客文章、书籍均支持置顶。学习分组、session、写作目录、博客分组、书籍章节和内置宪法报告不参与；书籍没有独立专辑墙，不为此新建。
+- 第二列与已有专辑／列表墙共享 `<学习库>/.pins.json`：独立「置顶」区先于普通分组，条目不重复并保留原分组标识；普通区沿用 `writingOrder`、博客 `order`、`booksOrder`，置顶区顺序单独保存。搜索与筛选先过滤再拆分，后台刷新和归档不清理休眠 pin。
+- 文章／仓库第二列重命名与删除收进「⋯」；笔记第二列与书籍删除走右键菜单，笔记专辑墙卡片提供置顶与删除。卡片操作按钮只在 hover / `focus-within` 显示，博客详情「⋯」同样，菜单打开后外点或 Esc 关闭。
+- 学习主题与写作路径重命名会迁移 pin，删除成功清理对应 pin；博客 Engineering／Research slug 归一为同一 pin key。设计现状与验收矩阵见 `docs/superpowers/specs/2026-11-24-content-pinning-across-sources-design.md`。
 
 ## 画作策展（Pictures 画库）
 

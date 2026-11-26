@@ -1,6 +1,7 @@
 ---
-status: planned
-note: 2026-11-24 用户确认 Visual 原型后的最终开发设计
+status: current
+verified: 2026-11-26
+note: 2026-11-26 已实现并通过 276 项定向测试与生产构建
 ---
 
 # 四来源全局置顶与双视图同步设计
