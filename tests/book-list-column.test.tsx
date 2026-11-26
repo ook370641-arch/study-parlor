@@ -45,6 +45,18 @@ beforeEach(() => {
 })
 
 describe('BookListColumn 书籍条目', () => {
+  it('书卡不重复展示全书导读，章节列表不使用分区染色', () => {
+    useStore.setState({
+      booksList: [{ ...useStore.getState().booksList[0], bookGuide: '这段全书导读只应出现在阅读区' }],
+    })
+    render(<BookListColumn theme="academic" />)
+    expect(screen.queryByText('这段全书导读只应出现在阅读区')).not.toBeInTheDocument()
+    const chapters = screen.getByTestId('book-chapter-list')
+    expect(chapters.className).not.toMatch(/rounded-md|bg-black/)
+    expect(chapters).toHaveClass('border-l')
+    expect(chapters).not.toHaveClass('border')
+  })
+
   it('有原封面时显示缩略图，无封面时不保留图片占位', () => {
     act(() => useStore.setState({
       booksList: [

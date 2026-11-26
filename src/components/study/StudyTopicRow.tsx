@@ -70,7 +70,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = fals
   }
 
   return (
-    <div data-testid="topic-card" data-topic-dir={topic.dirName} className="group/card relative">
+    <div data-testid="topic-card" data-topic-dir={topic.dirName} className="group/card relative min-w-0">
       <div
         className={`flex min-h-[3.5em] items-center gap-2 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}
         onMouseDown={event => {
@@ -135,20 +135,20 @@ export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = fals
       )}
 
       {expanded && (
-        <div className={`overflow-x-auto border-b ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-black/[0.02]'}`}>
-          <div className="min-w-[570px] py-1 pl-9 pr-2">
+        <div className={`border-b ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+          <div data-testid="session-history-grid" className="grid grid-cols-1 gap-2 px-2 py-2 pl-9 2xl:grid-cols-2">
             {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
               const pending = pendingNumbers.has(session.sessionNumber)
               const key = studyArtifactKey(topic.dirName, session.sessionNumber)
               const diagramGenerating = Boolean(diagramTasks[key])
               const fableGenerating = Boolean(fableTasks[key])
               return (
-                <div key={session.sessionNumber} data-testid={`study-wall-session-${topic.dirName}-${session.sessionNumber}`} className={`flex min-h-10 items-center gap-3 border-l py-1 pl-3 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-                  <div className="min-w-0 flex-1 text-[0.68em]">
+                <div key={session.sessionNumber} data-testid={`study-wall-session-${topic.dirName}-${session.sessionNumber}`} className={`min-w-0 border-l px-2 py-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[0.68em]">
                     <span className="opacity-70">第 {session.sessionNumber} 次学习</span>
-                    <span className="ml-2 opacity-35">{session.date.slice(0, 10)}{pending ? ' · 归档中' : ''}</span>
+                    <span className="opacity-35">{session.date.slice(0, 10)}{pending ? ' · 归档中' : ''}</span>
                   </div>
-                  <div data-testid="session-action-grid" className="grid shrink-0 grid-cols-[64px_88px_88px_88px_24px] items-center gap-1.5">
+                  <div data-testid="session-action-grid" className="grid grid-cols-5 items-center gap-1">
                     <SessionAction testId={`session-report-button-${session.sessionNumber}`} disabled={pending || !session.reportFile} onClick={() => openArtifact(session.sessionNumber, 'report')}>
                       {pending ? '整理中…' : '报告'}
                     </SessionAction>

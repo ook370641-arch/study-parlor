@@ -228,13 +228,6 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                         </button>
                       </div>
                     )}
-                    {b.bookGuide && (
-                      <Tooltip content={b.bookGuide} theme={tipTheme}>
-                        <div className={`text-[11px] mt-1 line-clamp-2 leading-relaxed ${isAcademic ? 'text-parchment/60' : 'text-[#6b5d52]'}`}>
-                          {b.bookGuide}
-                        </div>
-                      </Tooltip>
-                    )}
                   </div>
                 </div>
               </button>
@@ -281,7 +274,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
               />
               </div>
               {expanded && (
-                <div data-testid="book-chapter-list" className={`ml-2 mr-1 mt-1 overflow-hidden rounded-md border ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/25'}`}>
+                <div data-testid="book-chapter-list" className={`ml-5 mr-1 mt-1 overflow-hidden border-l ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
                   {loadingDirs[b.dir] ? (
                     <div className={`px-3 py-3 text-[11px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>读取章节…</div>
                   ) : (

@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>学者夜话 · 四项 UI 优化稿</title>
+  <style>
+    :root {
+      --ink: #17110e;
+      --ink-2: #211814;
+      --panel: rgba(28, 20, 16, .89);
+      --panel-soft: rgba(35, 25, 20, .76);
+      --parchment: #e8d5b7;
+      --muted: rgba(232, 213, 183, .52);
+      --faint: rgba(232, 213, 183, .34);
+      --line: rgba(232, 213, 183, .11);
+      --line-strong: rgba(232, 213, 183, .19);
+      --ember: #d97757;
+      --ember-light: #e49a78;
+      --ember-wash: rgba(217, 119, 87, .12);
+      --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+      --sans: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #100c0a; color: var(--parchment); font-family: var(--sans); }
+    button, select, input { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, select:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+    .review-bar {
+      height: 62px; display: flex; align-items: center; gap: 18px; padding: 0 24px;
+      background: #18120f; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 50;
+    }
+    .review-title { font-family: var(--serif); font-size: 15px; white-space: nowrap; }
+    .review-title small { display: block; margin-top: 3px; color: var(--faint); font-family: var(--sans); font-size: 10px; letter-spacing: .12em; }
+    .review-nav { display: flex; gap: 6px; flex: 1; overflow-x: auto; }
+    .review-nav button {
+      border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 6px;
+      padding: 7px 11px; font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    .review-nav button:hover { color: var(--parchment); background: rgba(255,255,255,.03); }
+    .review-nav button.active { color: var(--ember-light); border-color: rgba(217,119,87,.3); background: rgba(217,119,87,.08); }
+    .review-badge { color: var(--faint); font-size: 11px; white-space: nowrap; }
+    .stage { padding: 18px; }
+    .app-shell {
+      position: relative; max-width: 1540px; height: calc(100vh - 98px); min-height: 760px; margin: 0 auto;
+      display: flex; overflow: hidden; border: 1px solid rgba(232,213,183,.18); border-radius: 13px;
+      background:
+        linear-gradient(90deg, rgba(20,14,11,.9), rgba(25,17,13,.72)),
+        url("../../../../Pictures/002-composition-i-1931.jpg") center 42% / cover;
+      box-shadow: 0 24px 70px rgba(0,0,0,.42);
+    }
+    .source-rail {
+      width: 148px; flex: 0 0 148px; display: flex; flex-direction: column; z-index: 3;
+      background: rgba(27,19,15,.92); border-right: 1px solid var(--line);
+    }
+    .rail-header { height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; border-bottom: 1px solid var(--line); }
+    .rail-header span { font: 14px var(--serif); }
+    .icon-button { width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+    .icon-button:hover { background: rgba(232,213,183,.07); color: var(--parchment); }
+    .source-nav { padding: 12px 9px; display: grid; gap: 5px; }
+    .source-item {
+      position: relative; display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 11px;
+      border: 0; border-radius: 6px; background: transparent; color: rgba(232,213,183,.67); cursor: pointer; text-align: left;
+      transition: background .16s, color .16s;
+    }
+    .source-item::before { content: ""; position: absolute; left: -9px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; }
+    .source-item:hover { background: rgba(232,213,183,.055); color: var(--parchment); }
+    .source-item.active { color: var(--ember-light); background: var(--ember-wash); }
+    .source-item.active::before { background: var(--ember); }
+    .source-icon { width: 20px; text-align: center; font: 17px var(--serif); color: currentColor; }
+    .source-item span:last-child { font: 14px var(--serif); }
+    .rail-bottom { margin-top: auto; padding: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; color: var(--faint); }
+    .second-column {
+      width: 330px; flex: 0 0 330px; min-width: 0; display: flex; flex-direction: column;
+      background: var(--panel); border-right: 1px solid var(--line); z-index: 2;
+    }
+    .second-column.wide { width: 370px; flex-basis: 370px; }
+    .column-header { min-height: 58px; display: flex; align-items: center; gap: 8px; padding: 0 15px; border-bottom: 1px solid var(--line); }
+    .column-title { font: 15px var(--serif); }
+    .count { color: var(--faint); font-size: 11px; }
+    .spacer { flex: 1; }
+    .column-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 10px 11px 8px; }
+    .column-tabs button { padding: 7px 4px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); font: 12px var(--serif); }
+    .column-tabs button.active { border-color: rgba(217,119,87,.48); color: var(--ember-light); background: rgba(217,119,87,.08); }
+    .filter-row { display: flex; gap: 8px; padding: 3px 11px 10px; }
+    .soft-select, .soft-button {
+      height: 31px; border: 1px solid var(--line-strong); border-radius: 5px; background: rgba(20,14,11,.52); color: rgba(232,213,183,.72); font-size: 11px; padding: 0 9px;
+    }
+    .soft-button { margin-left: auto; color: var(--ember-light); border-color: rgba(217,119,87,.3); }
+    .sort-row { padding: 0 12px 8px; display: flex; align-items: center; gap: 7px; color: var(--faint); font-size: 11px; }
+    .column-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(232,213,183,.15) transparent; }
+    .main-wall { flex: 1; min-width: 0; overflow: auto; background: rgba(24,17,13,.67); scrollbar-width: thin; scrollbar-color: rgba(232,213,183,.15) transparent; }
+    .wall-inner { max-width: 1220px; margin: 0 auto; padding: 30px 38px 54px; }
+    .wall-header { display: flex; align-items: flex-start; gap: 18px; margin-bottom: 20px; }
+    .wall-title { margin: 0; font: 24px var(--serif); letter-spacing: .02em; }
+    .wall-subtitle { margin: 7px 0 0; color: var(--muted); font: 12px var(--serif); }
+    .wall-tools { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+    .wall-tools button, .wall-tools select { height: 30px; border: 1px solid var(--line); border-radius: 5px; background: rgba(22,15,12,.55); color: var(--muted); padding: 0 9px; font-size: 11px; }
+    .quote { margin: 0 0 26px; padding: 13px 16px; border-left: 2px solid rgba(217,119,87,.45); background: rgba(25,17,13,.3); color: rgba(232,213,183,.62); font: 12px/1.7 var(--serif); }
+    .group-section { margin-top: 24px; }
+    .group-header { display: flex; align-items: center; gap: 8px; min-height: 33px; margin-bottom: 7px; color: rgba(232,213,183,.78); }
+    .group-header button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; }
+    .group-header h3 { margin: 0; font: 14px var(--serif); }
+    .group-header .header-action { margin-left: auto; color: var(--faint); font-size: 11px; }
+    .pinned-section { margin: 7px 0 19px; }
+    .pinned-header { display: flex; align-items: center; gap: 7px; height: 29px; padding: 0 3px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); }
+    .pin-symbol { color: rgba(232,213,183,.55); font-size: 13px; transform: rotate(-18deg); }
+    .two-col-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; }
+    .topic-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; border-bottom: 1px solid var(--line); }
+    .topic-pair:has(.session-panel) { border-bottom: 0; }
+    .topic-row { min-width: 0; min-height: 65px; display: flex; align-items: center; gap: 8px; padding: 9px 5px; position: relative; }
+    .topic-row:hover { background: rgba(232,213,183,.025); }
+    .topic-color { width: 3px; height: 29px; flex: 0 0 3px; border-radius: 3px; background: #b8785d; }
+    .topic-color.green { background: #718a77; }
+    .topic-color.blue { background: #6f839a; }
+    .chevron { width: 16px; flex: 0 0 16px; border: 0; background: transparent; color: var(--faint); cursor: pointer; padding: 0; }
+    .topic-copy { min-width: 0; flex: 1; }
+    .topic-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px var(--serif); color: rgba(232,213,183,.9); }
+    .meta { margin-top: 5px; color: var(--faint); font-size: 10px; white-space: nowrap; }
+    .row-actions { display: flex; align-items: center; gap: 4px; margin-left: 5px; }
+    .continue-button { border: 1px solid rgba(217,119,87,.23); border-radius: 4px; background: rgba(25,17,13,.4); color: rgba(228,154,120,.78); padding: 5px 8px; font-size: 10px; white-space: nowrap; cursor: pointer; }
+    .continue-button:hover { border-color: rgba(217,119,87,.55); color: var(--ember-light); background: rgba(217,119,87,.07); }
+    .more-button { width: 25px; border: 0; background: transparent; color: var(--faint); cursor: pointer; }
+    .session-panel { grid-column: 1; margin: 0 0 13px 27px; border: 1px solid var(--line); border-radius: 7px; background: rgba(18,12,10,.42); overflow: hidden; }
+    .session-title { padding: 10px 13px; color: var(--muted); font: 11px var(--serif); border-bottom: 1px solid var(--line); }
+    .session-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 8px; }
+    .session-card { min-width: 0; padding: 8px; border-left: 1px solid var(--line-strong); color: var(--muted); }
+    .session-card-header { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 8px; font-size: 9px; }
+    .session-card-header span:last-child { color: var(--faint); }
+    .session-card-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+    .session-action { min-width: 0; padding: 5px 1px; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: rgba(232,213,183,.62); cursor: pointer; font-size: 8px; }
+    .session-action:hover { color: var(--ember-light); }
+    .file-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; border-top: 1px solid var(--line); }
+    .file-row { min-width: 0; min-height: 69px; display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); position: relative; }
+    .file-row:hover { background: rgba(232,213,183,.025); }
+    .file-open { min-width: 0; flex: 1; display: flex; align-items: center; gap: 11px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; }
+    .file-cover { width: 39px; height: 45px; flex: 0 0 39px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; border: 1px solid rgba(232,213,183,.12); color: rgba(255,255,255,.66); font-size: 9px; background: linear-gradient(145deg, #78533f, #263b36); }
+    .file-cover.purple { background: linear-gradient(145deg, #72576d, #28202e); }
+    .file-cover.blue { background: linear-gradient(145deg, #4e6d7d, #1d2931); }
+    .file-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--serif); color: rgba(232,213,183,.89); }
+    .file-actions { display: flex; align-items: center; opacity: 0; transition: opacity .15s; }
+    .file-row:hover .file-actions, .file-row:focus-within .file-actions { opacity: 1; }
+    .pin-button { width: 27px; height: 27px; border: 0; border-radius: 4px; background: transparent; color: var(--faint); cursor: pointer; }
+    .pin-button:hover { color: var(--ember-light); background: rgba(217,119,87,.07); }
+    .pin-button.pinned { color: var(--ember-light); opacity: 1; }
+    .note-list { padding: 0 8px 14px; }
+    .note-row { position: relative; display: flex; align-items: flex-start; gap: 11px; min-height: 61px; padding: 10px 8px; border-bottom: 1px solid rgba(232,213,183,.075); border-radius: 5px; cursor: pointer; }
+    .note-row:hover { background: rgba(232,213,183,.035); }
+    .note-row.selected { background: rgba(217,119,87,.12); box-shadow: inset 2px 0 var(--ember); }
+    .note-cover { width: 36px; height: 48px; flex: 0 0 36px; display: grid; place-items: center; border-radius: 3px; border: 1px solid rgba(232,213,183,.13); background: linear-gradient(150deg, #e6dcc6, #a89c86); color: #44372d; font: 16px var(--serif); box-shadow: 0 2px 7px rgba(0,0,0,.2); }
+    .note-cover.dark { background: linear-gradient(150deg, #684737, #251b18); color: #e6c7a8; }
+    .note-cover.orange { background: linear-gradient(150deg, #d09a69, #714c36); color: #2b1912; }
+    .note-cover.blue { background: linear-gradient(150deg, #879aa1, #37454b); color: #f0e4cf; }
+    .note-copy { min-width: 0; flex: 1; }
+    .note-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px/1.35 var(--serif); color: rgba(232,213,183,.91); }
+    .note-meta { margin-top: 4px; color: var(--faint); font-size: 10px; }
+    .note-stars { color: #c6a26c; letter-spacing: .04em; }
+    .chapter-select { display: block; width: 100%; max-width: 235px; height: 27px; margin-top: 7px; padding: 0 27px 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: #2a201a; color: rgba(232,213,183,.73); font-size: 10px; text-overflow: ellipsis; }
+    .note-row .pin-button { position: absolute; right: 5px; top: 7px; opacity: 0; }
+    .note-row:hover .pin-button, .note-row:focus-within .pin-button, .note-row .pin-button.pinned { opacity: 1; }
+    .book-list { padding: 6px 8px 16px; }
+    .book-entry { position: relative; padding: 6px 4px 8px; border-bottom: 1px solid rgba(232,213,183,.08); }
+    .book-main { display: flex; align-items: flex-start; gap: 10px; padding: 6px 5px; border-radius: 5px; }
+    .book-main:hover { background: rgba(232,213,183,.035); }
+    .book-cover { width: 40px; height: 56px; flex: 0 0 40px; display: grid; place-items: center; padding: 4px; border-radius: 2px; background: linear-gradient(145deg,#793f34,#211715); color: #e8c6a8; text-align: center; font: 8px/1.35 var(--serif); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+    .book-cover.shape { background: linear-gradient(145deg,#dfd9c9,#8f897d); color: #342d26; }
+    .book-cover.deep { background: linear-gradient(145deg,#4b6b70,#1e2c30); }
+    .book-copy { min-width: 0; flex: 1; padding-top: 2px; }
+    .book-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--serif); color: rgba(232,213,183,.9); }
+    .book-meta { margin-top: 5px; color: var(--faint); font-size: 10px; }
+    .book-entry .chevron { position: absolute; left: -1px; top: 14px; }
+    .book-entry .pin-button { position: absolute; right: 2px; top: 6px; opacity: 0; }
+    .book-entry:hover .pin-button, .book-entry .pin-button.pinned { opacity: 1; }
+    .chapter-list { margin: 4px 0 0 19px; padding: 3px 0 3px 10px; border-left: 1px solid var(--line); }
+    .chapter-row { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 29px; padding: 4px 7px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); text-align: left; font-size: 10px; cursor: pointer; }
+    .chapter-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chapter-row:hover { background: rgba(232,213,183,.04); color: var(--parchment); }
+    .chapter-row.active { color: var(--ember-light); background: rgba(217,119,87,.1); box-shadow: inset 2px 0 var(--ember); }
+    .recent-dot { width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 3px rgba(217,119,87,.1); }
+    .reader-empty { height: 100%; display: grid; place-items: center; color: var(--faint); font: 14px var(--serif); }
+    .notes-workspace { padding: 40px; }
+    .notes-workspace h2 { margin: 0 0 12px; font: 22px var(--serif); }
+    .notes-workspace p { max-width: 650px; color: var(--muted); font: 13px/2 var(--serif); }
+    .design-notes { max-width: 1050px; margin: 0 auto; padding: 42px; }
+    .design-notes h1 { font: 25px var(--serif); }
+    .design-notes h2 { margin-top: 30px; font: 17px var(--serif); color: var(--ember-light); }
+    .design-notes li { margin: 9px 0; color: rgba(232,213,183,.7); font-size: 13px; line-height: 1.7; }
+    .design-note-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .design-card { padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: rgba(232,213,183,.025); }
+    .design-card h3 { margin: 0 0 9px; font: 14px var(--serif); }
+    .design-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .page { display: none; }
+    .page.active { display: flex; }
+    .page.notes-page.active { display: block; }
+    .hidden { display: none !important; }
+    @media (max-width: 1120px) {
+      .second-column { width: 290px; flex-basis: 290px; }
+      .wall-inner { padding-left: 24px; padding-right: 24px; }
+      .topic-pair, .file-grid, .two-col-grid { grid-template-columns: 1fr; }
+      .session-panel { grid-column: 1; }
+      .source-rail { width: 124px; flex-basis: 124px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-bar">
+    <div class="review-title">四项 UI 优化<small>STUDY PARLOR · REVIEW 01</small></div>
+    <nav class="review-nav" aria-label="设计稿页面">
+      <button data-page-target="study" class="active">学习主页</button>
+      <button data-page-target="writing">文章主页</button>
+      <button data-page-target="repository">仓库主页</button>
+      <button data-page-target="notes">笔记列</button>
+      <button data-page-target="books">书籍置顶</button>
+      <button data-page-target="source">来源列</button>
+      <button data-page-target="spec">设计说明</button>
+    </nav>
+    <span class="review-badge">仅 UI 稿 · 未改功能代码</span>
+  </header>
+
+  <template id="source-rail-template">
+    <aside class="source-rail">
+      <div class="rail-header"><span>来源</span><button class="icon-button" title="收起来源列">‹</button></div>
+      <nav class="source-nav">
+        <button class="source-item" data-source="study"><span class="source-icon">✦</span><span>学习</span></button>
+        <button class="source-item" data-source="writing"><span class="source-icon">✎</span><span>写作</span></button>
+        <button class="source-item" data-source="anthropic"><span class="source-icon">A</span><span>博客</span></button>
+        <button class="source-item" data-source="book"><span class="source-icon">▤</span><span>书籍</span></button>
+      </nav>
+      <div class="rail-bottom"><button class="icon-button" title="设置">⚙</button><button class="icon-button" title="切换画作">↻</button></div>
+    </aside>
+  </template>
+
+  <main class="stage">
+    <section class="app-shell page active" data-page="study" aria-label="学习主页设计稿">
+      <div data-source-rail="study"></div>
+      <aside class="second-column">
+        <div class="column-header"><span class="column-title">学习</span><span class="count">18 主题</span><span class="spacer"></span><button class="icon-button">⌕</button><button class="icon-button">＋</button></div>
+        <div class="column-scroll">
+          <div class="group-section" style="margin:12px 10px">
+            <div class="group-header"><button>▾</button><h3>产品思维</h3><span class="count">8</span></div>
+            <div style="padding:4px 9px;color:var(--muted);font-size:11px;line-height:2.1">▾ Harness 分析框架<br><span style="padding-left:16px;color:var(--faint)">3 次学习 · 报告 · 对话</span><br>▸ 产品思维<br>▸ 强化学习<br>▸ Prompt-engineering<br>▸ 评测标准</div>
+          </div>
+          <div class="group-section" style="margin:12px 10px"><div class="group-header"><button>▸</button><h3>工程实践</h3><span class="count">10</span></div></div>
+        </div>
+      </aside>
+      <section class="main-wall">
+        <div class="wall-inner">
+          <header class="wall-header"><div><h1 class="wall-title">学习</h1><p class="wall-subtitle">从上次停下的地方继续，或走向一条意外之径。</p></div><div class="wall-tools"><button>复习</button><button>图表</button><button>推荐策略</button><button>字号 Aa</button></div></header>
+          <blockquote class="quote">“真正重要的不是记住更多，而是让一个问题在心里停留得更久。”</blockquote>
+          <section class="pinned-section">
+            <div class="pinned-header"><span class="pin-symbol">⌖</span><span>置顶</span><span class="count">2</span></div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">Decision Analysis</div><div class="meta">4 次学习 · 2 天前 · 产品思维</div></div><div class="row-actions"><button class="continue-button">续谈（第4次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color green"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">Shape Up</div><div class="meta">2 次学习 · 6 天前 · 产品思维</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+            </div>
+          </section>
+          <section class="group-section">
+            <div class="group-header"><button>▾</button><h3>产品思维</h3><span class="count">10</span><span class="header-action">主题与 session 均为双列</span></div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color"></span><button class="chevron" data-expand-topic>▾</button><div class="topic-copy"><div class="topic-name">Harness 分析框架</div><div class="meta">3 次学习 · 100 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第4次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color green"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">产品思维</div><div class="meta">1 次学习 · 115 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+              <div class="session-panel">
+                <div class="session-title">Harness 分析框架 · 历史 session</div>
+                <div class="session-list">
+                  <div class="session-card"><div class="session-card-header"><span>第 3 次学习</span><span>100 天前</span></div><div class="session-card-actions"><button class="session-action">报告</button><button class="session-action">图表</button><button class="session-action">寓言</button><button class="session-action">复检</button><button class="session-action">注销</button></div></div>
+                  <div class="session-card"><div class="session-card-header"><span>第 2 次学习</span><span>108 天前</span></div><div class="session-card-actions"><button class="session-action">报告</button><button class="session-action">图表</button><button class="session-action">寓言</button><button class="session-action">复检</button><button class="session-action">注销</button></div></div>
+                  <div class="session-card"><div class="session-card-header"><span>第 1 次学习</span><span>112 天前</span></div><div class="session-card-actions"><button class="session-action">报告</button><button class="session-action">图表</button><button class="session-action">寓言</button><button class="session-action">复习</button><button class="session-action">注销</button></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color blue"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">强化学习</div><div class="meta">2 次学习 · 136 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第3次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">大模型投票（用于打标）</div><div class="meta">1 次学习 · 141 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+            </div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color green"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">Prompt-engineering</div><div class="meta">1 次学习 · 148 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color blue"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">评测标准</div><div class="meta">3 次学习 · 152 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第4次）</button><button class="more-button">⋯</button></div></div>
+            </div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">熵与评测</div><div class="meta">1 次学习 · 156 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color green"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">caption 模型的评测与成本机制</div><div class="meta">2 次学习 · 157 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第3次）</button><button class="more-button">⋯</button></div></div>
+            </div>
+            <div class="topic-pair">
+              <div class="topic-row"><span class="topic-color blue"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">标注数据如何驱动模型改善</div><div class="meta">1 次学习 · 161 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第2次）</button><button class="more-button">⋯</button></div></div>
+              <div class="topic-row"><span class="topic-color"></span><button class="chevron">▸</button><div class="topic-copy"><div class="topic-name">冥想</div><div class="meta">2 次学习 · 162 天前</div></div><div class="row-actions"><button class="continue-button">续谈（第3次）</button><button class="more-button">⋯</button></div></div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </section>
+
+    <section class="app-shell page" data-page="writing" aria-label="文章主页设计稿">
+      <div data-source-rail="writing"></div>
+      <aside class="second-column">
+        <div class="column-tabs"><button class="active">文章</button><button>仓库</button><button>笔记</button></div>
+        <div class="filter-row"><select class="soft-select"><option>全部分组</option></select><button class="soft-button">＋ 新文章</button></div>
+        <div class="column-scroll"><div class="group-section" style="margin:12px 10px"><div class="group-header"><button>▾</button><h3>产品与技术</h3><span class="count">8</span></div><div style="padding:5px 10px;color:var(--muted);font-size:11px;line-height:2.3">Harness 设计复盘<br>Shape Up 读书笔记<br>模型评测的陷阱<br>DeepSeek SuperAgent<br>决策分析框架</div></div></div>
+      </aside>
+      <section class="main-wall"><div class="wall-inner">
+        <header class="wall-header"><div><h1 class="wall-title">文章专辑墙</h1><p class="wall-subtitle">24 篇 · 双列浏览，封面与操作保持原有规则</p></div><div class="wall-tools"><select><option>默认顺序</option><option>最近修改</option><option>按字数</option></select></div></header>
+        <section class="pinned-section"><div class="pinned-header"><span class="pin-symbol">⌖</span><span>置顶</span><span class="count">2</span></div><div class="file-grid" style="border-top:0">
+          <div class="file-row"><button class="file-open"><span class="file-cover">HTML</span><span style="min-width:0"><span class="file-title">Harness 设计复盘</span><span class="meta">产品与技术 · 2,418 字 · 2026/11/26</span></span></button><div class="file-actions"><button class="pin-button pinned">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Decision Analysis：决策前的清单</span><span class="meta">产品与技术 · 1,832 字 · 2026/11/21</span></span></button><div class="file-actions"><button class="pin-button pinned">⌖</button><button class="more-button">⋯</button></div></div>
+        </div></section>
+        <section class="group-section"><div class="group-header"><button>▾</button><h3>产品与技术</h3><span class="count">8</span></div><div class="file-grid">
+          <div class="file-row"><button class="file-open"><span class="file-cover purple">MD</span><span style="min-width:0"><span class="file-title">Shape Up： shaping 的边界</span><span class="meta">3,206 字 · 2026/11/25</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">模型评测的陷阱</span><span class="meta">1,764 字 · 2026/11/23</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span class="file-cover blue">HTML</span><span style="min-width:0"><span class="file-title">DeepSeek SuperAgent</span><span class="meta">HTML · 2026/11/20</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Intercom on Jobs-to-be-Done</span><span class="meta">2,097 字 · 2026/11/18</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Prompt engineering 的上下文预算</span><span class="meta">2,845 字 · 2026/11/15</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span class="file-cover">MD</span><span style="min-width:0"><span class="file-title">强化学习的奖励设计</span><span class="meta">1,439 字 · 2026/11/12</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">从需求到任务的切片方法</span><span class="meta">2,108 字 · 2026/11/08</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Getting Real：先做出半个产品</span><span class="meta">1,936 字 · 2026/11/03</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+        </div></section>
+      </div></section>
+    </section>
+
+    <section class="app-shell page" data-page="repository" aria-label="仓库主页设计稿">
+      <div data-source-rail="writing"></div>
+      <aside class="second-column">
+        <div class="column-tabs"><button>文章</button><button class="active">仓库</button><button>笔记</button></div>
+        <div class="filter-row"><select class="soft-select"><option>全部分组</option></select><button class="soft-button">＋ 导入</button></div>
+        <div class="column-scroll"><div class="group-section" style="margin:12px 10px"><div class="group-header"><button>▾</button><h3>研究资料</h3><span class="count">8</span></div><div style="padding:5px 10px;color:var(--muted);font-size:11px;line-height:2.3">Decision Analysis.pdf<br>Think Bayes.md<br>Producing OSS.html<br>Shape Up.pdf<br>JTBD Interviews.md</div></div></div>
+      </aside>
+      <section class="main-wall"><div class="wall-inner">
+        <header class="wall-header"><div><h1 class="wall-title">仓库专辑墙</h1><p class="wall-subtitle">31 份资料 · 与文章主页共用双列列表结构</p></div><div class="wall-tools"><select><option>默认顺序</option><option>最近修改</option><option>按字数</option></select></div></header>
+        <section class="group-section" style="margin-top:8px"><div class="group-header"><button>▾</button><h3>研究资料</h3><span class="count">8</span></div><div class="file-grid">
+          <div class="file-row"><button class="file-open"><span class="file-cover">PDF</span><span style="min-width:0"><span class="file-title">Decision Analysis</span><span class="meta">PDF · 2026/11/24</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Think Bayes</span><span class="meta">4,821 字 · 2026/11/22</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span class="file-cover blue">HTML</span><span style="min-width:0"><span class="file-title">Producing Open Source Software</span><span class="meta">HTML · 2026/11/20</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span class="file-cover purple">PDF</span><span style="min-width:0"><span class="file-title">Shape Up</span><span class="meta">PDF · 2026/11/18</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">JTBD Interviews</span><span class="meta">2,703 字 · 2026/11/16</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Getting Real</span><span class="meta">3,118 字 · 2026/11/12</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span class="file-cover">HTML</span><span style="min-width:0"><span class="file-title">Anthropic · Effective context engineering</span><span class="meta">HTML · 2026/11/09</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+          <div class="file-row"><button class="file-open"><span style="min-width:0"><span class="file-title">Intercom on Jobs-to-be-Done</span><span class="meta">2,555 字 · 2026/11/04</span></span></button><div class="file-actions"><button class="pin-button">⌖</button><button class="more-button">⋯</button></div></div>
+        </div></section>
+      </div></section>
+    </section>
+
+    <section class="app-shell page" data-page="notes" aria-label="笔记列设计稿">
+      <div data-source-rail="writing"></div>
+      <aside class="second-column wide">
+        <div class="column-tabs"><button>文章</button><button>仓库</button><button class="active">笔记</button></div>
+        <div class="filter-row"><select class="soft-select"><option>全部来源</option></select><button class="soft-button">＋ 新笔记</button></div>
+        <div class="sort-row"><span>↕</span><span>星标优先</span><span style="margin-left:auto">8 篇</span></div>
+        <div class="column-scroll"><div class="note-list">
+          <div class="note-row selected"><div class="note-cover">½</div><div class="note-copy"><div class="note-title">The Second Half</div><div class="note-meta"><span class="note-stars">★★★★</span> · 网页</div></div><button class="pin-button pinned">⌖</button></div>
+          <div class="note-row"><div class="note-cover dark">DA</div><div class="note-copy"><div class="note-title">Decision Analysis</div><div class="note-meta">书籍</div><select class="chapter-select" aria-label="Decision Analysis 章节"><option>Chapter 1 — Introduction</option><option>Chapter 2 — Uncertainty</option><option>整书笔记</option></select></div><button class="pin-button">⌖</button></div>
+          <div class="note-row"><div class="note-cover orange">S</div><div class="note-copy"><div class="note-title">Shape Up</div><div class="note-meta">书籍</div><select class="chapter-select" aria-label="Shape Up 章节"><option>整书笔记</option><option>Chapter 1 — Introduction</option></select></div><button class="pin-button">⌖</button></div>
+          <div class="note-row"><div class="note-cover blue">G</div><div class="note-copy"><div class="note-title">Get your work recognized</div><div class="note-meta">Anthropic</div></div><button class="pin-button">⌖</button></div>
+          <div class="note-row"><div class="note-cover dark">M</div><div class="note-copy"><div class="note-title">Making Claude Code...</div><div class="note-meta">Anthropic</div></div><button class="pin-button">⌖</button></div>
+          <div class="note-row"><div class="note-cover">H</div><div class="note-copy"><div class="note-title">Harness engineering</div><div class="note-meta">网页</div></div><button class="pin-button">⌖</button></div>
+          <div class="note-row"><div class="note-cover orange">W</div><div class="note-copy"><div class="note-title">When AI Builds Itself</div><div class="note-meta">Anthropic</div></div><button class="pin-button">⌖</button></div>
+        </div></div>
+      </aside>
+      <section class="main-wall"><div class="notes-workspace"><h2>The Second Half</h2><p>真正的分水岭，不是前半段与后半段之间出现了一条线，而是同一件事开始要求另一种能力。前半段靠积累，后半段靠选择；前半段回答“我能做什么”，后半段回答“什么值得我继续做”。</p><p style="color:var(--faint)">右侧正文仅作版式衬托。本页重点查看第二列：更大的封面、精简后的元信息，以及独占一行的章节选择器。</p></div></section>
+    </section>
+
+    <section class="app-shell page" data-page="books" aria-label="书籍置顶设计稿">
+      <div data-source-rail="book"></div>
+      <aside class="second-column">
+        <div class="column-header"><span class="column-title">书籍</span><span class="count">4 本</span><span class="spacer"></span><button class="icon-button">⌕</button></div>
+        <div class="column-scroll"><div class="book-list">
+          <section class="pinned-section"><div class="pinned-header"><span class="pin-symbol">⌖</span><span>置顶</span><span class="count">1</span></div>
+            <div class="book-entry"><button class="chevron" data-book-toggle>▾</button><div class="book-main"><div class="book-cover">DECISION<br>ANALYSIS</div><div class="book-copy"><div class="book-title">Decision Analysis</div><div class="book-meta">12 章</div></div></div><button class="pin-button pinned">⌖</button>
+              <div class="chapter-list" data-book-chapters>
+                <button class="chapter-row active"><span class="recent-dot"></span><span>1. Chapter 1 — Introduction</span></button>
+                <button class="chapter-row"><span>2. Chapter 2 — Uncertainty</span></button>
+                <button class="chapter-row"><span>3. Chapter 3 — Decisions</span></button>
+                <button class="chapter-row"><span>4. Chapter 4 — Probability</span></button>
+                <button class="chapter-row"><span>5. Chapter 5 — Attitudes</span></button>
+                <button class="chapter-row"><span>6. Chapter 6 — The Committee</span></button>
+                <button class="chapter-row"><span>7. Chapter 7 — Typical Cases</span></button>
+              </div>
+            </div>
+          </section>
+          <div class="book-entry"><button class="chevron">▸</button><div class="book-main"><div class="book-cover shape">SHAPE<br>UP</div><div class="book-copy"><div class="book-title">Shape Up</div><div class="book-meta">23 章</div></div></div><button class="pin-button">⌖</button></div>
+          <div class="book-entry"><button class="chevron">▸</button><div class="book-main"><div class="book-cover deep">DEEP<br>SEEK</div><div class="book-copy"><div class="book-title">DeepSeek SuperAgent</div><div class="book-meta">9 章</div></div></div><button class="pin-button">⌖</button></div>
+          <div class="book-entry"><button class="chevron">▸</button><div class="book-main"><div class="book-cover shape">JTBD</div><div class="book-copy"><div class="book-title">Intercom on Jobs-to-be-Done</div><div class="book-meta">12 章</div></div></div><button class="pin-button">⌖</button></div>
+        </div></div>
+        <div style="padding:10px;border-top:1px solid var(--line)"><button class="soft-button" style="width:100%;margin:0">＋ 导入书籍</button></div>
+      </aside>
+      <section class="main-wall"><div class="reader-empty">Decision Analysis · Chapter 1</div></section>
+    </section>
+
+    <section class="app-shell page" data-page="source" aria-label="来源列设计稿">
+      <div data-source-rail="study"></div>
+      <aside class="second-column"><div class="column-header"><span class="column-title">学习</span><span class="count">18 主题</span></div><div class="reader-empty">来源切换与展开／收起逻辑保持不变</div></aside>
+      <section class="main-wall"><div class="wall-inner"><header class="wall-header"><div><h1 class="wall-title">暖色选中态</h1><p class="wall-subtitle">图标、文字、左侧标记与浅底色使用同一 ember 层级</p></div></header><div class="design-note-grid">
+        <div class="design-card"><h3>默认</h3><p>四个来源保持现有顺序与图标识别；未选中项为 parchment 65%，hover 只增加极浅底色。</p></div>
+        <div class="design-card"><h3>选中</h3><p>学习不再使用突兀的黑白色。选中项统一为暖橙文字与图标、2px 左侧短线和 12% ember 浅底。</p></div>
+        <div class="design-card"><h3>收起</h3><p>收起后来源列仍存在，仅显示图标；当前来源仍保留同样的暖色选中态，不改变原有行为。</p></div>
+        <div class="design-card"><h3>报纸主题</h3><p>沿用同一选中层级，文字改为深棕、强调色改为报纸主题现有酒红，不额外引入新组件。</p></div>
+      </div></div></section>
+    </section>
+
+    <section class="app-shell page notes-page" data-page="spec" aria-label="设计说明">
+      <div class="main-wall"><div class="design-notes">
+        <h1>四项优化 · 同一组设计约束</h1>
+        <div class="design-note-grid">
+          <div class="design-card"><h3>1 · 笔记列</h3><p>封面从约 24×32 提升至 36×48；未评分不显示“未评”；所有行不显示日期；书籍章节选择器移到元信息下方并占满可用宽度。</p></div>
+          <div class="design-card"><h3>2 · 置顶</h3><p>去掉橙色外框、分区委隔与整片染色。只保留中性图钉、标题、数量和一条分隔线；拖拽排序与 pin 操作不变。</p></div>
+          <div class="design-card"><h3>3 · 来源列</h3><p>选中态从黑白色改为暖橙，和写作、博客、书籍处于同一色彩系统。来源切换、折叠及设置入口不变。</p></div>
+          <div class="design-card"><h3>4 · 主页</h3><p>学习、文章、仓库统一为双列列表，不改成卡片墙。分组、排序、搜索、置顶、续谈、右键菜单等保持原交互。</p></div>
+        </div>
+        <h2>学习主题展开规则</h2>
+        <ul><li>点击任一主题 chevron，session 面板跟随该主题展开，不复位或改变其他主题的展开状态。</li><li>session 历史同样使用双列，每条记录保留日期和报告／图表／寓言／复习／注销五项操作。</li><li>窗口不足时回退单列，session 面板跟随当前主题；现有拖拽卫星图与 6px 激活／72px 吸附不变。</li></ul>
+        <h2>文章与仓库</h2>
+        <ul><li>双列只改变排布，不新增封面。无封面 Markdown 继续不占位；HTML／PDF 和已有封面仍显示缩略图。</li><li>字数与修改时间收入标题下方，避免为两列硬挤四个横向区域；置顶和“⋯”在 hover／focus 时显示。</li><li>分组、子分组与折叠仍占整行；长标题单行截断并保留完整 title 提示。</li></ul>
+        <h2>书籍列表补充</h2>
+        <ul><li>移除书卡内两行全书导读摘要，只保留封面、书名、章数和重新解析等必要状态；完整导读仍在阅读区查看。</li><li>章节列表去掉橙色分区底色，仅当前章节保留暖色选中态，最近阅读圆点和笔记标记继续保留。</li></ul>
+      </div></div>
+    </section>
+  </main>
+
+  <script>
+    const railTemplate = document.querySelector('#source-rail-template');
+    document.querySelectorAll('[data-source-rail]').forEach(slot => {
+      const rail = railTemplate.content.cloneNode(true);
+      const active = slot.dataset.sourceRail;
+      rail.querySelectorAll('.source-item').forEach(item => item.classList.toggle('active', item.dataset.source === active));
+      slot.replaceWith(rail);
+    });
+
+    function showPage(name, updateHash = true) {
+      document.querySelectorAll('.page').forEach(page => page.classList.toggle('active', page.dataset.page === name));
+      document.querySelectorAll('[data-page-target]').forEach(button => button.classList.toggle('active', button.dataset.pageTarget === name));
+      if (updateHash) history.replaceState(null, '', '#' + name);
+      document.title = '学者夜话 · ' + name + ' UI 优化稿';
+    }
+    document.querySelectorAll('[data-page-target]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.pageTarget)));
+    const initial = location.hash.slice(1);
+    if (document.querySelector(`[data-page="${initial}"]`)) showPage(initial, false);
+
+    document.querySelectorAll('[data-expand-topic]').forEach(button => button.addEventListener('click', () => {
+      const panel = button.closest('.topic-pair').querySelector('.session-panel');
+      panel.classList.toggle('hidden');
+      button.textContent = panel.classList.contains('hidden') ? '▸' : '▾';
+    }));
+    document.querySelectorAll('[data-book-toggle]').forEach(button => button.addEventListener('click', () => {
+      const chapters = button.closest('.book-entry').querySelector('[data-book-chapters]');
+      chapters.classList.toggle('hidden');
+      button.textContent = chapters.classList.contains('hidden') ? '▸' : '▾';
+    }));
+    document.querySelectorAll('.pin-button').forEach(button => button.addEventListener('click', event => {
+      event.stopPropagation();
+      button.classList.toggle('pinned');
+    }));
+    document.querySelectorAll('.chapter-row').forEach(button => button.addEventListener('click', () => {
+      button.parentElement.querySelectorAll('.chapter-row').forEach(row => row.classList.remove('active'));
+      button.classList.add('active');
+    }));
+  </script>
+</body>
+</html>

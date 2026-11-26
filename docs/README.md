@@ -54,6 +54,8 @@
 阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）
+- current：`specs/2026-11-27-four-ui-optimizations-design.md`（笔记列减负、全来源中性置顶、暖色来源选中态、学习／session／文章／仓库双列布局）
+- historical：`plans/2026-11-27-four-ui-optimizations.md`
 - historical：`plans/2026-11-24-content-pinning-across-sources.md`
 **历史链**：06-21 night-briefing → 06-22 night-briefing → 06-27 briefing-entry-and-loading → 06-27 briefing-ui-upgrade → 07-06 night-briefing-optimization → 07-14 briefing-polish → 07-15 renderer-buffer-and-startup-timing → 07-21 briefing-debug-fixes → 07-23 briefing-ui → 07-23 briefing-loop-closure → 07-25 pre-launch-briefing-fixes → 07-26 briefing-polish-batch → 08-01 briefing-background-generation → 11-17 learning-source-restructure → 11-22 study-and-writing-wall-list
 

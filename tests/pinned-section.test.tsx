@@ -25,6 +25,15 @@ describe('shared pin UI', () => {
     expect(screen.getByTestId('pinned-section-books')).toBeVisible()
   })
 
+  it('uses one quiet neutral pinned section for every source', () => {
+    render(<PinnedSection scope="blogArticles" count={2}><div>article</div></PinnedSection>)
+    const section = screen.getByTestId('pinned-section-blogArticles')
+    expect(section.className).not.toMatch(/border-ember|bg-ember/)
+    expect(section).toHaveClass('border-b')
+    expect(screen.getByText('置顶').parentElement).toHaveClass('text-parchment/50')
+    expect(screen.queryByText('先于分组 · 可拖拽排序')).not.toBeInTheDocument()
+  })
+
   it('opens a click menu and closes it on escape', () => {
     render(<ItemActionMenu mode="click" label="更多操作" items={[{ label: '删除', danger: true, onSelect: vi.fn() }]}><span>⋯</span></ItemActionMenu>)
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))

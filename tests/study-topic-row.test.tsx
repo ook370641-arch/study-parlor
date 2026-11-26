@@ -59,8 +59,12 @@ describe('StudyTopicRow', () => {
     render(<StudyTopicRow topic={topic} group={{ id: 'default', name: '默认', color: '#d97757' }} />)
 
     const actionGroups = screen.getAllByTestId('session-action-grid')
+    expect(screen.getByTestId('session-history-grid')).toHaveClass('grid', 'grid-cols-1', '2xl:grid-cols-2')
     expect(actionGroups).toHaveLength(2)
-    actionGroups.forEach(group => expect(group.children).toHaveLength(5))
+    actionGroups.forEach(group => {
+      expect(group.children).toHaveLength(5)
+      expect(group).toHaveClass('grid-cols-5')
+    })
     fireEvent.click(screen.getByTestId('session-report-button-2'))
     fireEvent.click(screen.getByTestId('session-review-button-2'))
     expect(navigation.openStudyTopicFromTree).toHaveBeenNthCalledWith(1, 'memory', 2, 'report')

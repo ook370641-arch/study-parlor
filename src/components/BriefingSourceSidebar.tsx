@@ -75,7 +75,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         border: '',
         headerText: 'text-parchment',
         toggle: 'text-parchment/60 hover:text-parchment',
-        active: 'bg-[rgba(232,213,183,0.1)] text-parchment',
+        active: 'bg-ember/10 text-ember',
         inactive: 'text-parchment/70 hover:bg-[rgba(232,213,183,0.06)]',
         headerBorder: 'border-b border-[rgba(232,213,183,0.18)]',
         railBorder: 'border-t border-[rgba(232,213,183,0.18)]',
@@ -85,7 +85,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         border: 'border-r border-[#c9c3b8]',
         headerText: 'text-[#2a1f1a]',
         toggle: 'text-[#2a1f1a]/60 hover:text-[#2a1f1a]',
-        active: 'bg-[rgba(0,0,0,0.06)] text-[#2a1f1a]',
+        active: 'bg-[#8a3a3a]/10 text-[#8a3a3a]',
         inactive: 'text-[#2a1f1a]/70 hover:bg-[rgba(0,0,0,0.04)]',
         headerBorder: 'border-b border-[#c9c3b8]',
         railBorder: 'border-t border-[#c9c3b8]',
@@ -149,7 +149,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
               className={`${base} ${isActive ? `${themeClasses.active} ${
                 isAcademic
                   ? 'border-[#d97757] rounded-none border-l-[3px]'
-                  : 'border-[#1a1a1a] rounded-none border-l-[3px]'
+                  : 'border-[#8a3a3a] rounded-none border-l-[3px]'
               }` : themeClasses.inactive}`}
               title={item.label}
             >

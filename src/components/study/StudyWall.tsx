@@ -83,7 +83,7 @@ export function StudyWall() {
       {showWildcard && <div data-testid="study-wildcard-slot" className="mb-5"><WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: wildcardGroupId })} /></div>}
 
       <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
-        <div>{pinnedTopics.map(topic => {
+        <div data-testid="study-pinned-topic-list" className="grid grid-cols-1 gap-x-5 xl:grid-cols-2">{pinnedTopics.map(topic => {
           const group = effectiveGroups.find(item => item.id === topic.groupId) ?? effectiveGroups[0]
           return <PinnedTopicDnd key={topic.dirName} topic={topic} orderedTopics={pinnedTopics}><StudyTopicRow topic={topic} group={group} showGroupBadge /></PinnedTopicDnd>
         })}</div>
@@ -102,7 +102,7 @@ export function StudyWall() {
             {normalTopics.length === 0 ? merged.length > 0 ? (
               <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>
             ) : null : (
-              <div data-testid={`study-group-list-${group.id}`} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+              <div data-testid={`study-group-list-${group.id}`} className={`grid grid-cols-1 gap-x-5 border-t xl:grid-cols-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
                 {normalTopics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onBeginDrag={beginDrag} />)}
               </div>
             )}

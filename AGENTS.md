@@ -191,8 +191,8 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 ### 学习来源（2026-11-21）
 
-- 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行最右固定「报告｜图表｜寓言｜复习／复检记录｜注销」五列，不展示对话或待复习／已复习状态。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。学术主题的来源选中态统一使用 ember 暖色文字、浅底与左边线，折叠后来源列及当前图标仍保留。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
@@ -209,7 +209,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **主进程模块**: `electron/lib/writing-tree.ts` (CRUD)、`electron/lib/writing-catalog.ts` (摘要)、`electron/lib/writing-assistant/` (工具协议/循环)
 - **IPC**: `electron/ipc/writing.ts` (文件树)、`electron/ipc/writing-assistant.ts` (AI 对话)
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
-- **专辑墙视图**: 文章／仓库固定使用列表，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
+- **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），字数／类型和修改时间位于标题下方；有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
@@ -223,7 +223,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **原封面（2026-11-24）**：PDF 导入后完整渲染第 1 页为 `cover.png`，`book.json.cover` 记录 `{ file, sourcePage }`；已有 PDF 书在书籍或笔记列表加载时补齐，失败不阻断导入或阅读。书籍列显示 40×56 缩略图，无封面不占位；书籍笔记优先使用对应 PDF 原封面，不再为其提供重新生成入口。Markdown 文档序列没有 PDF，不生成原封面。
 - **正文重建（parserVersion 5）**: `itemsToRows` 保留每行的 `y/h/x0/x1` → `rowsToBlocks` 按行距（1.4× 常规行距）/字号（1.45×、1.2× 正文）/首行缩进判段与标题层级 → `blocksToMarkdown` 输出 `##`/`###`；左边距与栏宽只由正文字号附近的行估计，避免较小字号脚注带偏正文。编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移。页眉页脚按页顶页底 6% 区域过滤。表格仍会被拍平，双栏段落顺序可能不等于阅读顺序。
 - **重解析**: `books:reparse` 原子替换 `chapters/`；旧章节导读按「章节文件同名 → 标题同名」保留，目录未变时保留全书导读。`parserVersion < 5` 的旧书在书架显示「重新解析」。
-- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；各书独立展开章节且切换保留状态，展开不选书，章节直接附属书卡、不显示目录标题行，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 复用博客滚动记忆，划词备注/五色高亮与博客共用 `ArticleAnnotations`
+- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；书卡不重复展示全书导读摘要；各书独立展开章节且切换保留状态，展开不选书，章节直接附属书卡、不显示目录标题行或分区染色，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 复用博客滚动记忆，划词备注/五色高亮与博客共用 `ArticleAnnotations`
 - **导读**: 全书导读只传目录不传正文（prompt `electron/prompts/book-overview.md`，装配在 `llm-tasks.ts` 的 `buildBookOverviewPrompt`，缓存进 `book.json`）；章节导读 prompt `electron/prompts/book-guide-v2.md`，无缓存时右栏显示手动「生成导读」入口，打开章节或切换页签不自动调用模型；生成动画提供取消，中断规划/搜索/写作且不保存半成品
 - **类型**: `BriefingSourceId` 含 `'book'`；`NoteSource` 含 `'book'`，`NoteMeta.book` / `chapter` 记书名与章节（笔记按书聚合）
 - **记录**: `docs/superpowers/specs/2026-11-23-book-pdf-cover-design.md`（原封面 current）；`docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与笔记封面通用机制见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）
@@ -241,12 +241,13 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **整书笔记工作区（2026-11-22）**: `NoteMeta.bookScope: 'whole'` 标识独立整书笔记；书籍笔记页顶部按目录列出整书与全部章节，未建主笔记的章节点击后按需创建，右侧 `BookNoteWorkspace` 复用 `ArticleDivider`，独立选章和切换笔记／导读。整书可重复 AI 整理，入参仅章节主笔记、全书导读、目录和末尾已有全书原笔迹；排除旁注、章节导读／原文与上一版 AI 正文，普通章节笔记仍为一次性生成。
 - **封面生成**: `electron/prompts/note-cover.md` 让模型根据正文自由创造三枚内容专属符号；`electron/lib/note-covers.ts` 严格校验七类图元并本地装配 SVG，禁止任意 SVG、脚本、外部资源、transform/style。候选仅在内存预览，选中后写 `notes/covers/` 并原子更新 `NoteMeta.cover`；读取只接受该目录内 SVG。
 - **封面显示**: `NoteEntry.coverUrl` 使用安全 data URL；书籍笔记优先对应 PDF 首页原封面，其余为生成封面 → Anthropic 原图 → 来源渐变；无 PDF 封面的书组仍可复用任一章节已有生成封面。无图卡片提供生成入口，非书籍笔记的已有生成封面可在笔记信息区重新生成；点击生成后整个封面画幅显示动画并静默运行，不自动弹窗，入口依次显示「生成中」「待挑选」，完成后由用户点击打开未选候选。
+- **笔记第二列（2026-11-27）**：封面为 `2.5em × 3.5em` 并随界面字号缩放；元信息只显示有内容的评分与来源，不显示「未评」或日期；同书章节选择器独占标题下一行并占满文字区宽度。
 - **阅读标注**: `ArticleAnnotations` 支持备注与 ember / gold / yellow / green / blue 五色高亮；切换标记时旧卡片延迟关闭只作用于原 anchor。
 
 ### 全局置顶（2026-11-26）
 
 - 学习主题、文章／仓库的具体 MD／HTML 文件、笔记显示项（普通单篇／书籍书组）、博客文章、书籍均支持置顶。学习分组、session、写作目录、博客分组、书籍章节和内置宪法报告不参与；书籍没有独立专辑墙，不为此新建。
-- 第二列与已有专辑／列表墙共享 `<学习库>/.pins.json`：独立「置顶」区先于普通分组，条目不重复并保留原分组标识；普通区沿用 `writingOrder`、博客 `order`、`booksOrder`，置顶区顺序单独保存。搜索与筛选先过滤再拆分，后台刷新和归档不清理休眠 pin。
+- 第二列与已有专辑／列表墙共享 `<学习库>/.pins.json`：独立「置顶」区先于普通分组，条目不重复并保留原分组标识；普通区沿用 `writingOrder`、博客 `order`、`booksOrder`，置顶区顺序单独保存。搜索与筛选先过滤再拆分，后台刷新和归档不清理休眠 pin。共享 `PinnedSection` 在所有来源统一为中性图钉、标题、数量和底部分隔线，不使用橙色外框或整片染色。
 - 文章／仓库第二列重命名与删除收进「⋯」；笔记第二列与书籍删除走右键菜单，笔记专辑墙卡片提供置顶与删除。卡片操作按钮只在 hover / `focus-within` 显示，博客详情「⋯」同样，菜单打开后外点或 Esc 关闭。
 - 学习主题与写作路径重命名会迁移 pin，删除成功清理对应 pin；博客 Engineering／Research slug 归一为同一 pin key。设计现状与验收矩阵见 `docs/superpowers/specs/2026-11-24-content-pinning-across-sources-design.md`。
 
