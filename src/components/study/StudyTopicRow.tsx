@@ -8,6 +8,7 @@ import { studyArtifactKey } from '@/lib/study-artifacts'
 import { openStudyTopicFromTree } from '@/lib/study-navigation'
 import { useStore } from '@/store'
 import { useStudyTopicActions } from './useStudyTopicActions'
+import { PinToggleButton } from '@/components/PinToggleButton'
 
 function SessionAction({ testId, children, disabled = false, active = false, onClick }: {
   testId?: string
@@ -40,10 +41,11 @@ function attachmentsFor(session: SessionMeta): string[] {
   ].filter((file): file is string => Boolean(file))
 }
 
-export function StudyTopicRow({ topic, group, onBeginDrag }: {
+export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = false }: {
   topic: TopicMeta
   group: Group
   onBeginDrag?: (topic: TopicMeta, x: number, y: number) => void
+  showGroupBadge?: boolean
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<SessionMeta | null>(null)
@@ -53,6 +55,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag }: {
   const expanded = useStore(state => state.studyExpandedTopics[topic.dirName] ?? false)
   const unsavedSessions = useStore(state => state.unsavedSessions)
   const pendingArchives = useStore(state => state.pendingArchives)
+  const pinned = useStore(state => state.contentPins.studyTopics.includes(topic.dirName))
   const diagramTasks = useStore(state => state.studyDiagramTasks)
   const fableTasks = useStore(state => state.studyFableTasks)
   const fableStyleTags = useStore(state => state.fableStyleTags)
@@ -105,12 +108,19 @@ export function StudyTopicRow({ topic, group, onBeginDrag }: {
           ) : (
             <button type="button" data-testid="topic-toggle-button" data-gravity-drag-handle aria-expanded={expanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="block w-full truncate text-left">
               <span className={`block truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{topic.title}</span>
-              <span className="mt-1 block text-[0.65em] opacity-45">{topic.sessionCount} 次学习 · {topic.last_studied_days === 0 ? '今天' : `${topic.last_studied_days} 天前`}</span>
+              <span className="mt-1 block text-[0.65em] opacity-45">{showGroupBadge && <span className="mr-1.5 rounded border border-parchment/15 px-1 py-0.5">{group.name}</span>}{topic.sessionCount} 次学习 · {topic.last_studied_days === 0 ? '今天' : `${topic.last_studied_days} 天前`}</span>
             </button>
           )}
         </div>
         {isLive && <span className={`shrink-0 text-[0.65em] ${isAcademic ? 'text-green-300/70' : 'text-green-700'}`}><span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${isAcademic ? 'bg-green-300/70' : 'bg-green-700'}`} />进行中</span>}
         {actions.pendingReport && <button type="button" data-testid="topic-pending-report-badge" onClick={actions.openPendingReport} className="shrink-0 text-[0.65em] text-ember"><span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-ember" />新报告</button>}
+        <PinToggleButton
+          testId={`pin-study-topic-${topic.dirName}`}
+          title={topic.title}
+          pinned={pinned}
+          onToggle={() => { void useStore.getState().toggleContentPin('studyTopics', topic.dirName) }}
+          className="opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 aria-pressed:opacity-100"
+        />
         <button type="button" data-testid="topic-continue-button" onClick={actions.continueStudy} className={`shrink-0 rounded border px-2 py-1 text-[0.65em] text-ember hover:border-ember/50 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/15'}`}>
           续谈（第{topic.sessionCount + 1}次）
         </button>

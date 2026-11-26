@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '@/store'
 import { StudyWall } from '@/components/study/StudyWall'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 vi.mock('@/components/Quote', () => ({ Quote: () => <div data-testid="quote" /> }))
 vi.mock('@/components/StudyControlsGroup', () => ({ StudyControlsGroup: () => <div /> }))
@@ -19,6 +20,7 @@ describe('StudyWall', () => {
       pendingArchives: [], unsavedSessions: [], wildcardInspiration: null, groupInspirations: {},
       groups: [{ id: 'default', name: '默认', color: '#d97757' }],
       library: Array.from({ length: 12 }, (_, index) => ({ dirName: `t${index}`, title: `主题 ${index}`, sessionCount: 1, sessions, last_studied: '2026-11-20', last_studied_days: 0, groupId: 'default' })),
+      contentPins: createEmptyContentPins(),
     })
   })
 
@@ -94,5 +96,16 @@ describe('StudyWall', () => {
     fireEvent.mouseUp(window, { clientX: 500, clientY: 640 })
     await waitFor(() => expect(moveTopicToGroup).toHaveBeenCalledWith('t0', 'archive'))
     expect(screen.queryByTestId('gravity-field')).not.toBeInTheDocument()
+  })
+
+  it('shows global pinned topics before the normal group and keeps the total unchanged', () => {
+    let pins = createEmptyContentPins()
+    pins = toggleContentPin(pins, 'studyTopics', 't0')
+    pins = toggleContentPin(pins, 'studyTopics', 't1')
+    useStore.setState({ contentPins: pins })
+    render(<StudyWall />)
+    expect(screen.getByTestId('pinned-section-studyTopics')).toBeVisible()
+    expect(screen.getAllByTestId('topic-card')).toHaveLength(12)
+    expect(within(screen.getByTestId('study-group-list-default')).getAllByTestId('topic-card')).toHaveLength(10)
   })
 })

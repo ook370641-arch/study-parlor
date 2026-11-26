@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Group } from '@shared/index'
+import type { Group, TopicMeta } from '@shared/index'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
 import { ArchiveReportModal } from '@/components/ArchiveReportModal'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -8,6 +8,10 @@ import { openStudyTopicFromTree, withSessionReplaced, withStudySaved } from '@/l
 import { filterStudyTopics, mergePendingArchives } from '@/lib/study-wall'
 import { STUDY_FONT_STYLES, normalizeStudyFontSize } from '@/lib/study-font-size'
 import { useStore } from '@/store'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinToggleButton } from '@/components/PinToggleButton'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { PinnedTopicDnd } from './PinnedTopicDnd'
 
 export function StudySourcePanel() {
   const theme = useStore(state => state.briefingTheme)
@@ -27,6 +31,7 @@ export function StudySourcePanel() {
   const studyFontSize = useStore(state => state.studyFontSize)
   const demoNotesHidden = useStore(state => state.demoNotesHidden)
   const openPreStudy = useStore(state => state.openPreStudy)
+  const contentPins = useStore(state => state.contentPins)
   const [creating, setCreating] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -42,6 +47,12 @@ export function StudySourcePanel() {
   const pendingReport = reportDirName ? pendingReports[reportDirName] ?? merged.find(topic => topic.dirName === reportDirName)?.pendingReport : undefined
   const isAcademic = theme !== 'newspaper'
   const uiFontSize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
+  const visibleTopics = useMemo(() => merged.filter(topic => {
+    if (activeGroupId && topic.groupId !== activeGroupId) return false
+    const groupMatches = query.trim() && effectiveGroups.some(group => group.id === topic.groupId && group.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+    return groupMatches || filterStudyTopics([topic], null, query).length > 0
+  }), [merged, activeGroupId, query, effectiveGroups])
+  const pinnedTopics = useMemo(() => globalPinnedItems(visibleTopics, contentPins, 'studyTopics', topic => topic.dirName), [visibleTopics, contentPins])
 
   const openWall = async (groupId: string | null) => {
     await withStudySaved(async () => {
@@ -65,6 +76,36 @@ export function StudySourcePanel() {
     if (name) void useStore.getState().renameGroup(id, name)
     setRenaming(null)
     setRenameValue('')
+  }
+
+  const renderTopicRow = (topic: TopicMeta, pinnedView = false) => {
+    const topicExpanded = expandedTopics[topic.dirName] ?? false
+    const group = effectiveGroups.find(item => item.id === topic.groupId) ?? effectiveGroups[0]
+    const pinned = contentPins.studyTopics.includes(topic.dirName)
+    const row = (
+      <div key={topic.dirName}>
+        <div className="group/topic flex items-center gap-1">
+          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="w-4 text-[10px] opacity-40">{topicExpanded ? '▾' : '▸'}</button>
+          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? 'text-ember' : 'opacity-75 hover:opacity-100'}`}>{topic.title}</button>
+          {pinnedView && <span className="shrink-0 rounded border border-parchment/15 px-1 py-0.5 text-[0.65em] opacity-45">{group.name}</span>}
+          {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className="shrink-0 text-[9px] text-ember">新报告</button>}
+          <PinToggleButton
+            testId={`pin-study-tree-topic-${topic.dirName}`}
+            title={topic.title}
+            pinned={pinned}
+            onToggle={() => { void useStore.getState().toggleContentPin('studyTopics', topic.dirName) }}
+            className="opacity-0 group-hover/topic:opacity-100 group-focus-within/topic:opacity-100 aria-pressed:opacity-100"
+          />
+        </div>
+        {topicExpanded && <div className="ml-5 mt-0.5 space-y-0.5">
+          {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
+            const pending = pendingArchives.some(item => item.dirName === topic.dirName && item.sessionNumber === session.sessionNumber)
+            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => void openStudyTopicFromTree(topic.dirName, session.sessionNumber)} className={`block w-full truncate text-left text-[0.68em] ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : 'opacity-45 hover:opacity-80'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
+          })}
+        </div>}
+      </div>
+    )
+    return pinnedView ? <PinnedTopicDnd key={topic.dirName} topic={topic} orderedTopics={pinnedTopics}>{row}</PinnedTopicDnd> : row
   }
 
   return (<>
@@ -93,11 +134,15 @@ export function StudySourcePanel() {
         )}
 
         <button data-testid="group-tab-all" onClick={() => void openWall(null)} className={`w-full rounded px-2 py-1.5 text-left text-[0.8em] ${activeGroupId === null ? 'bg-parchment/10 text-ember' : 'opacity-60'}`}>全部</button>
+        <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
+          <div className="space-y-1">{pinnedTopics.map(topic => renderTopicRow(topic, true))}</div>
+        </PinnedSection>
         <div className="space-y-2">
           {effectiveGroups.map(group => {
             const expanded = expandedGroups[group.id] ?? true
             const groupMatches = query.trim() && group.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-            const topics = groupMatches ? merged.filter(topic => topic.groupId === group.id) : filterStudyTopics(merged, group.id, query)
+            const baseTopics = groupMatches ? merged.filter(topic => topic.groupId === group.id) : filterStudyTopics(merged, group.id, query)
+            const topics = normalItems(baseTopics, contentPins, 'studyTopics', topic => topic.dirName)
             if (query.trim() && !groupMatches && topics.length === 0) return null
             return (
               <section key={group.id}>
@@ -119,24 +164,7 @@ export function StudySourcePanel() {
                   </div>
                 )}
                 {expanded && <div className="ml-4 mt-1 space-y-1 border-l border-parchment/10 pl-2">
-                  {topics.map(topic => {
-                    const topicExpanded = expandedTopics[topic.dirName] ?? false
-                    return (
-                      <div key={topic.dirName}>
-                        <div className="flex items-center gap-1">
-                          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="w-4 text-[10px] opacity-40">{topicExpanded ? '▾' : '▸'}</button>
-                          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? 'text-ember' : 'opacity-75 hover:opacity-100'}`}>{topic.title}</button>
-                          {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className="shrink-0 text-[9px] text-ember">新报告</button>}
-                        </div>
-                        {topicExpanded && <div className="ml-5 mt-0.5 space-y-0.5">
-                          {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
-                            const pending = pendingArchives.some(item => item.dirName === topic.dirName && item.sessionNumber === session.sessionNumber)
-                            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => void openStudyTopicFromTree(topic.dirName, session.sessionNumber)} className={`block w-full truncate text-left text-[0.68em] ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : 'opacity-45 hover:opacity-80'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
-                          })}
-                        </div>}
-                      </div>
-                    )
-                  })}
+                  {topics.map(topic => renderTopicRow(topic))}
                 </div>}
               </section>
             )

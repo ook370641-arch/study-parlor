@@ -16,6 +16,9 @@ import { useTerminology } from '@/lib/terminology'
 import { useStore } from '@/store'
 import { StudyTopicRow } from './StudyTopicRow'
 import { useStudyGravityDrag } from './useStudyGravityDrag'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinnedTopicDnd } from './PinnedTopicDnd'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 
 export function StudyWall() {
   const theme = useStore(state => state.briefingTheme)
@@ -31,6 +34,7 @@ export function StudyWall() {
   const unsavedSessions = useStore(state => state.unsavedSessions)
   const studyFontSize = useStore(state => state.studyFontSize)
   const openPreStudy = useStore(state => state.openPreStudy)
+  const contentPins = useStore(state => state.contentPins)
   const t = useTerminology()
   const [openNote, setOpenNote] = useState<DemoNote['id'] | null>(null)
   const reviewInfoRef = useRef<HTMLSpanElement>(null)
@@ -45,6 +49,7 @@ export function StudyWall() {
   const isAcademic = theme !== 'newspaper'
   const firstUnsaved = unsavedSessions[0]
   const visibleTopics = filterStudyTopics(merged, activeGroupId, query)
+  const pinnedTopics = useMemo(() => globalPinnedItems(visibleTopics, contentPins, 'studyTopics', topic => topic.dirName), [visibleTopics, contentPins])
   const fontSize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
   const showWildcard = !wildcard || !recommendationExistsInLibrary(wildcard.topic, merged)
   const wildcardGroupId = activeGroupId ?? 'default'
@@ -77,20 +82,28 @@ export function StudyWall() {
       {merged.length === 0 && <div className="py-8 text-center"><p className="opacity-50">还没有学习主题。</p><button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: activeGroupId ?? 'default' })} className="mt-4 rounded bg-ember px-4 py-2 text-ink">开始新学习</button></div>}
       {showWildcard && <div data-testid="study-wildcard-slot" className="mb-5"><WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: wildcardGroupId })} /></div>}
 
+      <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
+        <div>{pinnedTopics.map(topic => {
+          const group = effectiveGroups.find(item => item.id === topic.groupId) ?? effectiveGroups[0]
+          return <PinnedTopicDnd key={topic.dirName} topic={topic} orderedTopics={pinnedTopics}><StudyTopicRow topic={topic} group={group} showGroupBadge /></PinnedTopicDnd>
+        })}</div>
+      </PinnedSection>
+
       {wallGroups.map(({ group, topics, recommendations }) => {
+        const normalTopics = normalItems(topics, contentPins, 'studyTopics', topic => topic.dirName)
         const hasRecommendations = recommendations.length > 0
-        if (!activeGroupId && query && topics.length === 0 && !hasRecommendations) return null
-        if (!activeGroupId && merged.length === 0 && topics.length === 0 && !hasRecommendations) return null
+        if (!activeGroupId && query && normalTopics.length === 0 && !hasRecommendations) return null
+        if (!activeGroupId && merged.length === 0 && normalTopics.length === 0 && !hasRecommendations) return null
         return (
-          <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={topics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
+          <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={normalTopics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
             <div className="space-y-3">
               {recommendations.includes('group') && <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
             </div>
-            {topics.length === 0 ? merged.length > 0 ? (
+            {normalTopics.length === 0 ? merged.length > 0 ? (
               <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>
             ) : null : (
               <div data-testid={`study-group-list-${group.id}`} className={`border-t ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-                {topics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onBeginDrag={beginDrag} />)}
+                {normalTopics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onBeginDrag={beginDrag} />)}
               </div>
             )}
           </AlbumGroupSection>

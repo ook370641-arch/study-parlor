@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '@/store'
 import { StudySourcePanel } from '@/components/study/StudySourcePanel'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 describe('StudySourcePanel', () => {
   beforeEach(() => {
@@ -20,6 +21,7 @@ describe('StudySourcePanel', () => {
       studySelectedDirName: null,
       currentPage: 'briefing',
       demoNotesHidden: [],
+      contentPins: createEmptyContentPins(),
     })
   })
 
@@ -73,5 +75,19 @@ describe('StudySourcePanel', () => {
     fireEvent.click(screen.getByTestId('archive-report-close'))
     expect(dismissPendingReport).toHaveBeenCalledWith('memory')
     expect(screen.queryByTestId('archive-report-modal')).not.toBeInTheDocument()
+  })
+
+  it('places pinned topics in a global section before groups without duplicating them', () => {
+    const togglePin = vi.fn()
+    useStore.setState({
+      contentPins: toggleContentPin(createEmptyContentPins(), 'studyTopics', 'memory'),
+      toggleContentPin: togglePin,
+    })
+    render(<StudySourcePanel />)
+    const section = screen.getByTestId('pinned-section-studyTopics')
+    expect(section).toBeVisible()
+    expect(section).toHaveTextContent('默认')
+    expect(screen.getAllByTestId('study-topic-row-memory')).toHaveLength(1)
+    expect(section.compareDocumentPosition(screen.getByTestId('study-group-toggle-default')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

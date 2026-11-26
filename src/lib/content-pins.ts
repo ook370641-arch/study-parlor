@@ -67,6 +67,14 @@ export function reorderContentPins(pins: ContentPins, scope: ContentPinScope, or
   return next
 }
 
+export function moveOrderedKey(keys: string[], source: string, target: string, placement: 'before' | 'after'): string[] {
+  if (source === target || !keys.includes(source) || !keys.includes(target)) return keys
+  const next = keys.filter(key => key !== source)
+  const targetIndex = next.indexOf(target)
+  next.splice(targetIndex + (placement === 'after' ? 1 : 0), 0, source)
+  return next
+}
+
 export function globalPinnedItems<T>(items: T[], pins: ContentPins, scope: ContentPinScope, keyOf: (item: T) => string): T[] {
   const pinned = items.filter(item => isContentPinned(pins, scope, keyOf(item)))
   const order = pins.order[scope]
