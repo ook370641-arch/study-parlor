@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '@/store'
-import { groupNotesForDisplay } from '@/lib/notes-list'
-import type { NoteSortBy, NoteSource } from '@shared/index'
+import { groupNotesForDisplay, noteDisplayPinKey, type NoteDisplayItem } from '@/lib/notes-list'
+import type { NoteEntry, NoteSortBy, NoteSource } from '@shared/index'
 import { noteCoverImage } from '@/lib/note-cover'
 import { BookChapterSelect } from './BookChapterSelect'
 import { NoteCover } from './NoteCover'
@@ -9,6 +9,11 @@ import { NoteCoverGenerator } from './NoteCoverGenerator'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 import { AlbumCard } from '@/components/album-wall/AlbumCard'
 import { AlbumGrid, AlbumWall } from '@/components/album-wall/AlbumWall'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinToggleButton } from '@/components/PinToggleButton'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { PinnedNoteDnd } from './PinnedNoteDnd'
 
 function urlSlug(url: string): string {
   return url.split('/').pop() || 'note'
@@ -24,10 +29,63 @@ export function NotesWall() {
   const selectWritingFile = useStore(s => s.selectWritingFile)
   const articleMetaCache = useStore(s => s.anthropicBlogCache.articleMetaCache)
   const writingUISize = useStore(s => s.writingUIFontSize)
+  const contentPins = useStore(s => s.contentPins)
+  const deleteNoteAction = useStore(s => s.deleteNoteAction)
+  const [pendingDelete, setPendingDelete] = useState<NoteEntry | null>(null)
 
   const sorted = useMemo(() => groupNotesForDisplay(notesList ?? [], notesSortBy, notesCategory), [notesList, notesSortBy, notesCategory])
+  const pinned = useMemo(() => globalPinnedItems(sorted, contentPins, 'notes', noteDisplayPinKey), [sorted, contentPins])
+  const normal = useMemo(() => normalItems(sorted, contentPins, 'notes', noteDisplayPinKey), [sorted, contentPins])
   const uiSize = WRITING_UI_STYLES[writingUISize]
   const coverMinWidth = Math.round(150 * Number.parseInt(uiSize, 10) / 12)
+
+  const renderCard = (item: NoteDisplayItem, pinnedView = false) => {
+    const entry = item.kind === 'book' ? item.latest : item.entry
+    const coverEntry = item.kind === 'book' ? item.entries.find(note => note.coverUrl) ?? entry : entry
+    const rating = item.kind === 'book' ? item.rating : entry.meta.rating
+    const slug = urlSlug(entry.meta.url)
+    const pinKey = noteDisplayPinKey(item)
+    const card = (
+      <AlbumCard
+        key={item.key}
+        testId={`wall-album-${slug}`}
+        title={item.kind === 'book' ? item.book : entry.meta.title}
+        onOpen={() => { void selectWritingFile(entry.path) }}
+        className="transition-transform hover:-translate-y-0.5"
+        style={{ boxShadow: '0 6px 16px rgba(0,0,0,.5)' }}
+        cover={<NoteCover entry={coverEntry} className="absolute inset-0 w-full h-full" />}
+        scrimStyle={{ background: 'linear-gradient(180deg, rgba(20,12,8,0) 40%, rgba(20,12,8,.88))' }}
+        footerClassName="p-2.5"
+        titleClassName="text-[1em] text-[#f0e2c8] line-clamp-2"
+        meta={<div className="mt-1 text-[0.833em] text-parchment/60">{rating > 0 ? '★'.repeat(rating) : '未评'}</div>}
+        hoverMeta={typeof entry.wordCount === 'number' ? <span data-testid={`note-wall-word-count-${slug}`}>{entry.wordCount.toLocaleString('zh-CN')} 字</span> : undefined}
+        topRight={(
+          <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
+            {item.kind === 'book' && <BookChapterSelect group={item} onPick={(path) => { void selectWritingFile(path) }} fontSize="0.833em" className="max-w-[45%]" />}
+            <PinToggleButton
+              testId={`pin-note-wall-${slug}`}
+              title={item.kind === 'book' ? item.book : entry.meta.title}
+              pinned={contentPins.notes.includes(pinKey)}
+              onToggle={() => { void useStore.getState().toggleContentPin('notes', pinKey) }}
+              className="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            />
+            <button
+              type="button"
+              data-testid={`note-wall-delete-${slug}`}
+              aria-label={`删除《${entry.meta.title}》`}
+              title="删除笔记"
+              onClick={event => { event.stopPropagation(); setPendingDelete(entry) }}
+              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/35 text-xs text-red-200/70 opacity-0 transition-opacity hover:text-red-200 group-hover:opacity-100 group-focus-within:opacity-100"
+            >🗑</button>
+          </div>
+        )}
+        topLeft={!noteCoverImage(coverEntry, articleMetaCache) ? (
+          <NoteCoverGenerator entry={entry} fillCover className="absolute left-2 top-2 z-10" />
+        ) : undefined}
+      />
+    )
+    return pinnedView ? <PinnedNoteDnd key={item.key} item={item} orderedItems={pinned}>{card}</PinnedNoteDnd> : card
+  }
 
   return (
     <AlbumWall domain="notes" testId="notes-wall" style={{ fontSize: uiSize }}>
@@ -64,41 +122,27 @@ export function NotesWall() {
           </p>
         </div>
       ) : (
-        <AlbumGrid minWidth={coverMinWidth}>
-          {sorted.map(item => {
-            const entry = item.kind === 'book' ? item.latest : item.entry
-            const coverEntry = item.kind === 'book' ? item.entries.find(note => note.coverUrl) ?? entry : entry
-            const rating = item.kind === 'book' ? item.rating : entry.meta.rating
-            return (
-              <AlbumCard
-                key={item.key}
-                testId={`wall-album-${urlSlug(entry.meta.url)}`}
-                title={item.kind === 'book' ? item.book : entry.meta.title}
-                onOpen={() => { void selectWritingFile(entry.path) }}
-                className="transition-transform hover:-translate-y-0.5"
-                style={{ boxShadow: '0 6px 16px rgba(0,0,0,.5)' }}
-                cover={<NoteCover entry={coverEntry} className="absolute inset-0 w-full h-full" />}
-                scrimStyle={{ background: 'linear-gradient(180deg, rgba(20,12,8,0) 40%, rgba(20,12,8,.88))' }}
-                footerClassName="p-2.5"
-                titleClassName="text-[1em] text-[#f0e2c8] line-clamp-2"
-                meta={<div className="mt-1 text-[0.833em] text-parchment/60">{rating > 0 ? '★'.repeat(rating) : '未评'}</div>}
-                hoverMeta={typeof entry.wordCount === 'number' ? <span data-testid={`note-wall-word-count-${urlSlug(entry.meta.url)}`}>{entry.wordCount.toLocaleString('zh-CN')} 字</span> : undefined}
-                topRight={item.kind === 'book' ? (
-                  <BookChapterSelect
-                    group={item}
-                    onPick={(path) => { void selectWritingFile(path) }}
-                    fontSize="0.833em"
-                    className="absolute right-2 top-2 z-10 max-w-[calc(100%-1rem)]"
-                  />
-                ) : undefined}
-                topLeft={!noteCoverImage(coverEntry, articleMetaCache) ? (
-                  <NoteCoverGenerator entry={entry} fillCover className="absolute left-2 top-2 z-10" />
-                ) : undefined}
-              />
-            )
-          })}
-        </AlbumGrid>
+        <>
+          <PinnedSection scope="notes" count={pinned.length}>
+            <AlbumGrid minWidth={coverMinWidth}>{pinned.map(item => renderCard(item, true))}</AlbumGrid>
+          </PinnedSection>
+          <AlbumGrid minWidth={coverMinWidth}>{normal.map(item => renderCard(item))}</AlbumGrid>
+        </>
       )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="删除笔记"
+        icon="trash"
+        confirmLabel="删除"
+        confirmVariant="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void deleteNoteAction(pendingDelete.path)
+          setPendingDelete(null)
+        }}
+      >
+        <p>确定删除笔记《{pendingDelete?.meta.title}》？文件将被永久删除，无法恢复。</p>
+      </ConfirmDialog>
     </AlbumWall>
   )
 }

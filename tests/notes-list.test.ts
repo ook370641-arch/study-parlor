@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupNotesForDisplay, noteChapter, sortNotes } from '@/lib/notes-list'
+import { groupNotesForDisplay, noteChapter, noteDisplayPinKey, sortNotes } from '@/lib/notes-list'
 import type { NoteEntry } from '@shared/index'
 
 const mk = (path: string, source: NoteEntry['meta']['source'], rating: number, collected_at: string): NoteEntry => ({
@@ -82,5 +82,15 @@ describe('groupNotesForDisplay', () => {
     const whole = bookNote('notes/whole.md', '我的全书总笔记', '书A', '2026-09-01')
     whole.meta.bookScope = 'whole'
     expect(noteChapter(whole)).toBe('整书笔记')
+  })
+})
+
+describe('noteDisplayPinKey', () => {
+  it('uses a single-note key for normal notes and a book-group key for book notes', () => {
+    const single = groupNotesForDisplay([mk('notes/a.md', 'web', 3)], 'time', 'all')[0]
+    const bookEntry: NoteEntry = { path: 'notes/a1.md', meta: { title: '书A · 第一章', url: '', source: 'book', rating: 0, summary: '', highlight: '', collected_at: '2026-09-01', book: '书A' } }
+    const book = groupNotesForDisplay([bookEntry], 'time', 'all')[0]
+    expect(noteDisplayPinKey(single)).toBe('single:notes/a.md')
+    expect(noteDisplayPinKey(book)).toBe('book:书A')
   })
 })

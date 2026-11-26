@@ -14,6 +14,10 @@ export type BookNoteDisplayItem = {
 }
 export type NoteDisplayItem = SingleNoteDisplayItem | BookNoteDisplayItem
 
+export function noteDisplayPinKey(item: NoteDisplayItem): string {
+  return item.kind === 'book' ? `book:${item.book}` : `single:${item.entry.path}`
+}
+
 export function inferBookChapter(title: string, book?: string): string {
   if (!book) return '未分章'
   const prefix = `${book} · `

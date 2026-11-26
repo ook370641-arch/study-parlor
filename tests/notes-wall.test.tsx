@@ -3,6 +3,7 @@ import { render, fireEvent, cleanup } from '@testing-library/react'
 import { useStore } from '@/store'
 import { NotesWall } from '@/components/notes/NotesWall'
 import type { NoteEntry } from '@shared/index'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 const mk = (slug: string, source: NoteEntry['meta']['source']): NoteEntry => ({
   path: `notes/${slug}.md`,
@@ -16,10 +17,19 @@ const bookChapter = (chapter: string, date: string): NoteEntry => ({
 
 beforeEach(() => {
   cleanup()
-  useStore.setState({ notesList: [mk('a', 'web'), mk('b', 'book')], notesCategory: 'all', notesSortBy: 'time', writingFile: null })
+  useStore.setState({ notesList: [mk('a', 'web'), mk('b', 'book')], notesCategory: 'all', notesSortBy: 'time', writingFile: null, contentPins: createEmptyContentPins() })
 })
 
 describe('NotesWall', () => {
+  it('lifts pinned notes into a global section and reveals card actions only on hover/focus', () => {
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'notes', 'single:notes/a.md') })
+    const { getByTestId, getAllByTestId } = render(<NotesWall />)
+    expect(getByTestId('pinned-section-notes')).toBeVisible()
+    expect(getAllByTestId('wall-album-a')).toHaveLength(1)
+    expect(getByTestId('pin-note-wall-a')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+    expect(getByTestId('note-wall-delete-a')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+  })
+
   it('第一行提供来源筛选和排序，并更新共享状态', () => {
     const setNotesCategory = vi.fn()
     const setNotesSortBy = vi.fn()

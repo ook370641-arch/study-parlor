@@ -5,6 +5,8 @@ import type { BookNoteDisplayItem } from '@/lib/notes-list'
 import { BookChapterSelect } from './BookChapterSelect'
 import { NoteCover } from './NoteCover'
 import type { NoteEntry, NoteSource } from '@shared/index'
+import { ItemActionMenu } from '@/components/ItemActionMenu'
+import { PinToggleButton } from '@/components/PinToggleButton'
 
 const SOURCE_LABEL: Record<NoteSource, string> = { anthropic: 'Anthropic', web: '网页', book: '书籍', unknown: '未知' }
 
@@ -14,6 +16,7 @@ function urlSlug(url: string): string {
 
 export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: BookNoteDisplayItem; onOpen: (path: string) => void }) {
   const deleteNoteAction = useStore(s => s.deleteNoteAction)
+  const contentPins = useStore(s => s.contentPins)
   const [selectedPath, setSelectedPath] = useState(entry.path)
   const currentEntry = group?.entries.find(item => item.path === selectedPath) ?? entry
   const selected = useStore(s => s.writingFile?.path === currentEntry.path)
@@ -21,9 +24,12 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
   const [confirming, setConfirming] = useState(false)
   const { title, rating, source, collected_at } = currentEntry.meta
   const slug = urlSlug(currentEntry.meta.url)
+  const pinKey = group ? `book:${group.book}` : `single:${entry.path}`
+  const pinned = contentPins.notes.includes(pinKey)
 
   return (
     <>
+      <ItemActionMenu mode="contextmenu" items={[{ label: '删除笔记', testId: 'note-context-delete', danger: true, onSelect: () => setConfirming(true) }]}>
       <div
         data-testid={`note-card-${slug}`}
         className="group relative flex items-center gap-2 px-1.5 py-1 rounded cursor-pointer"
@@ -37,6 +43,13 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
             {(group?.rating ?? rating) > 0 ? '★'.repeat(group?.rating ?? rating) : '未评'} · {SOURCE_LABEL[source]} · {collected_at.slice(0, 10)}
           </div>
         </div>
+        <PinToggleButton
+          testId={`pin-note-row-${slug}`}
+          title={group?.book ?? title}
+          pinned={pinned}
+          onToggle={() => { void useStore.getState().toggleContentPin('notes', pinKey) }}
+          className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-pressed:opacity-100"
+        />
         {group && (
           <BookChapterSelect
             group={group}
@@ -46,13 +59,8 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
             className="mr-3 max-w-[45%] shrink-0"
           />
         )}
-        <button
-          data-testid={`note-delete-${slug}`}
-          title="删除笔记" aria-label="删除笔记"
-          className="absolute top-0.5 right-1 opacity-0 group-hover:opacity-100 transition-opacity text-[1em] leading-none text-parchment/45"
-          onClick={(e) => { e.stopPropagation(); setConfirming(true) }}
-        >✕</button>
       </div>
+      </ItemActionMenu>
       <ConfirmDialog
         open={confirming} title="删除笔记" icon="trash" confirmLabel="删除" confirmVariant="danger"
         onCancel={() => setConfirming(false)}

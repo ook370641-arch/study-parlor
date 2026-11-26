@@ -3,6 +3,7 @@ import { render, fireEvent, cleanup } from '@testing-library/react'
 import { useStore } from '@/store'
 import { NotesShelf } from '@/components/notes/NotesShelf'
 import type { NoteEntry } from '@shared/index'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 const entry: NoteEntry = {
   path: 'notes/a.md',
@@ -20,10 +21,22 @@ beforeEach(() => {
     notesList: [entry], notesCategory: 'all', notesSortBy: 'time',
     writingAssistantOpen: false, writingPanelMode: 'assistant', writingFile: null,
     loadNotes: vi.fn(),
+    contentPins: createEmptyContentPins(),
   })
 })
 
 describe('NotesShelf 点击分派', () => {
+  it('uses a global pinned section and opens note deletion from the context menu', () => {
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'notes', 'single:notes/a.md') })
+    const { getByTestId, queryByTestId } = render(<NotesShelf />)
+    expect(getByTestId('pinned-section-notes')).toBeVisible()
+    expect(getByTestId('pin-note-row-a')).toBeInTheDocument()
+    expect(queryByTestId('note-delete-a')).not.toBeInTheDocument()
+    fireEvent.contextMenu(getByTestId('note-card-a'))
+    fireEvent.click(getByTestId('note-context-delete'))
+    expect(getByTestId('confirm-dialog')).toBeInTheDocument()
+  })
+
   it('常态点击打开主文', () => {
     const spy = vi.fn()
     useStore.setState({ selectWritingFile: spy })

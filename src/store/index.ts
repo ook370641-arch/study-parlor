@@ -34,7 +34,7 @@ import { restoreArticlePanelMode } from '@/lib/article-panel-mode'
 import { normalizeBriefingSource } from '@/lib/briefing-source'
 import type { StudyTopicTab, StudyWorkspaceTab } from '@shared/index'
 import { buildFableUserPrompt, stripFrontmatter, studyArtifactKey } from '@/lib/study-artifacts'
-import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue, renameContentPinPathPrefix, removeContentPinPathPrefix } from '@/lib/content-pins'
+import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue, renameContentPinPathPrefix, removeContentPinPathPrefix, removeContentPinKey } from '@/lib/content-pins'
 import type { ContentPins, ContentPinScope } from '@shared/index'
 
 export type AssistantSession = {
@@ -2734,10 +2734,18 @@ export const useStore = create<AppStore>((set, get) => ({
     }
   },
   deleteNoteAction: async (p) => {
+    const deleted = get().notesList?.find(note => note.path === p)
     await ipc.notesDelete({ path: p })
     const cur = get().writingFile
     if (cur?.path === p) await get().selectWritingFile(null)
     await get().loadNotes()
+    let pins = removeContentPinKey(get().contentPins, 'notes', `single:${p}`)
+    if (deleted?.meta.source === 'book') {
+      const book = deleted.meta.book?.trim() || '未命名书籍'
+      const remains = get().notesList?.some(note => note.meta.source === 'book' && (note.meta.book?.trim() || '未命名书籍') === book)
+      if (!remains) pins = removeContentPinKey(pins, 'notes', `book:${book}`)
+    }
+    void updateContentPins(get, set, pins)
   },
   importReadNotesAction: async () => {
     const r = await ipc.notesImportRead()

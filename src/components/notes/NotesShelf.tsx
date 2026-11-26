@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '@/store'
 import type { NoteSortBy, NoteSource } from '@shared/index'
-import { groupNotesForDisplay } from '@/lib/notes-list'
+import { groupNotesForDisplay, noteDisplayPinKey, type NoteDisplayItem } from '@/lib/notes-list'
 import { PromptDialog } from '../writing/PromptDialog'
 import { NoteRow } from './NoteRow'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
+import { PinnedSection } from '@/components/PinnedSection'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { PinnedNoteDnd } from './PinnedNoteDnd'
 
 export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newspaper' }) {
   void theme // 配色与 parchment 色系保持一致，theme 签名保留
@@ -21,17 +24,27 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
   const selectWritingFile = useStore(s => s.selectWritingFile)
   const selectCompanionFile = useStore(s => s.selectCompanionFile)
   const writingUISize = useStore(s => s.writingUIFontSize)
+  const contentPins = useStore(s => s.contentPins)
 
   const [newNote, setNewNote] = useState<{ step: 'title' } | { step: 'url'; title: string } | null>(null)
 
   useEffect(() => { void loadNotes() }, [loadNotes])
 
   const sorted = useMemo(() => groupNotesForDisplay(notesList ?? [], notesSortBy, notesCategory), [notesList, notesSortBy, notesCategory])
+  const pinned = useMemo(() => globalPinnedItems(sorted, contentPins, 'notes', noteDisplayPinKey), [sorted, contentPins])
+  const normal = useMemo(() => normalItems(sorted, contentPins, 'notes', noteDisplayPinKey), [sorted, contentPins])
 
   // 对照 armed 时点击 = 放入对照槽（与 WritingTree 同规则）
   const handleOpen = (path: string) => {
     if (assistantOpen && panelMode === 'companion') void selectCompanionFile(path)
     else void selectWritingFile(path)
+  }
+
+  const renderRow = (item: NoteDisplayItem, pinnedView = false) => {
+    const row = item.kind === 'book'
+      ? <NoteRow key={item.key} entry={item.latest} group={item} onOpen={handleOpen} />
+      : <NoteRow key={item.key} entry={item.entry} onOpen={handleOpen} />
+    return pinnedView ? <PinnedNoteDnd key={item.key} item={item} orderedItems={pinned}>{row}</PinnedNoteDnd> : row
   }
 
   return (
@@ -74,9 +87,10 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
             {notesCategory === 'all' ? '书架还空着——点「导入已读」把读过的文章放上架' : '该分类下暂无笔记'}
           </div>
         )}
-        {sorted.map(item => item.kind === 'book'
-          ? <NoteRow key={item.key} entry={item.latest} group={item} onOpen={handleOpen} />
-          : <NoteRow key={item.key} entry={item.entry} onOpen={handleOpen} />)}
+        <PinnedSection scope="notes" count={pinned.length}>
+          <div>{pinned.map(item => renderRow(item, true))}</div>
+        </PinnedSection>
+        {normal.map(item => renderRow(item))}
       </div>
       {newNote?.step === 'title' && (
         <PromptDialog
