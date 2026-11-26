@@ -13,6 +13,7 @@ import { PinnedSection } from '@/components/PinnedSection'
 import { BlogPinButton } from './BlogPinButton'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { blogPinKey } from '@/lib/blog-groups'
 
 export type BlogDeleteRequest =
   | { kind: 'mine'; article: AnthropicArticleMeta }
@@ -88,8 +89,8 @@ export function BlogCollectionSection({
   const [dragOverArticleUrl, setDragOverArticleUrl] = useState<string | null>(null)
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
   const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
-  const pinnedArticles = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => article.url)
-  const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => article.url)])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
+  const pinnedArticles = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
   const groupOf = (article: AnthropicArticleMeta) => order.groups.find(group => groups[group].some(item => item.url === article.url)) ?? 'saved'
 
   const openMarkedFile = async (article: AnthropicArticleMeta, onGone: () => Promise<void>, message: string) => {

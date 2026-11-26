@@ -21,6 +21,7 @@ import { DEFAULT_BLOG_FILTER, type BlogViewFilter } from '@/lib/section-filter'
 import { PinnedSection } from '@/components/PinnedSection'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { blogPinKey } from '@/lib/blog-groups'
 import { deriveBlogMineGroups, reconcileBlogOrder } from '@/lib/blog-groups'
 import type { AnthropicArticleMeta, AnthropicError, BlogMineGroup, BriefingTheme } from '@shared/index'
 
@@ -173,8 +174,8 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     () => sortBlogArticles(articlesForFilter(displayArticles, wallFilter), wallSort),
     [displayArticles, wallFilter, wallSort]
   )
-  const allPinned = useMemo(() => globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => article.url), [filtered, contentPins])
-  const normalFiltered = useMemo(() => normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => article.url), [filtered, contentPins])
+  const allPinned = useMemo(() => globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, contentPins])
+  const normalFiltered = useMemo(() => normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, contentPins])
   const fixedFiltered = useMemo(() => filtered.filter(article => article.local), [filtered])
 
   // 加载收藏夹

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { deriveBlogMineGroups, reconcileBlogOrder, reorderBlog } from '@/lib/blog-groups'
+import { blogPinKey, deriveBlogMineGroups, reconcileBlogOrder, reorderBlog } from '@/lib/blog-groups'
+import { createEmptyContentPins, globalPinnedItems, isContentPinned, toggleContentPin } from '@/lib/content-pins'
 import type { AnthropicArticleMeta, BlogCollectionFile } from '@shared/index'
 
 const articles: AnthropicArticleMeta[] = [
@@ -15,6 +16,21 @@ const collection: BlogCollectionFile = {
   history: [],
   read: [{ sourceUrl: 'read', filePath: 'read.md', title: 'Read', readAt: 'x' }],
 }
+
+describe('blogPinKey', () => {
+  it('uses the same key for migrated Anthropic engineering and research URLs', () => {
+    expect(blogPinKey('https://www.anthropic.com/engineering/context')).toBe(blogPinKey('https://www.anthropic.com/research/context'))
+    expect(blogPinKey('https://example.com/custom')).toBe('https://example.com/custom')
+  })
+
+  it('filters a pinned article with the normalized key', () => {
+    const pins = toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite')
+    expect(pins.blogArticles).toEqual(['favorite'])
+    expect(isContentPinned(pins, 'blogArticles', 'favorite')).toBe(true)
+    expect(globalPinnedItems([{ url: 'favorite' }], pins, 'blogArticles', x => x.url)).toHaveLength(1)
+    expect(globalPinnedItems([{ url: 'favorite' }], pins, 'blogArticles', article => blogPinKey(article.url))).toHaveLength(1)
+  })
+})
 
 describe('reconcileBlogOrder', () => {
   it('旧数据派生三组，已读和收藏不重复进入已保存', () => {

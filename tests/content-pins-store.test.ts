@@ -56,4 +56,14 @@ describe('content pins store', () => {
     await useStore.getState().removeBook(dir)
     expect(useStore.getState().contentPins.books).not.toContain(dir)
   })
+
+  it('migrates a study topic pin when the topic is renamed', async () => {
+    const oldName = `study-old-${Date.now()}`
+    const newName = `study-new-${Date.now()}`
+    await useStore.getState().toggleContentPin('studyTopics', oldName)
+    useStore.setState({ loadGroups: vi.fn().mockResolvedValue(undefined), rescanLibrary: vi.fn().mockResolvedValue(undefined) })
+    await useStore.getState().renameTopic(oldName, newName)
+    expect(useStore.getState().contentPins.studyTopics).toContain(newName)
+    expect(useStore.getState().contentPins.studyTopics).not.toContain(oldName)
+  })
 })

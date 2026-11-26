@@ -143,15 +143,15 @@ describe('文件树对照交互', () => {
     expect(screen.queryByText('重命名')).toBeNull()
   })
 
-  it('hover 的 ✎/＋/🗀/🗑 按钮仍在，✎ 打开内联改名', () => {
+  it('重命名和删除收进 ⋯，新建入口保留且可内联改名', () => {
     seed()
     render(<WritingTree root="writing" />)
-    // 3 顶层节点 + 默认展开的「随笔」内 1 子节点 = 4 行
-    expect(screen.getAllByTestId('writing-node-rename')).toHaveLength(4)
-    expect(screen.getAllByTestId('writing-node-delete')).toHaveLength(4)
+    expect(screen.getAllByTestId('writing-node-more')).toHaveLength(4)
+    expect(screen.queryByTestId('writing-node-delete')).not.toBeInTheDocument()
     expect(screen.getByTestId('writing-node-create')).toBeInTheDocument()
     expect(screen.getByTestId('writing-node-create-folder')).toBeInTheDocument()
-    fireEvent.click(screen.getAllByTestId('writing-node-rename')[0])
+    fireEvent.click(screen.getAllByTestId('writing-node-more')[0])
+    fireEvent.click(screen.getByTestId('writing-node-rename'))
     expect(screen.getByTestId('writing-inline-rename')).toBeInTheDocument()
   })
 

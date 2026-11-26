@@ -98,6 +98,11 @@ function migratedAnthropicSlug(url: string): string | null {
   }
 }
 
+export function blogPinKey(sourceUrl: string): string {
+  const slug = migratedAnthropicSlug(sourceUrl)
+  return slug ? `anthropic:${slug}` : sourceUrl
+}
+
 export function deriveBlogMineGroups(
   articles: AnthropicArticleMeta[],
   collection: BlogCollectionFile

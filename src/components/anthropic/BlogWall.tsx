@@ -13,6 +13,7 @@ import { BlogPinButton } from './BlogPinButton'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { useStore } from '@/store'
+import { blogPinKey } from '@/lib/blog-groups'
 
 interface Props {
   articles: AnthropicArticleMeta[]
@@ -110,10 +111,10 @@ export function BlogWall({
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const contentPins = useStore(state => state.contentPins)
-  const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => article.url)
-  const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => article.url)])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
-  const pinnedAll = globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => article.url)
-  const normalAll = normalItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => article.url)
+  const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
+  const pinnedAll = globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const normalAll = normalItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const fixedAll = articles.filter(article => article.local)
   const selectCls = `text-[11px] border rounded px-2 py-1 outline-none ${isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7] border-parchment/20 focus:border-ember' : 'bg-[#f5f2ed] text-[#2a1f1a] border-[#c9c3b8] focus:border-[#8a3a3a]'}`
   const optionCls = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-[#f5f2ed] text-[#2a1f1a]'

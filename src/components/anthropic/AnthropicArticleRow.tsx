@@ -174,7 +174,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY })
       }}
-      className={`w-full text-left rounded border p-4 transition-colors group relative overflow-hidden ${borderClass} ${bgClass} ${hoverBorder}`}
+      className={`w-full cursor-pointer text-left rounded border p-4 transition-colors group relative overflow-hidden ${borderClass} ${bgClass} ${hoverBorder}`}
       style={borderStyle}
     >
       {/* Shimmer sweep line during import */}

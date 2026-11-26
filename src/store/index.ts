@@ -2094,6 +2094,7 @@ export const useStore = create<AppStore>((set, get) => ({
 
   renameTopic: async (dirName, newName) => {
     await ipc.renameTopic({ dirName, newName })
+    void updateContentPins(get, set, renameContentPinPathPrefix(get().contentPins, 'studyTopics', dirName, newName))
     // 迁移续谈推荐缓存键（渲染侧内存同步）
     const suggestions = { ...get().topicContinueSuggestions }
     if (suggestions[dirName] !== undefined) {
