@@ -8,6 +8,11 @@ import { BlogMineGroupSection } from './BlogMineGroupSection'
 import { BlogRecommendationTools } from './BlogRecommendationTools'
 import { AlbumCard } from '@/components/album-wall/AlbumCard'
 import { AlbumGrid, AlbumWall } from '@/components/album-wall/AlbumWall'
+import { PinnedSection } from '@/components/PinnedSection'
+import { BlogPinButton } from './BlogPinButton'
+import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
+import { useStore } from '@/store'
 
 interface Props {
   articles: AnthropicArticleMeta[]
@@ -30,11 +35,13 @@ const LABELS: Record<BlogMineGroup, string> = { saved: '已保存', read: '已�
 const ARTICLE_MIME = 'application/x-blog-article'
 const GROUP_MIME = 'application/x-blog-group'
 
-function WallCard({ article, group, onOpenArticle, onReorder }: {
+function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false, originGroup }: {
   article: AnthropicArticleMeta
   group?: BlogMineGroup
   onOpenArticle: (article: AnthropicArticleMeta) => void
   onReorder: (request: BlogReorderRequest) => void
+  pinnedView?: boolean
+  originGroup?: BlogMineGroup
 }) {
   const section = article.local === 'constitution'
     ? null
@@ -64,10 +71,12 @@ function WallCard({ article, group, onOpenArticle, onReorder }: {
       testId={`blog-wall-card-${article.url}`}
       title={article.title}
       onOpen={() => onOpenArticle(article)}
-      onDragOver={event => { if (group && event.dataTransfer.types.includes(ARTICLE_MIME)) event.preventDefault() }}
-      onDrop={dropArticle}
+      onDragOver={pinnedView ? undefined : event => { if (group && event.dataTransfer.types.includes(ARTICLE_MIME)) event.preventDefault() }}
+      onDrop={pinnedView ? undefined : dropArticle}
       style={{ background: `linear-gradient(135deg, ${color}88, ${color}22 58%, #1a120d)` }}
-      topLeft={group ? (
+      topLeft={pinnedView && originGroup ? (
+        <span className="absolute left-2 top-2 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/80">{LABELS[originGroup]}</span>
+      ) : group ? (
         <span
           data-testid={`blog-wall-article-handle-${article.url}`}
           title="拖拽排序"
@@ -85,7 +94,10 @@ function WallCard({ article, group, onOpenArticle, onReorder }: {
         {section?.label ?? 'Anthropic'}
       </div>}
       cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full object-cover" /> : undefined}
-      topRight={article.isSaved ? <span data-testid={`blog-wall-saved-${article.url}`} className="absolute right-2 top-2 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/85">已导入</span> : undefined}
+      topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
+        {article.isSaved && <span data-testid={`blog-wall-saved-${article.url}`} className="rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/85">已导入</span>}
+        <BlogPinButton article={article} testId={`pin-blog-wall-${article.url}`} className="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
+      </div>}
       titleClassName="line-clamp-3 text-[13px] group-hover:line-clamp-none"
       meta={<div className="mt-2 text-[10px] text-[#f0e2c8]/65">{section?.label ?? 'Anthropic'}{article.publishedAt ? ` · ${article.publishedAt.slice(0, 10)}` : ''}</div>}
     />
@@ -97,15 +109,25 @@ export function BlogWall({
   onFilterChange, onSortByChange, onOpenArticle, onClearFilters, theme = 'academic',
 }: Props) {
   const isAcademic = theme !== 'newspaper'
+  const contentPins = useStore(state => state.contentPins)
+  const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => article.url)
+  const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => article.url)])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
+  const pinnedAll = globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => article.url)
+  const normalAll = normalItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => article.url)
+  const fixedAll = articles.filter(article => article.local)
   const selectCls = `text-[11px] border rounded px-2 py-1 outline-none ${isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7] border-parchment/20 focus:border-ember' : 'bg-[#f5f2ed] text-[#2a1f1a] border-[#c9c3b8] focus:border-[#8a3a3a]'}`
   const optionCls = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-[#f5f2ed] text-[#2a1f1a]'
   const hasArticles = filter.view === 'mine'
     ? Object.values(groups).some(group => group.length > 0)
     : articles.length > 0
 
-  const grid = (items: AnthropicArticleMeta[], group?: BlogMineGroup) => (
+  const grid = (items: AnthropicArticleMeta[], group?: BlogMineGroup, pinnedView = false) => (
     <AlbumGrid testId={group ? `blog-wall-${group}-order` : undefined} order={group ? items.map(article => article.url).join(',') : undefined}>
-      {items.map(article => <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} />)}
+      {items.map(article => {
+        const originGroup = pinnedView ? order.groups.find(candidate => groups[candidate].some(item => item.url === article.url)) : undefined
+        const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} originGroup={originGroup} />
+        return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}>{card}</PinnedBlogArticleDnd> : card
+      })}
     </AlbumGrid>
   )
 
@@ -132,6 +154,8 @@ export function BlogWall({
       {loading && !hasArticles ? (
         <div data-testid="blog-wall-loading" className={`flex h-[calc(100%-3rem)] items-center justify-center text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>正在加载博客…</div>
       ) : filter.view === 'mine' ? (
+        <div>
+          <PinnedSection scope="blogArticles" count={pinnedMine.length}>{grid(pinnedMine, undefined, true)}</PinnedSection>
         <div className="space-y-7">
           {order.groups.map(group => (
             <BlogMineGroupSection
@@ -139,7 +163,7 @@ export function BlogWall({
               area="wall"
               group={group}
               label={LABELS[group]}
-              count={groups[group].length}
+              count={normalGroups[group].length}
               collapsed={collapsedGroups[group]}
               onToggle={() => onToggleGroup(group)}
               onGroupDragStart={event => { event.dataTransfer.setData(GROUP_MIME, group); event.dataTransfer.effectAllowed = 'move' }}
@@ -147,18 +171,25 @@ export function BlogWall({
               onGroupDrop={event => dropGroup(event, group)}
               recommendationTools={group === 'favorite' ? <BlogRecommendationTools theme={theme} /> : undefined}
             >
-              {groups[group].length > 0 ? grid(groups[group], group) : (
+              {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : (
                 <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/35' : 'text-[#6b5d52]/70'}`}>暂无文章</p>
               )}
             </BlogMineGroupSection>
           ))}
+        </div>
         </div>
       ) : articles.length === 0 ? (
         <div className={`flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-3 text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
           <p>当前筛选下暂无文章</p>
           <button type="button" data-testid="blog-wall-clear-filters" onClick={onClearFilters} className={isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}>清空筛选</button>
         </div>
-      ) : grid(articles)}
+      ) : (
+        <>
+          {fixedAll.length > 0 && <div className="mb-5">{grid(fixedAll)}</div>}
+          <PinnedSection scope="blogArticles" count={pinnedAll.length}>{grid(pinnedAll, undefined, true)}</PinnedSection>
+          {grid(normalAll)}
+        </>
+      )}
     </AlbumWall>
   )
 }

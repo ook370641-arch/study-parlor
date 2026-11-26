@@ -7,6 +7,7 @@ vi.mock('@/lib/ipc', () => ({ ipc: mockIpc }))
 import { useStore } from '@/store'
 import { BlogCollectionSection } from '@/components/anthropic/BlogCollectionSection'
 import type { AnthropicArticleMeta, BlogCollectionFile } from '@shared/index'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 const savedArticle: AnthropicArticleMeta = { url: 'saved', title: 'Saved', summary: null, publishedAt: '2026-01-01', imageUrl: null, isSaved: true, filePath: 'saved.md' }
 const readArticle: AnthropicArticleMeta = { ...savedArticle, url: 'read', title: 'Read', filePath: 'read.md' }
@@ -49,6 +50,7 @@ describe('BlogCollectionSection', () => {
       openAnthropicReader: vi.fn(),
       openRecommendView: vi.fn(),
       showToast: vi.fn(),
+      contentPins: createEmptyContentPins(),
     } as never)
   })
 
@@ -277,5 +279,16 @@ describe('BlogCollectionSection', () => {
     expect(screen.getByTestId('blog-collection-empty')).toBeInTheDocument()
     const list = screen.getByTestId('blog-list-saved-order')
     expect(list).toHaveAttribute('data-order', 'saved')
+  })
+
+  it('lifts pinned articles across saved/read/favorite groups', () => {
+    const current = props()
+    current.groups = { saved: [savedArticle], read: [readArticle], favorite: [favoriteArticle] }
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite') })
+    render(<BlogCollectionSection {...current} />)
+    const section = screen.getByTestId('pinned-section-blogArticles')
+    expect(section).toHaveTextContent('收藏')
+    expect(screen.getAllByTestId('blog-favorite-card-favorite')).toHaveLength(1)
+    expect(screen.getByTestId('pin-blog-read-read')).toBeInTheDocument()
   })
 })

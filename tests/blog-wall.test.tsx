@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { BlogWall } from '@/components/anthropic/BlogWall'
 import type { AnthropicArticleMeta, BlogMineGroup, BlogOrder } from '@shared/index'
 import type { BlogViewFilter } from '@/lib/section-filter'
+import { useStore } from '@/store'
+import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 const saved: AnthropicArticleMeta = {
   url: 'saved', title: '已保存文章', summary: null, publishedAt: '2026-10-01',
@@ -56,6 +58,30 @@ function articleTransfer(group: string, sourceUrl: string): DataTransfer {
 beforeEach(cleanup)
 
 describe('BlogWall', () => {
+  beforeEach(() => {
+    useStore.setState({ contentPins: createEmptyContentPins() })
+  })
+
+  it('lifts pinned articles across mine groups and reveals card pin on hover/focus', () => {
+    const current = wallProps()
+    current.filter = { view: 'mine', source: 'all' }
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite') })
+    render(<BlogWall {...current} />)
+    const section = screen.getByTestId('pinned-section-blogArticles')
+    expect(within(section).getByTestId('blog-wall-card-favorite')).toBeInTheDocument()
+    expect(screen.queryByTestId('blog-wall-favorite-order')).not.toBeInTheDocument()
+    expect(screen.getByTestId('pin-blog-wall-favorite')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+  })
+
+  it('renders the fixed constitution entry only once in the all view', () => {
+    const current = wallProps()
+    const local: AnthropicArticleMeta = { ...saved, url: 'constitution', local: 'constitution' }
+    current.articles = [local, ...current.articles]
+    render(<BlogWall {...current} />)
+    expect(screen.getAllByTestId('blog-wall-card-constitution')).toHaveLength(1)
+  })
+
+
   it('全部视图渲染封面、日期顺序和已导入标记，不渲染拖拽手柄', () => {
     const current = wallProps()
     const { container } = render(<BlogWall {...current} />)
@@ -65,7 +91,7 @@ describe('BlogWall', () => {
     expect(screen.getByTestId('blog-wall-cover-fallback-read')).toBeInTheDocument()
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.sanity.io/images/a.jpg?w=512&q=75&auto=format')
     expect(screen.queryByTestId('blog-wall-article-handle-saved')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /文章/ }).map(card => card.getAttribute('data-testid'))).toEqual([
+    expect(screen.getAllByRole('button', { name: /文章/ }).filter(card => card.getAttribute('data-testid')?.startsWith('blog-wall-card-')).map(card => card.getAttribute('data-testid'))).toEqual([
       'blog-wall-card-saved', 'blog-wall-card-read', 'blog-wall-card-favorite',
     ])
     fireEvent.click(screen.getByTestId('blog-wall-card-saved'))

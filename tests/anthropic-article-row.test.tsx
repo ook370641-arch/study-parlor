@@ -9,6 +9,7 @@ vi.mock('@/lib/ipc', () => ({
 
 import { useStore } from '@/store'
 import { AnthropicArticleRow } from '@/components/anthropic/AnthropicArticleRow'
+import { createEmptyContentPins } from '@/lib/content-pins'
 
 function article(overrides = {}) {
   return {
@@ -29,6 +30,7 @@ describe('AnthropicArticleRow', () => {
       importAnthropicArticle: vi.fn(),
       cancelAnthropicImport: vi.fn(),
       openAnthropicReader: vi.fn(),
+      contentPins: createEmptyContentPins(),
     } as any)
   })
 
@@ -191,5 +193,14 @@ describe('AnthropicArticleRow', () => {
     render(<AnthropicArticleRow article={article()} theme="academic" />)
     const tag = screen.getByTestId('anthropic-section-tag')
     expect(tag.textContent).toBe('Engineering')
+  })
+
+  it('shows the details trigger only on hover and keeps its menu open after mouse leave', () => {
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: '/lib/Anthropic博客/x.md' })} theme="academic" onRequestDelete={vi.fn()} />)
+    expect(screen.getByTestId('anthropic-row-actions')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+    fireEvent.click(screen.getByTestId('anthropic-row-more'))
+    expect(screen.getByTestId('anthropic-row-menu')).toBeVisible()
+    fireEvent.mouseLeave(screen.getByTestId('anthropic-article-row'))
+    expect(screen.getByTestId('anthropic-row-menu')).toBeVisible()
   })
 })

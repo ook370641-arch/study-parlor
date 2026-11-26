@@ -18,6 +18,9 @@ import { findNewArticleUrls, sortArticlesByDateDesc, sortBlogArticles, type Blog
 import { withConstitutionEntry } from '@/lib/constitution-report'
 import { ANTHROPIC_SOURCES, filterGroupOf } from '@/lib/anthropic-sections'
 import { DEFAULT_BLOG_FILTER, type BlogViewFilter } from '@/lib/section-filter'
+import { PinnedSection } from '@/components/PinnedSection'
+import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
+import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { deriveBlogMineGroups, reconcileBlogOrder } from '@/lib/blog-groups'
 import type { AnthropicArticleMeta, AnthropicError, BlogMineGroup, BriefingTheme } from '@shared/index'
 
@@ -94,6 +97,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   const removeBlogCollection = useStore((s) => s.removeBlogCollection)
   const removeBlogRead = useStore((s) => s.removeBlogRead)
   const reorderBlog = useStore((s) => s.reorderBlog)
+  const contentPins = useStore((s) => s.contentPins)
   // 写作树对照挑选器：对照 tab 下点来源栏「写作」后替换本栏文章列表
   const pickerOpen = useStore((s) => s.writingCompanionPicker === 'anthropic')
 
@@ -169,6 +173,9 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     () => sortBlogArticles(articlesForFilter(displayArticles, wallFilter), wallSort),
     [displayArticles, wallFilter, wallSort]
   )
+  const allPinned = useMemo(() => globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => article.url), [filtered, contentPins])
+  const normalFiltered = useMemo(() => normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => article.url), [filtered, contentPins])
+  const fixedFiltered = useMemo(() => filtered.filter(article => article.local), [filtered])
 
   // 加载收藏夹
   useEffect(() => {
@@ -274,6 +281,26 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     }
     await importArticle(article.url)
   }, [importArticle, openReader, openConstitutionReport, readerFilePath])
+
+  const renderFilteredArticle = (article: AnthropicArticleMeta, pinnedView = false) => {
+    const inCol = blogCollection.entries.some(e => e.sourceUrl === article.url)
+    const isRead = blogCollection.read.some(r => r.sourceUrl === article.url)
+    const row = (
+      <AnthropicArticleRow
+        key={article.url}
+        article={article}
+        theme={theme}
+        showUnimport
+        onOpenArticle={article => { void openOrImportArticle(article) }}
+        onRequestDelete={(a) => setPendingDelete({ kind: 'mine', article: a })}
+        inCollection={inCol}
+        onToggleCollection={article.isSaved && article.filePath ? () => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title }) : undefined}
+        isRead={isRead}
+        onToggleRead={article.isSaved && article.filePath ? () => void toggleBlogRead({ sourceUrl: article.url, filePath: article.filePath!, title: article.title }) : undefined}
+      />
+    )
+    return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={allPinned}>{row}</PinnedBlogArticleDnd> : row
+  }
 
   return (
     <div
@@ -451,34 +478,11 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                     </div>
                   )}
 
-                  <div className="space-y-3">
-                    {filtered.map((article) => {
-                  const inCol = blogCollection.entries.some(e => e.sourceUrl === article.url)
-                  const isRead = blogCollection.read.some(r => r.sourceUrl === article.url)
-                  return (
-                    <AnthropicArticleRow
-                      key={article.url}
-                      article={article}
-                      theme={theme}
-                      showUnimport
-                      onOpenArticle={article => { void openOrImportArticle(article) }}
-                      onRequestDelete={(a) => setPendingDelete({ kind: 'mine', article: a })}
-                      inCollection={inCol}
-                      onToggleCollection={
-                        article.isSaved && article.filePath
-                          ? () => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })
-                          : undefined
-                      }
-                      isRead={isRead}
-                      onToggleRead={
-                        article.isSaved && article.filePath
-                          ? () => void toggleBlogRead({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })
-                          : undefined
-                      }
-                    />
-                  )
-                    })}
-                  </div>
+                  <div className="space-y-3">{fixedFiltered.map(article => renderFilteredArticle(article))}</div>
+                  <PinnedSection scope="blogArticles" count={allPinned.length}>
+                    <div className="space-y-3">{allPinned.map(article => renderFilteredArticle(article, true))}</div>
+                  </PinnedSection>
+                  <div className="space-y-3">{normalFiltered.map(article => renderFilteredArticle(article))}</div>
                 </>
               )}
             </div>

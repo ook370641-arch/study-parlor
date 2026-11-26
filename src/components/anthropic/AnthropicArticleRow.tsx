@@ -7,6 +7,7 @@ import { findBatchForUrl } from '@/lib/blog-rec-lookup'
 import { coverImageUrl } from '@/lib/anthropic-articles'
 import { BlogDeleteButton, BookIcon, BookmarkIcon } from './blog-icons'
 import type { AnthropicArticleMeta, BriefingTheme } from '@shared/index'
+import { BlogPinButton } from './BlogPinButton'
 
 interface Props {
   article: AnthropicArticleMeta
@@ -158,15 +159,21 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
   // Spinner SVG for importing state — extracted outside component (ImportSpinner above)
 
   return (
-    <button
+    <div
+      role="button"
+      tabIndex={0}
       data-testid="anthropic-article-row"
       onClick={handleClick}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        void handleClick()
+      }}
       onContextMenu={(e) => {
         if (!article.isSaved || !article.filePath) return
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY })
       }}
-      disabled={false}
       className={`w-full text-left rounded border p-4 transition-colors group relative overflow-hidden ${borderClass} ${bgClass} ${hoverBorder}`}
       style={borderStyle}
     >
@@ -249,8 +256,9 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
                 交互报告
               </span>
             )}
-            {(onToggleCollection || onToggleRead || (showUnimport && onRequestDelete)) && (
+            {(!article.local || onToggleCollection || onToggleRead || (showUnimport && onRequestDelete)) && (
               <span data-testid="anthropic-row-actions" className="ml-auto flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <BlogPinButton article={article} testId={`pin-blog-${article.url}`} />
                 {onToggleCollection && (
                   <span
                     data-testid="blog-fav-toggle"
@@ -287,6 +295,27 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
                   <BlogDeleteButton theme={theme} testId="anthropic-row-unimport" title="取消导入（删除文章）"
                     onClick={() => onRequestDelete(article)} />
                 )}
+                {article.isSaved && article.filePath && !article.local && (
+                  <span
+                    data-testid="anthropic-row-more"
+                    role="button"
+                    tabIndex={0}
+                    title="更多操作"
+                    onClick={event => {
+                      event.stopPropagation()
+                      event.preventDefault()
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      setMenu({ x: rect.right - 72, y: rect.bottom + 4 })
+                    }}
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return
+                      event.preventDefault()
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      setMenu({ x: rect.right - 72, y: rect.bottom + 4 })
+                    }}
+                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-parchment/45 hover:text-ember"
+                  >⋯</span>
+                )}
               </span>
             )}
           </div>
@@ -314,6 +343,6 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
         </div>,
         document.body
       )}
-    </button>
+    </div>
   )
 })
