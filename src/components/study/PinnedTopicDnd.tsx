@@ -18,6 +18,7 @@ export function PinnedTopicDnd({ topic, orderedTopics, children }: {
   return (
     <div
       data-testid={`pinned-study-topic-${topic.dirName}`}
+      className="break-inside-avoid"
       draggable
       onDragStart={event => {
         event.dataTransfer.setData(MIME, topic.dirName)

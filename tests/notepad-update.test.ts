@@ -49,6 +49,18 @@ describe('updateNotepadItem', () => {
     expect(a.category).toBe('improvement')
     expect(a.title).toBe('旧标题')
   })
+
+  it('编辑待办可保存图片并清空文字', () => {
+    useStore.setState({
+      notepadItems: [{ id: 'a', title: '旧标题', text: '旧内容', category: 'feature', createdAt: '2026-10-22T00:00:00Z' }],
+    } as any)
+    const images = ['data:image/png;base64,EDIT_IMAGE']
+
+    useStore.getState().updateNotepadItem('a', { text: '', images })
+
+    expect(useStore.getState().notepadItems[0]).toMatchObject({ text: '', images })
+    expect(vi.mocked(ipc.patchState).mock.calls.at(-1)?.[0].notepadItems?.[0].images).toEqual(images)
+  })
 })
 
 describe('记事板 claim 写回隔离', () => {
@@ -256,9 +268,72 @@ describe('saveNotepadComment', () => {
       notepadLog: [expect.objectContaining({ id: 'done-delete', comments: [] })],
     })
   })
+
+  it('评论图片随评论持久化，仅图片的评论也保留', () => {
+    useStore.setState({
+      notepadLog: [{
+        id: 'done-images', text: '已完成', category: 'bug', createdAt: '2026-11-01T00:00:00Z',
+        resolvedAt: '2026-11-02T00:00:00Z', source: 'agent',
+      }],
+    } as any)
+    const images = ['data:image/png;base64,COMMENT_IMAGE']
+
+    useStore.getState().saveNotepadComment('done-images', 'comment-images', '', images)
+
+    expect(useStore.getState().notepadLog[0].comments?.[0]).toMatchObject({ id: 'comment-images', text: '', images })
+    expect(vi.mocked(ipc.patchState).mock.calls.at(-1)?.[0].notepadLog?.[0].comments?.[0].images).toEqual(images)
+  })
+
+  it('旧三参数空调用仍删除带图评论', () => {
+    useStore.setState({
+      notepadLog: [{
+        id: 'done-legacy-delete', text: '已完成', category: 'bug', createdAt: '2026-11-01T00:00:00Z',
+        resolvedAt: '2026-11-02T00:00:00Z', source: 'agent',
+        comments: [{
+          id: 'comment-legacy-delete', text: '待删除', createdAt: '2026-11-03T00:00:00Z',
+          images: ['data:image/png;base64,DELETE_IMAGE'],
+        }],
+      }],
+    } as any)
+
+    useStore.getState().saveNotepadComment('done-legacy-delete', 'comment-legacy-delete', '')
+
+    expect(useStore.getState().notepadLog[0].comments).toEqual([])
+    expect(vi.mocked(ipc.patchState).mock.calls.at(-1)?.[0].notepadLog?.[0].comments).toEqual([])
+  })
+
+  it('编辑评论文字但未传图片时保留已处理状态和图片', () => {
+    useStore.setState({
+      notepadLog: [{
+        id: 'done-preserve', text: '已完成', category: 'bug', createdAt: '2026-11-01T00:00:00Z',
+        resolvedAt: '2026-11-02T00:00:00Z', source: 'agent',
+        comments: [{
+          id: 'comment-preserve', text: '原文', createdAt: '2026-11-03T00:00:00Z',
+          resolvedAt: '2026-11-04T00:00:00Z', resolution: '已处理', images: ['data:image/png;base64,KEEP_IMAGE'],
+        }],
+      }],
+    } as any)
+
+    useStore.getState().saveNotepadComment('done-preserve', 'comment-preserve', '修改文字')
+
+    expect(useStore.getState().notepadLog[0].comments?.[0]).toMatchObject({
+      text: '修改文字', resolvedAt: '2026-11-04T00:00:00Z', resolution: '已处理',
+      images: ['data:image/png;base64,KEEP_IMAGE'],
+    })
+  })
 })
 
 describe('记事板图片附件持久化', () => {
+  it('只有图片也能新增并持久化条目', () => {
+    const images = ['data:image/png;base64,ONLY_IMAGE']
+    useStore.setState({ notepadItems: [] } as any)
+
+    useStore.getState().addNotepadItem('', 'bug', images)
+
+    expect(useStore.getState().notepadItems[0]).toMatchObject({ text: '', title: '图片需求', images })
+    expect(vi.mocked(ipc.patchState).mock.calls.at(-1)?.[0].notepadItems?.[0].images).toEqual(images)
+  })
+
   it('新增条目保存图片字段', () => {
     const images = ['data:image/png;base64,NEW_IMAGE']
     useStore.setState({ notepadItems: [] } as any)

@@ -139,6 +139,20 @@ describe('WritingWall', () => {
     expect(screen.getByTestId('writing-wall-list-writing/研究/访谈')).toHaveAttribute('data-order', 'writing/研究/访谈/长.md,writing/研究/访谈/短.md')
   })
 
+  it('用逐级减弱的容器区分分组、子分组和文件列表', () => {
+    render(<WritingWall root="writing" />)
+
+    const parent = screen.getByTestId('writing-wall-group-writing/研究')
+    expect(parent).toHaveAttribute('data-depth', '0')
+    expect(parent).toHaveClass('rounded-xl', 'border', 'shadow-sm')
+
+    fireEvent.click(screen.getByRole('button', { name: '展开访谈' }))
+    const child = screen.getByTestId('writing-wall-group-writing/研究/访谈')
+    expect(child).toHaveAttribute('data-depth', '1')
+    expect(child).toHaveClass('rounded-lg', 'border')
+    expect(screen.getByTestId('writing-wall-list-writing/研究/访谈')).toHaveClass('rounded-md', 'border', 'm-3')
+  })
+
   it('删除列表文章需要确认，成功后刷新且保持墙模式', async () => {
     vi.mocked(ipc.writingDelete).mockResolvedValue({ ok: true, value: { moved: [] } })
     render(<WritingWall root="writing" />)

@@ -33,7 +33,7 @@ describe('StudyWall', () => {
     expect(screen.queryByText('新主题推荐')).not.toBeInTheDocument()
     const group = screen.getByTestId('study-group-list-default')
     expect(within(group).getAllByTestId('topic-card')).toHaveLength(12)
-    expect(group).toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-2')
+    expect(group).toHaveClass('columns-1', 'xl:columns-2')
     expect(within(screen.getByTestId('study-wildcard-slot')).getByTestId('wild-card')).toBeInTheDocument()
     expect(within(screen.getByTestId('study-group-content-default')).queryByTestId('wild-card')).not.toBeInTheDocument()
   })
@@ -106,8 +106,18 @@ describe('StudyWall', () => {
     useStore.setState({ contentPins: pins })
     render(<StudyWall />)
     expect(screen.getByTestId('pinned-section-studyTopics')).toBeVisible()
-    expect(screen.getByTestId('study-pinned-topic-list')).toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-2')
+    expect(screen.getByTestId('study-pinned-topic-list')).toHaveClass('columns-1', 'xl:columns-2')
+    expect(screen.getByTestId('pinned-study-topic-t0')).toHaveClass('break-inside-avoid')
     expect(screen.getAllByTestId('topic-card')).toHaveLength(12)
     expect(within(screen.getByTestId('study-group-list-default')).getAllByTestId('topic-card')).toHaveLength(10)
+  })
+
+  it('keeps expanded session history inside its own column without stretching the other column', () => {
+    useStore.setState({ studyExpandedTopics: { t0: true } })
+    render(<StudyWall />)
+
+    expect(screen.getByTestId('study-wall-session-t0-1')).toBeVisible()
+    expect(screen.getByTestId('study-wall-session-t0-1').closest('[data-testid="topic-card"]')).toHaveClass('break-inside-avoid')
+    expect(screen.getByTestId('study-group-list-default')).toHaveClass('columns-1', 'xl:columns-2')
   })
 })

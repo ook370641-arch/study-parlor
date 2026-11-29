@@ -74,6 +74,39 @@ describe('BriefingSourceSidebar', () => {
     expect(button).not.toHaveClass('bg-[rgba(232,213,183,0.1)]', 'text-parchment')
   })
 
+  it('marks only the current source and keeps keyboard focus from looking like a second selection', () => {
+    useStore.setState({ briefingSource: 'book' })
+    render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
+
+    expect(screen.getByTestId('briefing-source-book')).toHaveAttribute('aria-current', 'page')
+    for (const source of ['study', 'writing', 'anthropic']) {
+      expect(screen.getByTestId(`briefing-source-${source}`)).not.toHaveAttribute('aria-current')
+    }
+    expect(screen.getByTestId('briefing-source-study')).toHaveClass(
+      'focus-visible:ring-0',
+      'focus-visible:ring-offset-0',
+      'focus-visible:underline',
+    )
+  })
+
+  it('marks study as the current source on the formal study route even if another source was persisted', () => {
+    useStore.setState({ currentPage: 'study', briefingSource: 'book' })
+    render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
+
+    expect(screen.getByTestId('briefing-source-study')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByTestId('briefing-source-book')).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('briefing-source-book')).toHaveClass('border-transparent')
+  })
+
+  it('keeps aria-current on the real source while the companion picker highlights writing', () => {
+    useStore.setState({ briefingSource: 'anthropic', writingCompanionPicker: 'anthropic' })
+    render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
+
+    expect(screen.getByTestId('briefing-source-writing')).toHaveClass('bg-ember/10', 'text-ember')
+    expect(screen.getByTestId('briefing-source-writing')).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('briefing-source-anthropic')).toHaveAttribute('aria-current', 'page')
+  })
+
   it('applies newspaper active button styles', () => {
     useStore.setState({ briefingSource: 'anthropic' })
     render(<BriefingSourceSidebar theme="newspaper" collapsed={false} onToggle={() => {}} />)

@@ -98,27 +98,39 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
   const renderGroup = (group: WritingWallGroup, depth = 0): ReactNode => {
     const defaultCollapsed = depth > 0
     const isCollapsed = collapsed[group.key] ?? defaultCollapsed
+    const topLevel = depth === 0
     return (
-      <AlbumGroupSection
+      <div
         key={group.key}
-        groupKey={group.key}
-        testIdPrefix={`writing-wall-${root}`}
-        label={group.label}
-        count={groupFileCount(group)}
-        collapsed={isCollapsed}
-        onToggle={() => setCollapsed(current => ({ ...current, [group.key]: !(current[group.key] ?? defaultCollapsed) }))}
+        data-testid={`writing-wall-group-${group.key}`}
+        data-depth={depth}
+        className={`overflow-hidden border ${topLevel ? 'rounded-xl shadow-sm' : 'rounded-lg'} ${isAcademic
+          ? topLevel ? 'border-parchment/15 bg-parchment/[0.035] shadow-black/10' : 'border-parchment/10 bg-black/10'
+          : topLevel ? 'border-[#1a1a1a]/15 bg-white/25 shadow-black/5' : 'border-[#1a1a1a]/10 bg-[#1a1a1a]/[0.025]'}`}
       >
-        {group.files.length > 0 && (
-          <div data-testid={`writing-wall-list-${group.key}`} data-order={group.files.map(file => file.path).join(',')} className={`grid grid-cols-1 gap-x-5 border-t xl:grid-cols-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-            {group.files.map(file => renderFile(file))}
-          </div>
-        )}
-        {group.children.length > 0 && (
-          <div className={`ml-3 mt-2 space-y-3 border-l pl-4 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-            {group.children.map(child => renderGroup(child, depth + 1))}
-          </div>
-        )}
-      </AlbumGroupSection>
+        <AlbumGroupSection
+          groupKey={group.key}
+          testIdPrefix={`writing-wall-${root}`}
+          label={group.label}
+          count={groupFileCount(group)}
+          collapsed={isCollapsed}
+          onToggle={() => setCollapsed(current => ({ ...current, [group.key]: !(current[group.key] ?? defaultCollapsed) }))}
+          headerClassName={`${topLevel ? 'px-4 py-3 text-[1.05em]' : 'px-3 py-2.5 text-[0.92em]'} ${isAcademic
+            ? topLevel ? 'bg-parchment/[0.035] text-parchment/90 [&>span]:bg-parchment/[0.07]' : 'text-parchment/70 [&>span]:bg-parchment/[0.05]'
+            : topLevel ? 'bg-[#1a1a1a]/[0.035] text-[#1a1a1a]/90 [&>span]:bg-[#1a1a1a]/[0.06]' : 'text-[#1a1a1a]/70 [&>span]:bg-[#1a1a1a]/[0.04]'} [&>span]:rounded-full [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-[0.72em]`}
+        >
+          {group.files.length > 0 && (
+            <div data-testid={`writing-wall-list-${group.key}`} data-order={group.files.map(file => file.path).join(',')} className={`m-3 mt-0 grid grid-cols-1 gap-x-5 overflow-hidden rounded-md border xl:grid-cols-2 ${isAcademic ? 'border-parchment/10 bg-[#160f0c]/20' : 'border-[#1a1a1a]/10 bg-white/20'}`}>
+              {group.files.map(file => renderFile(file))}
+            </div>
+          )}
+          {group.children.length > 0 && (
+            <div className="space-y-3 px-3 pb-3">
+              {group.children.map(child => renderGroup(child, depth + 1))}
+            </div>
+          )}
+        </AlbumGroupSection>
+      </div>
     )
   }
 

@@ -70,7 +70,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = fals
   }
 
   return (
-    <div data-testid="topic-card" data-topic-dir={topic.dirName} className="group/card relative min-w-0">
+    <div data-testid="topic-card" data-topic-dir={topic.dirName} className="group/card relative min-w-0 break-inside-avoid">
       <div
         className={`flex min-h-[3.5em] items-center gap-2 border-b px-2 py-2 ${isAcademic ? 'border-parchment/10 hover:bg-parchment/[0.025]' : 'border-[#1a1a1a]/10 hover:bg-[#1a1a1a]/[0.025]'}`}
         onMouseDown={event => {

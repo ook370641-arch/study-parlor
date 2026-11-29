@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { getNotepadCommentSaveBarrier, NotepadCommentEditor } from '@/components/NotepadCommentEditor'
 import { NotepadImagePreview } from '@/components/NotepadImagePreview'
 import { NOTEPAD_CATEGORY_LABELS, computeNotepadStats, deriveTitle, isResolvedToday, newNotepadId } from '@/lib/notepad'
-import type { NotepadCategory, NotepadFontSize, NotepadItem } from '@shared/index'
+import type { NotepadCategory, NotepadComment, NotepadFontSize, NotepadItem } from '@shared/index'
 
 const CATEGORIES: NotepadCategory[] = ['feature', 'improvement', 'bug']
 
@@ -62,13 +63,20 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
   const [tab, setTab] = useState<'pending' | 'done'>('pending')
   const [draft, setDraft] = useState('')
   const [draftImages, setDraftImages] = useState<string[]>([])
+  const draftTextRef = useRef('')
+  const draftImagesRef = useRef<string[]>([])
+  const draftCategoryRef = useRef<NotepadCategory>('feature')
+  const draftPendingReadsRef = useRef(0)
+  const draftSubmitPendingRef = useRef(false)
   const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null)
   const [draftCategory, setDraftCategory] = useState<NotepadCategory>('feature')
   const [completingId, setCompletingId] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [commentingId, setCommentingId] = useState<string | null>(null)
   const [commentDraftId, setCommentDraftId] = useState<string | null>(null)
-  const [commentDraft, setCommentDraft] = useState('')
+  const [commentInitialDraft, setCommentInitialDraft] = useState({ text: '', images: [] as string[] })
+  const commentRequestRef = useRef(0)
+  const commentWaitingRef = useRef(false)
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null)
   const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null)
   // 待办手动排序：dragId=已按下拖动手柄的条目，dropIndex=相对原数组的插入位
@@ -78,8 +86,25 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [editCategory, setEditCategory] = useState<NotepadCategory>('feature')
+  const [editImages, setEditImages] = useState<string[]>([])
+  const editingIdRef = useRef<string | null>(null)
+  const editTextRef = useRef('')
+  const editCategoryRef = useRef<NotepadCategory>('feature')
+  const editImagesRef = useRef<string[]>([])
+  const editPendingReadsRef = useRef(0)
+  const editSubmitPendingRef = useRef(false)
+  const editSessionRef = useRef(0)
+  const queuedEditRef = useRef<NotepadItem | null>(null)
+  const editImageInputRef = useRef<HTMLInputElement | null>(null)
 
   const size = liveSize ?? panelSize ?? DEFAULT_SIZE
+  draftTextRef.current = draft
+  draftImagesRef.current = draftImages
+  draftCategoryRef.current = draftCategory
+  editingIdRef.current = editingId
+  editTextRef.current = editText
+  editCategoryRef.current = editCategory
+  editImagesRef.current = editImages
 
   useEffect(() => {
     if (!open) return
@@ -94,9 +119,10 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     if (!open) return
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement
-      if (commentingId && commentAreaRef.current && !commentAreaRef.current.contains(t)) collapseComment()
-      if (panelRef.current?.contains(t)) return
       if (t.closest('[data-testid="notepad-image-preview"]')) return
+      if (commentWaitingRef.current) collapseComment()
+      else if (commentingId && commentAreaRef.current && !commentAreaRef.current.contains(t)) collapseComment()
+      if (panelRef.current?.contains(t)) return
       if (t.closest('[data-testid="notepad-fab-button"]')) return
       if (t.closest('[data-testid="article-assistant-tab"], [data-testid="article-assistant-chat-window"]')) return
       onClose()
@@ -127,26 +153,48 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     if (next !== fontSize) setNotepadFontSize(next)
   }
 
-  const submit = () => {
-    const t = draft.trim()
-    if (!t) return
-    addNotepadItem(t, draftCategory, draftImages)
+  const flushDraftSubmit = () => {
+    if (draftPendingReadsRef.current > 0 || !draftSubmitPendingRef.current) return
+    draftSubmitPendingRef.current = false
+    const text = draftTextRef.current.trim()
+    const images = draftImagesRef.current
+    if (!text && !images.length) return
+    addNotepadItem(text, draftCategoryRef.current, images)
+    draftTextRef.current = ''
+    draftImagesRef.current = []
     setDraft('')
     setDraftImages([])
+  }
+
+  const submit = () => {
+    draftSubmitPendingRef.current = true
+    flushDraftSubmit()
   }
 
   const addImages = (files: File[]) => {
     for (const file of files) {
       if (!file.type.startsWith('image/')) continue
+      draftPendingReadsRef.current++
       const reader = new FileReader()
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          const image = reader.result
-          setDraftImages(current => [...current, image])
+          draftImagesRef.current = [...draftImagesRef.current, reader.result]
+          setDraftImages(draftImagesRef.current)
         }
+        draftPendingReadsRef.current = Math.max(0, draftPendingReadsRef.current - 1)
+        flushDraftSubmit()
+      }
+      reader.onerror = () => {
+        draftPendingReadsRef.current = Math.max(0, draftPendingReadsRef.current - 1)
+        flushDraftSubmit()
       }
       reader.readAsDataURL(file)
     }
+  }
+
+  const removeDraftImage = (index: number) => {
+    draftImagesRef.current = draftImagesRef.current.filter((_, i) => i !== index)
+    setDraftImages(draftImagesRef.current)
   }
 
   // 粘贴多行 → 自动拆成多条（归入当前选择的分类）
@@ -175,39 +223,118 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     }, 450)
   }
 
-  const startEdit = (item: NotepadItem) => {
+  const startEditNow = (item: NotepadItem) => {
+    queuedEditRef.current = null
+    editSessionRef.current++
+    editPendingReadsRef.current = 0
+    editSubmitPendingRef.current = false
+    editingIdRef.current = item.id
+    editTextRef.current = item.text
+    editCategoryRef.current = item.category
+    editImagesRef.current = item.images ?? []
     setEditingId(item.id)
     setEditText(item.text)
     setEditCategory(item.category)
+    setEditImages(item.images ?? [])
   }
 
-  const submitEdit = () => {
-    const t = editText.trim()
-    if (editingId && t) updateNotepadItem(editingId, { text: t, category: editCategory })
+  const startEdit = (item: NotepadItem) => {
+    if (editSubmitPendingRef.current && editPendingReadsRef.current > 0) {
+      queuedEditRef.current = item
+      return
+    }
+    startEditNow(item)
+  }
+
+  const cancelEdit = () => {
+    queuedEditRef.current = null
+    editSessionRef.current++
+    editPendingReadsRef.current = 0
+    editSubmitPendingRef.current = false
+    editingIdRef.current = null
     setEditingId(null)
   }
 
-  const startComment = (id: string, existing?: { id: string; text: string }) => {
+  const flushEditSubmit = () => {
+    if (editPendingReadsRef.current > 0 || !editSubmitPendingRef.current) return
+    editSubmitPendingRef.current = false
+    const id = editingIdRef.current
+    if (!id) return
+    const text = editTextRef.current.trim()
+    const images = editImagesRef.current
+    if (text || images.length) {
+      updateNotepadItem(id, { text, category: editCategoryRef.current, images })
+    }
+    const queued = queuedEditRef.current
+    cancelEdit()
+    if (queued) startEditNow(queued)
+  }
+
+  const submitEdit = () => {
+    editSubmitPendingRef.current = true
+    flushEditSubmit()
+  }
+
+  const addEditImages = (files: File[]) => {
+    const session = editSessionRef.current
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue
+      editPendingReadsRef.current++
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (session !== editSessionRef.current) return
+        if (typeof reader.result === 'string') {
+          editImagesRef.current = [...editImagesRef.current, reader.result]
+          setEditImages(editImagesRef.current)
+        }
+        editPendingReadsRef.current = Math.max(0, editPendingReadsRef.current - 1)
+        flushEditSubmit()
+      }
+      reader.onerror = () => {
+        if (session !== editSessionRef.current) return
+        editPendingReadsRef.current = Math.max(0, editPendingReadsRef.current - 1)
+        flushEditSubmit()
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
+  const removeEditImage = (index: number) => {
+    editImagesRef.current = editImagesRef.current.filter((_, i) => i !== index)
+    setEditImages(editImagesRef.current)
+  }
+
+  const startComment = async (id: string, existing?: NotepadComment) => {
+    const requestId = ++commentRequestRef.current
+    commentWaitingRef.current = false
+    const commentId = existing?.id ?? newNotepadId()
+    const barrier = existing ? getNotepadCommentSaveBarrier(commentId) : undefined
+    let initial = { text: existing?.text ?? '', images: existing?.images ?? [] }
+    if (barrier) {
+      commentWaitingRef.current = true
+      setExpandedId(id)
+      initial = await barrier
+      if (requestId !== commentRequestRef.current) return
+    }
+    if (requestId !== commentRequestRef.current) return
+    commentWaitingRef.current = false
     setExpandedId(id)
     setCommentingId(id)
-    setCommentDraftId(existing?.id ?? newNotepadId())
-    setCommentDraft(existing?.text ?? '')
+    setCommentDraftId(commentId)
+    setCommentInitialDraft(initial)
   }
 
   const collapseComment = () => {
+    commentRequestRef.current++
+    commentWaitingRef.current = false
     setCommentingId(null)
     setCommentDraftId(null)
-    setCommentDraft('')
+    setCommentInitialDraft({ text: '', images: [] })
   }
 
   const clearLogInteraction = (id: string) => {
     setExpandedId(current => current === id ? null : current)
     if (commentingId === id) collapseComment()
-  }
-
-  const changeComment = (id: string, text: string) => {
-    setCommentDraft(text)
-    if (commentDraftId) saveNotepadComment(id, commentDraftId, text)
   }
 
   // 拖放结束提交排序：dropIndex 是相对原数组的插入位，被拖项先移除后插入位需减 1 修正
@@ -330,7 +457,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                         onKeyDown={e => {
                           e.stopPropagation()
                           if (e.key === 'Enter') submitEdit()
-                          if (e.key === 'Escape') setEditingId(null)
+                          if (e.key === 'Escape') cancelEdit()
                         }}
                         className="w-full bg-parchment/10 rounded px-2 py-1 outline-none text-parchment"
                       />
@@ -348,6 +475,48 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                           >{NOTEPAD_CATEGORY_LABELS[c]}</button>
                         ))}
                       </span>
+                      <input
+                        ref={editImageInputRef}
+                        data-testid="notepad-edit-image-input"
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={e => {
+                          addEditImages(Array.from(e.target.files ?? []))
+                          e.target.value = ''
+                        }}
+                      />
+                      <button
+                        type="button"
+                        data-testid="notepad-edit-image-add"
+                        title="添加图片"
+                        onClick={() => editImageInputRef.current?.click()}
+                        className="mt-1 rounded border border-parchment/20 px-1.5 py-px text-[10px] text-parchment/55 hover:border-ember/60 hover:text-ember"
+                      >＋图片</button>
+                      {!!editImages.length && (
+                        <span className="mt-1.5 flex flex-wrap gap-2" data-testid="notepad-edit-images">
+                          {editImages.map((image, index) => (
+                            <span key={index} className="relative">
+                              <img
+                                data-testid={`notepad-edit-image-${index}`}
+                                src={image}
+                                alt={`编辑图片 ${index + 1}`}
+                                title="双击预览"
+                                onDoubleClick={() => setPreviewImage({ src: image, alt: `编辑图片 ${index + 1}` })}
+                                className="h-14 w-14 cursor-zoom-in rounded border border-parchment/20 object-cover"
+                              />
+                              <button
+                                type="button"
+                                data-testid={`notepad-edit-image-remove-${index}`}
+                                title="移除图片"
+                                onClick={() => removeEditImage(index)}
+                                className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full border border-parchment/30 bg-ink text-[10px] leading-none text-parchment/80 hover:text-ember"
+                              >×</button>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <>
@@ -404,7 +573,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                         type="button"
                         data-testid="notepad-edit-cancel"
                         title="取消"
-                        onClick={() => setEditingId(null)}
+                        onClick={cancelEdit}
                         className="w-5 h-5 rounded border border-parchment/30 text-parchment/60 text-xs
                                    hover:bg-parchment/10"
                       >✕</button>
@@ -522,13 +691,15 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                       data-testid={`notepad-draft-image-${index}`}
                       src={image}
                       alt={`待添加图片 ${index + 1}`}
-                      className="h-14 w-14 rounded border border-parchment/20 object-cover"
+                      title="双击预览"
+                      onDoubleClick={() => setPreviewImage({ src: image, alt: `待添加图片 ${index + 1}` })}
+                      className="h-14 w-14 cursor-zoom-in rounded border border-parchment/20 object-cover"
                     />
                     <button
                       type="button"
                       data-testid={`notepad-draft-image-remove-${index}`}
                       title="移除图片"
-                      onClick={() => setDraftImages(current => current.filter((_, i) => i !== index))}
+                      onClick={() => removeDraftImage(index)}
                       className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-ink text-[10px] leading-none text-parchment/80 border border-parchment/30 hover:text-ember"
                     >×</button>
                   </span>
@@ -703,11 +874,30 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                                 <div
                                   key={comment.id}
                                   data-testid={`notepad-comment-${comment.id}`}
-                                  title="双击编辑；清空文字自动删除"
+                                  title="双击编辑；清空文字并移除图片自动删除"
                                   onDoubleClick={e => { e.stopPropagation(); startComment(entry.id, comment) }}
                                   className="mb-2 cursor-text rounded bg-parchment/5 px-2 py-1.5"
                                 >
                                   <div className="whitespace-pre-wrap text-parchment/80">{comment.text}</div>
+                                  {!!comment.images?.length && (
+                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                      {comment.images.map((image, index) => (
+                                        <img
+                                          key={index}
+                                          data-testid={`notepad-comment-image-${comment.id}-${index}`}
+                                          src={image}
+                                          alt={`评论图片 ${index + 1}`}
+                                          title="双击预览"
+                                          onClick={e => e.stopPropagation()}
+                                          onDoubleClick={e => {
+                                            e.stopPropagation()
+                                            setPreviewImage({ src: image, alt: `评论图片 ${index + 1}` })
+                                          }}
+                                          className="h-14 w-14 cursor-zoom-in rounded border border-parchment/20 object-cover"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                                   <div className={`mt-1 text-[10px] ${comment.resolvedAt ? 'text-parchment/35' : 'text-ember/70'}`}>
                                     {fmtDate(comment.createdAt)} · {comment.resolvedAt ? '已处理' : '待处理'}
                                   </div>
@@ -719,17 +909,15 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                                 </div>
                               ))}
                               {commentingId === entry.id && (
-                                <div>
-                                  <textarea
-                                    autoFocus
-                                    rows={3}
-                                    data-testid={`notepad-comment-input-${entry.id}`}
-                                    value={commentDraft}
-                                    onChange={e => changeComment(entry.id, e.target.value)}
-                                    placeholder="写下反馈，自动保存…"
-                                    className="w-full resize-none rounded border border-parchment/20 bg-parchment/5 px-2 py-1 text-[0.85em] text-parchment outline-none placeholder:text-parchment/30 focus:border-ember/50"
-                                  />
-                                </div>
+                                <NotepadCommentEditor
+                                  key={commentDraftId ?? entry.id}
+                                  entryId={entry.id}
+                                  commentId={commentDraftId ?? ''}
+                                  initialText={commentInitialDraft.text}
+                                  initialImages={commentInitialDraft.images}
+                                  onSave={saveNotepadComment}
+                                  onPreview={setPreviewImage}
+                                />
                               )}
                             </div>
                           </div>

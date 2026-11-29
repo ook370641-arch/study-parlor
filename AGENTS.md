@@ -151,8 +151,8 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 **关键字段（notepad.json）**：
 
-- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底；`images` 为随条目持久化的图片 data URL，输入框可选择/粘贴图片并显示可移除缩略图，待办与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）
-- `notepadLog: [{ id, title?, text, category, createdAt, resolvedAt, source: 'user' | 'agent', comments? }]` — 迭代档案（已解决），面板「已完成」时间线数据源；`title` 短标题 ≤15 字，skill 归档时由 agent 总结；`comments: [{ id, text, createdAt, resolvedAt?, resolution? }]` 是用户对已完成条目的反馈，点「评论」按钮才展开右侧输入框，输入即自动保存，无保存/取消按钮，点评论区域外自动收起；已有评论（含已处理）可双击继续编辑，清空全部文字即自动删除，无删除按钮
+- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底（纯图片条目为「图片需求」）；`images` 为随条目持久化的图片 data URL，输入框可连续选择/粘贴多图并显示可移除缩略图，待提交、待办、编辑态与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）；编辑待办可增删图片，只有图片、文字为空也可录入
+- `notepadLog: [{ id, title?, text, category, createdAt, resolvedAt, source: 'user' | 'agent', comments? }]` — 迭代档案（已解决），面板「已完成」时间线数据源；`title` 短标题 ≤15 字，skill 归档时由 agent 总结；`comments: [{ id, text, createdAt, images?, resolvedAt?, resolution? }]` 是用户对已完成条目的反馈，点「评论」按钮才展开右侧输入框，局部草稿输入 250ms 防抖自动保存，失焦/收起立即保存（避免逐键全量写盘），无保存/取消按钮，点评论区域外自动收起；评论可粘贴图片，图片随评论持久化并可双击预览；同 ID 评论重开等待旧实例读图保存完成并采用其最终快照，等待中收起/改开会使旧请求失效；待办读图保存期间改开其他待办时排队，保存后自动切换；已有评论（含已处理）可双击继续编辑，清空全部文字与图片即自动删除，无删除按钮
 - `notepadFontSize: 'sm' | 'base' | 'lg'`、`notepadPanelSize: { w, h } | null` — 面板字号与自定义尺寸
 - `coverNotepad`（纯字符串）已废弃，仅作一次性迁移源（非空且 notepadItems 为空时按行迁入后清空）
 
@@ -209,7 +209,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **主进程模块**: `electron/lib/writing-tree.ts` (CRUD)、`electron/lib/writing-catalog.ts` (摘要)、`electron/lib/writing-assistant/` (工具协议/循环)
 - **IPC**: `electron/ipc/writing.ts` (文件树)、`electron/ipc/writing-assistant.ts` (AI 对话)
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
-- **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），字数／类型和修改时间位于标题下方；有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
+- **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），顶级分组、子分组与文件列表用逐级减弱的圆角容器、底色和字号区分层级；字数／类型和修改时间位于标题下方，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 

@@ -305,8 +305,8 @@ type AppStore = {
   deleteNotepadItem: (id: string) => void
   deleteNotepadLogEntry: (id: string) => void
   moveNotepadItem: (id: string, toIndex: number) => void
-  updateNotepadItem: (id: string, patch: { text?: string; category?: NotepadCategory }) => void
-  saveNotepadComment: (id: string, commentId: string, text: string) => void
+  updateNotepadItem: (id: string, patch: { text?: string; category?: NotepadCategory; images?: string[] }) => void
+  saveNotepadComment: (id: string, commentId: string, text: string, images?: string[]) => void
   refreshNotepad: () => Promise<void>
   setNotepadFontSize: (size: NotepadFontSize) => void
   setNotepadPanelSize: (size: { w: number; h: number }) => void
@@ -980,9 +980,9 @@ export const useStore = create<AppStore>((set, get) => ({
 
   addNotepadItem: (text, category, images) => {
     const t = text.trim()
-    if (!t) return
+    if (!t && !images?.length) return
     const items = [...get().notepadItems, {
-      id: newNotepadId(), title: deriveTitle(t), text: t, category, createdAt: new Date().toISOString(),
+      id: newNotepadId(), title: deriveTitle(t) || '图片需求', text: t, category, createdAt: new Date().toISOString(),
       ...(images?.length ? { images } : {}),
     }]
     notepadLocalVersion++
@@ -1045,15 +1045,22 @@ export const useStore = create<AppStore>((set, get) => ({
     ipc.patchState({ notepadItems: stripNotepadClaims(items) } as Partial<StateJson>)
   },
 
-  saveNotepadComment: (id, commentId, text) => {
+  saveNotepadComment: (id, commentId, text, images) => {
     const log = get().notepadLog.map(entry => {
       if (entry.id !== id) return entry
       const existing = (entry.comments ?? []).find(comment => comment.id === commentId)
-      const comments = !text.trim()
+      const nextImages = images ?? existing?.images
+      const keepImageOnly = images !== undefined && images.length > 0
+      const comments = !text.trim() && !keepImageOnly
         ? (entry.comments ?? []).filter(comment => comment.id !== commentId)
         : existing
-          ? (entry.comments ?? []).map(comment => comment.id === commentId ? { ...comment, text } : comment)
-          : [...(entry.comments ?? []), { id: commentId, text, createdAt: new Date().toISOString() }]
+          ? (entry.comments ?? []).map(comment => comment.id === commentId
+            ? { ...comment, text, images: nextImages?.length ? nextImages : undefined }
+            : comment)
+          : [...(entry.comments ?? []), {
+            id: commentId, text, createdAt: new Date().toISOString(),
+            ...(nextImages?.length ? { images: nextImages } : {}),
+          }]
       return { ...entry, comments }
     })
     notepadLocalVersion++

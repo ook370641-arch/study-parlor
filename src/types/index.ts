@@ -618,6 +618,8 @@ export interface NotepadComment {
   id: string
   text: string
   createdAt: string
+  /** 评论图片附件（data URL），随 notepadLog 持久化 */
+  images?: string[]
   resolvedAt?: string
   resolution?: string
 }

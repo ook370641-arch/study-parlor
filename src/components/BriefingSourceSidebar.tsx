@@ -91,7 +91,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         railBorder: 'border-t border-[#c9c3b8]',
       }
 
-  const base = `w-full border-l-[3px] border-transparent text-left py-2 transition-colors flex items-center gap-3 ${collapsed ? 'justify-center px-2' : 'px-3'} ${collapsed ? '' : 'rounded'}`
+  const base = `w-full border-l-[3px] border-transparent text-left py-2 transition-colors flex items-center gap-3 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:underline focus-visible:underline-offset-4 ${collapsed ? 'justify-center px-2' : 'px-3'} ${collapsed ? '' : 'rounded'}`
 
   const navItems = [
     {
@@ -140,11 +140,14 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         {navItems.map((item) => {
           const Icon = item.icon
           // picker 打开时来源未切换（仍是博客栏目），active 样式移到「写作」上提示挑选模式
-          const isActive = currentPage !== 'settings' && (picker ? item.id === 'writing' : source === item.id)
+          const currentSource = currentPage === 'study' ? 'study' : source
+          const isCurrent = currentPage !== 'settings' && currentSource === item.id
+          const isActive = currentPage !== 'settings' && (picker ? item.id === 'writing' : isCurrent)
           return (
             <button
               key={item.id}
               data-testid={item.testId}
+              aria-current={isCurrent ? 'page' : undefined}
               onClick={() => void handleNavClick(item.id)}
               className={`${base} ${isActive ? `${themeClasses.active} ${
                 isAcademic
