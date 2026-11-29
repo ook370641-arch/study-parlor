@@ -50,7 +50,7 @@
 
 ### 6. 夜航简报 — 框架与双来源
 
-**现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习来源由分组主题树、独立意外之径、分组内推荐、主题／session 列表墙、主题产物页签和正式学习双列组成；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
+**现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习图标为多彩渐变火焰 SVG，含亮金内焰、蓝色火星与轻光晕，普通／选中／折叠态均保留彩色。学习来源由分组主题树、独立意外之径、分组内推荐、主题／session 列表墙、主题产物页签和正式学习双列组成；推荐卡窄屏全宽、宽屏与主题单列等宽；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
 阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）

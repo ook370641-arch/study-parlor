@@ -73,6 +73,16 @@ describe('StudyWall', () => {
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '随机主题', groupId: 'default' })
   })
 
+  it('aligns wildcard and group recommendations with one topic column on wide screens', () => {
+    render(<StudyWall />)
+
+    const wildcardSlot = screen.getByTestId('study-wildcard-slot')
+    const groupSlot = screen.getByTestId('group-rec').parentElement
+    expect(wildcardSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
+    expect(groupSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
+    expect(screen.getByTestId('study-group-list-default')).toHaveClass('gap-x-5', 'xl:columns-2')
+  })
+
   it('opens the satellite field from the topic title and drags the topic to another group', async () => {
     const moveTopicToGroup = vi.fn().mockResolvedValue(undefined)
     window.innerWidth = 1000

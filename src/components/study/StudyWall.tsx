@@ -80,7 +80,7 @@ export function StudyWall() {
 
       {visibleTopics.length === 0 && query && <div className="py-8 text-center"><p className="opacity-50">没有找到相关主题。</p><button onClick={() => useStore.getState().setStudySearchQuery('')} className="mt-3 text-ember underline">清除搜索</button></div>}
       {merged.length === 0 && <div className="py-8 text-center"><p className="opacity-50">还没有学习主题。</p><button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: activeGroupId ?? 'default' })} className="mt-4 rounded bg-ember px-4 py-2 text-ink">开始新学习</button></div>}
-      {showWildcard && <div data-testid="study-wildcard-slot" className="mb-5"><WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: wildcardGroupId })} /></div>}
+      {showWildcard && <div data-testid="study-wildcard-slot" className="mb-5 grid grid-cols-1 gap-x-5 xl:grid-cols-2"><WildCardRecCard onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: wildcardGroupId })} /></div>}
 
       <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
         <div data-testid="study-pinned-topic-list" className="columns-1 gap-x-5 xl:columns-2">{pinnedTopics.map(topic => {
@@ -96,7 +96,7 @@ export function StudyWall() {
         if (!activeGroupId && merged.length === 0 && normalTopics.length === 0 && !hasRecommendations) return null
         return (
           <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={normalTopics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-x-5 xl:grid-cols-2">
               {recommendations.includes('group') && <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
             </div>
             {normalTopics.length === 0 ? merged.length > 0 ? (

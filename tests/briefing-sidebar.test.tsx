@@ -49,6 +49,20 @@ describe('BriefingSourceSidebar', () => {
     expect(screen.getByTestId('briefing-source-icon-anthropic')).toBeInTheDocument()
   })
 
+  it('renders study as a colorful glowing flame instead of a monochrome text symbol', () => {
+    render(<BriefingSourceSidebar theme="academic" collapsed={true} onToggle={() => {}} />)
+
+    const icon = screen.getByTestId('briefing-source-icon-study')
+    expect(icon.tagName).toBe('svg')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+    expect(icon).toHaveAttribute('width', '20')
+    expect(icon).toHaveAttribute('height', '20')
+    expect(icon.querySelectorAll('linearGradient').length).toBeGreaterThanOrEqual(2)
+    expect(icon.querySelector('filter')).toBeInTheDocument()
+    expect(icon.innerHTML).toContain('#7dd3fc')
+    expect(screen.queryByText('✦')).not.toBeInTheDocument()
+  })
+
   it('renders writing and anthropic labels in expanded mode', () => {
     render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
     expect(screen.getByText('写作')).toBeInTheDocument()
