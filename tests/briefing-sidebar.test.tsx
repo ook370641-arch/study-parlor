@@ -49,7 +49,7 @@ describe('BriefingSourceSidebar', () => {
     expect(screen.getByTestId('briefing-source-icon-anthropic')).toBeInTheDocument()
   })
 
-  it('renders study as a colorful glowing flame instead of a monochrome text symbol', () => {
+  it('renders study as a simple colorful flame without decorative glow or sparks', () => {
     render(<BriefingSourceSidebar theme="academic" collapsed={true} onToggle={() => {}} />)
 
     const icon = screen.getByTestId('briefing-source-icon-study')
@@ -57,9 +57,10 @@ describe('BriefingSourceSidebar', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true')
     expect(icon).toHaveAttribute('width', '20')
     expect(icon).toHaveAttribute('height', '20')
-    expect(icon.querySelectorAll('linearGradient').length).toBeGreaterThanOrEqual(2)
-    expect(icon.querySelector('filter')).toBeInTheDocument()
-    expect(icon.innerHTML).toContain('#7dd3fc')
+    expect(icon.querySelectorAll('linearGradient')).toHaveLength(1)
+    expect(icon.querySelector('radialGradient')).not.toBeInTheDocument()
+    expect(icon.querySelector('filter')).not.toBeInTheDocument()
+    expect(icon.innerHTML).not.toContain('#7dd3fc')
     expect(screen.queryByText('✦')).not.toBeInTheDocument()
   })
 

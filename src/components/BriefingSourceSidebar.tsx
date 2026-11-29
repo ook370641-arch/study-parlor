@@ -41,41 +41,15 @@ function StudyIcon() {
     >
       <defs>
         <linearGradient id="study-flame-outer-gradient" x1="7" y1="4" x2="17" y2="19" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#fde68a" />
-          <stop offset="0.32" stopColor="#fb923c" />
-          <stop offset="0.68" stopColor="#f43f5e" />
-          <stop offset="1" stopColor="#a855f7" />
+          <stop offset="0" stopColor="#f6c85f" />
+          <stop offset="0.55" stopColor="#d97757" />
+          <stop offset="1" stopColor="#c94b64" />
         </linearGradient>
-        <linearGradient id="study-flame-inner-gradient" x1="11" y1="12" x2="13" y2="17" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#fff7ae" />
-          <stop offset="0.55" stopColor="#ffd166" />
-          <stop offset="1" stopColor="#ff8a5c" />
-        </linearGradient>
-        <radialGradient id="study-flame-halo-gradient">
-          <stop offset="0" stopColor="#fb923c" stopOpacity="0.42" />
-          <stop offset="0.58" stopColor="#f43f5e" stopOpacity="0.13" />
-          <stop offset="1" stopColor="#a855f7" stopOpacity="0" />
-        </radialGradient>
-        <filter id="study-flame-glow" x="-80%" y="-80%" width="260%" height="260%">
-          <feDropShadow dx="0" dy="0" stdDeviation="0.65" floodColor="#ff8a5c" floodOpacity="0.75" />
-        </filter>
       </defs>
-      <circle cx="12" cy="12" r="10" fill="url(#study-flame-halo-gradient)" />
-      <g filter="url(#study-flame-glow)">
-        <path
-          d="M12 3.2c.7 3.1-2.8 4.3-2.8 7.2a2.8 2.8 0 0 0 5.6 0c0-1.5-.8-2.7-1.5-3.8 2.3 1.1 4.2 3.2 4.2 6a5.5 5.5 0 1 1-11 0c0-4.2 3.5-6.4 5.5-9.4Z"
-          fill="url(#study-flame-outer-gradient)"
-          stroke="#ffe3a3"
-          strokeOpacity="0.45"
-          strokeWidth="0.35"
-          strokeLinejoin="round"
-        />
-        <path d="M12 12.1c.5 1.2-1 1.8-1 3a1 1 0 0 0 2 0c0-1.2-.5-2.2-1-3Z" fill="url(#study-flame-inner-gradient)" />
-        <path d="M10.7 5.7c-.5 1.5-1.8 2.5-2.1 3.8" stroke="white" strokeOpacity="0.48" strokeWidth="0.55" strokeLinecap="round" />
-      </g>
-      <path d="M18.6 2.8v2.4M17.4 4h2.4" stroke="#7dd3fc" strokeWidth="0.8" strokeLinecap="round" />
-      <path d="M5.1 5.2v1.6M4.3 6h1.6" stroke="#fde68a" strokeWidth="0.7" strokeLinecap="round" />
-      <circle cx="18.8" cy="17.7" r="0.6" fill="#c084fc" />
+      <path
+        d="M12 3.2c.7 3.1-2.8 4.3-2.8 7.2a2.8 2.8 0 0 0 5.6 0c0-1.5-.8-2.7-1.5-3.8 2.3 1.1 4.2 3.2 4.2 6a5.5 5.5 0 1 1-11 0c0-4.2 3.5-6.4 5.5-9.4Z"
+        fill="url(#study-flame-outer-gradient)"
+      />
     </svg>
   )
 }

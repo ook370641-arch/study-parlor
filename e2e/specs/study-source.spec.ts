@@ -98,7 +98,7 @@ test.describe('@p1 study source', () => {
     expect(state.inspirationStrategy).toBe('v2')
   })
 
-  test('group rec card appears and is clickable', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('group rec row stays hidden while wildcard remains visible', async ({ window, testLibraryPath, testConfigDir }) => {
     seedGroupState(testLibraryPath, [{ id: 'g1', name: '前端', color: '#d97757' }], {
       'typescript-decorators': 'g1',
     })
@@ -122,10 +122,8 @@ test.describe('@p1 study source', () => {
 
     const home = new HomePage(window)
     await home.waitForLoaded()
-    await expect(window.locator(SELECTORS.home.groupRecCard).first()).toBeVisible({ timeout: 60000 })
-    await home.clickGroupRecTopic(0)
-
-    await expect(window.locator(SELECTORS.preStudy.modal)).toBeVisible()
+    expect(await home.getGroupRecCardCount()).toBe(0)
+    await expect(home.wildCardCard).toBeVisible()
   })
 
   test('navigate to settings, profile, extension', async ({ window }) => {

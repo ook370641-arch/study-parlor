@@ -7,7 +7,6 @@ import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 vi.mock('@/components/Quote', () => ({ Quote: () => <div data-testid="quote" /> }))
 vi.mock('@/components/StudyControlsGroup', () => ({ StudyControlsGroup: () => <div /> }))
 vi.mock('@/components/WildCardRecCard', () => ({ WildCardRecCard: ({ onClickTopic }: { onClickTopic: (topic: string) => void }) => <button data-testid="wild-card" onClick={() => onClickTopic('随机主题')} /> }))
-vi.mock('@/components/GroupRecCard', () => ({ GroupRecCard: () => <div data-testid="group-rec" /> }))
 vi.mock('@/components/StrategyToggle', () => ({ StrategyToggle: () => <div data-testid="strategy-toggle" /> }))
 vi.mock('@/components/demo/DemoNotePopover', () => ({ DemoInfoButton: () => <button />, DemoNotePopover: () => null }))
 
@@ -73,14 +72,22 @@ describe('StudyWall', () => {
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '随机主题', groupId: 'default' })
   })
 
-  it('aligns wildcard and group recommendations with one topic column on wide screens', () => {
+  it('keeps only the wildcard recommendation and lets topics start at the top of each group', () => {
     render(<StudyWall />)
 
     const wildcardSlot = screen.getByTestId('study-wildcard-slot')
-    const groupSlot = screen.getByTestId('group-rec').parentElement
     expect(wildcardSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
-    expect(groupSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
-    expect(screen.getByTestId('study-group-list-default')).toHaveClass('gap-x-5', 'xl:columns-2')
+    expect(screen.queryByTestId('group-rec')).not.toBeInTheDocument()
+    expect(screen.getByTestId('study-group-content-default').firstElementChild).toHaveAttribute('data-testid', 'study-group-list-default')
+  })
+
+  it('hides a group with only an invisible recommendation marker when search has no matching topics', () => {
+    useStore.setState({ studySearchQuery: '没有匹配的主题' })
+    render(<StudyWall />)
+
+    expect(screen.getByText('没有找到相关主题。')).toBeInTheDocument()
+    expect(screen.queryByTestId('study-group-header-default')).not.toBeInTheDocument()
+    expect(screen.getByTestId('wild-card')).toBeInTheDocument()
   })
 
   it('opens the satellite field from the topic title and drags the topic to another group', async () => {

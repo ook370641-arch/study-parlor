@@ -94,14 +94,6 @@ export class HomePage {
     return this.page.locator(SELECTORS.home.groupRecCard).count()
   }
 
-  async refreshGroupRec(index: number = 0) {
-    await this.page.locator(SELECTORS.home.groupRecRefresh).nth(index).click()
-  }
-
-  async clickGroupRecTopic(index: number = 0) {
-    await this.page.locator(SELECTORS.home.groupRecCard).nth(index).click()
-  }
-
   get wildCardCard() {
     return this.page.locator(SELECTORS.home.wildCardCard)
   }
