@@ -9,6 +9,7 @@ import { useScrollMemory } from '@/lib/use-scroll-memory'
 import { Quote } from '@/components/Quote'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { writingRootOf } from '@/lib/writing-tree-utils'
+import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 
 export function WritingBoard() {
   const file = useStore(s => s.writingFile)
@@ -108,7 +109,8 @@ export function WritingBoard() {
       {backToWall}
       <WritingToolbar />
       {/* Save status indicator */}
-      <div data-testid="writing-save-status" className="flex justify-end px-3 py-0.5 shrink-0 text-[10px]">
+      <div data-testid="writing-save-status" className="flex items-center justify-end gap-2 px-3 py-0.5 shrink-0 text-[10px]">
+        <CopyFullTextButton content={file.body} theme={briefingTheme} testId="writing-copy-full-text" />
         {file.saving === 'saving' ? <span className="text-parchment/50">保存中…</span>
          : file.saving === 'saved' ? <span className="text-emerald-400/70">已保存 ✓</span>
          : file.saving === 'error' ? <span className="text-red-400/70">保存失败</span>

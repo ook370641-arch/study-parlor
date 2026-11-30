@@ -63,6 +63,11 @@ describe('AnthropicArticleReader theme', () => {
     expect(fontButton).toHaveClass('pointer-events-auto')
   })
 
+  it('博客正文加载后提供全文复制入口', async () => {
+    render(<AnthropicArticleReader filePath="/tmp/test.md" theme="academic" />)
+    expect(await screen.findByTestId('blog-copy-full-text')).toHaveTextContent('复制全文')
+  })
+
   it('从当前博客生成对应笔记并切换到笔记页打开', async () => {
     const findOrCreateArticleNote = vi.fn().mockResolvedValue({ path: 'notes/test.md', created: true })
     const setBriefingSource = vi.fn().mockResolvedValue(undefined)

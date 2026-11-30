@@ -1,7 +1,7 @@
 ---
 status: current
-verified: 2026-10-31
-note: 2026-10-31 全部落地；三路并行实施，任务审查与全分支审查记录见同名 plan
+verified: 2026-11-30
+note: 2026-10-31 全部落地；2026-11-30 记事板改为常驻右下；三路并行实施记录见同名 plan
 ---
 
 # 阅读、划词备注与记事板体验打磨 — 设计稿（2026-10-31）
@@ -91,7 +91,7 @@ annotationHighlightColor: AnnotationHighlightColor
 
 ## 4. 旁注状态下的记事板
 
-`NotepadFab` 不再因 `assistantSession.isOpen` 隐藏入口。旁注打开时，入口与面板从右下角移到左下角；旁注关闭后恢复右下角，避免覆盖旁注默认右下发送区。
+`NotepadFab` 不再因 `assistantSession.isOpen` 隐藏入口。2026-11-30 起，入口与面板始终固定在右下角，不再随旁注或写作原生浏览器打开而左移。记事板打开时通过运行时 `notepadOpen` 暂时隐藏 `WebContentsView`，关闭后重新挂载同一页面，避免原生视图覆盖右下面板。
 
 `NotepadPanel` 的外点关闭逻辑放行旁注开关与聊天窗内部点击，使用户能在记事板和旁注之间切换而不意外收起；点击其他页面区域或按 Esc 仍关闭。面板已有草稿和条目状态继续由组件内 state 与 Zustand 保留。
 
@@ -110,7 +110,7 @@ annotationHighlightColor: AnnotationHighlightColor
 - 高亮创建、当前色持久化调用、点击高亮换色/删除。
 - 空备注删除入口、保存按钮不存在、外点自动保存。
 - 书籍最后章节恢复、滚动位置 flush、内容层定位、段落样式钩子、垃圾桶入口。
-- 旁注打开时记事板入口存在、面板左移、旁注交互不触发外点关闭。
+- 旁注打开时记事板入口存在且仍在右下角、旁注交互不触发外点关闭。
 
 补充 Playwright 场景到现有 `article-annotations.spec.ts`、`books.spec.ts`，新增 `notepad-assistant.spec.ts`，并维护 `e2e/source-map.json`。本轮没有用户明确授权启动第二个 Electron 实例，因此只编写 E2E，不执行；交付前运行相关 Vitest、TypeScript/production build 与 `npm run docs:check`。
 

@@ -84,6 +84,7 @@
     },
     "writing": {
       "sources": [
+        "src/components/CopyFullTextButton.tsx",
         "src/components/writing/**",
         "src/components/album-wall/**",
         "src/components/writing-assistant/**",
@@ -146,6 +147,7 @@
     },
     "anthropic-blog": {
       "sources": [
+        "src/components/CopyFullTextButton.tsx",
         "src/components/anthropic/**",
         "electron/ipc/anthropic.ts",
         "electron/lib/library-data.ts",
@@ -256,6 +258,7 @@
     },
     "notes": {
       "sources": [
+        "src/components/CopyFullTextButton.tsx",
         "electron/lib/notes.ts",
         "electron/lib/note-covers.ts",
         "electron/lib/note-ai-source.ts",
@@ -280,6 +283,7 @@
     },
     "books": {
       "sources": [
+        "src/components/CopyFullTextButton.tsx",
         "electron/lib/book-parse.ts",
         "electron/lib/books.ts",
     "electron/lib/book-cover.ts",

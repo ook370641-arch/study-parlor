@@ -11,6 +11,8 @@ vi.mock('@/store', () => ({
       briefingSource: 'writing',
       writingAssistantOpen: state.writingBrowserOpen,
       writingPanelMode: state.writingBrowserOpen ? 'browser' : 'assistant',
+      notepadOpen: false,
+      setNotepadOpen: vi.fn(),
     }),
 }))
 vi.mock('@/components/NotepadPanel', () => ({
@@ -27,26 +29,18 @@ afterEach(() => {
   state.writingBrowserOpen = false
 })
 
-describe('NotepadFab 与旁注聊天窗共存', () => {
-  it('聊天关闭时显示悬浮球', () => {
-    state.chatOpen = false
+describe('NotepadFab 固定位置', () => {
+  it.each([
+    ['默认状态', false, false],
+    ['旁注打开时', true, false],
+    ['写作浏览器打开时', false, true],
+  ])('%s也常驻右下角', (_name, chatOpen, writingBrowserOpen) => {
+    state.chatOpen = chatOpen
+    state.writingBrowserOpen = writingBrowserOpen
     render(<NotepadFab />)
-    expect(screen.getByTestId('notepad-fab-button')).toBeInTheDocument()
+
     expect(screen.getByTestId('notepad-fab-button')).toHaveClass('right-5')
+    expect(screen.getByTestId('notepad-fab-button')).not.toHaveClass('left-5')
     expect(screen.getByTestId('notepad-panel-props')).toHaveAttribute('data-placement', 'right')
-  })
-
-  it('聊天打开时悬浮球与面板移到左侧', () => {
-    state.chatOpen = true
-    render(<NotepadFab />)
-    expect(screen.getByTestId('notepad-fab-button')).toHaveClass('left-5')
-    expect(screen.getByTestId('notepad-panel-props')).toHaveAttribute('data-placement', 'left')
-  })
-
-  it('写作右栏打开原生浏览器时，悬浮球与面板移到左侧避免被网页覆盖', () => {
-    state.writingBrowserOpen = true
-    render(<NotepadFab />)
-    expect(screen.getByTestId('notepad-fab-button')).toHaveClass('left-5')
-    expect(screen.getByTestId('notepad-panel-props')).toHaveAttribute('data-placement', 'left')
   })
 })

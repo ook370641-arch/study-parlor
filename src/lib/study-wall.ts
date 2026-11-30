@@ -56,7 +56,7 @@ export function filterStudyTopics(library: TopicMeta[], activeGroupId: string | 
 
 export function selectRecommendationGroups(groups: Group[], library: TopicMeta[], activeGroupId: string | null): Group[] {
   const nonEmpty = groups.filter(group => library.some(topic => topic.groupId === group.id))
-  return activeGroupId ? nonEmpty.filter(group => group.id === activeGroupId) : nonEmpty.slice(0, 2)
+  return activeGroupId ? nonEmpty.filter(group => group.id === activeGroupId) : nonEmpty
 }
 
 export function recommendationExistsInLibrary(recommendationTopic: string, library: TopicMeta[]): boolean {

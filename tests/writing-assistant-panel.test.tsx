@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 
 const patchState = vi.fn()
 vi.mock('@/lib/ipc', () => ({
@@ -18,6 +18,7 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 import { useStore } from '@/store'
+import { ipc } from '@/lib/ipc'
 
 vi.mock('@/components/writing-assistant/WritingAssistantMessages', () => ({
   WritingAssistantMessages: () => <div data-testid="wa-messages" />,
@@ -38,12 +39,15 @@ describe('WritingAssistantPanel', () => {
   beforeEach(() => {
     cleanup()
     patchState.mockReset()
+    vi.mocked(ipc.browserShow).mockClear()
+    vi.mocked(ipc.browserHide).mockClear()
     useStore.setState({
       writingAssistantOpen: true,
       writingAssistantWidth: 320,
       writingAssistant: null,
       writingPanelMode: 'assistant',
       writingFile: null,
+      notepadOpen: false,
     } as any)
   })
 
@@ -87,6 +91,18 @@ describe('WritingAssistantPanel', () => {
     expect(patchState).toHaveBeenCalledWith({ writingPanelMode: 'browser' })
     expect(await screen.findByTestId('browser-view-placeholder')).toBeInTheDocument()
     expect(screen.queryByTestId('wa-messages')).not.toBeInTheDocument()
+  })
+
+  it('记事板打开时隐藏原生浏览器，关闭后恢复同一页面', async () => {
+    useStore.setState({ writingPanelMode: 'browser' } as any)
+    render(<WritingAssistantPanel />)
+    await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(1))
+
+    act(() => useStore.getState().setNotepadOpen(true))
+    await waitFor(() => expect(ipc.browserHide).toHaveBeenCalled())
+
+    act(() => useStore.getState().setNotepadOpen(false))
+    await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(2))
   })
 
   it('close button sets writingAssistantOpen to false', () => {

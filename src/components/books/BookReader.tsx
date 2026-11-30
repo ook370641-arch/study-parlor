@@ -11,6 +11,7 @@ import { Quote } from '@/components/Quote'
 import { useScrollMemory } from '@/lib/use-scroll-memory'
 import { useImmersiveWidth } from '@/lib/use-immersive-width'
 import type { ArticleAnnotation, BriefingTheme } from '@shared/index'
+import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 
 /** 章节阅读器：只读 md 渲染 + 旁注 + 右侧导读/对照。
  *
@@ -109,7 +110,10 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
           <div ref={containerRef} style={immersiveStyle} className={`relative px-8 py-6 ${immersive ? 'mx-auto' : 'w-full'}`}>
             {/* 画作 + 语录与文章/笔记阅读区同款：画作受左下角「并置画框」开关控制 */}
             {isAcademic && <PaintingPlate />}
-            <h1 className={`font-serif text-xl mb-1 ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{chapter.meta.title}</h1>
+            <div className="mb-1 flex items-start gap-3">
+              <h1 className={`min-w-0 flex-1 font-serif text-xl ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{chapter.meta.title}</h1>
+              <CopyFullTextButton content={chapter.content} theme={theme} testId="book-copy-full-text" />
+            </div>
             <div className={`text-[11px] mb-3 ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
               第 {chapter.meta.chapterIndex} 章
               {chapter.meta.pageRange[0] > 0 && <> · 页 {chapter.meta.pageRange[0]}–{chapter.meta.pageRange[1]}</>}

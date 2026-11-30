@@ -30,6 +30,7 @@ describe('GroupRecCard theme', () => {
     )
     const card = screen.getByTestId('group-rec-card')
     expect(card.className).toContain('bg-ink')
+    expect(card).toHaveClass('break-inside-avoid')
   })
 
   it('renders with white card in newspaper mode', () => {

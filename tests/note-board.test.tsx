@@ -65,4 +65,9 @@ describe('NoteBoard 阅读室', () => {
     expect(queryByTestId('main-writing-editor')).toBeNull()
     expect(getByTestId('note-ai-applying')).toHaveTextContent('正在写入')
   })
+
+  it('笔记页提供全文复制入口', () => {
+    const { getByTestId } = render(<NoteBoard />)
+    expect(getByTestId('note-copy-full-text')).toHaveTextContent('复制全文')
+  })
 })

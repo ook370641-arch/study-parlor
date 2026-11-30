@@ -37,8 +37,10 @@ test.describe('@p1 notepad with article assistant', () => {
     await assistant.openChat()
     await expect(assistant.chatWindow).toBeVisible()
     await expect(notepad).toBeVisible()
-    await expect(fab).toHaveClass(/left-5/)
-    await expect(notepad).toHaveClass(/left-5/)
+    await expect(fab).toHaveClass(/right-5/)
+    await expect(notepad).toHaveClass(/right-5/)
+    await expect(fab).not.toHaveClass(/left-5/)
+    await expect(notepad).not.toHaveClass(/left-5/)
 
     await assistant.input.fill('在旁注输入不会关闭记事板')
     await expect(notepad).toBeVisible()

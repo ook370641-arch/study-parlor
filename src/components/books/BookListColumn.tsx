@@ -175,8 +175,13 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
               <button
                 type="button"
                 data-testid={`book-card-${i}`}
-                onClick={() => { setExpandedOverrides(prev => ({ ...prev, [b.dir]: true })); void selectBook(b.dir) }}
-                className={`w-full text-left rounded pl-8 pr-6 py-2 transition-colors ${
+                aria-expanded={expanded}
+                onClick={() => {
+                  const nextExpanded = active ? !expanded : true
+                  setExpandedOverrides(prev => ({ ...prev, [b.dir]: nextExpanded }))
+                  if (!active || nextExpanded) void selectBook(b.dir)
+                }}
+                className={`w-full text-left rounded pl-3 pr-6 py-2 transition-colors ${
                   active
                     ? isAcademic
                       ? 'bg-ember/15 border border-ember/40'
@@ -186,7 +191,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                       : 'hover:bg-[#1a1a1a]/[0.04] border border-transparent'
                 } ${pressReadyDir === b.dir ? 'ring-1 ring-ember/60' : ''}`}
               >
-                <div className={b.coverUrl ? 'flex items-start gap-2' : undefined}>
+                <div data-testid={`book-card-content-${i}`} className="flex min-h-14 items-start gap-2">
                   {b.coverUrl && (
                     <img
                       data-testid={`book-cover-${i}`}
@@ -197,7 +202,7 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                   )}
                   <div className="min-w-0 flex-1">
                     <Tooltip content={b.title} theme={tipTheme}>
-                      <div className={`text-sm font-serif truncate ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
+                      <div data-testid={`book-card-title-${i}`} className={`min-h-10 text-sm leading-5 font-serif line-clamp-2 ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>
                         {b.title}
                         {!b.hasToc && (
                           <span className={`ml-1 text-[10px] ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>无目录</span>
@@ -235,36 +240,13 @@ export function BookListColumn({ theme, onRequestDelete }: Props) {
                 <button
                   type="button"
                   onClick={() => void generateBookGuide(b.dir)}
-                  className={`ml-8 mt-1 rounded px-2 py-1 text-[10px] transition-colors ${
+                  className={`ml-3 mt-1 rounded px-2 py-1 text-[10px] transition-colors ${
                     isAcademic ? 'text-ember hover:bg-ember/10' : 'text-[#b0503c] hover:bg-[#1a1a1a]/[0.05]'
                   }`}
                 >
                   生成全书导读
                 </button>
               )}
-              <button
-                type="button"
-                data-testid={`book-chapters-toggle-${i}`}
-                aria-label={expanded ? '折叠章节' : '展开章节'}
-                aria-expanded={expanded}
-                onClick={() => {
-                  const nextExpanded = !expanded
-                  setExpandedOverrides(prev => ({ ...prev, [b.dir]: nextExpanded }))
-                  if (!nextExpanded || active || chapterLists[b.dir]) return
-                  setLoadingDirs(prev => ({ ...prev, [b.dir]: true }))
-                  void ipc.booksChapters({ bookDir: b.dir })
-                    .then(chapters => setChapterLists(prev => ({ ...prev, [b.dir]: chapters })))
-                    .catch(() => showToast('章节列表读取失败'))
-                    .finally(() => setLoadingDirs(prev => ({ ...prev, [b.dir]: false })))
-                }}
-                className={`absolute left-1.5 top-2 flex h-6 w-6 items-center justify-center rounded ${
-                  isAcademic ? 'text-parchment/50 hover:bg-parchment/10 hover:text-parchment' : 'text-[#6b5d52] hover:bg-[#1a1a1a]/[0.06]'
-                }`}
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 transition-transform ${expanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.7">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="m7 4 6 6-6 6" />
-                </svg>
-              </button>
               <PinToggleButton
                 testId={`pin-book-${b.dir}`}
                 title={b.title}

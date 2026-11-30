@@ -269,6 +269,9 @@ type AppStore = {
   notepadFontSize: NotepadFontSize
   /** 面板自定义尺寸，null=默认 */
   notepadPanelSize: { w: number; h: number } | null
+  /** 记事板开关仅作运行时共享；打开时隐藏原生浏览器，避免覆盖右下面板 */
+  notepadOpen: boolean
+  setNotepadOpen: (open: boolean) => void
 
   /** Demo 说明文案的用户改写（noteId → 编辑路径 → 文本），落在 state.json */
   demoNoteOverrides: DemoNoteOverrides
@@ -709,6 +712,7 @@ export const useStore = create<AppStore>((set, get) => ({
   notepadLog: [],
   notepadFontSize: 'base',
   notepadPanelSize: null,
+  notepadOpen: false,
   demoNoteOverrides: {},
   demoNotesHidden: [],
   demoNoteFontSize: 'base',
@@ -1088,6 +1092,7 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ notepadPanelSize: size })
     ipc.patchState({ notepadPanelSize: size } as Partial<StateJson>)
   },
+  setNotepadOpen: (open) => set({ notepadOpen: open }),
 
   // ── Demo 说明文案改写 ─────────────────────────────────────
   setDemoNoteOverride: (noteId, path, text) => {

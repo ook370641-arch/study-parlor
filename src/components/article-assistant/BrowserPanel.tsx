@@ -79,18 +79,28 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
     const observer = new ResizeObserver(updateBounds)
     observer.observe(element)
     window.addEventListener('resize', updateBounds)
-    void ipc.browserShow({ bounds: boundsFor(element), restoreUrl: browserLastUrl }).then((state) => {
-      if (!active) {
-        void ipc.browserHide()
-        return
-      }
-      setViewState(state)
-      if (!addressFocusedRef.current) setAddress(state.url)
-    }).catch(() => {
-      if (active) setViewState((current) => ({ ...current, error: '浏览器启动失败' }))
+    const show = () => {
+      void ipc.browserShow({ bounds: boundsFor(element), restoreUrl: browserLastUrl }).then((state) => {
+        if (!active) {
+          void ipc.browserHide()
+          return
+        }
+        setViewState(state)
+        if (!addressFocusedRef.current) setAddress(state.url)
+      }).catch(() => {
+        if (active) setViewState((current) => ({ ...current, error: '浏览器启动失败' }))
+      })
+    }
+    if (useStore.getState().notepadOpen) void ipc.browserHide()
+    else show()
+    const unsubscribe = useStore.subscribe((state, previous) => {
+      if (state.notepadOpen === previous.notepadOpen) return
+      if (state.notepadOpen) void ipc.browserHide()
+      else show()
     })
     return () => {
       active = false
+      unsubscribe()
       observer.disconnect()
       window.removeEventListener('resize', updateBounds)
       offState()

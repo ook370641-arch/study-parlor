@@ -94,16 +94,16 @@ export function StudyWall() {
         const hasRecommendations = recommendations.length > 0
         if (!activeGroupId && query && normalTopics.length === 0 && !hasRecommendations) return null
         if (!activeGroupId && merged.length === 0 && normalTopics.length === 0 && !hasRecommendations) return null
+        const recommendationCard = recommendations.includes('group')
+          ? <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />
+          : null
         return (
           <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={normalTopics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
-            <div className="grid grid-cols-1 gap-x-5 xl:grid-cols-2">
-              {recommendations.includes('group') && <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
-            </div>
-            {normalTopics.length === 0 ? merged.length > 0 ? (
-              <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>
-            ) : null : (
+            {normalTopics.length === 0 && merged.length === 0 ? null : (
               <div data-testid={`study-group-list-${group.id}`} className={`columns-1 gap-x-5 border-t xl:columns-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+                {recommendationCard}
                 {normalTopics.map(topic => <StudyTopicRow key={topic.dirName} topic={topic} group={group} onBeginDrag={beginDrag} />)}
+                {normalTopics.length === 0 && <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>}
               </div>
             )}
           </AlbumGroupSection>

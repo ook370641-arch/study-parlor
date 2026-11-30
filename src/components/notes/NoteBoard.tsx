@@ -6,6 +6,7 @@ import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { Quote } from '@/components/Quote'
 import { WRITING_BODY_FROM_UI, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
 import { BookNoteWorkspace } from './BookNoteWorkspace'
+import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 
 export function NoteBoard() {
   const file = useStore(s => s.writingFile)
@@ -57,7 +58,8 @@ export function NoteBoard() {
           ← 笔记墙
         </button>
         <span className="text-[10px] text-parchment/35 truncate">笔记 / {entry.meta.title}</span>
-        <span className="ml-auto text-[10px]">
+        <span className="ml-auto"><CopyFullTextButton content={file.body} theme={briefingTheme} testId="note-copy-full-text" /></span>
+        <span className="text-[10px]">
           {file.saving === 'saving' ? <span className="text-parchment/50">保存中…</span>
            : file.saving === 'saved' ? <span className="text-emerald-400/70">已保存 ✓</span>
            : file.saving === 'error' ? <span className="text-red-400/70">保存失败</span>

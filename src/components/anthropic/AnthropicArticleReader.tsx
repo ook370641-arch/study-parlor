@@ -4,6 +4,7 @@ import { useStore } from '@/store'
 import { AnthropicErrorMessage } from './AnthropicErrorMessage'
 import { ArticleBodyChunks } from '@/components/article-assistant/ArticleBodyChunks'
 import { ArticleAnnotations } from '@/components/article-assistant/ArticleAnnotations'
+import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 import { Quote } from '@/components/Quote'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { BriefingReaderControls } from '@/components/briefing/BriefingReaderControls'
@@ -309,6 +310,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                     )}
                   </div>
                   <div className={`mt-4 flex items-center gap-2 ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}>
+                    <CopyFullTextButton content={sourceBody} theme={theme} testId="blog-copy-full-text" />
                     <TransferToWritingButton
                       name={frontmatter.title ?? 'article'}
                       content={body}

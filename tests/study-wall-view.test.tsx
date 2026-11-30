@@ -81,10 +81,46 @@ describe('StudyWall', () => {
     const wildcardSlot = screen.getByTestId('study-wildcard-slot')
     const groupRec = screen.getByTestId('group-rec')
     expect(wildcardSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
-    expect(groupRec.parentElement).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
+    expect(groupRec.parentElement).toHaveClass('columns-1', 'gap-x-5', 'xl:columns-2')
     expect(screen.getByTestId('study-group-content-default')).toContainElement(groupRec)
+    expect(groupRec.parentElement).toHaveAttribute('data-testid', 'study-group-list-default')
     fireEvent.click(groupRec)
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '分组推荐', groupId: 'default' })
+  })
+
+  it('推荐卡与主题共用双列，不再独占一行留下右侧空白', () => {
+    useStore.setState({
+      groups: [
+        { id: 'default', name: '默认', color: '#d97757' },
+        { id: 'g2', name: '第二组', color: '#7c9cb5' },
+        { id: 'g3', name: '第三组', color: '#6b8f71' },
+      ],
+      library: [
+        ...useStore.getState().library,
+        { ...useStore.getState().library[0], dirName: 'g2-topic', groupId: 'g2' },
+        { ...useStore.getState().library[0], dirName: 'g3-topic', groupId: 'g3' },
+      ],
+    })
+    render(<StudyWall />)
+
+    expect(screen.getAllByTestId('group-rec')).toHaveLength(3)
+    for (const groupId of ['default', 'g2', 'g3']) {
+      const list = screen.getByTestId(`study-group-list-${groupId}`)
+      expect(within(list).getByTestId('group-rec')).toBeInTheDocument()
+      expect(list.firstElementChild).toHaveAttribute('data-testid', 'group-rec')
+    }
+  })
+
+  it('组内主题全部置顶时推荐仍留在分组双列容器中', () => {
+    useStore.setState({
+      library: [useStore.getState().library[0]],
+      contentPins: toggleContentPin(createEmptyContentPins(), 'studyTopics', 't0'),
+    })
+    render(<StudyWall />)
+
+    const list = screen.getByTestId('study-group-list-default')
+    expect(within(list).getByTestId('group-rec')).toBeInTheDocument()
+    expect(within(list).getByTestId('study-wall-new-topic-button')).toBeInTheDocument()
   })
 
   it('opens the satellite field from the topic title and drags the topic to another group', async () => {

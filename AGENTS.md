@@ -143,7 +143,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 ### 迭代记事板
 
-封面右上角铅笔按钮打开的记事板面板，用户随手记录对应用的迭代需求。**2026-10-19 起条目化**：每条需求三分类（bug / 新功能 / 功能优化），面板 ✓ 完成后自动归档到档案页。
+全局右下角铅笔按钮打开的记事板面板，用户随手记录对应用的迭代需求；入口与面板不再随旁注或写作浏览器左移；记事板打开时暂时隐藏原生浏览器视图，关闭后恢复原页面，避免右下面板被覆盖。**2026-10-19 起条目化**：每条需求三分类（bug / 新功能 / 功能优化），面板 ✓ 完成后自动归档到档案页。
 
 **当用户说"看看我最近的迭代需求"、"看下新需求 / 新功能"、"看下迭代"、"记事板"、"notepad"（或类似表述）时**：直接读项目根目录 `notepad.json` 的 `notepadItems` 字段，同时读取 `~/.studyparlor/notepad-claims.json` 并在汇报中标出已认领条目及认领者。认领文件在工作区外，沙箱读取可能需要提权。**注意：这里说的"新需求 / 新功能"永远指本应用自己的迭代记事板，不要走网页搜索外部产品的功能资讯。** 如果用户问的是某个具体功能点（如"沉浸模式"），先在 `notepadItems` / `notepadLog` 里按关键词匹配条目，命中即汇报原文；未命中再考虑其他解释。
 
@@ -169,7 +169,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 **评论处理记录**：agent 实际完成并验证评论要求的修改后，为对应 comment 写 `resolvedAt` 和简短 `resolution`（做了什么、验证结果、提交号），供面板展示和后续 agent 查阅。写回同样禁止直接修改运行中的 app 状态；先请用户关闭 app，再继续写回。
 
-相关代码：`src/components/NotepadPanel.tsx`（双 tab 面板：待完成 / 已完成时间线；已完成条目右侧评论；旁注打开时与入口一起左移）、`src/lib/notepad.ts`（分类猜测/迁移/统计/短标题纯逻辑）、`src/store/index.ts`（`notepadItems` / `notepadLog` / `addNotepadItem` / `resolveNotepadItem` / `saveNotepadComment`）、`electron/ipc/state.ts`（DEFAULT 字段）。
+相关代码：`src/components/NotepadPanel.tsx`（双 tab 面板：待完成 / 已完成时间线；已完成条目右侧评论；与入口常驻右下侧）、`src/lib/notepad.ts`（分类猜测/迁移/统计/短标题纯逻辑）、`src/store/index.ts`（`notepadItems` / `notepadLog` / `addNotepadItem` / `resolveNotepadItem` / `saveNotepadComment`）、`electron/ipc/state.ts`（DEFAULT 字段）。
 
 **接单时按 category 自动区分打法**（看到条目先识别类型，不要用同一套流程套所有需求）：
 
@@ -192,7 +192,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 学习来源（2026-11-21）
 
 - 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。学习图标使用金／橙／玫红渐变「书页烛火」线性 SVG，由打开的书页与上方烛火组成，不含光晕或火星，普通、选中与折叠态均保留彩色，不再使用黑白 `✦` 字符。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。学术主题的来源选中态统一使用 ember 暖色文字、浅底与左边线，折叠后来源列及当前图标仍保留。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。推荐卡窄屏占满内容区，宽屏与主题单列等宽并与主题列表使用相同列间距。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。每个非空分组均可有推荐卡；推荐与主题共用同一多列容器，窄屏占满内容区，宽屏与主题单列等宽，不独占一行留下右侧空白。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
@@ -211,6 +211,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
 - **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），顶级分组、子分组与文件列表用逐级减弱的圆角容器、底色和字号区分层级；字数／类型和修改时间位于标题下方，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
+- **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口。
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
 ### 书籍来源（简报第三来源，2026-10-27 上线）
@@ -223,7 +224,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **原封面（2026-11-24）**：PDF 导入后完整渲染第 1 页为 `cover.png`，`book.json.cover` 记录 `{ file, sourcePage }`；已有 PDF 书在书籍或笔记列表加载时补齐，失败不阻断导入或阅读。书籍列显示 40×56 缩略图，无封面不占位；书籍笔记优先使用对应 PDF 原封面，不再为其提供重新生成入口。Markdown 文档序列没有 PDF，不生成原封面。
 - **正文重建（parserVersion 5）**: `itemsToRows` 保留每行的 `y/h/x0/x1` → `rowsToBlocks` 按行距（1.4× 常规行距）/字号（1.45×、1.2× 正文）/首行缩进判段与标题层级 → `blocksToMarkdown` 输出 `##`/`###`；左边距与栏宽只由正文字号附近的行估计，避免较小字号脚注带偏正文。编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移。页眉页脚按页顶页底 6% 区域过滤。表格仍会被拍平，双栏段落顺序可能不等于阅读顺序。
 - **重解析**: `books:reparse` 原子替换 `chapters/`；旧章节导读按「章节文件同名 → 标题同名」保留，目录未变时保留全书导读。`parserVersion < 5` 的旧书在书架显示「重新解析」。
-- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；书卡不重复展示全书导读摘要；各书独立展开章节且切换保留状态，展开不选书，章节直接附属书卡、不显示目录标题行或分区染色，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 复用博客滚动记忆，划词备注/五色高亮与博客共用 `ArticleAnnotations`
+- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；书卡不重复展示全书导读摘要；无独立 chevron 列，点击其他书卡会选中并展开，点击当前书卡折叠／展开，各书展开状态保留；有无封面使用同高内容区，标题最多两行；章节直接附属书卡、不显示目录标题行或分区染色，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 复用博客滚动记忆，划词备注/五色高亮与博客共用 `ArticleAnnotations`
 - **导读**: 全书导读只传目录不传正文（prompt `electron/prompts/book-overview.md`，装配在 `llm-tasks.ts` 的 `buildBookOverviewPrompt`，缓存进 `book.json`）；章节导读 prompt `electron/prompts/book-guide-v2.md`，无缓存时右栏显示手动「生成导读」入口，打开章节或切换页签不自动调用模型；生成动画提供取消，中断规划/搜索/写作且不保存半成品
 - **类型**: `BriefingSourceId` 含 `'book'`；`NoteSource` 含 `'book'`，`NoteMeta.book` / `chapter` 记书名与章节（笔记按书聚合）
 - **记录**: `docs/superpowers/specs/2026-11-23-book-pdf-cover-design.md`（原封面 current）；`docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与笔记封面通用机制见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）

@@ -74,6 +74,24 @@ describe('BookListColumn 书籍条目', () => {
     expect(screen.queryByTestId('book-cover-1')).not.toBeInTheDocument()
   })
 
+  it('有无封面的书卡同高，标题最多显示两行', () => {
+    useStore.setState({
+      booksList: [
+        { ...useStore.getState().booksList[0], coverUrl: 'data:image/png;base64,cover' },
+        {
+          dir: 'book-b', title: 'A long book title that needs two lines', importedAt: '2026-10-28T00:00:00.000Z',
+          hasToc: true, chapterCount: 2, parserVersion: 5,
+        },
+      ],
+    })
+    render(<BookListColumn theme="academic" />)
+
+    expect(screen.getByTestId('book-card-content-0')).toHaveClass('min-h-14')
+    expect(screen.getByTestId('book-card-content-1')).toHaveClass('min-h-14')
+    expect(screen.getByTestId('book-card-title-1')).toHaveClass('line-clamp-2')
+    expect(screen.getByTestId('book-card-title-1')).not.toHaveClass('truncate')
+  })
+
   it('当前书通过右键菜单保留原删除行为', () => {
     const onRequestDelete = vi.fn()
     render(<BookListColumn theme="academic" onRequestDelete={onRequestDelete} />)
@@ -113,13 +131,13 @@ describe('BookListColumn 书籍条目', () => {
     fireEvent.click(screen.getByTestId('chapter-row-0'))
     expect(useStore.getState().selectChapter).toHaveBeenCalledWith('book-a/chapters/01.md')
 
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-0'))
+    fireEvent.click(screen.getByTestId('book-card-0'))
     expect(screen.queryByTestId('chapter-row-0')).toBeNull()
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-0'))
+    fireEvent.click(screen.getByTestId('book-card-0'))
     expect(screen.getByTestId('chapter-row-0')).toBeTruthy()
   })
 
-  it('展开其他书只读取目录，不改变当前选中书籍', async () => {
+  it('点击其他书卡会选中并自动展开，不再提供独立箭头列', async () => {
     const otherToc = [{ title: 'Other Chapter', chapterFile: 'chapters/02.md', chapterIndex: 1, pageRange: [3, 4] }]
     mockIpc.booksChapters.mockResolvedValue(otherToc)
     useStore.setState({
@@ -130,16 +148,15 @@ describe('BookListColumn 书籍条目', () => {
     })
     render(<BookListColumn theme="academic" />)
 
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
+    expect(screen.queryByTestId('book-chapters-toggle-1')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('book-card-1'))
 
-    expect(useStore.getState().selectBook).not.toHaveBeenCalled()
-    expect(mockIpc.booksChapters).toHaveBeenCalledWith({ bookDir: 'book-b' })
-    expect(await screen.findByTestId('book-b-chapter-row-0')).toHaveTextContent('1. Other Chapter')
-    expect(screen.getByTestId('chapter-row-0')).toHaveTextContent('1. Chapter 1')
-    expect(useStore.getState().activeBookDir).toBe('book-a')
+    expect(useStore.getState().selectBook).toHaveBeenCalledWith('book-b')
+    expect(screen.getByTestId('book-card-1')).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('展开非当前书在重解析版本更新后重新读取并显示新目录', async () => {
+    const bookAToc = useStore.getState().activeBookToc
     mockIpc.booksChapters
       .mockResolvedValueOnce([{ title: 'Old Chapter', chapterFile: 'chapters/old.md', chapterIndex: 1, pageRange: [1, 2] }])
       .mockResolvedValueOnce([{ title: 'New Chapter', chapterFile: 'chapters/new.md', chapterIndex: 1, pageRange: [1, 2] }])
@@ -148,10 +165,15 @@ describe('BookListColumn 书籍条目', () => {
         ...useStore.getState().booksList,
         { dir: 'book-b', title: 'Book B', importedAt: '2026-10-28T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
       ],
+      selectBook: vi.fn(async (dir: string) => {
+        const activeBookToc = dir === 'book-b' ? await mockIpc.booksChapters({ bookDir: dir }) : bookAToc
+        useStore.setState({ activeBookDir: dir, activeBookToc })
+      }),
     })
     render(<BookListColumn theme="academic" />)
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
+    fireEvent.click(screen.getByTestId('book-card-1'))
     expect(await screen.findByText('1. Old Chapter')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('book-card-0'))
 
     act(() => useStore.setState({
       booksList: useStore.getState().booksList.map(book => book.dir === 'book-b' ? { ...book, parserVersion: 4 } : book),
@@ -163,6 +185,7 @@ describe('BookListColumn 书籍条目', () => {
   })
 
   it('删除书籍后清理目录缓存，同路径重导入可读取新目录', async () => {
+    const bookAToc = useStore.getState().activeBookToc
     mockIpc.booksChapters
       .mockResolvedValueOnce([{ title: 'Old Chapter', chapterFile: 'chapters/old.md', chapterIndex: 1, pageRange: [1, 2] }])
       .mockResolvedValueOnce([{ title: 'New Chapter', chapterFile: 'chapters/new.md', chapterIndex: 1, pageRange: [1, 2] }])
@@ -171,18 +194,22 @@ describe('BookListColumn 书籍条目', () => {
         ...useStore.getState().booksList,
         { dir: 'book-b', title: 'Book B', importedAt: '2026-10-28T00:00:00.000Z', hasToc: true, chapterCount: 1, parserVersion: 3 },
       ],
+      selectBook: vi.fn(async (dir: string) => {
+        const activeBookToc = dir === 'book-b' ? await mockIpc.booksChapters({ bookDir: dir }) : bookAToc
+        useStore.setState({ activeBookDir: dir, activeBookToc })
+      }),
     })
     render(<BookListColumn theme="academic" />)
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
+    fireEvent.click(screen.getByTestId('book-card-1'))
     expect(await screen.findByText('1. Old Chapter')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('book-card-0'))
     const removedBook = useStore.getState().booksList[1]
 
     act(() => useStore.setState({ booksList: [useStore.getState().booksList[0]] }))
     act(() => useStore.setState({ booksList: [...useStore.getState().booksList, removedBook] }))
 
     expect(screen.queryByText('1. Old Chapter')).toBeNull()
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
+    fireEvent.click(screen.getByTestId('book-card-1'))
     expect(await screen.findByText('1. New Chapter')).toBeTruthy()
   })
 
@@ -200,16 +227,19 @@ describe('BookListColumn 书籍条目', () => {
     render(<BookListColumn theme="academic" />)
 
     expect(screen.getByTestId('chapter-row-0')).toBeTruthy()
-    expect(screen.getByTestId('book-chapters-toggle-1')).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByTestId('book-chapters-toggle-2')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('book-card-1')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('book-card-2')).toHaveAttribute('aria-expanded', 'false')
 
     fireEvent.click(screen.getByTestId('book-card-1'))
 
     expect(screen.getByTestId('book-a-chapter-row-0')).toBeTruthy()
     expect(screen.getByTestId('chapter-row-0')).toBeTruthy()
-    expect(screen.getByTestId('book-chapters-toggle-2')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('book-card-2')).toHaveAttribute('aria-expanded', 'false')
 
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-0'))
+    fireEvent.click(screen.getByTestId('book-card-0'))
+    expect(useStore.getState().selectBook).toHaveBeenLastCalledWith('book-a')
+    expect(screen.getByTestId('book-card-0')).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByTestId('book-card-0'))
     expect(screen.queryByTestId('book-a-chapter-row-0')).toBeNull()
 
     fireEvent.click(screen.getByTestId('book-card-2'))
@@ -219,7 +249,7 @@ describe('BookListColumn 书籍条目', () => {
     expect(screen.getByTestId('chapter-row-0')).toBeTruthy()
   })
 
-  it('章节恢复后滚动到当前行，手动展开其他书不触发滚动', async () => {
+  it('章节恢复后滚动到当前行', async () => {
     const scrollIntoView = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
     mockIpc.booksChapters.mockResolvedValue([{ title: 'Other Chapter', chapterFile: 'chapters/02.md', chapterIndex: 1, pageRange: [3, 4] }])
@@ -237,12 +267,6 @@ describe('BookListColumn 书籍条目', () => {
     render(<BookListColumn theme="academic" />)
 
     await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }))
-    scrollIntoView.mockClear()
-
-    fireEvent.click(screen.getByTestId('book-chapters-toggle-1'))
-
-    expect(await screen.findByTestId('book-b-chapter-row-0')).toBeTruthy()
-    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('最近阅读章节使用无文字圆点标记', () => {
@@ -337,8 +361,8 @@ describe('BookListColumn 书籍条目', () => {
       const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => 'book-a') }
 
       expect(source).toHaveAttribute('draggable', 'false')
-      fireEvent.mouseDown(screen.getByTestId('book-chapters-toggle-0'), { button: 0 })
-      fireEvent.mouseMove(screen.getByTestId('book-chapters-toggle-0'), { clientX: 12, clientY: 8 })
+      fireEvent.mouseDown(screen.getByTestId('book-card-0'), { button: 0 })
+      fireEvent.mouseMove(screen.getByTestId('book-card-0'), { clientX: 12, clientY: 8 })
       act(() => { vi.advanceTimersByTime(200) })
       expect(source).toHaveAttribute('draggable', 'true')
 

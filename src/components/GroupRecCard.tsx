@@ -64,7 +64,7 @@ export function GroupRecCard({
 
   if (loading && !recommendation) {
     return (
-      <div className={`${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4`}>
+      <div className={`break-inside-avoid ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4`}>
         <div className="flex flex-col items-center gap-3 py-2">
           <StarOrbit starCount={4} radius={14} period={3000} showLines={true} />
           <span className={`text-xs font-sans italic tracking-wide ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>
@@ -79,7 +79,7 @@ export function GroupRecCard({
     return (
       <button
         onClick={() => load()}
-        className={`block w-full text-left ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4 hover:border-ember/50 transition-colors`}
+        className={`block w-full break-inside-avoid text-left ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4 hover:border-ember/50 transition-colors`}
       >
         <div className={`text-xs font-sans mb-1 ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>
           这次联结很模糊，再试一次
@@ -98,7 +98,7 @@ export function GroupRecCard({
   return (
     <div
       data-testid="group-rec-card"
-      className={`relative ${isAcademic ? 'bg-ink/70 border-slate/40 hover:bg-ink/80' : 'bg-white border-[#1a1a1a]/12 hover:bg-[#f8f8f6]'} backdrop-blur-md border rounded overflow-hidden hover:border-ember/60 transition-all cursor-pointer group`}
+      className={`relative break-inside-avoid ${isAcademic ? 'bg-ink/70 border-slate/40 hover:bg-ink/80' : 'bg-white border-[#1a1a1a]/12 hover:bg-[#f8f8f6]'} backdrop-blur-md border rounded overflow-hidden hover:border-ember/60 transition-all cursor-pointer group`}
       onClick={(e) => {
         const target = e.target as HTMLElement
         if (target.closest('[data-refresh]')) return

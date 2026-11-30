@@ -11,6 +11,15 @@ interface Props {
   briefingFontSize: BriefingFontSize
 }
 
+// CommonMark 不会把「全角标点 + ** + 中文」识别为闭合粗体；仅在渲染时补分隔空格。
+function normalizeStrongBeforeCjk(content: string): string {
+  return content.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\r\n]*`)/g)
+    .map((segment, index) => index % 2 === 1
+      ? segment
+      : segment.replace(/(\*\*[^*\r\n]+?\p{P})\*\*(?=\p{Script=Han})/gu, '$1** '))
+    .join('')
+}
+
 export const ChatMessageList = memo(function ChatMessageList({ messages, streaming, briefingFontSize }: Props) {
   const mdComponents = useMemo(() => createAssistantMdComponents(briefingFontSize), [briefingFontSize])
   const uiSmall = ANNOTATION_UI_SIZES[briefingFontSize].small
@@ -50,7 +59,7 @@ export const ChatMessageList = memo(function ChatMessageList({ messages, streami
             {m.role === 'assistant' ? (
               m.content ? (
                 <Markdown remarkPlugins={[remarkGfm]} components={mdComponents}>
-                  {m.content}
+                  {normalizeStrongBeforeCjk(m.content)}
                 </Markdown>
               ) : (
                 streaming ? '…' : ''

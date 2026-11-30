@@ -52,9 +52,9 @@ describe('study wall models', () => {
     expect(filterStudyTopics(topics, null, '主题 11').map(item => item.dirName)).toEqual(['t11'])
   })
 
-  it('caps recommendation groups without dropping topic cards', () => {
+  it('offers a recommendation in every non-empty group without dropping topic cards', () => {
     const topics = groups.map(group => ({ ...topic, dirName: group.id, groupId: group.id }))
-    expect(selectRecommendationGroups(groups, topics, null).map(group => group.id)).toEqual(['default', 'g2'])
+    expect(selectRecommendationGroups(groups, topics, null).map(group => group.id)).toEqual(['default', 'g2', 'g3'])
     expect(selectRecommendationGroups(groups, topics, 'g3').map(group => group.id)).toEqual(['g3'])
     expect(filterStudyTopics(topics, null, '')).toHaveLength(3)
   })

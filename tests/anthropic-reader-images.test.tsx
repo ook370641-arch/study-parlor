@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
@@ -23,11 +23,13 @@ const mockedReadMd = vi.mocked(ipc.readMd)
 const mockedReadAssetAsDataUrl = vi.mocked(ipc.readAssetAsDataUrl)
 
 const TEST_FILE_PATH = 'C:/Users/test/Anthropic博客/2026-07/article.md'
+const writeText = vi.fn().mockResolvedValue(undefined)
 
 describe('AnthropicArticleReader image inlining', () => {
   beforeEach(() => {
     cleanup()
     vi.clearAllMocks()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     mockedReadAssetAsDataUrl.mockResolvedValue('data:image/png;base64,abc123')
     mockedReadMd.mockResolvedValue({
       frontmatter: {
@@ -73,5 +75,12 @@ describe('AnthropicArticleReader image inlining', () => {
     render(<AnthropicArticleReader filePath={TEST_FILE_PATH} theme="academic" />)
     await waitFor(() => screen.getByTestId('anthropic-reader-title'))
     expect(screen.queryByTestId('anthropic-reader-close')).not.toBeInTheDocument()
+  })
+
+  it('复制全文使用原始 Markdown，不复制图片 data URL', async () => {
+    render(<AnthropicArticleReader filePath={TEST_FILE_PATH} theme="academic" />)
+    fireEvent.click(await screen.findByTestId('blog-copy-full-text'))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('![](./.assets/image.png)'))
   })
 })

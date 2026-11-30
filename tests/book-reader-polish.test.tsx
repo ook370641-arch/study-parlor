@@ -73,8 +73,15 @@ describe('BookReader 阅读记忆与排版', () => {
 
     render(<BookReader theme="academic" />)
 
-    const meta = screen.getByRole('heading', { name: 'C1' }).nextElementSibling
+    const meta = screen.getByRole('heading', { name: 'C1' }).parentElement?.nextElementSibling
+    expect(meta).not.toBeNull()
     expect(meta).toHaveTextContent('第 1 章')
     expect(meta).not.toHaveTextContent('页')
+  })
+
+  it('章节标题旁提供全文复制入口', () => {
+    render(<BookReader theme="academic" />)
+
+    expect(screen.getByTestId('book-copy-full-text')).toHaveTextContent('复制全文')
   })
 })
