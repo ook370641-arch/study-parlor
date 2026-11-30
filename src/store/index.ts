@@ -21,7 +21,7 @@ import type {
   NotepadCategory, NotepadFontSize, NotepadItem, NotepadLogEntry,
   NoteEntry, NoteMeta, NoteSource, NoteSortBy,
   AiNoteCandidate, AiNoteStage,
-  BookEntry, BookTocItem, ChapterMeta, BookGuideContext,
+  BookEntry, BookTocItem, ChapterMeta, BookGuideContext, BookScrollMemory,
   ArticlePanelMode, BrowserFavorite,
 } from '@shared/index'
 import { ipc } from '@/lib/ipc'
@@ -32,6 +32,7 @@ import { deriveTitle, migrateCoverNotepad, newNotepadId, stripNotepadClaims } fr
 import { inferBookChapter, noteChapter } from '@/lib/notes-list'
 import { restoreArticlePanelMode } from '@/lib/article-panel-mode'
 import { normalizeBriefingSource } from '@/lib/briefing-source'
+import { bookScrollMemoryKey, normalizeBookScrollMemory } from '@/lib/scroll-memory'
 import type { StudyTopicTab, StudyWorkspaceTab } from '@shared/index'
 import { buildFableUserPrompt, stripFrontmatter, studyArtifactKey } from '@/lib/study-artifacts'
 import { createEmptyContentPins, normalizeContentPins, toggleContentPin as toggleContentPinValue, reorderContentPins as reorderContentPinsValue, renameContentPinPathPrefix, removeContentPinPathPrefix, removeContentPinKey } from '@/lib/content-pins'
@@ -183,7 +184,7 @@ type AppStore = {
   booksLastChapter: string | null
   booksLastChapters: Record<string, string>
   booksOrder: string[]
-  bookScrollMemory: ScrollMemorySlot | null
+  bookScrollMemory: BookScrollMemory
   annotationHighlightColor: AnnotationHighlightColor
   setAnnotationHighlightColor: (color: AnnotationHighlightColor) => void
   loadBooks: () => Promise<void>
@@ -751,7 +752,7 @@ export const useStore = create<AppStore>((set, get) => ({
   booksLastChapter: null,
   booksLastChapters: {},
   booksOrder: [],
-  bookScrollMemory: null,
+  bookScrollMemory: {},
   annotationHighlightColor: 'gold',
   anthropicBlogCache: { lastFetchedAt: null, articles: [], loading: false, error: null, sectionStatus: {} },
   anthropicReaderFilePath: null,
@@ -870,7 +871,7 @@ export const useStore = create<AppStore>((set, get) => ({
       booksLastChapter: state.booksLastChapter ?? null,
       booksLastChapters: state.booksLastChapters ?? {},
       booksOrder: state.booksOrder ?? [],
-      bookScrollMemory: state.bookScrollMemory ?? null,
+      bookScrollMemory: normalizeBookScrollMemory(state.bookScrollMemory),
       annotationHighlightColor: state.annotationHighlightColor ?? 'gold',
       articleCompanionMap: state.articleCompanionMap ?? {},
       fableStyleTags: state.fableStyleTags ?? ['科幻', '童话', '历史', '日常生活', '悬疑', '诗意散文'],
@@ -1636,9 +1637,12 @@ export const useStore = create<AppStore>((set, get) => ({
       set({ booksLastChapter: null })
       readingMemoryPatch.booksLastChapter = null
     }
-    if (scrollMemory && underDir(scrollMemory.filePath)) {
-      set({ bookScrollMemory: null })
-      readingMemoryPatch.bookScrollMemory = null
+    const scrollKey = bookScrollMemoryKey(`${dir}/chapters/`)
+    if (scrollKey && scrollMemory[scrollKey]) {
+      const next = { ...scrollMemory }
+      delete next[scrollKey]
+      set({ bookScrollMemory: next })
+      readingMemoryPatch.bookScrollMemory = next
     }
     if (Object.keys(readingMemoryPatch).length > 0) {
       void ipc.patchState(readingMemoryPatch)
@@ -1805,9 +1809,12 @@ export const useStore = create<AppStore>((set, get) => ({
     for (const dir of deletedBookScrollDirs) {
       if (filePath === dir || filePath.startsWith(dir + '/') || filePath.startsWith(dir + '\\')) return
     }
+    const bookKey = bookScrollMemoryKey(filePath)
+    if (!bookKey) return
     const mem: ScrollMemorySlot = { filePath, blockIndex }
-    set({ bookScrollMemory: mem })
-    ipc.patchStateSync({ bookScrollMemory: mem } as Partial<StateJson>)
+    const bookScrollMemory = { ...get().bookScrollMemory, [bookKey]: mem }
+    set({ bookScrollMemory })
+    ipc.patchStateSync({ bookScrollMemory } as Partial<StateJson>)
   },
   setAnnotationHighlightColor: (color) => {
     set({ annotationHighlightColor: color })

@@ -610,6 +610,8 @@ export interface ScrollMemorySlot {
   blockIndex: number
 }
 
+export type BookScrollMemory = Record<string, ScrollMemorySlot>
+
 /** 迭代记事板分类：bug / 新功能 / 功能优化 */
 export type NotepadCategory = 'bug' | 'feature' | 'improvement'
 export type NotepadFontSize = 'sm' | 'base' | 'lg'
@@ -736,7 +738,8 @@ export type StateJson = {
   booksLastChapter?: string | null
   booksLastChapters?: Record<string, string>
   booksOrder?: string[]
-  bookScrollMemory?: ScrollMemorySlot | null
+  /** 每本书当前章节的滚动位置（规范化书目录 → 槽位）；联合单槽仅为旧数据迁移 */
+  bookScrollMemory?: BookScrollMemory | ScrollMemorySlot | null
   annotationHighlightColor?: AnnotationHighlightColor
   articleCompanionMap?: Record<string, string>
   /** 博客对照槽最后打开的对照文(✕关闭时清 null,重开应用按此恢复) */

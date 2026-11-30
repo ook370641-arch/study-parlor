@@ -6,6 +6,25 @@
 // 修复:曾误取 <article> 直接子元素,只有 1 个包裹 div,首可见块恒为 0 → 恢复失效)。
 // 不追求像素一致(图片懒加载/字号变化都会改偏移),块级粒度对用户已足够,
 // 且对文档编辑(块增删)最稳健。
+import type { BookScrollMemory, ScrollMemorySlot } from '@shared/index'
+
+/** 每书只保留当前章节的位置；key 统一为正斜杠书目录，兼容 Windows 持久路径。 */
+export function bookScrollMemoryKey(filePath: string): string | null {
+  const normalized = filePath.replace(/\\/g, '/')
+  const marker = '/chapters/'
+  const index = normalized.lastIndexOf(marker)
+  return index > 0 ? normalized.slice(0, index) : null
+}
+
+/** 兼容 2026-10-31 起使用的全局单槽格式。 */
+export function normalizeBookScrollMemory(
+  memory: BookScrollMemory | ScrollMemorySlot | null | undefined,
+): BookScrollMemory {
+  if (!memory) return {}
+  if (!('filePath' in memory)) return memory
+  const key = bookScrollMemoryKey(memory.filePath)
+  return key ? { [key]: memory } : {}
+}
 
 /**
  * 首可见块索引:第一个「底边在容器顶之下」的块——即骑跨容器顶边或

@@ -1,7 +1,7 @@
 ---
 status: current
-verified: 2026-11-30
-note: 2026-10-31 全部落地；2026-11-30 记事板改为常驻右下；三路并行实施记录见同名 plan
+verified: 2026-12-01
+note: 2026-12-01 书籍章内位置改为每书单槽并兼容旧数据；2026-11-30 记事板改为常驻右下；早期三路并行实施记录见同名 plan
 ---
 
 # 阅读、划词备注与记事板体验打磨 — 设计稿（2026-10-31）
@@ -71,13 +71,14 @@ export type ArticleAnnotation = {
 
 ```ts
 booksLastChapter: string | null
-bookScrollMemory: ScrollMemorySlot | null
+booksLastChapters: Record<string, string>
+bookScrollMemory: Record<string, ScrollMemorySlot>
 annotationHighlightColor: AnnotationHighlightColor
 ```
 
-`selectChapter` 成功后记录 `booksLastChapter`。`selectBook` 加载目录后，仅当持久章节路径属于当前书且仍在目录中时自动调用 `selectChapter`。`BookReader` 在切章、离开阅读器与窗口关闭时通过 `flushBookScrollPosition` 同步落盘；重开章节时恢复首可见块，沿用现有平滑滚动和用户接管逻辑。
+`selectChapter` 成功后记录 `booksLastChapter` 与本书的 `booksLastChapters`。`selectBook` 加载目录后，仅当持久章节路径属于当前书且仍在目录中时自动调用 `selectChapter`。`BookReader` 在切章、离开阅读器与窗口关闭时通过 `flushBookScrollPosition` 同步落盘；重开章节时恢复首可见块，沿用现有平滑滚动和用户接管逻辑。
 
-删除当前书时，若持久章节属于该书，同时清理 `booksLastChapter` 与匹配的 `bookScrollMemory`，避免恢复到已不存在的路径。
+`bookScrollMemory` 以规范化书目录为 key，每本书只保留当前章节的一个槽位，换书不互相覆盖，同书切章替换本书记录；2026-10-31 至 2026-11-30 使用的全局单槽旧格式在启动时迁入所属书。删除当前书时，若持久章节属于该书，同时清理 `booksLastChapter`、本书的 `booksLastChapters` 与 `bookScrollMemory` 对应 key，避免恢复到已不存在的路径。
 
 ### 3.2 备注锚点与段落
 

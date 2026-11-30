@@ -9,6 +9,7 @@ import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { BriefingReaderControls } from '@/components/briefing/BriefingReaderControls'
 import { Quote } from '@/components/Quote'
 import { useScrollMemory } from '@/lib/use-scroll-memory'
+import { bookScrollMemoryKey } from '@/lib/scroll-memory'
 import { useImmersiveWidth } from '@/lib/use-immersive-width'
 import type { ArticleAnnotation, BriefingTheme } from '@shared/index'
 import { CopyFullTextButton } from '@/components/CopyFullTextButton'
@@ -40,8 +41,11 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
     containerRef: scrollContainerRef,
     getBlocks: () => bodyRef.current?.querySelectorAll('.md-body > div > *') ?? null,
     readSaved: (key) => {
-      const memory = useStore.getState().bookScrollMemory
-      return memory?.filePath === key ? memory.blockIndex : undefined
+      const bookKey = bookScrollMemoryKey(key)
+      const memory = bookKey ? useStore.getState().bookScrollMemory[bookKey] : undefined
+      return memory && memory.filePath.replace(/\\/g, '/') === key.replace(/\\/g, '/')
+        ? memory.blockIndex
+        : undefined
     },
     flush: (key, blockIndex) => useStore.getState().flushBookScrollPosition(key, blockIndex),
     isCurrent: (key) => useStore.getState().activeChapter?.path === key,

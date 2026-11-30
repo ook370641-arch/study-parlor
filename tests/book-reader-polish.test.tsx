@@ -37,7 +37,7 @@ beforeEach(() => {
     booksList: [],
     activeBookDir: 'book-a',
     briefingFontSize: 'base',
-    bookScrollMemory: null,
+    bookScrollMemory: {},
   } as any)
 })
 
@@ -56,13 +56,21 @@ describe('BookReader 阅读记忆与排版', () => {
 
   it('按章节路径和 Markdown 块配置滚动记忆', () => {
     const flushBookScrollPosition = vi.fn()
-    useStore.setState({ flushBookScrollPosition } as any)
+    useStore.setState({
+      flushBookScrollPosition,
+      bookScrollMemory: {
+        'book-a': { filePath: 'book-a\\chapters\\01.md', blockIndex: 7 },
+        'book-b': { filePath: 'book-b/chapters/01.md', blockIndex: 12 },
+      },
+    } as any)
 
     render(<BookReader theme="academic" />)
 
     const options = useScrollMemoryMock.mock.calls[0][0]
     expect(options.memKey).toBe(chapterPath)
     expect(options.getBlocks()).toHaveLength(2)
+    expect(options.readSaved(chapterPath)).toBe(7)
+    expect(options.readSaved('book-a/chapters/02.md')).toBeUndefined()
     options.flush(chapterPath, 7)
     expect(flushBookScrollPosition).toHaveBeenCalledWith(chapterPath, 7)
   })

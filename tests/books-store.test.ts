@@ -14,6 +14,11 @@ vi.mock('@/lib/ipc', () => ({
     booksBookGuide: vi.fn(async () => ({ content: '' })),
     booksDelete: vi.fn(async () => {}),
     articleAssistantAbort: vi.fn(async () => {}),
+    getState: vi.fn(),
+    scanLibrary: vi.fn(async () => []),
+    loadSessions: vi.fn(async () => []),
+    loadGroups: vi.fn(async () => ({ groups: [], mapping: {} })),
+    paintingsCanEdit: vi.fn(async () => false),
   },
 }))
 
@@ -54,7 +59,7 @@ beforeEach(() => {
     booksLastChapter: null,
     booksLastChapters: {},
     booksOrder: [],
-    bookScrollMemory: null,
+    bookScrollMemory: {},
     annotationHighlightColor: 'gold',
     articleCompanion: null,
     articleCompanionMap: {},
@@ -78,7 +83,20 @@ describe('书籍阅读记忆', () => {
     }))
 
     useStore.getState().flushBookScrollPosition('book-a/chapters/01.md', 7)
-    expect(patchStateSyncMock).toHaveBeenCalledWith({ bookScrollMemory: { filePath: 'book-a/chapters/01.md', blockIndex: 7 } })
+    expect(patchStateSyncMock).toHaveBeenCalledWith({
+      bookScrollMemory: { 'book-a': { filePath: 'book-a/chapters/01.md', blockIndex: 7 } },
+    })
+  })
+
+  it('两本书各自保存位置，同书切章只替换本书记录', () => {
+    useStore.getState().flushBookScrollPosition('book-a/chapters/01.md', 7)
+    useStore.getState().flushBookScrollPosition('book-b/chapters/02.md', 11)
+    useStore.getState().flushBookScrollPosition('book-a/chapters/03.md', 4)
+
+    expect(useStore.getState().bookScrollMemory).toEqual({
+      'book-a': { filePath: 'book-a/chapters/03.md', blockIndex: 4 },
+      'book-b': { filePath: 'book-b/chapters/02.md', blockIndex: 11 },
+    })
   })
 
   it('切换章节后仍保存上一章的待处理滚动位置', async () => {
@@ -100,8 +118,28 @@ describe('书籍阅读记忆', () => {
     pendingFlushA()
 
     expect(useStore.getState().booksLastChapter).toBe(chapterB)
-    expect(useStore.getState().bookScrollMemory).toEqual({ filePath: chapterA, blockIndex: 7 })
-    expect(patchStateSyncMock).toHaveBeenCalledWith({ bookScrollMemory: { filePath: chapterA, blockIndex: 7 } })
+    expect(useStore.getState().bookScrollMemory).toEqual({
+      [dir]: { filePath: chapterA, blockIndex: 7 },
+    })
+    expect(patchStateSyncMock).toHaveBeenCalledWith({
+      bookScrollMemory: { [dir]: { filePath: chapterA, blockIndex: 7 } },
+    })
+  })
+
+  it('启动时把旧单槽位置迁入所属书', async () => {
+    vi.mocked(ipc.getState).mockResolvedValue({
+      version: 1,
+      profile: { name: 'Test', profile_text: '', preferred_topics: [] },
+      lastUsed: { difficulty: 'mid', temperature: 0.7 },
+      wildcardInspiration: { topic: 'Cached', hook: 'Hook' },
+      bookScrollMemory: { filePath: 'C:\\library\\books\\A\\chapters\\01.md', blockIndex: 7 },
+    } as any)
+
+    await useStore.getState().init()
+
+    expect(useStore.getState().bookScrollMemory).toEqual({
+      'C:/library/books/A': { filePath: 'C:\\library\\books\\A\\chapters\\01.md', blockIndex: 7 },
+    })
   })
 
   it('选书后恢复属于本书且仍在目录中的最后章节', async () => {
@@ -161,18 +199,18 @@ describe('书籍阅读记忆', () => {
         [dir]: `${dir}/chapters/01.md`,
         'book-b': 'book-b/chapters/02.md',
       },
-      bookScrollMemory: { filePath: `${dir}/chapters/01.md`, blockIndex: 7 },
+      bookScrollMemory: { [dir]: { filePath: `${dir}/chapters/01.md`, blockIndex: 7 } },
     } as any)
 
     await useStore.getState().removeBook(dir)
 
     expect(useStore.getState().booksLastChapter).toBeNull()
     expect(useStore.getState().booksLastChapters).toEqual({ 'book-b': 'book-b/chapters/02.md' })
-    expect(useStore.getState().bookScrollMemory).toBeNull()
+    expect(useStore.getState().bookScrollMemory).toEqual({})
     expect(patchStateMock).toHaveBeenCalledWith(expect.objectContaining({
       booksLastChapter: null,
       booksLastChapters: { 'book-b': 'book-b/chapters/02.md' },
-      bookScrollMemory: null,
+      bookScrollMemory: {},
     }))
   })
 
@@ -183,7 +221,7 @@ describe('书籍阅读记忆', () => {
       activeBookDir: dir,
       activeChapter: { path: chapterPath, content: 'x', meta: { title: 'C1', chapterIndex: 1, pageRange: [1, 2] } },
       booksLastChapter: chapterPath,
-      bookScrollMemory: { filePath: chapterPath, blockIndex: 7 },
+      bookScrollMemory: { [dir]: { filePath: chapterPath, blockIndex: 7 } },
     } as any)
     const pendingFlush = () => useStore.getState().flushBookScrollPosition(chapterPath, 9)
 
@@ -191,7 +229,7 @@ describe('书籍阅读记忆', () => {
     patchStateSyncMock.mockClear()
     pendingFlush()
 
-    expect(useStore.getState().bookScrollMemory).toBeNull()
+    expect(useStore.getState().bookScrollMemory).toEqual({})
     expect(patchStateSyncMock).not.toHaveBeenCalled()
   })
 
@@ -213,8 +251,12 @@ describe('书籍阅读记忆', () => {
     patchStateSyncMock.mockClear()
     useStore.getState().flushBookScrollPosition(chapterPath, 11)
 
-    expect(useStore.getState().bookScrollMemory).toEqual({ filePath: chapterPath, blockIndex: 11 })
-    expect(patchStateSyncMock).toHaveBeenCalledWith({ bookScrollMemory: { filePath: chapterPath, blockIndex: 11 } })
+    expect(useStore.getState().bookScrollMemory).toEqual({
+      [dir]: { filePath: chapterPath, blockIndex: 11 },
+    })
+    expect(patchStateSyncMock).toHaveBeenCalledWith({
+      bookScrollMemory: { [dir]: { filePath: chapterPath, blockIndex: 11 } },
+    })
   })
 
   it('同书重复选择不取消正在恢复的章节', async () => {
