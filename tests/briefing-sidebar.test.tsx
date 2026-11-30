@@ -49,7 +49,7 @@ describe('BriefingSourceSidebar', () => {
     expect(screen.getByTestId('briefing-source-icon-anthropic')).toBeInTheDocument()
   })
 
-  it('renders study as a simple colorful flame without decorative glow or sparks', () => {
+  it('renders study as the selected warm book-and-flame mark', () => {
     render(<BriefingSourceSidebar theme="academic" collapsed={true} onToggle={() => {}} />)
 
     const icon = screen.getByTestId('briefing-source-icon-study')
@@ -58,6 +58,8 @@ describe('BriefingSourceSidebar', () => {
     expect(icon).toHaveAttribute('width', '20')
     expect(icon).toHaveAttribute('height', '20')
     expect(icon.querySelectorAll('linearGradient')).toHaveLength(1)
+    expect(icon.querySelector('[data-testid="study-icon-book"]')).toBeInTheDocument()
+    expect(icon.querySelector('[data-testid="study-icon-flame"]')).toBeInTheDocument()
     expect(icon.querySelector('radialGradient')).not.toBeInTheDocument()
     expect(icon.querySelector('filter')).not.toBeInTheDocument()
     expect(icon.innerHTML).not.toContain('#7dd3fc')

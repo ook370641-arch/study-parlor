@@ -46,10 +46,26 @@ function StudyIcon() {
           <stop offset="1" stopColor="#c94b64" />
         </linearGradient>
       </defs>
-      <path
-        d="M12 3.2c.7 3.1-2.8 4.3-2.8 7.2a2.8 2.8 0 0 0 5.6 0c0-1.5-.8-2.7-1.5-3.8 2.3 1.1 4.2 3.2 4.2 6a5.5 5.5 0 1 1-11 0c0-4.2 3.5-6.4 5.5-9.4Z"
-        fill="url(#study-flame-outer-gradient)"
-      />
+      <g
+        data-testid="study-icon-flame"
+        stroke="url(#study-flame-outer-gradient)"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 2.8c.45 2.1-2.15 3.35-2.15 5.55a2.15 2.15 0 0 0 4.3 0c0-1.1-.65-2.05-1.2-2.85 1.75.85 3.05 2.25 3.05 4.05a4 4 0 0 1-7.95.55c-.3-2.95 2.7-4.85 3.95-7.3Z" />
+      </g>
+      <g
+        data-testid="study-icon-book"
+        stroke="url(#study-flame-outer-gradient)"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 14.1c2.65-.65 5.35-.2 7.65 1.35v5.35c-2.3-1.55-5-2-7.65-1.35v-5.35Z" />
+        <path d="M21 14.1c-2.65-.65-5.35-.2-7.65 1.35v5.35c2.3-1.55 5-2 7.65-1.35v-5.35Z" />
+        <path d="M12 15.45v5.35" />
+      </g>
     </svg>
   )
 }

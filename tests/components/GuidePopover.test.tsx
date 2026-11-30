@@ -41,7 +41,7 @@ describe('GuidePopover', () => {
     expect(screen.getByText(/分组用来管理主题/)).toBeTruthy()
     expect(screen.getByText(/新创建的主题学习默认保存/)).toBeTruthy()
     expect(screen.getByText(/每个分组可包含多个主题/)).toBeTruthy()
-    expect(screen.getByText(/意外之径保留在分组前，点击右上角策略标签/)).toBeTruthy()
+    expect(screen.getByText(/学习墙的推荐会显示在对应分组开头，点击右上角策略标签/)).toBeTruthy()
     expect(screen.getByText('按住学习墙主题行并拖动，可将其移入其他分组')).toBeTruthy()
   })
 

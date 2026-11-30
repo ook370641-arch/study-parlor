@@ -7,6 +7,7 @@ import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 vi.mock('@/components/Quote', () => ({ Quote: () => <div data-testid="quote" /> }))
 vi.mock('@/components/StudyControlsGroup', () => ({ StudyControlsGroup: () => <div /> }))
 vi.mock('@/components/WildCardRecCard', () => ({ WildCardRecCard: ({ onClickTopic }: { onClickTopic: (topic: string) => void }) => <button data-testid="wild-card" onClick={() => onClickTopic('随机主题')} /> }))
+vi.mock('@/components/GroupRecCard', () => ({ GroupRecCard: ({ onClickTopic }: { onClickTopic: (topic: string) => void }) => <button data-testid="group-rec" onClick={() => onClickTopic('分组推荐')} /> }))
 vi.mock('@/components/StrategyToggle', () => ({ StrategyToggle: () => <div data-testid="strategy-toggle" /> }))
 vi.mock('@/components/demo/DemoNotePopover', () => ({ DemoInfoButton: () => <button />, DemoNotePopover: () => null }))
 
@@ -72,22 +73,18 @@ describe('StudyWall', () => {
     expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '随机主题', groupId: 'default' })
   })
 
-  it('keeps only the wildcard recommendation and lets topics start at the top of each group', () => {
+  it('shows the group recommendation inside its group and opens it in that group', () => {
+    const openPreStudy = vi.fn()
+    useStore.setState({ openPreStudy })
     render(<StudyWall />)
 
     const wildcardSlot = screen.getByTestId('study-wildcard-slot')
+    const groupRec = screen.getByTestId('group-rec')
     expect(wildcardSlot).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
-    expect(screen.queryByTestId('group-rec')).not.toBeInTheDocument()
-    expect(screen.getByTestId('study-group-content-default').firstElementChild).toHaveAttribute('data-testid', 'study-group-list-default')
-  })
-
-  it('hides a group with only an invisible recommendation marker when search has no matching topics', () => {
-    useStore.setState({ studySearchQuery: '没有匹配的主题' })
-    render(<StudyWall />)
-
-    expect(screen.getByText('没有找到相关主题。')).toBeInTheDocument()
-    expect(screen.queryByTestId('study-group-header-default')).not.toBeInTheDocument()
-    expect(screen.getByTestId('wild-card')).toBeInTheDocument()
+    expect(groupRec.parentElement).toHaveClass('grid', 'grid-cols-1', 'gap-x-5', 'xl:grid-cols-2')
+    expect(screen.getByTestId('study-group-content-default')).toContainElement(groupRec)
+    fireEvent.click(groupRec)
+    expect(openPreStudy).toHaveBeenCalledWith({ mode: 'progress', topic: '分组推荐', groupId: 'default' })
   })
 
   it('opens the satellite field from the topic title and drags the topic to another group', async () => {

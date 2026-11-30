@@ -26,6 +26,8 @@ export const SELECTORS = {
     strategyToggle: '[data-testid="strategy-toggle"]',
     strategyOption: (v: string) => `[data-testid="strategy-option-${v}"]`,
     groupRecCard: '[data-testid="group-rec-card"]',
+    groupRecRefresh: '[data-testid="group-rec-refresh"]',
+    groupRecTitle: '[data-testid="group-rec-title"]',
     wildCardCard: '[data-testid="wild-card-card"]',
     wildCardTitle: '[data-testid="wild-card-title"]',
     wildCardHook: '[data-testid="wild-card-hook"]',

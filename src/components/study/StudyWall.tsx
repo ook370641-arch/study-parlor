@@ -3,6 +3,7 @@ import { AlbumWall } from '@/components/album-wall/AlbumWall'
 import { AlbumGroupSection } from '@/components/album-wall/AlbumGroupSection'
 import { DemoInfoButton, DemoNotePopover } from '@/components/demo/DemoNotePopover'
 import { GravityField } from '@/components/GravityField'
+import { GroupRecCard } from '@/components/GroupRecCard'
 import { Quote } from '@/components/Quote'
 import { StrategyToggle } from '@/components/StrategyToggle'
 import { StudyControlsGroup } from '@/components/StudyControlsGroup'
@@ -88,12 +89,16 @@ export function StudyWall() {
         })}</div>
       </PinnedSection>
 
-      {wallGroups.map(({ group, topics }) => {
+      {wallGroups.map(({ group, topics, recommendations }) => {
         const normalTopics = normalItems(topics, contentPins, 'studyTopics', topic => topic.dirName)
-        if (!activeGroupId && query && normalTopics.length === 0) return null
-        if (!activeGroupId && merged.length === 0 && normalTopics.length === 0) return null
+        const hasRecommendations = recommendations.length > 0
+        if (!activeGroupId && query && normalTopics.length === 0 && !hasRecommendations) return null
+        if (!activeGroupId && merged.length === 0 && normalTopics.length === 0 && !hasRecommendations) return null
         return (
           <AlbumGroupSection key={group.id} groupKey={group.id} testIdPrefix="study" label={group.name} count={normalTopics.length} collapsed={!(expandedGroups[group.id] ?? true)} onToggle={() => useStore.getState().toggleStudyGroup(group.id)} headerClassName="mb-3 mt-6">
+            <div className="grid grid-cols-1 gap-x-5 xl:grid-cols-2">
+              {recommendations.includes('group') && <GroupRecCard group={group} topics={merged.filter(topic => topic.groupId === group.id)} onClickTopic={topic => openPreStudy({ mode: 'progress', topic, groupId: group.id })} />}
+            </div>
             {normalTopics.length === 0 ? merged.length > 0 ? (
               <button data-testid="study-wall-new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '', groupId: group.id })} className="py-5 text-[0.75em] text-ember underline">从本组开始</button>
             ) : null : (

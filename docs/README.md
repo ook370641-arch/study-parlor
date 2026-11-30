@@ -35,7 +35,7 @@
 
 ### 3. 推荐与灵感
 
-**现状**：续谈推荐 + 分组灵感生成／缓存 + 随机卡在用（`electron/lib/llm-tasks.ts`）；学习墙推荐展示只保留 `WildCardRecCard`，不再挂载分组推荐卡。
+**现状**：续谈推荐 + 分组灵感生成／缓存 + 随机卡在用（`electron/lib/llm-tasks.ts`）；学习墙同时挂载独立 `WildCardRecCard` 与分组内 `GroupRecCard`，分组推荐点击后携带所属分组进入新学习。
 **历史链**：05-11 recommend-cards-and-delete-confirm → 05-27 group-inspiration-redesign → 06-03 continue-topic-suggestions → 06-05 continue-topic-recommendations-unification → 06-21 wild-card-recommendation
 
 ### 4. 报告、渲染与个人页
@@ -50,9 +50,9 @@
 
 ### 6. 夜航简报 — 框架与双来源
 
-**现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习图标为单个金／橙／玫红渐变火焰剪影，不含光晕、火星、内焰或描边，普通／选中／折叠态均保留彩色。学习来源由分组主题树、独立意外之径、主题／session 列表墙、主题产物页签和正式学习双列组成；分组推荐卡不再占用学习墙行位，主题直接从组头下开始，意外之径窄屏全宽、宽屏与主题单列等宽；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
+**现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习图标为金／橙／玫红渐变「书页烛火」线性 SVG，由打开的书页与上方烛火组成，不含光晕或火星，普通／选中／折叠态均保留彩色。学习来源由分组主题树、独立意外之径、分组内推荐、主题／session 列表墙、主题产物页签和正式学习双列组成；推荐卡窄屏全宽、宽屏与主题单列等宽；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
 阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
-- current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、意外之径、学习字号作用域；文章／仓库列表视图见域 12）
+- current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）
 - current：`specs/2026-11-27-four-ui-optimizations-design.md`（笔记列减负、全来源中性置顶、暖色来源选中态、学习／session／文章／仓库双列布局）
 - historical：`plans/2026-11-27-four-ui-optimizations.md`
