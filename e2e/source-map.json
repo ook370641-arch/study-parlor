@@ -324,6 +324,7 @@
         "src/components/article-assistant/ArticleAssistantPanel.tsx",
         "src/components/article-assistant/ArticleDivider.tsx",
         "src/components/NotepadFab.tsx",
+        "src/lib/use-transient-scrollbar.ts",
         "src/store/index.ts",
         "tests/immersive-mode.test.ts"
       ],

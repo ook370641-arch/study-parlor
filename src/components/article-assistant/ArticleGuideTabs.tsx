@@ -27,6 +27,7 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
   const noteTargetReady = useStore((s) => source === 'anthropic'
     ? !!s.anthropicReaderFilePath && s.anthropicBlogCache.articles.some((a) => a.filePath === s.anthropicReaderFilePath)
     : !!s.activeChapter)
+  const isAcademic = theme !== 'newspaper'
 
   const openNote = async () => {
     const state = useStore.getState()
@@ -57,11 +58,13 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
   }
 
   const tabCls = (m: ArticlePanelMode) =>
-    `text-sm tracking-[0.2em] font-serif px-3 py-1.5 rounded transition-colors ${mode === m ? 'text-ember bg-ember/10' : 'text-parchment/60 hover:text-parchment/90'}`
+    `text-sm tracking-[0.2em] font-serif px-3 py-1.5 rounded transition-colors ${mode === m
+      ? isAcademic ? 'text-ember bg-ember/10' : 'text-[#8a3a3a] bg-[#8a3a3a]/10'
+      : isAcademic ? 'text-parchment/60 hover:text-parchment/90' : 'text-[#5e5148] hover:text-[#2a1f1a]'}`
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="h-11 flex items-center gap-2 px-3 border-b border-parchment/10 shrink-0">
+      <div className={`h-11 flex items-center gap-2 px-3 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <button data-testid={`article-panel-tab-guide-${source}`} className={tabCls('guide')} onClick={() => setMode(source, 'guide')}>导读</button>
         <button data-testid={`article-panel-tab-companion-${source}`} className={tabCls('companion')} onClick={() => setMode(source, 'companion')}>对照</button>
         <button data-testid={`article-panel-tab-browser-${source}`} className={tabCls('browser')} onClick={() => setMode(source, 'browser')}>浏览器</button>
@@ -69,7 +72,9 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
           <button
             data-testid={`article-note-shortcut-${source}`}
             aria-label={source === 'anthropic' ? '打开当前文章笔记' : '打开当前章节笔记'}
-            className="ml-auto flex h-9 w-9 items-center justify-center rounded border border-parchment/15 text-parchment/65 transition-colors hover:border-ember/40 hover:bg-ember/10 hover:text-ember disabled:cursor-default disabled:opacity-30 disabled:hover:border-parchment/15 disabled:hover:bg-transparent disabled:hover:text-parchment/65"
+            className={`ml-auto flex h-9 w-9 items-center justify-center rounded border transition-colors disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent ${isAcademic
+              ? 'border-parchment/15 text-parchment/65 hover:border-ember/40 hover:bg-ember/10 hover:text-ember disabled:hover:border-parchment/15 disabled:hover:text-parchment/65'
+              : 'border-[#1a1a1a]/15 text-[#6b5d52] hover:border-[#8a3a3a]/40 hover:bg-[#8a3a3a]/10 hover:text-[#8a3a3a] disabled:hover:border-[#1a1a1a]/15 disabled:hover:text-[#6b5d52]'}`}
             onClick={() => void openNote()}
             disabled={!noteTargetReady || openingNote || companion?.filePath === currentNotePath}
             title={source === 'anthropic' ? '打开当前文章笔记' : '打开当前章节笔记'}

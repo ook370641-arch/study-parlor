@@ -22,7 +22,7 @@ import type {
   NoteEntry, NoteMeta, NoteSource, NoteSortBy,
   AiNoteCandidate, AiNoteStage,
   BookEntry, BookTocItem, ChapterMeta, BookGuideContext,
-  ArticlePanelMode,
+  ArticlePanelMode, BrowserFavorite,
 } from '@shared/index'
 import { ipc } from '@/lib/ipc'
 import type { DemoNote, DemoNoteOverrides } from '@/lib/demo-notes'
@@ -541,12 +541,15 @@ type AppStore = {
   // 右栏统一：文章旁注面板模式（导读/对照/浏览器）+ 对照槽
   articlePanelMode: Record<'anthropic' | 'book', ArticlePanelMode>
   browserLastUrl: string | null
+  browserFavorites: BrowserFavorite[]
   articleCompanionMap: Record<string, string>
   // 写作树对照挑选器：非 null 时左栏临时换成写作树（瞬态，不持久化），
   // 点文件 = 放入该栏目对照槽。source 切换/切回导读/折叠右栏时清空。
   writingCompanionPicker: 'anthropic' | 'book' | null
   articleCompanion: { key: string; filePath: string; kind: 'md' | 'html' | 'other'; body: string; readonly: boolean; dirty: boolean; saving: 'idle' | 'saving' | 'saved' | 'error' } | null
   setArticlePanelMode: (source: 'anthropic' | 'book', mode: ArticlePanelMode) => void
+  toggleBrowserFavorite: (favorite: BrowserFavorite) => void
+  removeBrowserFavorite: (url: string) => void
   openWritingCompanionPicker: (source: 'anthropic' | 'book') => void
   closeWritingCompanionPicker: () => void
   selectArticleCompanion: (source: 'anthropic' | 'book', mainKey: string, filePath: string, opts?: { readonly?: boolean }) => Promise<void>
@@ -801,6 +804,7 @@ export const useStore = create<AppStore>((set, get) => ({
   htmlDeleteFlush: null,
   articlePanelMode: { anthropic: 'guide', book: 'guide' },
   browserLastUrl: null,
+  browserFavorites: [],
   articleCompanionMap: {},
   articleCompanion: null,
   lastArticleCompanion: null,
@@ -861,6 +865,7 @@ export const useStore = create<AppStore>((set, get) => ({
       writingCodeblockCollapsed: state.writingCodeblockCollapsed ?? {},
       articlePanelMode: restoreArticlePanelMode(state.articlePanelMode),
       browserLastUrl: state.browserLastUrl ?? null,
+      browserFavorites: Array.isArray(state.browserFavorites) ? state.browserFavorites : [],
       booksLastBook: state.booksLastBook ?? null,
       booksLastChapter: state.booksLastChapter ?? null,
       booksLastChapters: state.booksLastChapters ?? {},
@@ -3271,6 +3276,27 @@ export const useStore = create<AppStore>((set, get) => ({
         set({ articleCompanion: null })
       }
     }
+  },
+
+  toggleBrowserFavorite: (favorite) => {
+    const current = get().browserFavorites
+    const exists = current.some(item => item.url === favorite.url)
+    const next = exists ? current.filter(item => item.url !== favorite.url) : [...current, favorite]
+    set({ browserFavorites: next })
+    void ipc.patchState({ browserFavorites: next }).catch(() => {
+      if (get().browserFavorites === next) set({ browserFavorites: current })
+      get().showToast('收藏保存失败')
+    })
+  },
+
+  removeBrowserFavorite: (url) => {
+    const current = get().browserFavorites
+    const next = current.filter(item => item.url !== url)
+    set({ browserFavorites: next })
+    void ipc.patchState({ browserFavorites: next }).catch(() => {
+      if (get().browserFavorites === next) set({ browserFavorites: current })
+      get().showToast('收藏保存失败')
+    })
   },
 
   openWritingCompanionPicker: (source) => set({ writingCompanionPicker: source }),

@@ -57,6 +57,17 @@ beforeEach(() => {
 })
 
 describe('对照页笔记快捷入口', () => {
+  it('报纸版式页签与笔记按钮使用深色样式', () => {
+    render(<ArticleGuideTabs source="anthropic" theme="newspaper" />)
+
+    const tab = screen.getByTestId('article-panel-tab-companion-anthropic')
+    const shortcut = screen.getByTestId('article-note-shortcut-anthropic')
+    expect(tab.className).not.toContain('text-parchment')
+    expect(tab).toHaveClass('text-[#8a3a3a]')
+    expect(shortcut.className).not.toContain('text-parchment')
+    expect(shortcut).toHaveClass('border-[#1a1a1a]/15')
+  })
+
   it('博客已有对应笔记时直接在对照槽打开，不重复创建', async () => {
     render(<ArticleGuideTabs source="anthropic" />)
 

@@ -58,6 +58,7 @@ const DEFAULT: StateJson = {
   writingCodeblockCollapsed: {},
   articlePanelMode: { anthropic: 'guide', book: 'guide' },
   browserLastUrl: null,
+  browserFavorites: [],
   booksLastBook: null,
   booksLastChapter: null,
   booksLastChapters: {},

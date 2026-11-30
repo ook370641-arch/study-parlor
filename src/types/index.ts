@@ -652,6 +652,7 @@ export type BrowserViewState = {
 }
 export type BrowserFindResult = { activeMatchOrdinal: number; matches: number }
 export type BrowserShortcut = 'find' | 'closeFind'
+export type BrowserFavorite = { url: string; title: string; addedAt: string }
 
 export type StateJson = {
   version: 1
@@ -728,6 +729,8 @@ export type StateJson = {
   writingCompanionMap?: Record<string, string>
   articlePanelMode?: Record<'anthropic' | 'book', ArticlePanelMode>
   browserLastUrl?: string | null
+  /** 内置浏览器收藏，按 url 去重并在三来源间共享 */
+  browserFavorites?: BrowserFavorite[]
   /** 书籍来源最后打开的书（books/<书名> 绝对路径；失效时回退第一本） */
   booksLastBook?: string | null
   booksLastChapter?: string | null

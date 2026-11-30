@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #17110f; color: #e8d5b7; font-family: "Microsoft YaHei", sans-serif; }
+  .page { width: 1440px; height: 900px; padding: 42px 52px; background: radial-gradient(circle at 70% 0%, #352219 0, #17110f 48%); }
+  h1 { margin: 0; font: 30px Georgia, "Microsoft YaHei"; letter-spacing: .06em; }
+  .subtitle { margin-top: 10px; color: #a09080; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 28px; margin-top: 34px; }
+  .card { position: relative; height: 640px; border: 1px solid #4b3b30; border-radius: 14px; overflow: hidden; background: #211813; box-shadow: 0 20px 50px #0005; }
+  .card-label { position: absolute; left: 22px; top: 18px; color: #d97757; font-size: 12px; letter-spacing: .15em; }
+  .browser { margin: 58px 20px 0; border: 1px solid #4b3b30; border-radius: 10px; background: #17110f; overflow: visible; }
+  .toolbar { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid #3b2c24; color: #8e7e70; }
+  .url { flex: 1; height: 30px; line-height: 30px; padding: 0 12px; border: 1px solid #4b3b30; border-radius: 6px; color: #c4b5a2; font-size: 12px; background: #0c080688; }
+  .icon { width: 28px; text-align: center; font-size: 18px; }
+  .star { color: #d97757; font-size: 23px; }
+  .web { height: 260px; padding: 32px; color: #796b5f; }
+  .web-title { color: #d8c7ae; font: 24px Georgia; margin-bottom: 18px; }
+  .line { height: 8px; margin: 12px 0; border-radius: 4px; background: #3a2d25; }
+  .line.short { width: 62%; }
+  .dropdown { position: absolute; z-index: 2; top: 108px; right: 42px; width: 390px; padding: 8px; border: 1px solid #5a4436; border-radius: 10px; background: #211813; box-shadow: 0 18px 50px #000a; }
+  .drop-head { display: flex; justify-content: space-between; padding: 8px 10px 12px; color: #a09080; font-size: 12px; }
+  .fav { display: flex; align-items: center; gap: 10px; padding: 13px 10px; border-radius: 7px; }
+  .fav:hover, .fav.active { background: #d9775712; }
+  .fav-dot { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid #5a4436; border-radius: 6px; color: #d97757; }
+  .fav-text { flex: 1; min-width: 0; }
+  .fav-title { color: #e8d5b7; font-size: 13px; }
+  .fav-url { margin-top: 5px; color: #8e7e70; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .delete { color: #8e7e70; padding: 5px; }
+  .note { position: absolute; left: 24px; right: 24px; bottom: 24px; padding: 16px 18px; border-left: 2px solid #d97757; background: #d9775709; color: #b7a793; font-size: 13px; line-height: 1.8; }
+  .paper-card { background: #f5f2ed; border-color: #d5cec4; }
+  .paper-card .card-label { color: #8a3a3a; }
+  .paper-top { margin: 58px 20px 0; border: 1px solid #d5cec4; border-radius: 10px; overflow: hidden; background: #fff; }
+  .tabs { display: flex; gap: 8px; height: 52px; align-items: center; padding: 0 14px; border-bottom: 1px solid #ded8cf; }
+  .tab { padding: 7px 14px; border-radius: 6px; color: #5e5148; font: 14px Georgia, "Microsoft YaHei"; letter-spacing: .12em; }
+  .tab.active { color: #8a3a3a; background: #8a3a3a12; }
+  .paper-body { padding: 26px; color: #2a1f1a; }
+  .paper-body h2 { margin: 0 0 20px; font: 24px Georgia, "Microsoft YaHei"; }
+  .paper-body p { color: #4f443c; font-size: 13px; line-height: 2; }
+  .scroll-demo { position: relative; margin-top: 22px; height: 142px; border: 1px solid #ded8cf; border-radius: 8px; padding: 20px; }
+  .scroll-demo .line { background: #ded8cf; }
+  .rest { position: absolute; right: 18px; top: 16px; color: #6b5d52; font-size: 11px; }
+  .scroll-note { margin-top: 14px; color: #6b5d52; font-size: 12px; line-height: 1.8; }
+  .footer { margin-top: 24px; display: flex; gap: 24px; color: #8e7e70; font-size: 12px; }
+  .footer b { color: #d8c7ae; font-weight: 500; }
+</style>
+<div class="page">
+  <h1>内置浏览器收藏 · 阅读体验优化</h1>
+  <div class="subtitle">复用当前单排工具栏与右栏结构，不增加新页面；所有操作都在原位完成。</div>
+  <div class="grid">
+    <section class="card">
+      <div class="card-label">01 / 收藏与快速打开</div>
+      <div class="browser">
+        <div class="toolbar">
+          <span class="icon">←</span><span class="icon">→</span><span class="icon">↻</span>
+          <div class="url">https://www.doubao.com/chat/…</div>
+          <span class="icon star">★</span><span class="icon">▤</span><span class="icon">⌕</span><span class="icon">↗</span>
+        </div>
+        <div class="web">
+          <div class="web-title">当前网页保持原位</div>
+          <div class="line"></div><div class="line"></div><div class="line short"></div>
+        </div>
+      </div>
+      <div class="dropdown">
+        <div class="drop-head"><span>收藏网页</span><span>3 条</span></div>
+        <div class="fav active"><span class="fav-dot">●</span><div class="fav-text"><div class="fav-title">豆包 · 当前对话</div><div class="fav-url">doubao.com/chat/…</div></div><span class="delete">✕</span></div>
+        <div class="fav"><span class="fav-dot">A</span><div class="fav-text"><div class="fav-title">Anthropic Engineering</div><div class="fav-url">anthropic.com/engineering</div></div><span class="delete">✕</span></div>
+        <div class="fav"><span class="fav-dot">D</span><div class="fav-text"><div class="fav-title">DeepSeek SuperAgent 文档</div><div class="fav-url">example.com/domain-model</div></div><span class="delete">✕</span></div>
+      </div>
+      <div class="note">★ 收藏 / 取消当前页；▤ 展开或收起列表。<br>点击条目直接打开，✕ 只删除该条；Esc / 外点收起。</div>
+    </section>
+    <section class="card paper-card">
+      <div class="card-label">02 / 报纸版式与沉浸阅读</div>
+      <div class="paper-top">
+        <div class="tabs"><span class="tab active">导读</span><span class="tab">对照</span><span class="tab">浏览器</span></div>
+        <div class="paper-body">
+          <h2>清晰、克制、可读</h2>
+          <p>页签、图标、边框和提示统一使用深褐／酒红色，不在浅底上再使用米色文字。</p>
+          <div class="scroll-demo">
+            <span class="rest">静止状态 · 无滚动条</span>
+            <div class="line"></div><div class="line"></div><div class="line short"></div>
+          </div>
+          <div class="scroll-note">沉浸模式正文滚动时才淡入滚动条；停止滚动后短暂停留并自动隐藏，版心与正文宽度不变。</div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="footer"><span><b>持久化：</b>state.json / browserFavorites</span><span><b>兼容：</b>博客 / 书籍 / 写作共用浏览器</span><span><b>范围：</b>不做文件夹、标签与外部同步</span></div>
+</div>
+</html>

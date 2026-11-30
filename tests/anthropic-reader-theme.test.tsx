@@ -68,6 +68,18 @@ describe('AnthropicArticleReader theme', () => {
     expect(await screen.findByTestId('blog-copy-full-text')).toHaveTextContent('复制全文')
   })
 
+  it('博客沉浸滚动条静止隐藏、滚动显示', async () => {
+    useStore.setState({ immersiveMode: true })
+    render(<AnthropicArticleReader filePath="/tmp/test.md" theme="newspaper" />)
+    await screen.findByTestId('anthropic-reader-title')
+
+    const scroll = screen.getByTestId('anthropic-reader-scroll')
+    expect(scroll).toHaveClass('immersive-reader-scroll')
+    expect(scroll).not.toHaveClass('is-scrolling')
+    fireEvent.scroll(scroll)
+    expect(scroll).toHaveClass('is-scrolling')
+  })
+
   it('从当前博客生成对应笔记并切换到笔记页打开', async () => {
     const findOrCreateArticleNote = vi.fn().mockResolvedValue({ path: 'notes/test.md', created: true })
     const setBriefingSource = vi.fn().mockResolvedValue(undefined)

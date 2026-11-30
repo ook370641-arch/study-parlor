@@ -233,6 +233,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 - **交互**: 博客与书籍右栏共用「导读 / 对照 / 浏览器」，写作右栏提供「助手 / 对照 / 浏览器」；三来源复用同一 `BrowserPanel`。单页面、紧凑单排工具栏，支持 URL/Bing 搜索、导航、滚动、网页内查找与外部打开。
 - **实现**: `electron/lib/browser-view.ts` 懒创建单个 `WebContentsView`，`electron/ipc/browser.ts` 提供固定用途 IPC，`src/components/article-assistant/BrowserPanel.tsx` 承载工具栏与占位区；切页签、文章来源或折叠只隐藏视图，不销毁页面。
+- **收藏**: 地址栏右侧提供当前页星标与收藏列表；列表按 URL 去重，支持当前视图打开、单条删除、空态和外点／Esc 收起；`browserFavorites: [{ url, title, addedAt }]` 持久化到 `state.json`，三来源共享。报纸版式页签与浏览器工具图标使用深褐／酒红色，不使用浅底米色文字。
 - **持久化**: session 固定为 `persist:study-parlor-browser`；`browserLastUrl` 保存最后合法导航地址。博客/书籍启动时回退导读；写作恢复 `writingPanelMode`，仅当写作右栏打开且停留在浏览器页签时恢复地址，其余情况不自动请求网页。
 - **边界**: 仅允许 HTTP(S)，拒绝网页新窗口与权限请求，保持 sandbox / contextIsolation；页内查找通过主进程注入 DOM 选区完成，不向网页暴露应用 IPC。
 
@@ -288,6 +289,7 @@ STUDY_LIBRARY_PATH=...            # 学习库根目录
 
 - 暗色主题，调色板：深褐 `#2a1f1a` / 米色 `#e8d5b7` / 暖橙 `#d97757`
 - Tailwind 自定义颜色在 `tailwind.config.ts` 中定义（`parchment`, `ember`, `wine`, `ink`, `slate` 等）
+- 书籍与博客正文的滚动条仅在沉浸模式下改为滚动时短暂显示，停止 700ms 后隐藏；不改变版心宽度或滚动记忆。
 - 页面路由：`cover` → `briefing` → (`study` | `settings`)；`preStudy` 是模态层，旧 `home` 路由已移除
 
 ## 启动问题排查

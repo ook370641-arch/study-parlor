@@ -51,7 +51,7 @@
 ### 6. 夜航简报 — 框架与双来源
 
 **现状**：四来源 = 学习 + 写作 + Anthropic 博客 + 书籍（`BriefingSourceId = 'study' | 'writing' | 'anthropic' | 'book'`）。学习图标为金／橙／玫红渐变「书页烛火」线性 SVG，由打开的书页与上方烛火组成，不含光晕或火星，普通／选中／折叠态均保留彩色。学习来源由分组主题树、独立意外之径、分组内推荐、主题／session 列表墙、主题产物页签和正式学习双列组成；每个非空分组均可有推荐，推荐与主题共用多列容器，窄屏全宽、宽屏与主题单列等宽；核心组件 `Briefing.tsx` + `BriefingSourceSidebar` + `BriefingListColumn` + `src/components/study/`。求职/前沿/拾贝 2026-10-12 移除（域 8），健身来源 2026-10-22 移除（域 9），书籍具体实现见域 14。
-阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
+阅读端正文字号/换画控制由 `BriefingReaderControls` 统一。阅读工具栏含沉浸模式开关（换画/沉浸/字号四按钮通用组件，2026-11-20 上线）：进入后左两列卸载、右栏（导读/旁注聊天/写作助手）自动收起并在退出时恢复，工具栏、旁注 tab、导读分隔条、记事板入口改为原位置 hover 显示，正文保持进入前像素行宽并居中（`use-immersive-width.ts` 用 ResizeObserver 记录，窗口过窄时上限 95%），画作与语录保留；书籍与博客正文滚动条仅在滚动时短暂显示，停止 700ms 后隐藏且版心不变；Esc 或切换来源/文章/章节/写作文件即退出，状态不持久化（store `immersiveMode` + `immersiveRestore`）。
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）
 - current：`specs/2026-11-27-four-ui-optimizations-design.md`（笔记列减负、全来源中性置顶、暖色来源选中态、学习／session／文章／仓库双列布局）
@@ -78,11 +78,12 @@
 
 ### 10. 文章阅读 / 导读 / 助手 / 旁注
 
-**现状**：导读 v2 管线（`guide-v2.ts` / `guide-v2-pipeline.ts`）+「导读 / 对照 / 浏览器」右栏 + AI 助手 + 旁注在用（`ipc/article-assistant.ts`、`ipc/browser.ts`、`ipc/annotations.ts`、`article-assistant-prompt.ts`），服务博客与书籍阅读。旁注渲染兼容全角标点后闭合 `**` 紧跟中文的模型输出，不改写持久化原文。博客与书籍正文可通过共享 `CopyFullTextButton` 复制完整 Markdown。博客阅读器只在展示层把本地图片内嵌为 Base64，导读与旁注使用原始 Markdown 正文，不携带图片数据。内置浏览器使用单个 `WebContentsView`，支持 URL/Bing 搜索、页内查找、跨状态页面保持、最后 URL 与持久 Cookie 重启恢复；启动不自动加载网页。博客/书籍对照页顶部提供「笔记」快捷入口：当前文章/章节已有对应笔记则直接在对照槽打开，没有则自动新建后打开。博客异步正文回填按 `filePath` 校验，忽略快速切换文章后的过期结果，避免导读与正文串文。划词工具在博客/书籍间共用，支持备注与五色持久高亮；备注外点/Esc 自动保存、始终可删除，高亮可换色/删除；笔记与高亮标记间切换不会被旧卡片的延迟关闭误伤。
+**现状**：导读 v2 管线（`guide-v2.ts` / `guide-v2-pipeline.ts`）+「导读 / 对照 / 浏览器」右栏 + AI 助手 + 旁注在用（`ipc/article-assistant.ts`、`ipc/browser.ts`、`ipc/annotations.ts`、`article-assistant-prompt.ts`），服务博客与书籍阅读。旁注渲染兼容全角标点后闭合 `**` 紧跟中文的模型输出，不改写持久化原文。博客与书籍正文可通过共享 `CopyFullTextButton` 复制完整 Markdown。博客阅读器只在展示层把本地图片内嵌为 Base64，导读与旁注使用原始 Markdown 正文，不携带图片数据。内置浏览器使用单个 `WebContentsView`，支持 URL/Bing 搜索、页内查找、跨状态页面保持、最后 URL 与持久 Cookie 重启恢复；启动不自动加载网页。地址栏提供当前页收藏与收藏下拉列表，支持打开、单条删除和外点／Esc 收起；`browserFavorites` 按 URL 去重并持久化到 `state.json`。报纸版式右栏页签、笔记按钮与浏览器工具图标统一使用深褐／酒红色。博客/书籍对照页顶部提供「笔记」快捷入口：当前文章/章节已有对应笔记则直接在对照槽打开，没有则自动新建后打开。博客异步正文回填按 `filePath` 校验，忽略快速切换文章后的过期结果，避免导读与正文串文。划词工具在博客/书籍间共用，支持备注与五色持久高亮；备注外点/Esc 自动保存、始终可删除，高亮可换色/删除；笔记与高亮标记间切换不会被旧卡片的延迟关闭误伤。
 - **导读触发与取消（2026-11-22）**：无缓存文章/章节在右栏显示手动「生成导读」入口，打开文章/章节或切换页签不自动调用模型；生成动画可取消并中断规划、搜索与写作，不保存半成品。
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（共享划词高亮、备注自动保存/删除与定位修复；同名 plan 为实施记录）
 - current：`specs/2026-11-02-notes-annotations-and-covers-design.md`（标注真实点击回归、亮黄色、书籍章节聚合与 SVG 封面）
-**历史链**：07-11 article-assistant → 07-11 article-assistant-guide-improvements → 07-11 briefing-assistant → 07-19 annotation-iteration → 07-22 briefing-ai-chat-enhancement → 08-02 agent-article-pipeline → 09-29 reading-position-companion-and-hr → 11-16 right-rail-browser
+- current：`specs/2026-12-01-browser-favorites-and-reading-polish-design.md`（浏览器收藏、报纸右栏配色与沉浸临时滚动条；可视稿见 `prototypes/browser-favorites/`）
+**历史链**：07-11 article-assistant → 07-11 article-assistant-guide-improvements → 07-11 briefing-assistant → 07-19 annotation-iteration → 07-22 briefing-ai-chat-enhancement → 08-02 agent-article-pipeline → 09-29 reading-position-companion-and-hr → 11-16 right-rail-browser → 12-01 browser-favorites-and-reading-polish
 
 ### 11. 网络搜索与外部资料
 

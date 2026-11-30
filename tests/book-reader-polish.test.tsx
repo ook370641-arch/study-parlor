@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 const { useScrollMemoryMock, onScrollMock } = vi.hoisted(() => ({
   useScrollMemoryMock: vi.fn(() => ({ onScroll: vi.fn() })),
@@ -83,5 +83,23 @@ describe('BookReader 阅读记忆与排版', () => {
     render(<BookReader theme="academic" />)
 
     expect(screen.getByTestId('book-copy-full-text')).toHaveTextContent('复制全文')
+  })
+
+  it('沉浸模式滚动条仅在滚动时短暂显示', () => {
+    vi.useFakeTimers()
+    try {
+      useStore.setState({ immersiveMode: true })
+      render(<BookReader theme="newspaper" />)
+      const scroll = screen.getByTestId('book-reader-scroll')
+
+      expect(scroll).toHaveClass('immersive-reader-scroll')
+      expect(scroll).not.toHaveClass('is-scrolling')
+      fireEvent.scroll(scroll)
+      expect(scroll).toHaveClass('is-scrolling')
+      act(() => { vi.advanceTimersByTime(700) })
+      expect(scroll).not.toHaveClass('is-scrolling')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

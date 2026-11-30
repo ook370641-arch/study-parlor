@@ -5,6 +5,7 @@ import { AnthropicErrorMessage } from './AnthropicErrorMessage'
 import { ArticleBodyChunks } from '@/components/article-assistant/ArticleBodyChunks'
 import { ArticleAnnotations } from '@/components/article-assistant/ArticleAnnotations'
 import { CopyFullTextButton } from '@/components/CopyFullTextButton'
+import { useTransientScrollbar } from '@/lib/use-transient-scrollbar'
 import { Quote } from '@/components/Quote'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { BriefingReaderControls } from '@/components/briefing/BriefingReaderControls'
@@ -76,6 +77,7 @@ function resolveSection(fm: Frontmatter) {
 export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMemoryKey }: Props) {
   const isAcademic = theme !== 'newspaper'
   const { immersive, containerRef, immersiveStyle } = useImmersiveWidth<HTMLDivElement>()
+  const transientScrollbar = useTransientScrollbar(immersive)
   const guideChunks = useStore((s) => s.assistantSession?.guide?.chunks ?? EMPTY_GUIDE_CHUNKS)
   const terms = useMemo(() => guideChunks.flatMap((c) => c.terms), [guideChunks])
   const [frontmatter, setFrontmatter] = useState<Frontmatter | null>(null)
@@ -258,7 +260,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
           swapTestId="anthropic-swap-painting-button"
           fontTestIdPrefix="briefing"
         />
-        <div className="flex-1 flex flex-col overflow-y-auto min-w-0" ref={scrollContainerRef} onScroll={onReaderScroll} data-testid="anthropic-reader-scroll">
+        <div className={`flex-1 flex flex-col overflow-y-auto min-w-0 ${immersive ? 'immersive-reader-scroll' : ''} ${transientScrollbar.scrolling ? 'is-scrolling' : ''}`} ref={scrollContainerRef} onScroll={() => { onReaderScroll(); transientScrollbar.onScroll() }} data-testid="anthropic-reader-scroll">
           <style dangerouslySetInnerHTML={{ __html: articleStyles }} />
           <div ref={containerRef} style={immersiveStyle} className={`relative ${immersive ? '' : 'w-[95%] max-w-[1600px] min-w-[520px]'} mx-auto px-6 py-10 pb-24 briefing-article-body arrive-item`}>
             {loading && (
