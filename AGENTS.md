@@ -32,6 +32,10 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## 常用命令
 
+### Windows 桌面开发启动器
+
+需要创建或更新桌面「学者夜话（开发）」图标时，按 `.agents/skills/desktop-dev-launcher/SKILL.md` 执行；通用 EXE 位于 `resources/dev-launcher/StudyParlorDev.exe`。
+
 ```bash
 # 开发模式（需要保持终端运行）
 npm run dev
