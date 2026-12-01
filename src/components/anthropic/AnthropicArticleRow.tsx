@@ -18,7 +18,7 @@ interface Props {
   onToggleCollection?: () => void
   isRead?: boolean
   onToggleRead?: () => void
-  onOpenArticle?: (article: AnthropicArticleMeta) => void
+  onOpenArticle?: (article: AnthropicArticleMeta) => void | Promise<void>
 }
 
 function isRecent(iso: string | null | undefined) {
@@ -69,7 +69,22 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
   }, [menu])
 
   const handleClick = useCallback(async () => {
+    if (importing) {
+      // Clicking during import cancels it（按 url 定向取消，不影响其他并行导入）
+      cancelImport(article.url)
+      setImporting(false)
+      return
+    }
     if (onOpenArticle) {
+      if (!article.local && !(article.isSaved && article.filePath)) {
+        setImporting(true)
+        try {
+          await onOpenArticle(article)
+        } finally {
+          setImporting(false)
+        }
+        return
+      }
       onOpenArticle(article)
       return
     }
@@ -91,13 +106,6 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
       st.setArticleAssistantGuideCollapsed(false)
       st.showToast('已在右侧对照区打开')
       await st.selectArticleCompanion('anthropic', main ?? 'anthropic-main', article.filePath)
-      return
-    }
-
-    if (importing) {
-      // Clicking during import cancels it（按 url 定向取消，不影响其他并行导入）
-      cancelImport(article.url)
-      setImporting(false)
       return
     }
 
@@ -225,6 +233,12 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             {importing && <ImportSpinner />}
           </h3>
           <div className="mt-1 flex items-center gap-1 whitespace-nowrap">
+            {importing && (
+              <span
+                className={`shrink-0 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}
+                style={{ fontSize: 'var(--briefing-list-meta-size)' }}
+              >导入中…</span>
+            )}
             {section && (
               <span
                 data-testid="anthropic-section-tag"

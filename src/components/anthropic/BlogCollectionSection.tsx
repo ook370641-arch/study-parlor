@@ -26,7 +26,7 @@ interface Props {
   collapsedGroups: Record<BlogMineGroup, boolean>
   onToggleGroup: (group: BlogMineGroup) => void
   onReorder: (request: BlogReorderRequest) => void
-  onOpenArticle: (article: AnthropicArticleMeta) => void
+  onOpenArticle: (article: AnthropicArticleMeta) => void | Promise<void>
   onRequestDelete: (request: BlogDeleteRequest) => void
 }
 

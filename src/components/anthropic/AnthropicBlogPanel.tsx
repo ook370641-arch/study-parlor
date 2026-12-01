@@ -292,7 +292,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         article={article}
         theme={theme}
         showUnimport
-        onOpenArticle={article => { void openOrImportArticle(article) }}
+        onOpenArticle={openOrImportArticle}
         onRequestDelete={(a) => setPendingDelete({ kind: 'mine', article: a })}
         inCollection={inCol}
         onToggleCollection={article.isSaved && article.filePath ? () => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title }) : undefined}
@@ -462,7 +462,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                   collapsedGroups={listCollapsedGroups}
                   onToggleGroup={group => setListCollapsedGroups(current => ({ ...current, [group]: !current[group] }))}
                   onReorder={request => { void reorderBlog(request) }}
-                  onOpenArticle={article => { void openOrImportArticle(article) }}
+                  onOpenArticle={openOrImportArticle}
                   onRequestDelete={setPendingDelete}
                 />
               )}
