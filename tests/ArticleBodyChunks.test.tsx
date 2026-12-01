@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
 
+const { markdownRenderSpy } = vi.hoisted(() => ({ markdownRenderSpy: vi.fn() }))
+
 vi.mock('@/components/md/MarkdownRenderer', () => ({
-  MarkdownRenderer: ({ content }: any) => <div>{content}</div>,
+  MarkdownRenderer: (props: any) => {
+    markdownRenderSpy(props)
+    return <div>{props.content}</div>
+  },
 }))
 
 import { ArticleBodyChunks } from '../src/components/article-assistant/ArticleBodyChunks'
@@ -82,5 +87,24 @@ describe('ArticleBodyChunks', () => {
     const chunks = [{ heading: 'Intro', summary: '', terms: [] }, { heading: 'Details', summary: '', terms: [] }]
     rerender(<ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" />)
     expect(screen.getAllByTestId('article-chunk-plaque')).toHaveLength(2)
+  })
+
+  it('active chunk 切换只更新章节边框，不重新渲染 Markdown 正文', () => {
+    const content = '## Intro\n\nHello.\n\n## Details\n\nWorld.'
+    const chunks = [{ heading: 'Intro', summary: '', terms: [] }, { heading: 'Details', summary: '', terms: [] }]
+    markdownRenderSpy.mockClear()
+    const { rerender } = render(
+      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={null} />
+    )
+    expect(markdownRenderSpy).toHaveBeenCalledTimes(2)
+
+    rerender(
+      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={0} />
+    )
+    rerender(
+      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={1} />
+    )
+
+    expect(markdownRenderSpy).toHaveBeenCalledTimes(2)
   })
 })

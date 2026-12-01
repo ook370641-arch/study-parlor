@@ -62,6 +62,7 @@
 ### 7. 简报来源 — Anthropic 博客（含精选集与推荐流）
 
 **现状**：在用。博客面板 `AnthropicBlogPanel` + 发现/抓取链 `electron/lib/anthropic-*`（`ipc/anthropic.ts`）；导读走 guide-v2 管线。正文抓取在 `dom-ready` 后进入选择器等待且每篇只导航一次，60 秒仅作异常兜底。点击导入后文章以临时 `importing` 占位实时进入「已保存」，第二列与专辑墙同步橙色脉冲、shimmer、spinner 和「导入中…」；成功写文件并打开，失败或取消移除未完成占位。第二列与专辑墙分别维护「我的 / 全部 + 来源」筛选；「我的」同屏展示已保存、已读、收藏三组，两侧独立折叠，分组与组内文章共享拖拽顺序并持久化到 `.collection.json`。收藏标题下方保留推荐记录与重新推荐，推荐理由、dismissed、缺失文件清理和不同删除确认沿用原逻辑。重新推荐先展示逻辑说明并允许填写方向备注，备注进入画像 prompt 与批次记录；历史可直接切换批次，展示画像、认知缺口、检索词与逐篇推荐详情。
+- 阅读器 GIF 默认静态显示，点击后才播放。
 - superseded：`specs/2026-08-07-anthropic-blog-sections-design.md`（栏目配置与发现链路被 08-08 blog-multi-source 取代）
 **历史链**：07-10 anthropic-blog-briefing → 07-10 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-redesign → 07-11 anthropic-blog-ui-redesign → 07-15 briefing-blog-polish → 07-15 briefing-blog-polish-v2 → 08-07 anthropic-blog-sections（plan；spec 已标 superseded）→ 08-08 blog-multi-source → 08-23 blog-recommend-collection → 08-30 blog-recommend-iteration → 08-31 blog-recommend-page → 09-16 source-sidebar-order-and-blog-typography → 09-18 blog-panel-upgrade → 09-23 blog-panel-ui-polish → 11-13 blog-my-groups-and-ordering
 
@@ -79,6 +80,7 @@
 ### 10. 文章阅读 / 导读 / 助手 / 旁注
 
 **现状**：导读 v2 管线（`guide-v2.ts` / `guide-v2-pipeline.ts`）+「导读 / 对照 / 浏览器」右栏 + AI 助手 + 旁注在用（`ipc/article-assistant.ts`、`ipc/browser.ts`、`ipc/annotations.ts`、`article-assistant-prompt.ts`），服务博客与书籍阅读。旁注渲染兼容全角标点后闭合 `**` 紧跟中文的模型输出，不改写持久化原文。博客与书籍正文可通过共享 `CopyFullTextButton` 复制完整 Markdown。博客阅读器只在展示层把本地图片内嵌为 Base64，导读与旁注使用原始 Markdown 正文，不携带图片数据。内置浏览器使用单个 `WebContentsView`，支持 URL/Bing 搜索、页内查找、跨状态页面保持、最后 URL 与持久 Cookie 重启恢复；启动不自动加载网页。地址栏工具行提供当前页收藏与内联书签区，每收藏一个网页就显示一个书签，支持打开、横向滚动与 hover／焦点显示的单条删除；`browserFavorites` 按 URL 去重并持久化到 `state.json`。报纸版式右栏页签、笔记按钮与浏览器工具图标统一使用深褐／酒红色。博客/书籍对照页顶部提供「笔记」快捷入口：当前文章/章节已有对应笔记则直接在对照槽打开，没有则自动新建后打开。博客异步正文回填按 `filePath` 校验，忽略快速切换文章后的过期结果，避免导读与正文串文。划词工具在博客/书籍间共用，支持备注与五色持久高亮；备注外点/Esc 自动保存、始终可删除，高亮可换色/删除；笔记与高亮标记间切换不会被旧卡片的延迟关闭误伤。
+- 章节 hover 高亮与各章 Markdown 正文渲染隔离，避免术语悬停或章节切换触发全文重解析。
 - **导读触发与取消（2026-11-22）**：无缓存文章/章节在右栏显示手动「生成导读」入口，打开文章/章节或切换页签不自动调用模型；生成动画可取消并中断规划、搜索与写作，不保存半成品。
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（共享划词高亮、备注自动保存/删除与定位修复；同名 plan 为实施记录）
 - current：`specs/2026-11-02-notes-annotations-and-covers-design.md`（标注真实点击回归、亮黄色、书籍章节聚合与 SVG 封面）

@@ -5,6 +5,8 @@ import { isSelectionActiveIn } from '@/lib/selection-busy'
 import type { ArticleAssistantChunk } from '@shared/index'
 import type { TermDef } from '@/components/md/rehypeTermHighlight'
 
+const StableMarkdownRenderer = memo(MarkdownRenderer)
+
 interface Props {
   content: string
   chunks: ArticleAssistantChunk[]
@@ -80,7 +82,7 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
   if (articleChunks.length === 1 && !articleChunks[0].heading) {
     return (
       <div ref={containerRef} className="space-y-4">
-        <MarkdownRenderer content={articleChunks[0].body} fileName={fileName} hideHeader briefingStyle={theme} terms={applied.terms} />
+        <StableMarkdownRenderer content={articleChunks[0].body} fileName={fileName} hideHeader briefingStyle={theme} terms={applied.terms} />
       </div>
     )
   }
@@ -95,7 +97,7 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
         if (hasHeading) headingIndex++
         const isActive = activeChunkIndex === guideIndex
         // 拖动划选中（e.buttons!==0）不做 hover 同步：enter/leave 会写 store 触发
-        // 全量 react-markdown 重解析，拖动经过每个章节边界都卡一次
+        // 正文经 memo 隔离；拖动时仍跳过无意义的 hover 状态更新。
         const dragging = (e: React.MouseEvent) => e.buttons !== 0
         // 静止态不画竖线（用户反馈：灰色竖线像批注区隔，破坏阅读）；hover/激活时才亮琥珀线，
         // border 宽度不变仅换色，无布局抖动
@@ -129,7 +131,7 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
               </div>
             )}
             <div className={isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}>
-              <MarkdownRenderer content={chunk.body} fileName={fileName} hideHeader briefingStyle={theme} terms={applied.terms} />
+              <StableMarkdownRenderer content={chunk.body} fileName={fileName} hideHeader briefingStyle={theme} terms={applied.terms} />
             </div>
           </section>
         )

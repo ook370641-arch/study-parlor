@@ -202,6 +202,10 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
 - 新的小径本地资料除上传文件外，可经二级弹窗直接选择写作资料／仓库／笔记；复用只读挑选器与 `LocalMaterial` 注入、归档链路，单份 ≤512KB。
 
+### Anthropic 博客阅读
+
+- 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。导读章节 hover 的 `activeChunkIndex` 更新只改变边框，不重新渲染或解析各章 Markdown 正文。
+
 ### 写作功能 (`electron/lib/writing-tree.ts`, `electron/lib/writing-catalog.ts`, `electron/lib/writing-assistant/`)
 
 夜航简报来源之一（写作；当前三来源 = 写作 / Anthropic 博客 / 书籍，书籍见下节）。Typora 式 WYSIWYG Markdown 编辑 + 分组目录树管理 + AI 写作助手。

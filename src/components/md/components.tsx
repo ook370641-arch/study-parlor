@@ -101,11 +101,18 @@ const baseComponents: Components = {
 }
 
 // ===== Image with error placeholder =====
-function MdImage({ src, alt }: { src?: string; alt?: string }) {
+function MdImage({ src, alt, staticGif = false }: { src?: string; alt?: string; staticGif?: boolean }) {
   const [error, setError] = useState(false)
+  const [poster, setPoster] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const isGif = staticGif && (src?.toLowerCase().startsWith('data:image/gif') ?? false)
+
   useEffect(() => {
     setError(false)
+    setPoster(null)
+    setPlaying(false)
   }, [src])
+
   if (error) {
     return (
       <span
@@ -116,15 +123,47 @@ function MdImage({ src, alt }: { src?: string; alt?: string }) {
       </span>
     )
   }
-  return (
+
+  const image = (
     <img
       data-testid="md-image"
-      src={src}
+      src={isGif && poster && !playing ? poster : src}
       alt={alt ?? ''}
       className="max-w-full h-auto rounded my-4 block"
       onError={() => setError(true)}
+      onLoad={(e) => {
+        if (!isGif || poster || playing) return
+        const source = e.currentTarget
+        if (!source.naturalWidth || !source.naturalHeight) return
+        try {
+          const canvas = document.createElement('canvas')
+          canvas.width = source.naturalWidth
+          canvas.height = source.naturalHeight
+          const context = canvas.getContext('2d')
+          if (!context) return
+          context.drawImage(source, 0, 0)
+          setPoster(canvas.toDataURL('image/png'))
+        } catch {
+          // 无法生成首帧时保留原图，不影响正文阅读。
+        }
+      }}
       loading="lazy"
     />
+  )
+
+  if (!isGif || !poster) return image
+
+  return (
+    <span className="relative block">
+      {image}
+      <button
+        type="button"
+        className="absolute bottom-6 right-2 rounded border border-white/25 bg-black/70 px-2.5 py-1 text-xs text-white/90 hover:bg-black/85"
+        onClick={() => setPlaying(value => !value)}
+      >
+        {playing ? '显示静态图' : '播放动画'}
+      </button>
+    </span>
   )
 }
 
@@ -223,6 +262,7 @@ function BriefingParagraph({ children }: { children: React.ReactNode }) {
 export function briefingComponents(_style: 'academic' | 'newspaper'): Components {
   return {
     ...baseComponents,
+    img: ({ src, alt }) => <MdImage src={src} alt={alt} staticGif />,
     p: ({ children }) => <BriefingParagraph>{children}</BriefingParagraph>,
     // inline code 与块级 code 都先渲染成裸 <code>；块级的外壳由下方的 pre 接管
     code: ({ children, className }) => <code className={className}>{children}</code>,
