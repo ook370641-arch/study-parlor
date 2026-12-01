@@ -73,6 +73,20 @@ describe('BlogWall', () => {
     expect(screen.getByTestId('pin-blog-wall-favorite')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
   })
 
+  it('置顶卡片仅手柄可拖拽，正文点击和键盘仍打开文章', () => {
+    const current = wallProps()
+    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'saved') })
+    render(<BlogWall {...current} />)
+    const card = screen.getByTestId('blog-wall-card-saved')
+    const handle = screen.getByTestId('blog-wall-pinned-article-handle-saved')
+    expect(card.parentElement).not.toHaveAttribute('draggable')
+    expect(handle).toHaveAttribute('draggable', 'true')
+    fireEvent.click(card)
+    fireEvent.keyDown(card, { key: 'Enter' })
+    expect(current.onOpenArticle).toHaveBeenCalledTimes(2)
+    expect(current.onOpenArticle).toHaveBeenLastCalledWith(saved)
+  })
+
   it('renders the fixed constitution entry only once in the all view', () => {
     const current = wallProps()
     const local: AnthropicArticleMeta = { ...saved, url: 'constitution', local: 'constitution' }
