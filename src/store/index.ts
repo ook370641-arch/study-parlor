@@ -168,6 +168,7 @@ type AppStore = {
   anthropicReaderFilePath: string | null
   anthropicReaderBody: string | null
   anthropicReaderTitle: string | null
+  anthropicReaderSourceUrl: string | null
   anthropicBlogLastSeenAt: string | null
   /** 宪法可视化报告视图是否打开（仅运行时，与 anthropicReader 互斥） */
   constitutionReportOpen: boolean
@@ -214,7 +215,7 @@ type AppStore = {
   closeAnthropicReader: () => void
   openConstitutionReport: () => void
   closeConstitutionReport: () => void
-  setAnthropicReaderContent: (content: { filePath: string; body: string | null; title: string | null }) => void
+  setAnthropicReaderContent: (content: { filePath: string; body: string | null; title: string | null; sourceUrl: string | null }) => void
   deleteAnthropicArticle: (filePath: string) => Promise<void>
 
   // 博客收藏夹 & 推荐
@@ -758,6 +759,7 @@ export const useStore = create<AppStore>((set, get) => ({
   anthropicReaderFilePath: null,
   anthropicReaderBody: null,
   anthropicReaderTitle: null,
+  anthropicReaderSourceUrl: null,
   anthropicBlogLastSeenAt: null,
   constitutionReportOpen: false,
   blogCollection: { version: 1, entries: [], dismissed: [], history: [], read: [] },
@@ -1766,7 +1768,7 @@ export const useStore = create<AppStore>((set, get) => ({
             ),
           },
           blogCollection: result.collection,
-          ...(openReader ? { anthropicReaderFilePath: result.filePath, anthropicReaderBody: null, anthropicReaderTitle: null, lastAnthropicReaderFile: result.filePath } : {}),
+          ...(openReader ? { anthropicReaderFilePath: result.filePath, anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null, lastAnthropicReaderFile: result.filePath } : {}),
         }))
         // 导入后自动打开也要持久化「最后阅读」(此路径绕过 openAnthropicReader)
         if (openReader) void ipc.patchState({ lastAnthropicReaderFile: result.filePath } as Partial<StateJson>)
@@ -1802,7 +1804,7 @@ export const useStore = create<AppStore>((set, get) => ({
     const sameLoaded = get().anthropicReaderFilePath === filePath && !!get().anthropicReaderBody
     set({
       anthropicReaderFilePath: filePath,
-      ...(sameLoaded ? {} : { anthropicReaderBody: null, anthropicReaderTitle: null }),
+      ...(sameLoaded ? {} : { anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null }),
       anthropicBlogLastSeenAt: now,
       constitutionReportOpen: false,
       recommendViewBatch: null,
@@ -1847,7 +1849,7 @@ export const useStore = create<AppStore>((set, get) => ({
     void ipc.patchState({ annotationHighlightColor: color } as Partial<StateJson>)
   },
   closeAnthropicReader: () => {
-    set({ anthropicReaderFilePath: null, anthropicReaderBody: null, anthropicReaderTitle: null, lastAnthropicReaderFile: null })
+    set({ anthropicReaderFilePath: null, anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null, lastAnthropicReaderFile: null })
     void ipc.patchState({ lastAnthropicReaderFile: null } as Partial<StateJson>)
   },
   openConstitutionReport: () =>
@@ -1856,12 +1858,13 @@ export const useStore = create<AppStore>((set, get) => ({
       anthropicReaderFilePath: null,
       anthropicReaderBody: null,
       anthropicReaderTitle: null,
+      anthropicReaderSourceUrl: null,
       recommendViewBatch: null,
     }),
   closeConstitutionReport: () => set({ constitutionReportOpen: false }),
-  setAnthropicReaderContent: ({ filePath, body, title }) => {
+  setAnthropicReaderContent: ({ filePath, body, title, sourceUrl }) => {
     if (get().anthropicReaderFilePath !== filePath) return
-    set({ anthropicReaderBody: body, anthropicReaderTitle: title })
+    set({ anthropicReaderBody: body, anthropicReaderTitle: title, anthropicReaderSourceUrl: sourceUrl })
   },
 
   deleteAnthropicArticle: async (filePath) => {
@@ -1910,7 +1913,7 @@ export const useStore = create<AppStore>((set, get) => ({
     if (r.ok) set({ blogCollection: r.collection })
   },
   openRecommendView: (batch) =>
-    set({ recommendViewBatch: batch, anthropicReaderFilePath: null, anthropicReaderBody: null, anthropicReaderTitle: null, constitutionReportOpen: false }),
+    set({ recommendViewBatch: batch, anthropicReaderFilePath: null, anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null, constitutionReportOpen: false }),
   closeRecommendView: () => set({ recommendViewBatch: null }),
   removeBlogBatch: async (batch) => {
     const r = await ipc.anthropicCollectionRemoveBatch({ batch })

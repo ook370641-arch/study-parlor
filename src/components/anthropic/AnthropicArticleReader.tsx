@@ -152,7 +152,12 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
   // Report body/title to store so the parent blog panel can mount ArticleAssistantPanel
   useEffect(() => {
     if (!loading && frontmatter && sourceBody) {
-      setAnthropicReaderContent({ filePath, body: sourceBody, title: frontmatter.title ?? null })
+      setAnthropicReaderContent({
+        filePath,
+        body: sourceBody,
+        title: frontmatter.title ?? null,
+        sourceUrl: frontmatter.type === 'anthropic-article' ? frontmatter.source_url ?? null : null,
+      })
     }
   }, [filePath, loading, frontmatter, sourceBody, setAnthropicReaderContent])
 

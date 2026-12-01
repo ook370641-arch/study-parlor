@@ -117,4 +117,37 @@ describe('对照页笔记快捷入口', () => {
 
     expect(screen.getByTestId('article-note-shortcut-anthropic')).toBeDisabled()
   })
+
+  it('博客文章不在远程发现缓存时仍能生成对应笔记（本地库打开的老文章）', async () => {
+    useStore.setState({
+      anthropicBlogCache: { lastFetchedAt: null, articles: [], loading: false, error: null, sectionStatus: {} },
+      anthropicReaderTitle: '本地老文章',
+      anthropicReaderSourceUrl: article.url,
+      notesList: [],
+    })
+    mockIpc.notesCreate.mockResolvedValue({ path: 'notes/new-note.md' })
+    mockIpc.notesList.mockResolvedValue([])
+    render(<ArticleGuideTabs source="anthropic" />)
+
+    const shortcut = screen.getByTestId('article-note-shortcut-anthropic')
+    expect(shortcut).toBeEnabled()
+    fireEvent.click(shortcut)
+
+    await waitFor(() => expect(useStore.getState().articleCompanion?.filePath).toBe('notes/new-note.md'))
+    expect(mockIpc.notesCreate).toHaveBeenCalledWith({ title: '本地老文章', url: article.url, source: 'anthropic' })
+  })
+
+  it('远程缓存未命中时按本地 sourceUrl 匹配已有笔记，不重复创建', async () => {
+    useStore.setState({
+      anthropicBlogCache: { lastFetchedAt: null, articles: [], loading: false, error: null, sectionStatus: {} },
+      anthropicReaderTitle: '本地老文章',
+      anthropicReaderSourceUrl: article.url,
+    })
+    render(<ArticleGuideTabs source="anthropic" />)
+
+    fireEvent.click(screen.getByTestId('article-note-shortcut-anthropic'))
+
+    await waitFor(() => expect(useStore.getState().articleCompanion?.filePath).toBe(existingNote.path))
+    expect(mockIpc.notesCreate).not.toHaveBeenCalled()
+  })
 })

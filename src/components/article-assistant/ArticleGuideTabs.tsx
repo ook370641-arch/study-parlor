@@ -16,7 +16,10 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
   const currentNotePath = useStore((s) => {
     if (source === 'anthropic') {
       const article = s.anthropicBlogCache.articles.find((a) => a.filePath === s.anthropicReaderFilePath)
-      return s.notesList?.find((note) => note.meta.url === article?.url)?.path ?? null
+      // 远程发现列表未覆盖的本地文章（老文章掉出索引/单源抓取失败）用 reader 上报的 sourceUrl 兜底
+      const url = article?.url ?? s.anthropicReaderSourceUrl
+      if (!url) return null
+      return s.notesList?.find((note) => note.meta.url === url)?.path ?? null
     }
     const book = s.booksList.find((item) => item.dir === s.activeBookDir)
     const chapter = s.activeChapter
@@ -25,7 +28,7 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
       && !/ · 标注(?: \d+)?$/.test(note.meta.title))?.path ?? null
   })
   const noteTargetReady = useStore((s) => source === 'anthropic'
-    ? !!s.anthropicReaderFilePath && s.anthropicBlogCache.articles.some((a) => a.filePath === s.anthropicReaderFilePath)
+    ? !!s.anthropicReaderFilePath && (s.anthropicBlogCache.articles.some((a) => a.filePath === s.anthropicReaderFilePath) || !!s.anthropicReaderSourceUrl)
     : !!s.activeChapter)
   const isAcademic = theme !== 'newspaper'
 
@@ -35,10 +38,13 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
     let input: { title: string; url: string; source: 'anthropic' | 'book'; book?: string }
     if (source === 'anthropic') {
       const filePath = state.anthropicReaderFilePath
+      if (!filePath) return
       const article = state.anthropicBlogCache.articles.find((a) => a.filePath === filePath)
-      if (!filePath || !article) return
+      const title = article?.title ?? state.anthropicReaderTitle
+      const url = article?.url ?? state.anthropicReaderSourceUrl
+      if (!title || !url) return
       mainKey = filePath
-      input = { title: article.title, url: article.url, source: 'anthropic' }
+      input = { title, url, source: 'anthropic' }
     } else {
       const chapter = state.activeChapter
       if (!chapter) return
