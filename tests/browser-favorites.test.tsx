@@ -53,42 +53,37 @@ describe('内置浏览器收藏', () => {
     ])
     expect(ipc.patchState).toHaveBeenCalledWith({ browserFavorites: useStore.getState().browserFavorites })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('browser-favorites-bar')).toBeVisible()
 
     fireEvent.click(toggle)
     expect(useStore.getState().browserFavorites).toEqual([])
+    expect(screen.queryByTestId('browser-favorites-bar')).not.toBeInTheDocument()
   })
 
-  it('下拉列表打开收藏并收起', async () => {
+  it('每个收藏直接显示为地址栏工具行中的一个书签', async () => {
     useStore.setState({ browserFavorites: [{ url: current.url, title: current.title, addedAt: '2026-12-01T00:00:00Z' }] })
     render(<BrowserPanel />)
-    fireEvent.click(screen.getByTestId('browser-favorites-toggle'))
 
-    const panel = screen.getByTestId('browser-favorites-panel')
-    expect(panel).toBeVisible()
-    await waitFor(() => expect(ipc.browserHide).toHaveBeenCalled())
+    const bar = screen.getByTestId('browser-favorites-bar')
+    const address = screen.getByTestId('browser-address')
+    expect(bar).toBeVisible()
+    expect(bar.parentElement).toBe(address.parentElement)
+    expect(screen.queryByTestId('browser-favorites-toggle')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('browser-favorite-open-0'))
 
     await waitFor(() => expect(ipc.browserNavigate).toHaveBeenCalledWith(current.url))
-    expect(screen.queryByTestId('browser-favorites-panel')).not.toBeInTheDocument()
-    await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(2))
+    expect(screen.getByTestId('browser-favorites-bar')).toBeVisible()
+    expect(ipc.browserHide).not.toHaveBeenCalled()
   })
 
-  it('删除只移除该条且不打开网页，空态、外点和 Esc 可用', async () => {
+  it('删除只移除对应书签且不打开网页', async () => {
     useStore.setState({ browserFavorites: [{ url: current.url, title: current.title, addedAt: '2026-12-01T00:00:00Z' }] })
     render(<BrowserPanel />)
-    fireEvent.click(screen.getByTestId('browser-favorites-toggle'))
     fireEvent.click(screen.getByTestId('browser-favorite-delete-0'))
 
     expect(useStore.getState().browserFavorites).toEqual([])
     expect(ipc.browserNavigate).not.toHaveBeenCalled()
-    expect(screen.getByTestId('browser-favorites-empty')).toBeVisible()
-
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByTestId('browser-favorites-panel')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('browser-favorites-toggle'))
-    fireEvent.mouseDown(screen.getByTestId('browser-address'))
-    expect(screen.queryByTestId('browser-favorites-panel')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('browser-favorites-bar')).not.toBeInTheDocument()
   })
 
   it('报纸版式工具栏使用深色图标', async () => {
@@ -110,22 +105,6 @@ describe('内置浏览器收藏', () => {
 
     await waitFor(() => expect(useStore.getState().toast?.message).toBe('收藏保存失败'))
     expect(useStore.getState().browserFavorites).toEqual([])
-  })
-
-  it('旧的网页恢复请求不会隐藏新一轮恢复的页面', async () => {
-    let resolveFirst: (state: typeof current) => void = () => {}
-    const first = new Promise<typeof current>(resolve => { resolveFirst = resolve })
-    vi.mocked(ipc.browserShow).mockImplementationOnce(() => first).mockResolvedValue(current)
-    render(<BrowserPanel />)
-    await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(1))
-
-    fireEvent.click(screen.getByTestId('browser-favorites-toggle'))
-    fireEvent.click(screen.getByTestId('browser-favorites-toggle'))
-    await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(2))
-    vi.mocked(ipc.browserHide).mockClear()
-
-    await act(async () => { resolveFirst(current); await first })
-    expect(ipc.browserHide).not.toHaveBeenCalled()
   })
 
   it('旧实例的网页恢复请求不会隐藏新实例的页面', async () => {

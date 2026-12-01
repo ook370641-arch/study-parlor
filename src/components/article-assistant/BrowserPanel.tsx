@@ -60,27 +60,6 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
   const [findVisible, setFindVisible] = useState(false)
   const [findText, setFindText] = useState('')
   const [findResult, setFindResult] = useState<BrowserFindResult>({ activeMatchOrdinal: 0, matches: 0 })
-  const [favoritesOpen, setFavoritesOpen] = useState(false)
-  const favoritesButtonRef = useRef<HTMLSpanElement>(null)
-  const favoritesPanelRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!favoritesOpen) return
-    const close = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (favoritesButtonRef.current?.contains(target) || favoritesPanelRef.current?.contains(target)) return
-      setFavoritesOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFavoritesOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [favoritesOpen])
 
   const openFind = () => {
     setFindVisible(true)
@@ -131,11 +110,11 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
         if (active) setViewState((current) => ({ ...current, error: '浏览器启动失败' }))
       })
     }
-    if (useStore.getState().notepadOpen || favoritesOpen) void ipc.browserHide()
+    if (useStore.getState().notepadOpen) void ipc.browserHide()
     else show()
     const unsubscribe = useStore.subscribe((state, previous) => {
       if (state.notepadOpen === previous.notepadOpen) return
-      if (state.notepadOpen || favoritesOpen) void ipc.browserHide()
+      if (state.notepadOpen) void ipc.browserHide()
       else show()
     })
     return () => {
@@ -148,7 +127,7 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
       offShortcut()
       void ipc.browserHide()
     }
-  }, [favoritesOpen])
+  }, [])
 
   const navigate = async (value = address) => {
     if (!value.trim()) return
@@ -209,57 +188,37 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
             <path strokeLinecap="round" strokeLinejoin="round" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z" />
           </svg>
         </IconButton>
-        <span ref={favoritesButtonRef} className="contents">
-          <IconButton theme={theme} label="收藏列表" testId="browser-favorites-toggle" pressed={favoritesOpen} active={favoritesOpen} onClick={() => setFavoritesOpen(value => !value)}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path strokeLinecap="round" d="M8 6h12M8 12h12M8 18h12" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 4.5h1.5v5L3.75 8.5 3 9.5Z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 14.5h1.5v5L3.75 18.5 3 19.5Z" />
-            </svg>
-          </IconButton>
-        </span>
+        {browserFavorites.length > 0 && (
+          <div data-testid="browser-favorites-bar" className="flex min-w-0 max-w-[38%] items-center gap-1 overflow-x-auto">
+            {browserFavorites.map((favorite, index) => (
+              <div key={favorite.url} className={`group flex h-7 shrink-0 items-center rounded border ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/15'}`}>
+                <button
+                  type="button"
+                  data-testid={`browser-favorite-open-${index}`}
+                  title={favorite.title}
+                  className={`flex min-w-0 items-center gap-1 px-1.5 py-1 ${isAcademic ? 'text-parchment/65 hover:text-parchment' : 'text-[#5e5148] hover:text-[#2a1f1a]'}`}
+                  onClick={() => { void navigate(favorite.url).catch(() => setViewState(current => ({ ...current, error: '网页加载失败' }))) }}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-3 w-3 shrink-0 ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`} fill="currentColor">
+                    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z" />
+                  </svg>
+                  <span className="max-w-20 truncate text-[11px]">{favorite.title}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`browser-favorite-delete-${index}`}
+                  aria-label={`删除收藏 ${favorite.title}`}
+                  title="删除收藏"
+                  className={`mr-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${isAcademic ? 'text-parchment/35 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'}`}
+                  onClick={() => removeBrowserFavorite(favorite.url)}
+                >✕</button>
+              </div>
+            ))}
+          </div>
+        )}
         <IconButton theme={theme} label="网页内查找" testId="browser-find-open" onClick={openFind}>⌕</IconButton>
         <IconButton theme={theme} label="用系统浏览器打开" testId="browser-open-external" disabled={!viewState.url} onClick={() => void ipc.browserOpenExternal()}>↗</IconButton>
       </form>
-      {favoritesOpen && (
-        <div
-          ref={favoritesPanelRef}
-          data-testid="browser-favorites-panel"
-          role="dialog"
-          aria-label="收藏网页"
-          className={`absolute right-2 top-[3.25rem] z-30 max-h-80 w-80 overflow-y-auto rounded-lg border p-1.5 shadow-xl ${isAcademic ? 'border-parchment/15 bg-[#211813]' : 'border-[#1a1a1a]/15 bg-white'}`}
-        >
-          <div className={`flex items-center justify-between px-2 py-1.5 text-[11px] ${isAcademic ? 'text-parchment/45' : 'text-[#6b5d52]'}`}>
-            <span>收藏网页</span><span>{browserFavorites.length} 条</span>
-          </div>
-          {browserFavorites.length === 0 ? (
-            <div data-testid="browser-favorites-empty" className={`px-3 py-6 text-center text-xs ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>还没有收藏网页</div>
-          ) : browserFavorites.map((favorite, index) => (
-            <div key={favorite.url} className={`group flex items-center rounded ${isAcademic ? 'hover:bg-parchment/5' : 'hover:bg-[#1a1a1a]/[0.04]'}`}>
-              <button
-                type="button"
-                data-testid={`browser-favorite-open-${index}`}
-                className="min-w-0 flex-1 px-2 py-2 text-left"
-                onClick={() => {
-                  setFavoritesOpen(false)
-                  void navigate(favorite.url).catch(() => setViewState(current => ({ ...current, error: '网页加载失败' })))
-                }}
-              >
-                <span className={`block truncate text-xs ${isAcademic ? 'text-parchment/85' : 'text-[#2a1f1a]'}`}>{favorite.title}</span>
-                <span className={`mt-0.5 block truncate text-[10px] ${isAcademic ? 'text-parchment/35' : 'text-[#6b5d52]'}`}>{favorite.url}</span>
-              </button>
-              <button
-                type="button"
-                data-testid={`browser-favorite-delete-${index}`}
-                aria-label={`删除收藏 ${favorite.title}`}
-                title="删除收藏"
-                className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded ${isAcademic ? 'text-parchment/35 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'}`}
-                onClick={() => removeBrowserFavorite(favorite.url)}
-              >✕</button>
-            </div>
-          ))}
-        </div>
-      )}
       {findVisible && (
         <div className={`flex shrink-0 items-center gap-1 border-b px-2 py-1.5 text-xs ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
           <input

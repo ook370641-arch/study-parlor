@@ -64,13 +64,9 @@ export function GroupRecCard({
 
   if (loading && !recommendation) {
     return (
-      <div className={`break-inside-avoid ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4`}>
-        <div className="flex flex-col items-center gap-3 py-2">
-          <StarOrbit starCount={4} radius={14} period={3000} showLines={true} />
-          <span className={`text-xs font-sans italic tracking-wide ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>
-            正在浮现…
-          </span>
-        </div>
+      <div data-testid="group-rec-card-loading" className={`flex h-[3.5em] break-inside-avoid items-center justify-center gap-2 ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded px-3 py-2`}>
+        <StarOrbit starCount={3} radius={8} period={3000} showLines={false} />
+        <span className={`text-[0.65em] font-sans italic tracking-wide ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>正在浮现…</span>
       </div>
     )
   }
@@ -79,16 +75,10 @@ export function GroupRecCard({
     return (
       <button
         onClick={() => load()}
-        className={`block w-full break-inside-avoid text-left ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-3 px-4 hover:border-ember/50 transition-colors`}
+        title={errorMsg || '重新推荐'}
+        className={`flex h-[3.5em] w-full break-inside-avoid items-center text-left ${isAcademic ? 'bg-ink/70 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} backdrop-blur-md border rounded py-2 px-3 hover:border-ember/50 transition-colors`}
       >
-        <div className={`text-xs font-sans mb-1 ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>
-          这次联结很模糊，再试一次
-        </div>
-        {errorMsg && (
-          <div className="text-[10px] text-red-400/70 font-sans break-words max-h-16 overflow-y-auto leading-relaxed">
-            {errorMsg}
-          </div>
-        )}
+        <span className={`truncate text-[0.65em] font-sans ${isAcademic ? 'text-parchment/40' : 'text-[#999]'}`}>这次联结很模糊，再试一次</span>
       </button>
     )
   }
@@ -98,7 +88,8 @@ export function GroupRecCard({
   return (
     <div
       data-testid="group-rec-card"
-      className={`relative break-inside-avoid ${isAcademic ? 'bg-ink/70 border-slate/40 hover:bg-ink/80' : 'bg-white border-[#1a1a1a]/12 hover:bg-[#f8f8f6]'} backdrop-blur-md border rounded overflow-hidden hover:border-ember/60 transition-all cursor-pointer group`}
+      title={`${group.name}：${recommendation.topic}`}
+      className={`relative h-[3.5em] break-inside-avoid ${isAcademic ? 'bg-ink/70 border-slate/40 hover:bg-ink/80' : 'bg-white border-[#1a1a1a]/12 hover:bg-[#f8f8f6]'} backdrop-blur-md border rounded overflow-hidden hover:border-ember/60 transition-all cursor-pointer group`}
       onClick={(e) => {
         const target = e.target as HTMLElement
         if (target.closest('[data-refresh]')) return
@@ -118,41 +109,38 @@ export function GroupRecCard({
         />
       </div>
 
-      <div className="pl-4 pr-3 py-2.5 relative">
+      <div className="relative flex h-full items-center gap-2 px-3 py-2">
         {/* Loading overlay */}
         {loading && (
-          <div className={`absolute inset-0 ${isAcademic ? 'bg-ink/60' : 'bg-white/80'} backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-2`}>
-            <StarOrbit starCount={4} radius={12} period={3000} showLines={true} />
+          <div className={`absolute inset-0 ${isAcademic ? 'bg-ink/60' : 'bg-white/80'} backdrop-blur-sm z-10 flex items-center justify-center gap-2`}>
+            <StarOrbit starCount={3} radius={8} period={3000} showLines={false} />
             <span className={`text-[10px] font-sans italic tracking-wide ${isAcademic ? 'text-parchment/50' : 'text-[#777]'}`}>
               正在浮现…
             </span>
           </div>
         )}
 
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-[11px] font-sans tracking-wide" style={{ color: group.color + 'cc' }}>
-            {group.name}
-          </span>
-          <button
-            data-testid="group-rec-refresh"
-            data-refresh
-            onClick={(e) => {
-              e.stopPropagation()
-              refresh()
-            }}
-            disabled={loading}
-            className={`w-5 h-5 flex items-center justify-center rounded transition-all ${loading ? 'animate-spin' : ''} ${isAcademic ? 'text-parchment/40 hover:text-ember hover:bg-ember/10' : 'text-[#aaa] hover:text-[#1a1a1a] hover:bg-[#1a1a1a]/5'}`}
-            title="换一个"
-          >
-            ↻
-          </button>
+        <div className="min-w-0 flex-1">
+          <div data-testid="group-rec-title" className={`truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold`}>
+            {recommendation.topic}
+          </div>
+          <div data-testid="group-rec-hook" className={`mt-1 truncate text-[0.65em] ${isAcademic ? 'text-parchment/50' : 'text-[#777]'} leading-none italic`}>
+            {recommendation.hook}
+          </div>
         </div>
-        <div data-testid="group-rec-title" className={`font-serif text-[0.95rem] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold mb-1`}>
-          {recommendation.topic}
-        </div>
-        <div className={`text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#777]'} leading-relaxed italic`}>
-          {recommendation.hook}
-        </div>
+        <button
+          data-testid="group-rec-refresh"
+          data-refresh
+          onClick={(e) => {
+            e.stopPropagation()
+            refresh()
+          }}
+          disabled={loading}
+          className={`w-5 h-5 shrink-0 flex items-center justify-center rounded transition-all ${loading ? 'animate-spin' : ''} ${isAcademic ? 'text-parchment/40 hover:text-ember hover:bg-ember/10' : 'text-[#aaa] hover:text-[#1a1a1a] hover:bg-[#1a1a1a]/5'}`}
+          title="换一个"
+        >
+          ↻
+        </button>
       </div>
     </div>
   )

@@ -48,4 +48,12 @@ describe('GroupRecCard theme', () => {
     )
     expect(screen.getByTestId('group-rec-title')).toHaveTextContent('先验与经验')
   })
+
+  it('推荐卡只占一个主题行的高度，标题与钩子均单行截断', () => {
+    render(<GroupRecCard group={useStore.getState().groups[0]} topics={[]} onClickTopic={() => {}} />)
+
+    expect(screen.getByTestId('group-rec-card')).toHaveClass('h-[3.5em]')
+    expect(screen.getByTestId('group-rec-title')).toHaveClass('truncate')
+    expect(screen.getByTestId('group-rec-hook')).toHaveClass('truncate')
+  })
 })

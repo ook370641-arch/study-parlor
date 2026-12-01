@@ -13,6 +13,10 @@
   .browser { margin: 58px 20px 0; border: 1px solid #4b3b30; border-radius: 10px; background: #17110f; overflow: visible; }
   .toolbar { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid #3b2c24; color: #8e7e70; }
   .url { flex: 1; height: 30px; line-height: 30px; padding: 0 12px; border: 1px solid #4b3b30; border-radius: 6px; color: #c4b5a2; font-size: 12px; background: #0c080688; }
+  .favorites-inline { display: flex; gap: 5px; max-width: 40%; overflow-x: auto; }
+  .bookmark { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border: 1px solid #4b3b30; border-radius: 6px; color: #c4b5a2; white-space: nowrap; font-size: 11px; }
+  .bookmark b { color: #d97757; font-weight: 400; }
+  .bookmark i { color: #796b5f; font-style: normal; }
   .icon { width: 28px; text-align: center; font-size: 18px; }
   .star { color: #d97757; font-size: 23px; }
   .web { height: 260px; padding: 32px; color: #796b5f; }
@@ -55,20 +59,19 @@
         <div class="toolbar">
           <span class="icon">←</span><span class="icon">→</span><span class="icon">↻</span>
           <div class="url">https://www.doubao.com/chat/…</div>
-          <span class="icon star">★</span><span class="icon">▤</span><span class="icon">⌕</span><span class="icon">↗</span>
+          <span class="icon star">★</span>
+          <div class="favorites-inline">
+            <span class="bookmark"><b>★</b>豆包对话 <i>✕</i></span>
+            <span class="bookmark"><b>★</b>Anthropic <i>✕</i></span>
+          </div>
+          <span class="icon">⌕</span><span class="icon">↗</span>
         </div>
         <div class="web">
           <div class="web-title">当前网页保持原位</div>
           <div class="line"></div><div class="line"></div><div class="line short"></div>
         </div>
       </div>
-      <div class="dropdown">
-        <div class="drop-head"><span>收藏网页</span><span>3 条</span></div>
-        <div class="fav active"><span class="fav-dot">●</span><div class="fav-text"><div class="fav-title">豆包 · 当前对话</div><div class="fav-url">doubao.com/chat/…</div></div><span class="delete">✕</span></div>
-        <div class="fav"><span class="fav-dot">A</span><div class="fav-text"><div class="fav-title">Anthropic Engineering</div><div class="fav-url">anthropic.com/engineering</div></div><span class="delete">✕</span></div>
-        <div class="fav"><span class="fav-dot">D</span><div class="fav-text"><div class="fav-title">DeepSeek SuperAgent 文档</div><div class="fav-url">example.com/domain-model</div></div><span class="delete">✕</span></div>
-      </div>
-      <div class="note">★ 收藏 / 取消当前页；▤ 展开或收起列表。<br>点击条目直接打开，✕ 只删除该条；Esc / 外点收起。</div>
+      <div class="note">★ 收藏 / 取消当前页；每个收藏直接显示一个书签。<br>书签上移到地址栏工具行，数量多时横向滚动；点击打开，hover ✕ 删除。</div>
     </section>
     <section class="card paper-card">
       <div class="card-label">02 / 报纸版式与沉浸阅读</div>

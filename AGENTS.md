@@ -192,7 +192,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 学习来源（2026-11-21）
 
 - 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。学习图标使用金／橙／玫红渐变「书页烛火」线性 SVG，由打开的书页与上方烛火组成，不含光晕或火星，普通、选中与折叠态均保留彩色，不再使用黑白 `✦` 字符。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。学术主题的来源选中态统一使用 ember 暖色文字、浅底与左边线，折叠后来源列及当前图标仍保留。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。每个非空分组均可有推荐卡；推荐与主题共用同一多列容器，窄屏占满内容区，宽屏与主题单列等宽，不独占一行留下右侧空白。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。每个非空分组均可有推荐卡；推荐与主题共用同一多列容器，推荐卡固定为一个主题行高且标题／钩子单行截断，窄屏占满内容区，宽屏与主题单列等宽，不独占一行留下右侧空白。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
@@ -233,7 +233,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 - **交互**: 博客与书籍右栏共用「导读 / 对照 / 浏览器」，写作右栏提供「助手 / 对照 / 浏览器」；三来源复用同一 `BrowserPanel`。单页面、紧凑单排工具栏，支持 URL/Bing 搜索、导航、滚动、网页内查找与外部打开。
 - **实现**: `electron/lib/browser-view.ts` 懒创建单个 `WebContentsView`，`electron/ipc/browser.ts` 提供固定用途 IPC，`src/components/article-assistant/BrowserPanel.tsx` 承载工具栏与占位区；切页签、文章来源或折叠只隐藏视图，不销毁页面。
-- **收藏**: 地址栏右侧提供当前页星标与收藏列表；列表按 URL 去重，支持当前视图打开、单条删除、空态和外点／Esc 收起；`browserFavorites: [{ url, title, addedAt }]` 持久化到 `state.json`，三来源共享。报纸版式页签与浏览器工具图标使用深褐／酒红色，不使用浅底米色文字。
+- **收藏**: 地址栏工具行提供当前页星标与内联书签区；每个收藏直接显示一个紧凑书签，数量多时横向滚动，按 URL 去重，支持当前视图打开与 hover／焦点显示的单条删除；`browserFavorites: [{ url, title, addedAt }]` 持久化到 `state.json`，三来源共享。报纸版式页签与浏览器工具图标使用深褐／酒红色，不使用浅底米色文字。
 - **持久化**: session 固定为 `persist:study-parlor-browser`；`browserLastUrl` 保存最后合法导航地址。博客/书籍启动时回退导读；写作恢复 `writingPanelMode`，仅当写作右栏打开且停留在浏览器页签时恢复地址，其余情况不自动请求网页。
 - **边界**: 仅允许 HTTP(S)，拒绝网页新窗口与权限请求，保持 sandbox / contextIsolation；页内查找通过主进程注入 DOM 选区完成，不向网页暴露应用 IPC。
 
