@@ -76,7 +76,7 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
       onDrop={pinnedView ? undefined : dropArticle}
       style={{ background: `linear-gradient(135deg, ${color}88, ${color}22 58%, #1a120d)` }}
       topLeft={pinnedView && originGroup ? (
-        <span className="absolute left-10 top-2 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/80">{LABELS[originGroup]}</span>
+        <span className="absolute left-2 top-2 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/80">{LABELS[originGroup]}</span>
       ) : group ? (
         <span
           data-testid={`blog-wall-article-handle-${article.url}`}
@@ -127,10 +127,7 @@ export function BlogWall({
       {items.map(article => {
         const originGroup = pinnedView ? order.groups.find(candidate => groups[candidate].some(item => item.url === article.url)) : undefined
         const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} originGroup={originGroup} />
-        return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}
-          handleTestId={`blog-wall-pinned-article-handle-${article.url}`}
-          handleClassName="absolute left-2 top-2 z-20 flex h-6 w-6 cursor-grab items-center justify-center rounded bg-black/45 text-xs text-white/85 opacity-0 transition-opacity active:cursor-grabbing group-hover/pinned:opacity-100 group-focus-within/pinned:opacity-100"
-        >{card}</PinnedBlogArticleDnd> : card
+        return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}>{card}</PinnedBlogArticleDnd> : card
       })}
     </AlbumGrid>
   )

@@ -6,17 +6,19 @@ import { blogPinKey } from '@/lib/blog-groups'
 
 const MIME = 'application/x-pinned-blog-article'
 
-export function PinnedBlogArticleDnd({ article, orderedArticles, children, handleTestId, handleClassName }: {
+export function PinnedBlogArticleDnd({ article, orderedArticles, children }: {
   article: AnthropicArticleMeta
   orderedArticles: AnthropicArticleMeta[]
   children: ReactNode
-  handleTestId?: string
-  handleClassName?: string
 }) {
   const key = blogPinKey(article.url)
   return (
     <div
-      className="group/pinned relative"
+      draggable
+      onDragStart={event => {
+        event.dataTransfer.setData(MIME, key)
+        event.dataTransfer.effectAllowed = 'move'
+      }}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes(MIME)) return
         event.preventDefault()
@@ -32,18 +34,6 @@ export function PinnedBlogArticleDnd({ article, orderedArticles, children, handl
         void useStore.getState().reorderContentPins('blogArticles', keys)
       }}
     >
-      <span
-        data-testid={handleTestId ?? `pinned-blog-article-handle-${article.url}`}
-        title="拖拽排序"
-        draggable
-        onClick={event => event.stopPropagation()}
-        onDragStart={event => {
-          event.stopPropagation()
-          event.dataTransfer.setData(MIME, key)
-          event.dataTransfer.effectAllowed = 'move'
-        }}
-        className={handleClassName ?? 'absolute left-0 top-1 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded opacity-0 transition-opacity active:cursor-grabbing group-hover/pinned:opacity-100 group-focus-within/pinned:opacity-100'}
-      >⠿</span>
       {children}
     </div>
   )

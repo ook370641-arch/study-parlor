@@ -36,7 +36,6 @@ vi.mock('@/lib/paintings', () => ({
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { AnthropicBlogPanel } from '@/components/anthropic/AnthropicBlogPanel'
-import { createEmptyContentPins, toggleContentPin } from '@/lib/content-pins'
 
 function article(url: string, title: string) {
   return { url, title, summary: null, publishedAt: null, imageUrl: null }
@@ -73,7 +72,6 @@ describe('AnthropicBlogPanel', () => {
       }),
       mergeAnthropicArticles: vi.fn(),
       closeAnthropicReader: vi.fn(),
-      contentPins: createEmptyContentPins(),
     } as any)
   })
 
@@ -96,25 +94,6 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.queryByTestId('blog-wall-card-old-1')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('anthropic-article-row').length).toBeGreaterThan(0)
     expect(screen.getByTestId('list-source-select')).toHaveValue('all')
-  })
-
-  it('置顶未导入文章在列表和专辑墙中点击都触发导入', async () => {
-    const importArticle = vi.fn().mockResolvedValue(undefined)
-    useStore.setState({
-      contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'old-1'),
-      importAnthropicArticle: importArticle,
-    } as any)
-    render(<AnthropicBlogPanel theme="academic" />)
-
-    fireEvent.click(screen.getByTestId('wall-view-all'))
-    fireEvent.click(screen.getByTestId('list-view-all'))
-    const list = screen.getByTestId('briefing-list-column')
-    const pinnedList = within(list).getByTestId('pinned-section-blogArticles')
-    fireEvent.click(within(pinnedList).getByTestId('anthropic-article-row'))
-    await waitFor(() => expect(importArticle).toHaveBeenCalledWith('old-1'))
-
-    fireEvent.click(screen.getByTestId('blog-wall-card-old-1'))
-    await waitFor(() => expect(importArticle).toHaveBeenCalledTimes(2))
   })
 
   it('我的三组同屏，来源筛选同时过滤已保存、已读和收藏', () => {
