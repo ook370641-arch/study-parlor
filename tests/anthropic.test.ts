@@ -131,6 +131,32 @@ describe('imageFileName / downloadImages 防跨文章覆盖', () => {
     expect(map.get(url)).toBe('./.assets/pic.png')
     expect(fs.readdirSync(assetsDir)).toEqual(['pic.png'])
   })
+
+  it('多张图片并行下载，避免逐张等待让导入长期无反馈', async () => {
+    const assetsDir = path.join(tmp, '.assets')
+    const images = ['a.png', 'b.png', 'c.png'].map(name => ({
+      url: `https://cdn.example.com/${name}`,
+      alt: '',
+    }))
+    let active = 0
+    let maxActive = 0
+    vi.mocked(httpFetch).mockImplementation(async (url: string) => {
+      active++
+      maxActive = Math.max(maxActive, active)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      active--
+      return {
+        ok: true,
+        url,
+        arrayBuffer: async () => new TextEncoder().encode(url).buffer,
+      } as unknown as Response
+    })
+
+    const map = await downloadImages(images, assetsDir)
+
+    expect(maxActive).toBe(3)
+    expect(map.size).toBe(3)
+  })
 })
 
 describe('anthropic integration', () => {
