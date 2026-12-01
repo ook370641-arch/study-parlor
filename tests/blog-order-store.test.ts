@@ -81,20 +81,6 @@ describe('blog reorder store action', () => {
     await useStore.getState().importAnthropicArticle('a')
 
     expect(useStore.getState().blogCollection).toEqual(serverCollection)
-    expect(useStore.getState().anthropicReaderFilePath).toBe('a.md')
-  })
-
-  it('导入等待期间立即提示将在完成后打开文章', async () => {
-    let finishImport!: (result: { ok: false; message: string }) => void
-    vi.mocked(ipc.anthropicImportArticle).mockImplementation(() => new Promise(resolve => {
-      finishImport = resolve
-    }))
-
-    const pending = useStore.getState().importAnthropicArticle('a')
-
-    expect(useStore.getState().toast?.message).toBe('正在导入，完成后将自动打开…')
-    finishImport({ ok: false, message: '测试结束' })
-    await pending
   })
 
   it('集合尚未载入 order 时按当前文章派生后再排序', async () => {

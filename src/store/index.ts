@@ -1738,7 +1738,6 @@ export const useStore = create<AppStore>((set, get) => ({
 
   importAnthropicArticle: async (url) => {
     lastAnthropicImportUrl = url
-    get().showToast('正在导入，完成后将自动打开…')
     try {
       const result = await ipc.anthropicImportArticle(url)
       if (result.ok) {

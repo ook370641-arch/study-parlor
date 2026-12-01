@@ -599,15 +599,11 @@ export async function downloadImages(
   assetsDir: string
 ): Promise<Map<string, string>> {
   fs.mkdirSync(assetsDir, { recursive: true })
+  const map = new Map<string, string>()
   const usedNames = new Set<string>()
-  const seenUrls = new Set<string>()
-  const uniqueImages = images.filter(({ url }) => {
-    if (!url || seenUrls.has(url)) return false
-    seenUrls.add(url)
-    return true
-  })
 
-  const entries = await mapWithConcurrency(uniqueImages, 5, async ({ url }) => {
+  for (const { url } of images) {
+    if (!url || map.has(url)) continue
     try {
       const res = await httpFetch(url)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -616,14 +612,14 @@ export async function downloadImages(
       usedNames.add(name)
       const dest = path.join(assetsDir, name)
       if (!fs.existsSync(dest)) fs.writeFileSync(dest, buffer)
-      return [url, `./.assets/${name}`] as const
+      map.set(url, `./.assets/${name}`)
     } catch (err) {
       console.error(`[anthropic-scraper] failed to download image ${url}:`, err)
       // Fallback: keep absolute URL
-      return [url, url] as const
+      map.set(url, url)
     }
-  })
-  return new Map(entries)
+  }
+  return map
 }
 
 function rewriteMarkdownImages(markdown: string, urlMap: Map<string, string>): string {
