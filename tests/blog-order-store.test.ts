@@ -6,12 +6,14 @@ vi.mock('@/lib/ipc', () => ({
     getState: vi.fn(),
     anthropicCollectionReorder: vi.fn(),
     anthropicImportArticle: vi.fn(),
+    anthropicCancelImport: vi.fn(),
   },
 }))
 vi.mock('@/lib/paintings', () => ({ manifest: [], pickRandom: vi.fn(() => null) }))
 
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
+import { deriveBlogMineGroups } from '@/lib/blog-groups'
 import type { BlogCollectionFile, BlogReorderRequest } from '@shared/index'
 
 const previous: BlogCollectionFile = {
@@ -81,6 +83,68 @@ describe('blog reorder store action', () => {
     await useStore.getState().importAnthropicArticle('a')
 
     expect(useStore.getState().blogCollection).toEqual(serverCollection)
+    expect(useStore.getState().anthropicBlogCache.articles[0].importing).toBe(false)
+  })
+
+  it('导入开始立即进入已保存，失败后移除临时占位', async () => {
+    const emptyCollection: BlogCollectionFile = {
+      ...previous,
+      order: { groups: ['saved', 'read', 'favorite'], saved: [], read: [], favorite: [] },
+    }
+    useStore.setState({
+      blogCollection: emptyCollection,
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [{ url: 'a', title: 'A', summary: null, publishedAt: null, imageUrl: null, isSaved: false }],
+        loading: false,
+        error: null,
+      },
+    })
+    let finishImport!: (result: { ok: false; message: string }) => void
+    vi.mocked(ipc.anthropicImportArticle).mockImplementation(() => new Promise(resolve => {
+      finishImport = resolve
+    }))
+
+    const pending = useStore.getState().importAnthropicArticle('a')
+    const during = useStore.getState().anthropicBlogCache.articles[0]
+    const savedDuring = deriveBlogMineGroups(
+      useStore.getState().anthropicBlogCache.articles,
+      useStore.getState().blogCollection
+    ).saved.map(article => article.url)
+    finishImport({ ok: false, message: '请求超时' })
+    await pending
+
+    expect(during.importing).toBe(true)
+    expect(savedDuring).toEqual(['a'])
+    expect(useStore.getState().anthropicBlogCache.articles[0].importing).toBe(false)
+    expect(deriveBlogMineGroups(
+      useStore.getState().anthropicBlogCache.articles,
+      useStore.getState().blogCollection
+    ).saved).toEqual([])
+  })
+
+  it('取消导入立即清除已保存中的临时占位', async () => {
+    const emptyCollection: BlogCollectionFile = {
+      ...previous,
+      order: { groups: ['saved', 'read', 'favorite'], saved: [], read: [], favorite: [] },
+    }
+    useStore.setState({
+      blogCollection: emptyCollection,
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [{ url: 'a', title: 'A', summary: null, publishedAt: null, imageUrl: null, isSaved: false, importing: true }],
+        loading: false,
+        error: null,
+      },
+    })
+
+    await useStore.getState().cancelAnthropicImport('a')
+
+    expect(useStore.getState().anthropicBlogCache.articles[0].importing).toBe(false)
+    expect(deriveBlogMineGroups(
+      useStore.getState().anthropicBlogCache.articles,
+      useStore.getState().blogCollection
+    ).saved).toEqual([])
   })
 
   it('集合尚未载入 order 时按当前文章派生后再排序', async () => {

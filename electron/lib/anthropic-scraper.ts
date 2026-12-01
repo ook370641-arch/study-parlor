@@ -513,18 +513,8 @@ async function extractArticle(
     waitForSelector: source.contentSelectors?.[0] ?? 'main, article, [role="main"]',
   })
 
-  const pageImages = await runScriptInScraperWindow<
-    { url: string | null; alt: string }[]
-  >(
-    `Array.from(document.querySelectorAll('d-article img, article img, main img')).map((img) => ({
-      url: img.getAttribute('src') || img.getAttribute('data-src'),
-      alt: img.getAttribute('alt') || ''
-    })).filter((img) => img.url)`,
-    { url, timeoutMs: 30000 }
-  )
-
   const imageMap = new Map<string, { url: string; alt: string }>()
-  for (const img of [...result.images, ...pageImages]) {
+  for (const img of result.images) {
     if (!img.url || img.url.includes('data:image')) continue
     const absolute = new URL(img.url, url).toString()
     imageMap.set(absolute, { url: absolute, alt: img.alt })

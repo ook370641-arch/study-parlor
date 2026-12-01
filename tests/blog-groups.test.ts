@@ -103,6 +103,20 @@ describe('reconcileBlogOrder', () => {
     expect(order.saved).toEqual(['new', 'old'])
     expect(order.favorite).toEqual(['manual', 'recommended'])
   })
+
+  it('导入中的未保存文章实时进入已保存分组', () => {
+    const pending: AnthropicArticleMeta = {
+      url: 'pending', title: 'Pending', summary: null, publishedAt: '2026-03-01', imageUrl: null,
+      isSaved: false, importing: true,
+    }
+    const nextArticles = [pending, ...articles]
+    const order = reconcileBlogOrder(collection, nextArticles)
+
+    expect(order.saved).toEqual(['pending', 'saved'])
+    const pendingGroup = deriveBlogMineGroups(nextArticles, { ...collection, order }).saved[0]
+    expect(pendingGroup).toMatchObject({ url: 'pending', importing: true })
+    expect(pendingGroup.filePath).toBeUndefined()
+  })
 })
 
 describe('deriveBlogMineGroups', () => {

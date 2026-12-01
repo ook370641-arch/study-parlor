@@ -5,7 +5,7 @@ import { ipc } from '@/lib/ipc'
 import { ANTHROPIC_SOURCES, LEGACY_SECTION_META, sectionOf } from '@/lib/anthropic-sections'
 import { findBatchForUrl } from '@/lib/blog-rec-lookup'
 import { coverImageUrl } from '@/lib/anthropic-articles'
-import { BlogDeleteButton, BookIcon, BookmarkIcon } from './blog-icons'
+import { BlogDeleteButton, BookIcon, BookmarkIcon, ImportSpinner } from './blog-icons'
 import type { AnthropicArticleMeta, BriefingTheme } from '@shared/index'
 import { BlogPinButton } from './BlogPinButton'
 
@@ -31,25 +31,6 @@ function isRecent(iso: string | null | undefined) {
   return date >= cutoff && date <= now
 }
 
-// Extracted outside component to avoid re-creating on every render
-function ImportSpinner() {
-  return (
-    <svg
-      className="inline-flex ml-1.5 animate-spin align-middle"
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      style={{ opacity: 0.8 }}
-    >
-      <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
-      <path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, theme = 'academic', onRequestDelete, showUnimport, inCollection, onToggleCollection, isRead, onToggleRead, onOpenArticle }: Props) {
   const isAcademic = theme !== 'newspaper'
   const importArticle = useStore((s) => s.importAnthropicArticle)
@@ -58,7 +39,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
   const openConstitutionReport = useStore((s) => s.openConstitutionReport)
   const openRecommendView = useStore((s) => s.openRecommendView)
   const recBatch = useStore((s) => findBatchForUrl(s.blogCollection.history, article.url))
-  const [importing, setImporting] = useState(false)
+  const importing = !!article.importing
 
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
@@ -71,18 +52,12 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
   const handleClick = useCallback(async () => {
     if (importing) {
       // Clicking during import cancels it（按 url 定向取消，不影响其他并行导入）
-      cancelImport(article.url)
-      setImporting(false)
+      await cancelImport(article.url)
       return
     }
     if (onOpenArticle) {
       if (!article.local && !(article.isSaved && article.filePath)) {
-        setImporting(true)
-        try {
-          await onOpenArticle(article)
-        } finally {
-          setImporting(false)
-        }
+        await onOpenArticle(article)
         return
       }
       onOpenArticle(article)
@@ -119,12 +94,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
       }
     }
 
-    setImporting(true)
-    try {
-      await importArticle(article.url)
-    } finally {
-      setImporting(false)
-    }
+    await importArticle(article.url)
   }, [importing, article, onOpenArticle, cancelImport, importArticle, openReader, openConstitutionReport])
 
   // --- Theme-dependent classes ---
@@ -230,7 +200,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             style={{ fontSize: 'var(--briefing-list-title-size)' }}
           >
             {article.title}
-            {importing && <ImportSpinner />}
+            {importing && <ImportSpinner className="ml-1.5" />}
           </h3>
           <div className="mt-1 flex items-center gap-1 whitespace-nowrap">
             {importing && (

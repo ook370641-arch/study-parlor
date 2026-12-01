@@ -81,6 +81,21 @@ describe('BlogWall', () => {
     expect(screen.getAllByTestId('blog-wall-card-constitution')).toHaveLength(1)
   })
 
+  it('导入中的墙卡片显示橙色脉冲、shimmer 和导入中文案', () => {
+    const current = wallProps()
+    const pending: AnthropicArticleMeta = {
+      ...saved, url: 'pending', isSaved: false, filePath: undefined, importing: true,
+    }
+    current.articles = [pending]
+    current.groups = { saved: [pending], read: [], favorite: [] }
+    render(<BlogWall {...current} />)
+
+    const card = screen.getByTestId('blog-wall-card-pending')
+    expect(card.style.animation).toBe('borderPulse 1s ease-in-out infinite')
+    expect(screen.getByTestId('blog-wall-import-shimmer-pending')).toBeInTheDocument()
+    expect(screen.getByText('导入中…')).toBeInTheDocument()
+  })
+
 
   it('全部视图渲染封面、日期顺序和已导入标记，不渲染拖拽手柄', () => {
     const current = wallProps()

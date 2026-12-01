@@ -220,6 +220,9 @@ describe('anthropic integration', () => {
     expect(httpUrls).not.toContain('https://www.anthropic.com/sitemap.xml')
     const scripts = vi.mocked(runScriptInScraperWindow).mock.calls.map((c) => c[0])
     expect(scripts.some((s) => String(s).includes('a[href^="/engineering/"]'))).toBe(false)
+    const articleNavigations = vi.mocked(runScriptInScraperWindow).mock.calls
+      .filter(([, opts]) => opts.url === TEST_URL)
+    expect(articleNavigations).toHaveLength(1)
   })
 
   it('importArticle 接受 listingMeta 参数覆盖 section（不经 discover 查表）', async () => {

@@ -14,6 +14,7 @@ import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { useStore } from '@/store'
 import { blogPinKey } from '@/lib/blog-groups'
+import { ImportSpinner } from './blog-icons'
 
 interface Props {
   articles: AnthropicArticleMeta[]
@@ -36,14 +37,17 @@ const LABELS: Record<BlogMineGroup, string> = { saved: '已保存', read: '已�
 const ARTICLE_MIME = 'application/x-blog-article'
 const GROUP_MIME = 'application/x-blog-group'
 
-function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false, originGroup }: {
+function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false, originGroup, theme = 'academic' }: {
   article: AnthropicArticleMeta
   group?: BlogMineGroup
   onOpenArticle: (article: AnthropicArticleMeta) => void
   onReorder: (request: BlogReorderRequest) => void
   pinnedView?: boolean
   originGroup?: BlogMineGroup
+  theme?: BriefingTheme
 }) {
+  const isAcademic = theme !== 'newspaper'
+  const importing = !!article.importing
   const section = article.local === 'constitution'
     ? null
     : ANTHROPIC_SOURCES.find(item => item.key === sectionOf(article)) ?? LEGACY_SECTION_META[sectionOf(article)]
@@ -74,8 +78,29 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
       onOpen={() => onOpenArticle(article)}
       onDragOver={pinnedView ? undefined : event => { if (group && event.dataTransfer.types.includes(ARTICLE_MIME)) event.preventDefault() }}
       onDrop={pinnedView ? undefined : dropArticle}
-      style={{ background: `linear-gradient(135deg, ${color}88, ${color}22 58%, #1a120d)` }}
-      topLeft={pinnedView && originGroup ? (
+      className={importing ? `border-l-[3px] ${isAcademic ? 'border-l-ember' : 'border-l-[#1a1a1a]'}` : ''}
+      style={{
+        background: `linear-gradient(135deg, ${color}88, ${color}22 58%, #1a120d)`,
+        ...(importing ? { animation: `borderPulse${isAcademic ? '' : 'Newspaper'} 1s ease-in-out infinite` } : {}),
+      }}
+      topLeft={importing ? (
+        <>
+          <div
+            data-testid={`blog-wall-import-shimmer-${article.url}`}
+            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px]"
+            style={{
+              background: isAcademic
+                ? 'linear-gradient(90deg, transparent, #d97757, transparent)'
+                : 'linear-gradient(90deg, transparent, #1a1a1a, transparent)',
+              width: '60%',
+              animation: 'shimmer 1.2s ease-in-out infinite',
+            }}
+          />
+          <span className={`absolute left-2 top-2 z-20 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] ${isAcademic ? 'text-ember' : 'text-[#f0e2c8]'}`}>
+            <ImportSpinner size={12} />导入中…
+          </span>
+        </>
+      ) : pinnedView && originGroup ? (
         <span className="absolute left-2 top-2 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/80">{LABELS[originGroup]}</span>
       ) : group ? (
         <span
@@ -126,7 +151,7 @@ export function BlogWall({
     <AlbumGrid testId={group ? `blog-wall-${group}-order` : undefined} order={group ? items.map(article => article.url).join(',') : undefined}>
       {items.map(article => {
         const originGroup = pinnedView ? order.groups.find(candidate => groups[candidate].some(item => item.url === article.url)) : undefined
-        const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} originGroup={originGroup} />
+        const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} originGroup={originGroup} theme={theme} />
         return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}>{card}</PinnedBlogArticleDnd> : card
       })}
     </AlbumGrid>

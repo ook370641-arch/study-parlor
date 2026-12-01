@@ -1738,6 +1738,22 @@ export const useStore = create<AppStore>((set, get) => ({
 
   importAnthropicArticle: async (url) => {
     lastAnthropicImportUrl = url
+    const clearImporting = () => set(s => ({
+      anthropicBlogCache: {
+        ...s.anthropicBlogCache,
+        articles: s.anthropicBlogCache.articles.map(article =>
+          article.url === url ? { ...article, importing: false } : article
+        ),
+      },
+    }))
+    set(s => ({
+      anthropicBlogCache: {
+        ...s.anthropicBlogCache,
+        articles: s.anthropicBlogCache.articles.map(article =>
+          article.url === url ? { ...article, importing: true } : article
+        ),
+      },
+    }))
     try {
       const result = await ipc.anthropicImportArticle(url)
       if (result.ok) {
@@ -1746,7 +1762,7 @@ export const useStore = create<AppStore>((set, get) => ({
           anthropicBlogCache: {
             ...s.anthropicBlogCache,
             articles: s.anthropicBlogCache.articles.map((a) =>
-              a.url === url ? { ...a, isSaved: true, filePath: result.filePath } : a
+              a.url === url ? { ...a, isSaved: true, filePath: result.filePath, importing: false } : a
             ),
           },
           blogCollection: result.collection,
@@ -1756,16 +1772,26 @@ export const useStore = create<AppStore>((set, get) => ({
         if (openReader) void ipc.patchState({ lastAnthropicReaderFile: result.filePath } as Partial<StateJson>)
         get().showToast(result.wasAlreadySaved ? '文章已保存' : '导入成功')
       } else {
+        clearImporting()
         get().showToast(result.message || '导入失败')
       }
     } catch (err: any) {
+      clearImporting()
       get().showToast(err.message || '导入失败')
     }
   },
 
   cancelAnthropicImport: async (url) => {
     await ipc.anthropicCancelImport(url)
-    set(s => ({ anthropicBlogCache: { ...s.anthropicBlogCache, loading: false } }))
+    set(s => ({
+      anthropicBlogCache: {
+        ...s.anthropicBlogCache,
+        loading: false,
+        articles: s.anthropicBlogCache.articles.map(article =>
+          article.url === url ? { ...article, importing: false } : article
+        ),
+      },
+    }))
   },
 
   openAnthropicReader: async (filePath) => {

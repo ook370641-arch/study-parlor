@@ -97,11 +97,10 @@ describe('AnthropicBlogPanel', () => {
   })
 
   it('列表文章导入等待期间显示原有橙色脉冲和导入中文案', async () => {
-    let finishImport!: () => void
-    const importArticle = vi.fn(() => new Promise<void>(resolve => {
+    let finishImport!: (result: { ok: false; code: 'network-error'; message: string }) => void
+    vi.mocked(ipc.anthropicImportArticle).mockImplementation(() => new Promise(resolve => {
       finishImport = resolve
     }))
-    useStore.setState({ importAnthropicArticle: importArticle } as any)
     render(<AnthropicBlogPanel theme="academic" />)
 
     fireEvent.click(screen.getByTestId('list-view-all'))
@@ -109,13 +108,22 @@ describe('AnthropicBlogPanel', () => {
       .find(candidate => !candidate.querySelector('[data-testid="anthropic-constitution-pill"]'))!
     fireEvent.click(row)
 
-    const showedImporting = screen.queryByText('导入中…') !== null
+    const showedImporting = screen.queryAllByText('导入中…').length > 0
     const animation = row.style.animation
-    finishImport()
-    await waitFor(() => expect(screen.queryByText('导入中…')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('list-view-mine'))
+    const savedSection = screen.getByTestId('blog-collection-section')
+    const pendingSavedVisible = within(savedSection).queryAllByTestId('anthropic-article-row')
+      .some(candidate => candidate.textContent?.includes('Old Article'))
+    fireEvent.click(screen.getByTestId('wall-view-mine'))
+    const pendingWallCard = screen.queryByTestId('blog-wall-card-old-1')
+    const wallAnimation = pendingWallCard?.style.animation
+    finishImport({ ok: false, code: 'network-error', message: '测试结束' })
+    await waitFor(() => expect(screen.queryAllByText('导入中…')).toHaveLength(0))
 
     expect(showedImporting).toBe(true)
     expect(animation).toBe('borderPulse 1s ease-in-out infinite')
+    expect(pendingSavedVisible).toBe(true)
+    expect(wallAnimation).toBe('borderPulse 1s ease-in-out infinite')
   })
 
   it('我的三组同屏，来源筛选同时过滤已保存、已读和收藏', () => {

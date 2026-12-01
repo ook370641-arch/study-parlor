@@ -63,7 +63,7 @@ export function reconcileBlogOrder(
   const read = (collection.read ?? []).map(entry => entry.sourceUrl)
   const marked = new Set([...favorite, ...read])
   const saved = articles
-    .filter(article => article.isSaved && article.filePath && !marked.has(article.url))
+    .filter(article => (article.importing || (article.isSaved && article.filePath)) && !marked.has(article.url))
     .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
     .map(article => article.url)
 

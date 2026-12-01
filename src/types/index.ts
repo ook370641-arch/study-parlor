@@ -54,6 +54,8 @@ export type AnthropicArticleMeta = {
   imageUrl: string | null
   isSaved?: boolean
   filePath?: string
+  /** 渲染进程临时导入态：进入已保存占位并驱动列表/墙动画，不代表文件已写入 */
+  importing?: boolean
   /** 本地内置条目（非网络抓取），如 'constitution' 宪法可视化报告 */
   local?: 'constitution'
   /** 栏目标识；旧缓存/旧数据缺失时视为 'engineering'（见 sectionOf/sectionForUrl 回退） */

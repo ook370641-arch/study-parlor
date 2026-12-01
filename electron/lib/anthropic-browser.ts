@@ -93,6 +93,7 @@ async function runScriptNow<T>(
       }
       try {
         wc.removeAllListeners('did-finish-load')
+        wc.removeAllListeners('dom-ready')
         wc.removeAllListeners('did-fail-load')
         wc.removeAllListeners('did-navigate')
       } catch {}
@@ -136,7 +137,10 @@ async function runScriptNow<T>(
       }
     })
 
+    let extractionStarted = false
     async function runOnLoad() {
+      if (settled || extractionStarted) return
+      extractionStarted = true
       try {
         if (opts.waitForSelector) {
           await wc.executeJavaScript(
@@ -165,6 +169,10 @@ async function runScriptNow<T>(
         fail(err instanceof Error ? err : new Error(String(err)))
       }
     }
+
+    wc.once('dom-ready', () => {
+      runOnLoad().catch(fail)
+    })
 
     wc.once('did-finish-load', () => {
       runOnLoad().catch(fail)

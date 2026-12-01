@@ -34,7 +34,7 @@ interface Props {
 function articlesForFilter(articles: AnthropicArticleMeta[], filter: BlogViewFilter): AnthropicArticleMeta[] {
   return articles.filter(article => {
     if (article.local) return filter.view === 'all' && filter.source === 'all'
-    if (filter.view === 'mine' && !article.isSaved) return false
+    if (filter.view === 'mine' && !article.isSaved && !article.importing) return false
     return filter.source === 'all' || filterGroupOf(article) === filter.source
   })
 }
@@ -251,6 +251,11 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   }
 
   const openOrImportArticle = useCallback(async (article: AnthropicArticleMeta) => {
+    const current = useStore.getState().anthropicBlogCache.articles.find(candidate => candidate.url === article.url)
+    if (current?.importing) {
+      await useStore.getState().cancelAnthropicImport(article.url)
+      return
+    }
     // 对照模式：已保存文章改为在右侧对照槽打开（主区正文不变）。
     // 路由必须可见：强制展开导读面板 + toast，否则面板折叠时点了像没反应（2026-09-23 根因）
     if (readerFilePath && useStore.getState().articlePanelMode.anthropic === 'companion' && article.isSaved && article.filePath) {

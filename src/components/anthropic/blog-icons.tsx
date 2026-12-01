@@ -56,6 +56,17 @@ export function RefreshIcon({ size = 14, className }: BlogIconProps) {
   )
 }
 
+export function ImportSpinner({ size = 14, className = '' }: BlogIconProps) {
+  return (
+    <svg className={`inline-flex animate-spin align-middle ${className}`}
+      width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" style={{ opacity: 0.8 }}>
+      <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+      <path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function TrashIcon({ size = 14, className }: BlogIconProps) {
   return (
     <svg data-testid="blog-icon-trash" width={size} height={size} viewBox="0 0 24 24"

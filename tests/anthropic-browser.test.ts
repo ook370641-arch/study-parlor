@@ -29,6 +29,7 @@ describe('anthropic browser navigation', () => {
   afterEach(async () => {
     await closeScraperWindow()
     vi.clearAllMocks()
+    vi.useRealTimers()
   })
 
   it('统计子框架被 CSP 拦截时仍提取主页面', async () => {
@@ -51,5 +52,20 @@ describe('anthropic browser navigation', () => {
     await expect(runScriptInScraperWindow('window.result', {
       url: 'https://www.anthropic.com/engineering',
     })).rejects.toThrow('Load failed: ERR_NAME_NOT_RESOLVED')
+  })
+
+  it('DOM ready 后即可提取，不等待完整 did-finish-load', async () => {
+    vi.useFakeTimers()
+    webContents.loadURL = vi.fn(async () => {
+      webContents.emit('dom-ready')
+    })
+
+    const pending = runScriptInScraperWindow('window.result', {
+      url: 'https://claude.com/resources/articles/building-always-on-agents',
+      waitForSelector: 'main',
+    }).then(value => ({ value }), error => ({ error }))
+    await vi.runAllTimersAsync()
+
+    expect(await pending).toEqual({ value: { title: 'Loaded' } })
   })
 })

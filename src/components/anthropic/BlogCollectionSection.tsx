@@ -138,8 +138,8 @@ export function BlogCollectionSection({
       : ANTHROPIC_SOURCES.find(item => item.key === sectionKey) ?? LEGACY_SECTION_META[sectionKey] ?? null
     if (group === 'saved') {
       card = <AnthropicArticleRow article={article} theme={theme} showUnimport inCollection={false}
-        onToggleCollection={() => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })}
-        isRead={false} onToggleRead={() => void toggleBlogRead({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })}
+        onToggleCollection={article.importing ? undefined : () => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })}
+        isRead={false} onToggleRead={article.importing ? undefined : () => void toggleBlogRead({ sourceUrl: article.url, filePath: article.filePath!, title: article.title })}
         onOpenArticle={onOpenArticle} onRequestDelete={target => onRequestDelete({ kind: 'mine', article: target })} />
     } else if (group === 'read') {
       const entry = collection.read.find(item => item.sourceUrl === article.url)
