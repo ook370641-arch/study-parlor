@@ -44,6 +44,13 @@ describe('ANTHROPIC_SOURCES config', () => {
     }
   })
 
+  it('Product 使用与 Engineering 明确不同的灰玫色签', () => {
+    const product = MAIN_SOURCES.find((s) => s.key === 'product')!
+    const engineering = MAIN_SOURCES.find((s) => s.key === 'engineering')!
+    expect(engineering.color).toBe('#d97757')
+    expect(product.color).toBe('#a86f83')
+  })
+
   it('各源 indexUrl 匹配其 linkPrefix（主站/product 各自域名）', () => {
     for (const s of MAIN_SOURCES) {
       if (!s.linkPrefix) continue

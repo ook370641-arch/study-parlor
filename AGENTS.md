@@ -204,7 +204,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 ### Anthropic 博客阅读
 
-- 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。导读章节 hover 的 `activeChunkIndex` 更新只改变边框，不重新渲染或解析各章 Markdown 正文。
+- 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。博客正文不随鼠标悬浮或导读章节联动显示橙色选中态。
 
 ### 写作功能 (`electron/lib/writing-tree.ts`, `electron/lib/writing-catalog.ts`, `electron/lib/writing-assistant/`)
 
@@ -257,7 +257,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 全局置顶（2026-11-26）
 
 - 学习主题、文章／仓库的具体 MD／HTML 文件、笔记显示项（普通单篇／书籍书组）、博客文章、书籍均支持置顶。学习分组、session、写作目录、博客分组、书籍章节和内置宪法报告不参与；书籍没有独立专辑墙，不为此新建。
-- 第二列与已有专辑／列表墙共享 `<学习库>/.pins.json`：独立「置顶」区先于普通分组，条目不重复并保留原分组标识；普通区沿用 `writingOrder`、博客 `order`、`booksOrder`，置顶区顺序单独保存。搜索与筛选先过滤再拆分，后台刷新和归档不清理休眠 pin。共享 `PinnedSection` 在所有来源统一为中性图钉、标题、数量和底部分隔线，不使用橙色外框或整片染色。
+- 第二列与已有专辑／列表墙共享 `<学习库>/.pins.json`：独立「置顶」区先于普通分组，条目不重复并保留原分组标识，博客置顶卡不重复显示来源组标签；普通区沿用 `writingOrder`、博客 `order`、`booksOrder`，置顶区顺序单独保存。搜索与筛选先过滤再拆分，后台刷新和归档不清理休眠 pin。共享 `PinnedSection` 在所有来源统一为中性图钉、标题、数量和底部分隔线，不使用橙色外框或整片染色。
 - 文章／仓库第二列重命名与删除收进「⋯」；笔记第二列与书籍删除走右键菜单，笔记专辑墙卡片提供置顶与删除。卡片操作按钮只在 hover / `focus-within` 显示，博客详情「⋯」同样，菜单打开后外点或 Esc 关闭。
 - 学习主题与写作路径重命名会迁移 pin，删除成功清理对应 pin；博客 Engineering／Research slug 归一为同一 pin key。设计现状与验收矩阵见 `docs/superpowers/specs/2026-11-24-content-pinning-across-sources-design.md`。
 

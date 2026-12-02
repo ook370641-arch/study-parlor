@@ -13,9 +13,6 @@ interface Props {
   fileName: string
   theme?: 'academic' | 'newspaper'
   terms?: TermDef[]
-  activeChunkIndex?: number | null
-  onChunkEnter?: (index: number) => void
-  onChunkLeave?: () => void
   onChunkClick?: (index: number) => void
 }
 
@@ -74,7 +71,7 @@ function useDeferredGuideView(chunks: ArticleAssistantChunk[], terms: TermDef[] 
   return { containerRef, applied }
 }
 
-export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chunks, fileName, theme = 'academic', terms, activeChunkIndex, onChunkEnter, onChunkLeave, onChunkClick }: Props) {
+export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chunks, fileName, theme = 'academic', terms, onChunkClick }: Props) {
   const { containerRef, applied } = useDeferredGuideView(chunks, terms)
   const articleChunks = useMemo(() => splitArticleIntoChunks(content, applied.chunks.map((c) => c.heading)), [content, applied.chunks])
   const isAcademic = theme !== 'newspaper'
@@ -95,21 +92,12 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
         // guideIndex maps to guide.chunks[N]: 引言(无标题)不参与同步，❧1↔§0, ❧2↔§1, ...
         const guideIndex = hasHeading ? headingIndex : -1
         if (hasHeading) headingIndex++
-        const isActive = activeChunkIndex === guideIndex
-        // 拖动划选中（e.buttons!==0）不做 hover 同步：enter/leave 会写 store 触发
-        // 正文经 memo 隔离；拖动时仍跳过无意义的 hover 状态更新。
-        const dragging = (e: React.MouseEvent) => e.buttons !== 0
-        // 静止态不画竖线（用户反馈：灰色竖线像批注区隔，破坏阅读）；hover/激活时才亮琥珀线，
-        // border 宽度不变仅换色，无布局抖动
-        const borderColor = isActive ? 'border-ember' : 'border-transparent'
         return (
           <section
             key={i}
             data-testid="article-body-chunk"
             data-chunk-index={hasHeading ? guideIndex : undefined}
-            className={`rounded-r-lg border-l-4 pl-4 py-2 transition-colors ${borderColor} ${isActive ? 'bg-ember/5' : ''}`}
-            onMouseEnter={(e) => !dragging(e) && hasHeading && onChunkEnter?.(guideIndex)}
-            onMouseLeave={(e) => !dragging(e) && onChunkLeave?.()}
+            className="rounded-r-lg border-l-4 border-transparent pl-4 py-2"
           >
             {chunk.heading && (
               <div
@@ -143,6 +131,5 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
   prev.chunks === next.chunks &&
   prev.fileName === next.fileName &&
   prev.theme === next.theme &&
-  prev.terms === next.terms &&
-  prev.activeChunkIndex === next.activeChunkIndex
+  prev.terms === next.terms
 )

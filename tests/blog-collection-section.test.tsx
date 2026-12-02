@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const mockIpc = vi.hoisted(() => ({ readMd: vi.fn() }))
 vi.mock('@/lib/ipc', () => ({ ipc: mockIpc }))
@@ -281,13 +281,16 @@ describe('BlogCollectionSection', () => {
     expect(list).toHaveAttribute('data-order', 'saved')
   })
 
-  it('lifts pinned articles across saved/read/favorite groups', () => {
+  it('置顶卡保留原分组身份但不重复显示来源组标签', () => {
     const current = props()
     current.groups = { saved: [savedArticle], read: [readArticle], favorite: [favoriteArticle] }
-    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite') })
+    let contentPins = toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite')
+    contentPins = toggleContentPin(contentPins, 'blogArticles', 'saved')
+    useStore.setState({ contentPins })
     render(<BlogCollectionSection {...current} />)
     const section = screen.getByTestId('pinned-section-blogArticles')
-    expect(section).toHaveTextContent('收藏')
+    expect(within(section).queryByText('收藏')).not.toBeInTheDocument()
+    expect(within(section).queryByText('已保存')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('blog-favorite-card-favorite')).toHaveLength(1)
     expect(screen.getByTestId('pin-blog-read-read')).toBeInTheDocument()
   })

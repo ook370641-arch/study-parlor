@@ -37,13 +37,12 @@ const LABELS: Record<BlogMineGroup, string> = { saved: '已保存', read: '已�
 const ARTICLE_MIME = 'application/x-blog-article'
 const GROUP_MIME = 'application/x-blog-group'
 
-function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false, originGroup, theme = 'academic' }: {
+function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false, theme = 'academic' }: {
   article: AnthropicArticleMeta
   group?: BlogMineGroup
   onOpenArticle: (article: AnthropicArticleMeta) => void
   onReorder: (request: BlogReorderRequest) => void
   pinnedView?: boolean
-  originGroup?: BlogMineGroup
   theme?: BriefingTheme
 }) {
   const isAcademic = theme !== 'newspaper'
@@ -100,8 +99,6 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
             <ImportSpinner size={12} />导入中…
           </span>
         </>
-      ) : pinnedView && originGroup ? (
-        <span className="absolute left-2 top-2 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/80">{LABELS[originGroup]}</span>
       ) : group ? (
         <span
           data-testid={`blog-wall-article-handle-${article.url}`}
@@ -150,8 +147,7 @@ export function BlogWall({
   const grid = (items: AnthropicArticleMeta[], group?: BlogMineGroup, pinnedView = false) => (
     <AlbumGrid testId={group ? `blog-wall-${group}-order` : undefined} order={group ? items.map(article => article.url).join(',') : undefined}>
       {items.map(article => {
-        const originGroup = pinnedView ? order.groups.find(candidate => groups[candidate].some(item => item.url === article.url)) : undefined
-        const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} originGroup={originGroup} theme={theme} />
+        const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} theme={theme} />
         return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}>{card}</PinnedBlogArticleDnd> : card
       })}
     </AlbumGrid>

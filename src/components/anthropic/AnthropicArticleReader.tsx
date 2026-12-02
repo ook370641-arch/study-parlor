@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { AnthropicErrorMessage } from './AnthropicErrorMessage'
@@ -88,8 +88,6 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
   const [creatingNote, setCreatingNote] = useState(false)
   const articleBodyRef = useRef<HTMLElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const activeChunkIndex = useStore((s) => s.assistantSession?.activeChunkIndex ?? null)
-  const setAssistantActiveChunk = useStore((s) => s.setAssistantActiveChunk)
   const setAnthropicReaderContent = useStore((s) => s.setAnthropicReaderContent)
   const fontSize = useStore((s) => s.briefingFontSize)
   const increaseFontSize = useStore((s) => s.increaseBriefingFontSize)
@@ -160,9 +158,6 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
       })
     }
   }, [filePath, loading, frontmatter, sourceBody, setAnthropicReaderContent])
-
-  const handleChunkEnter = useCallback((i: number) => setAssistantActiveChunk(i), [setAssistantActiveChunk])
-  const handleChunkLeave = useCallback(() => setAssistantActiveChunk(null), [setAssistantActiveChunk])
 
   const themeClasses = isAcademic
     ? {
@@ -385,9 +380,6 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                     fileName={frontmatter.title ?? 'article.md'}
                     theme={theme}
                     terms={terms}
-                    activeChunkIndex={activeChunkIndex}
-                    onChunkEnter={handleChunkEnter}
-                    onChunkLeave={handleChunkLeave}
                   />
                 </article>
                 {body && (

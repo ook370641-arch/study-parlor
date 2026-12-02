@@ -62,13 +62,17 @@ describe('BlogWall', () => {
     useStore.setState({ contentPins: createEmptyContentPins() })
   })
 
-  it('lifts pinned articles across mine groups and reveals card pin on hover/focus', () => {
+  it('置顶墙卡不重复显示来源组标签，pin 仍在 hover/focus 时显示', () => {
     const current = wallProps()
     current.filter = { view: 'mine', source: 'all' }
-    useStore.setState({ contentPins: toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite') })
+    let contentPins = toggleContentPin(createEmptyContentPins(), 'blogArticles', 'favorite')
+    contentPins = toggleContentPin(contentPins, 'blogArticles', 'saved')
+    useStore.setState({ contentPins })
     render(<BlogWall {...current} />)
     const section = screen.getByTestId('pinned-section-blogArticles')
     expect(within(section).getByTestId('blog-wall-card-favorite')).toBeInTheDocument()
+    expect(within(section).queryByText('收藏')).not.toBeInTheDocument()
+    expect(within(section).queryByText('已保存')).not.toBeInTheDocument()
     expect(screen.queryByTestId('blog-wall-favorite-order')).not.toBeInTheDocument()
     expect(screen.getByTestId('pin-blog-wall-favorite')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
   })

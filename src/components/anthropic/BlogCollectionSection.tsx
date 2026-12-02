@@ -192,7 +192,6 @@ export function BlogCollectionSection({
         <div className="space-y-1.5">{pinnedArticles.map(article => {
           const group = groupOf(article)
           return <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={pinnedArticles}>
-            <div className="mb-1 px-2 text-[0.65em] opacity-45">{LABELS[group]}</div>
             {renderCard(group, article, true)}
           </PinnedBlogArticleDnd>
         })}</div>

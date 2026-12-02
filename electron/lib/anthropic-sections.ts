@@ -51,7 +51,7 @@ export const ANTHROPIC_SOURCES: AnthropicSource[] = [
     contentSelectors: ['d-article'],
   },
   {
-    key: 'product', label: 'Product', color: '#c2613e',
+    key: 'product', label: 'Product', color: '#a86f83',
     discover: 'sitemap',
     indexUrl: 'https://claude.com/resources/articles',
     sitemapUrl: 'https://claude.com/sitemap.xml',

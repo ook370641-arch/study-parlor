@@ -89,21 +89,22 @@ describe('ArticleBodyChunks', () => {
     expect(screen.getAllByTestId('article-chunk-plaque')).toHaveLength(2)
   })
 
-  it('active chunk 切换只更新章节边框，不重新渲染 Markdown 正文', () => {
+  it('正文不响应旧的 hover 联动输入，也不显示橙色选中态', () => {
     const content = '## Intro\n\nHello.\n\n## Details\n\nWorld.'
     const chunks = [{ heading: 'Intro', summary: '', terms: [] }, { heading: 'Details', summary: '', terms: [] }]
+    const onChunkEnter = vi.fn()
+    const legacyHoverProps = { activeChunkIndex: 0, onChunkEnter } as any
     markdownRenderSpy.mockClear()
-    const { rerender } = render(
-      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={null} />
+    render(
+      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" {...legacyHoverProps} />
     )
     expect(markdownRenderSpy).toHaveBeenCalledTimes(2)
 
-    rerender(
-      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={0} />
-    )
-    rerender(
-      <ArticleBodyChunks content={content} chunks={chunks} fileName="x.md" activeChunkIndex={1} />
-    )
+    const sections = screen.getAllByTestId('article-body-chunk')
+    fireEvent.mouseEnter(sections[0])
+    expect(onChunkEnter).not.toHaveBeenCalled()
+    expect(sections[0]).not.toHaveClass('border-ember')
+    expect(sections[0]).not.toHaveClass('bg-ember/5')
 
     expect(markdownRenderSpy).toHaveBeenCalledTimes(2)
   })
