@@ -29,7 +29,7 @@ import type { DemoNote, DemoNoteOverrides } from '@/lib/demo-notes'
 import { pickRandom, paintingPool, preloadPaintings, manifest } from '@/lib/paintings'
 import type { Painting } from '@shared/index'
 import { deriveTitle, migrateCoverNotepad, newNotepadId, stripNotepadClaims } from '@/lib/notepad'
-import { inferBookChapter, noteChapter } from '@/lib/notes-list'
+import { findLinkedArticleNote, inferBookChapter, noteChapter } from '@/lib/notes-list'
 import { restoreArticlePanelMode } from '@/lib/article-panel-mode'
 import { normalizeBriefingSource } from '@/lib/briefing-source'
 import { bookScrollMemoryKey, normalizeBookScrollMemory } from '@/lib/scroll-memory'
@@ -192,7 +192,6 @@ type AppStore = {
   selectBook: (dir: string) => Promise<void>
   generateBookGuide: (dir: string) => Promise<void>
   selectChapter: (chapterPath: string) => Promise<void>
-  syncBookCompanion: (chapterPath: string) => Promise<void>
   importBook: () => Promise<void>
   removeBook: (dir: string) => Promise<void>
   /** 用当前解析器原地重解析旧书（正文档落格式升级）；成功后刷新书架与当前章节 */
@@ -211,7 +210,7 @@ type AppStore = {
   ) => void
   importAnthropicArticle: (url: string) => Promise<void>
   cancelAnthropicImport: (url?: string) => Promise<void>
-  openAnthropicReader: (filePath: string) => Promise<void>
+  openAnthropicReader: (filePath: string, opts?: { restoreCompanion?: boolean }) => Promise<void>
   closeAnthropicReader: () => void
   openConstitutionReport: () => void
   closeConstitutionReport: () => void
@@ -499,6 +498,7 @@ type AppStore = {
   updateWritingBody: (body: string) => void
   saveWritingFile: () => Promise<void>
   setWritingPanelMode: (mode: 'assistant' | 'companion' | 'browser') => void
+  syncWritingCompanion: () => Promise<void>
   selectCompanionFile: (path: string) => Promise<void>
   updateCompanionBody: (body: string) => void
   saveCompanionFile: () => Promise<void>
@@ -550,6 +550,7 @@ type AppStore = {
   writingCompanionPicker: 'anthropic' | 'book' | null
   articleCompanion: { key: string; filePath: string; kind: 'md' | 'html' | 'other'; body: string; readonly: boolean; dirty: boolean; saving: 'idle' | 'saving' | 'saved' | 'error' } | null
   setArticlePanelMode: (source: 'anthropic' | 'book', mode: ArticlePanelMode) => void
+  syncArticleCompanion: (source: 'anthropic' | 'book', mainKey: string | null) => Promise<void>
   toggleBrowserFavorite: (favorite: BrowserFavorite) => void
   removeBrowserFavorite: (url: string) => void
   openWritingCompanionPicker: (source: 'anthropic' | 'book') => void
@@ -1354,6 +1355,10 @@ export const useStore = create<AppStore>((set, get) => ({
     if (htmlFlush && !(await htmlFlush())) return
     // 真实 source 切换 = 离开当前栏目，对照挑选器一并关闭
     set({ briefingSource: source, writingCompanionPicker: null })
+    if (source === 'anthropic' || source === 'book') {
+      const mainKey = source === 'anthropic' ? get().anthropicReaderFilePath : get().activeChapter?.path ?? null
+      await get().syncArticleCompanion(source, mainKey)
+    }
     await ipc.patchState({ briefingSource: source } as Partial<StateJson>)
     if (source === 'writing') void ipc.writingRefreshCatalog() // 摘要唯一生成时机(spec C)
     if (source === 'book') void get().loadBooks()
@@ -1535,23 +1540,9 @@ export const useStore = create<AppStore>((set, get) => ({
       const booksLastChapters = bookDir ? { ...get().booksLastChapters, [bookDir]: chapterPath } : get().booksLastChapters
       set({ booksLastChapter: chapterPath, booksLastChapters })
       void ipc.patchState({ booksLastChapter: chapterPath, booksLastChapters } as Partial<StateJson>)
-      await get().syncBookCompanion(chapterPath)
+      await get().syncArticleCompanion('book', chapterPath)
     } catch (err) {
       if (seq === chapterSelectSeq) get().showToast(err instanceof Error ? err.message : '章节读取失败')
-    }
-  },
-
-  /** 章节切换时让对照槽跟随当前章节：有历史映射则恢复，否则清空旧的书籍对照。 */
-  syncBookCompanion: async (chapterPath) => {
-    if (get().articlePanelMode.book !== 'companion') return
-    const current = get().articleCompanion
-    if (current?.key === chapterPath) return
-    if (current?.dirty) await get().saveArticleCompanion()
-    const mapped = get().articleCompanionMap[chapterPath]
-    if (mapped) {
-      await get().selectArticleCompanion('book', chapterPath, mapped)
-    } else if (current && get().articleCompanion?.key === current.key) {
-      set({ articleCompanion: null })
     }
   },
 
@@ -1771,7 +1762,10 @@ export const useStore = create<AppStore>((set, get) => ({
           ...(openReader ? { anthropicReaderFilePath: result.filePath, anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null, lastAnthropicReaderFile: result.filePath } : {}),
         }))
         // 导入后自动打开也要持久化「最后阅读」(此路径绕过 openAnthropicReader)
-        if (openReader) void ipc.patchState({ lastAnthropicReaderFile: result.filePath } as Partial<StateJson>)
+        if (openReader) {
+          await get().syncArticleCompanion('anthropic', result.filePath)
+          void ipc.patchState({ lastAnthropicReaderFile: result.filePath } as Partial<StateJson>)
+        }
         get().showToast(result.wasAlreadySaved ? '文章已保存' : '导入成功')
       } else {
         clearImporting()
@@ -1796,7 +1790,7 @@ export const useStore = create<AppStore>((set, get) => ({
     }))
   },
 
-  openAnthropicReader: async (filePath) => {
+  openAnthropicReader: async (filePath, opts) => {
     const now = new Date().toISOString()
     // 同一篇已加载完的正文不清空：文章列表点行与「恢复上次阅读」effect 会在
     // reload 后同时触发，后到的 open 若把 body 置 null，挂载条件 readerBody
@@ -1810,6 +1804,7 @@ export const useStore = create<AppStore>((set, get) => ({
       recommendViewBatch: null,
       lastAnthropicReaderFile: filePath,
     })
+    if (opts?.restoreCompanion !== false) await get().syncArticleCompanion('anthropic', filePath)
     await ipc.patchState({ anthropicBlogLastSeenAt: now, lastAnthropicReaderFile: filePath } as Partial<StateJson>)
   },
   flushWritingScrollPosition: (filePath, blockIndex) => {
@@ -3116,15 +3111,6 @@ export const useStore = create<AppStore>((set, get) => ({
     // 对照槽 dirty 先存（不依赖 writingFile，须在主文切换前完成）
     if (get().companionFile?.dirty) await get().saveCompanionFile()
     if (seq !== writingSelectSeq) return
-    // 恢复对照文映射：必须在 writingFile set 之后调用。若在主文切换前调
-    // selectCompanionFile，其"同文拒绝"会拿尚未切换的旧主文做判断（旧主文恰为映射
-    // 值时被误拒），写映射键也错位——这是切主文恢复对照文时序 bug 的根因。
-    const restoreCompanion = async () => {
-      if (get().writingPanelMode !== 'companion') return
-      const mapped = get().writingCompanionMap[filePath]
-      if (mapped && mapped !== filePath) await get().selectCompanionFile(mapped)
-      else set({ companionFile: null })
-    }
     const kind = writingPreviewKindOf(filePath)
     const selectedRoot = writingRootOf(filePath)
     // 非 md 文件没有编辑器/助手会话，读取失败时展示 previewError 而非整页错误
@@ -3156,7 +3142,7 @@ export const useStore = create<AppStore>((set, get) => ({
             : state.writingWallVisible,
         }))
       }
-      await restoreCompanion()
+      await get().syncWritingCompanion()
       return
     }
     const r = await ipc.writingRead({ path: filePath })
@@ -3169,7 +3155,7 @@ export const useStore = create<AppStore>((set, get) => ({
           ? { ...state.writingWallVisible, [selectedRoot]: false }
           : state.writingWallVisible,
       }))
-      await restoreCompanion()
+      await get().syncWritingCompanion()
       // 切换文章时重置快照点亮状态，避免把上一篇文章的挂快照意图带到新文章
       if (cur?.path !== filePath) set({ writingAssistantSnapshotLit: false })
       // 切换文章时重置并恢复该文章的助手会话：防止旧文章消息串台写入新文章的
@@ -3223,6 +3209,23 @@ export const useStore = create<AppStore>((set, get) => ({
   setWritingPanelMode: (mode) => {
     set({ writingPanelMode: mode })
     ipc.patchState({ writingPanelMode: mode } as Partial<StateJson>)
+    if (mode === 'companion') void get().syncWritingCompanion()
+  },
+
+  syncWritingCompanion: async () => {
+    if (get().writingPanelMode !== 'companion') return
+    // 必须在 writingFile 切换后调用，避免同文拒绝和映射写键仍指向旧主文。
+    const main = get().writingFile?.path
+    const mapped = main ? get().writingCompanionMap[main] : undefined
+    if (mapped && get().companionFile?.path === mapped) return
+    if (mapped && mapped !== main) {
+      await get().selectCompanionFile(mapped)
+      return
+    }
+    companionSelectSeq++
+    const clearSeq = companionSelectSeq
+    if (get().companionFile?.dirty) await get().saveCompanionFile()
+    if (companionSelectSeq === clearSeq) set({ companionFile: null })
   },
 
   selectCompanionFile: async (path: string) => {
@@ -3302,15 +3305,9 @@ export const useStore = create<AppStore>((set, get) => ({
     // 切回导读 tab 后挑选器失去语境，一并关闭
     set({ articlePanelMode: next, ...(mode === 'guide' ? { writingCompanionPicker: null } : {}) })
     ipc.patchState({ articlePanelMode: next } as Partial<StateJson>)
-    if (source === 'book' && mode === 'companion') {
-      // 章节切换/重进时恢复该书章节最近一次的对照文；无映射则清掉上一章的旧对照
-      const chapterPath = get().activeChapter?.path
-      const mapped = chapterPath ? get().articleCompanionMap[chapterPath] : undefined
-      if (chapterPath && mapped && get().articleCompanion?.key !== chapterPath) {
-        void get().selectArticleCompanion('book', chapterPath, mapped)
-      } else if (chapterPath && !mapped && get().articleCompanion && get().articleCompanion!.key !== chapterPath) {
-        set({ articleCompanion: null })
-      }
+    if (mode === 'companion') {
+      const mainKey = source === 'anthropic' ? get().anthropicReaderFilePath : get().activeChapter?.path ?? null
+      void get().syncArticleCompanion(source, mainKey)
     }
   },
 
@@ -3337,6 +3334,55 @@ export const useStore = create<AppStore>((set, get) => ({
 
   openWritingCompanionPicker: (source) => set({ writingCompanionPicker: source }),
   closeWritingCompanionPicker: () => set({ writingCompanionPicker: null }),
+
+  syncArticleCompanion: async (source, mainKey) => {
+    if (get().articlePanelMode[source] !== 'companion') return
+    const requestSeq = articleCompanionSelectSeq
+    const isCurrent = () => {
+      if (get().articlePanelMode[source] !== 'companion') return false
+      if (articleCompanionSelectSeq !== requestSeq) return false
+      const activeKey = source === 'anthropic' ? get().anthropicReaderFilePath : get().activeChapter?.path ?? null
+      return activeKey === mainKey
+    }
+    if (!isCurrent()) return
+
+    const mapped = mainKey ? get().articleCompanionMap[mainKey] : undefined
+    const current = get().articleCompanion
+    if (current?.key === mainKey && (!mapped || current.filePath === mapped)) return
+
+    let target = mapped
+    if (mainKey && !target) {
+      if (get().notesList === null) await get().loadNotes()
+      if (!isCurrent()) return
+      const notes = get().notesList ?? []
+      if (source === 'anthropic') {
+        const article = get().anthropicBlogCache.articles.find(item => item.filePath === mainKey)
+        const url = article?.url ?? get().anthropicReaderSourceUrl
+        target = url ? findLinkedArticleNote(notes, { source, url })?.path : undefined
+      } else {
+        const chapter = get().activeChapter
+        const book = get().booksList.find(item => item.dir === get().activeBookDir)
+        target = chapter?.path === mainKey
+          ? findLinkedArticleNote(notes, { source, book: book?.title, chapter: chapter.meta.title })?.path
+          : undefined
+      }
+    }
+    if (!isCurrent()) return
+    if (mainKey && target) {
+      await get().selectArticleCompanion(source, mainKey, target)
+      return
+    }
+
+    // 无映射也必须使仍在途的旧读取失效，否则迟到结果会重新填回前一个主文。
+    articleCompanionSelectSeq++
+    const clearSeq = articleCompanionSelectSeq
+    const latest = get().articleCompanion
+    if (latest?.dirty) await get().saveArticleCompanion()
+    const activeKey = source === 'anthropic' ? get().anthropicReaderFilePath : get().activeChapter?.path ?? null
+    if (articleCompanionSelectSeq === clearSeq && get().articlePanelMode[source] === 'companion' && activeKey === mainKey) {
+      set({ articleCompanion: null })
+    }
+  },
 
   selectArticleCompanion: async (_source, mainKey, filePath, opts) => {
     const seq = ++articleCompanionSelectSeq
@@ -3399,6 +3445,7 @@ export const useStore = create<AppStore>((set, get) => ({
   closeArticleCompanion: async () => {
     if (get().articleCompanion?.dirty) await get().saveArticleCompanion()
     // ✕ 关闭 = 明确不再对照:清恢复记录,重启不会被重新拉开(2026-09-29 spec)
+    articleCompanionSelectSeq++
     set({ articleCompanion: null, lastArticleCompanion: null })
     void ipc.patchState({ lastArticleCompanion: null } as Partial<StateJson>)
   },

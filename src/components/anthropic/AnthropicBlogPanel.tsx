@@ -199,7 +199,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     const stillThere = articles.some((a) => a.isSaved && a.filePath === lastAnthropicReaderFile)
     restoredRef.current = true
     if (stillThere) {
-      void openReader(lastAnthropicReaderFile)
+      void openReader(lastAnthropicReaderFile, { restoreCompanion: false })
       // 对照槽恢复(2026-09-29 spec):只恢复「退出时还开着」的对照——
       // lastArticleCompanion 在 ✕ closeArticleCompanion 时已清 null,关过的不会被重新拉开
       const lac = useStore.getState().lastArticleCompanion

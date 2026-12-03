@@ -205,6 +205,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### Anthropic 博客阅读
 
 - 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。博客正文不随鼠标悬浮或导读章节联动显示橙色选中态。
+- 对照按主文路径（博客文章／书籍章节）保存单篇映射：显式选择优先，无显式映射时恢复已有关联笔记，无笔记则清空，不自动创建；切换主文、章节、来源或重进对照均不得残留旧主文对照。文章／仓库复用 `writingCompanionMap` 恢复各自主文的对照文。
 
 ### 写作功能 (`electron/lib/writing-tree.ts`, `electron/lib/writing-catalog.ts`, `electron/lib/writing-assistant/`)
 

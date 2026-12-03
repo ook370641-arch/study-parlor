@@ -69,6 +69,33 @@ describe('writing companion store', () => {
     expect(ipc.patchState).toHaveBeenCalledWith({ writingPanelMode: 'assistant' })
   })
 
+  it('重新进入对照：恢复当前主文已保存的映射', async () => {
+    useStore.setState({
+      writingPanelMode: 'browser',
+      writingFile: mdFile('writing/b.md', '# B'),
+      companionFile: mdFile('writing/comp-a.md', '# 旧对照'),
+      writingCompanionMap: { 'writing/b.md': 'writing/comp-b.md' },
+    })
+    vi.mocked(ipc.writingRead).mockResolvedValue({ ok: true, value: { frontmatter: {}, body: '# B 对照' } })
+
+    useStore.getState().setWritingPanelMode('companion')
+
+    await vi.waitFor(() => expect(useStore.getState().companionFile).toMatchObject({ path: 'writing/comp-b.md', body: '# B 对照' }))
+  })
+
+  it('重新进入对照：当前主文无映射时清空旧对照', async () => {
+    useStore.setState({
+      writingPanelMode: 'assistant',
+      writingFile: mdFile('writing/b.md', '# B'),
+      companionFile: mdFile('writing/comp-a.md', '# 旧对照'),
+      writingCompanionMap: { 'writing/a.md': 'writing/comp-a.md' },
+    })
+
+    useStore.getState().setWritingPanelMode('companion')
+
+    await vi.waitFor(() => expect(useStore.getState().companionFile).toBeNull())
+  })
+
   it('selectCompanionFile：装载 md 并写入映射（patchState 含 writingCompanionMap）', async () => {
     useStore.setState({ writingFile: mdFile('writing/main.md', '# 主文') })
     vi.mocked(ipc.writingRead).mockResolvedValue({ ok: true, value: { frontmatter: {}, body: '# 对照文' } })

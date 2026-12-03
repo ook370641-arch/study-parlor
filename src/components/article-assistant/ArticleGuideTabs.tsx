@@ -3,7 +3,7 @@ import { useStore } from '@/store'
 import { GuideSidebar } from './GuideSidebar'
 import { ArticleCompanionBoard } from './ArticleCompanionBoard'
 import { BrowserPanel } from './BrowserPanel'
-import { noteChapter } from '@/lib/notes-list'
+import { findLinkedArticleNote } from '@/lib/notes-list'
 import type { BriefingTheme, ArticlePanelMode } from '@shared/index'
 
 export type ArticleSideSource = 'anthropic' | 'book'
@@ -19,13 +19,12 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
       // 远程发现列表未覆盖的本地文章（老文章掉出索引/单源抓取失败）用 reader 上报的 sourceUrl 兜底
       const url = article?.url ?? s.anthropicReaderSourceUrl
       if (!url) return null
-      return s.notesList?.find((note) => note.meta.url === url)?.path ?? null
+      return findLinkedArticleNote(s.notesList ?? [], { source: 'anthropic', url })?.path ?? null
     }
     const book = s.booksList.find((item) => item.dir === s.activeBookDir)
     const chapter = s.activeChapter
-    return s.notesList?.find((note) => note.meta.source === 'book' && note.meta.book === book?.title
-      && noteChapter(note) === chapter?.meta.title
-      && !/ · 标注(?: \d+)?$/.test(note.meta.title))?.path ?? null
+    if (!chapter) return null
+    return findLinkedArticleNote(s.notesList ?? [], { source: 'book', book: book?.title, chapter: chapter.meta.title })?.path ?? null
   })
   const noteTargetReady = useStore((s) => source === 'anthropic'
     ? !!s.anthropicReaderFilePath && (s.anthropicBlogCache.articles.some((a) => a.filePath === s.anthropicReaderFilePath) || !!s.anthropicReaderSourceUrl)

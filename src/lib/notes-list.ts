@@ -31,6 +31,20 @@ export function noteChapter(entry: NoteEntry): string {
   return entry.meta.chapter?.trim() || inferBookChapter(entry.meta.title, entry.meta.book)
 }
 
+export type LinkedArticleNoteTarget =
+  | { source: 'anthropic'; url: string }
+  | { source: 'book'; book?: string; chapter: string }
+
+/** 只查找主文已关联的笔记；自动恢复对照不得借此隐式新建。 */
+export function findLinkedArticleNote(list: NoteEntry[], target: LinkedArticleNoteTarget): NoteEntry | undefined {
+  if (target.source === 'anthropic') return list.find(entry => entry.meta.url === target.url)
+  return list.find(entry => entry.meta.source === 'book'
+    && entry.meta.book === target.book
+    && entry.meta.bookScope !== 'whole'
+    && noteChapter(entry) === target.chapter
+    && !/ · 标注(?: \d+)?$/.test(entry.meta.title))
+}
+
 /** 笔记列表过滤 + 排序（NotesShelf 封面行与 NotesWall 专辑墙共用，保证两侧顺序一致） */
 export function sortNotes(list: NoteEntry[], sortBy: NoteSortBy, category: 'all' | NoteSource): NoteEntry[] {
   const out = list.filter(e => category === 'all' || e.meta.source === category)
