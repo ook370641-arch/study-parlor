@@ -63,9 +63,11 @@ describe('AnthropicArticleReader theme', () => {
     expect(fontButton).toHaveClass('pointer-events-auto')
   })
 
-  it('博客正文加载后提供全文复制入口', async () => {
+  it('博客全文复制入口位于常驻工具栏最左侧', async () => {
     render(<AnthropicArticleReader filePath="/tmp/test.md" theme="academic" />)
-    expect(await screen.findByTestId('blog-copy-full-text')).toHaveTextContent('复制全文')
+    const copy = await screen.findByTestId('blog-copy-full-text')
+    expect(copy.parentElement).toHaveAttribute('data-testid', 'reader-controls')
+    expect(copy.parentElement?.firstElementChild).toBe(copy)
   })
 
   it('博客沉浸滚动条静止隐藏、滚动显示', async () => {

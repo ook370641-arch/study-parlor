@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-const { useScrollMemoryMock, onScrollMock } = vi.hoisted(() => ({
+const { useScrollMemoryMock, onScrollMock, readerControlsMock } = vi.hoisted(() => ({
   useScrollMemoryMock: vi.fn(() => ({ onScroll: vi.fn() })),
   onScrollMock: vi.fn(),
+  readerControlsMock: vi.fn(() => null),
 }))
 
 vi.mock('@/lib/use-scroll-memory', () => ({ useScrollMemory: useScrollMemoryMock }))
@@ -15,7 +16,7 @@ vi.mock('@/components/article-assistant/ArticleAnnotations', () => ({ ArticleAnn
 vi.mock('@/components/article-assistant/AnnotationListButton', () => ({ AnnotationListButton: () => null }))
 vi.mock('@/components/article-assistant/ArticleAssistantPanel', () => ({ ArticleAssistantPanel: () => null }))
 vi.mock('@/components/briefing/PaintingPlate', () => ({ PaintingPlate: () => null }))
-vi.mock('@/components/briefing/BriefingReaderControls', () => ({ BriefingReaderControls: () => null }))
+vi.mock('@/components/briefing/BriefingReaderControls', () => ({ BriefingReaderControls: readerControlsMock }))
 vi.mock('@/components/Quote', () => ({ Quote: () => null }))
 
 import { BookReader } from '@/components/books/BookReader'
@@ -87,10 +88,14 @@ describe('BookReader 阅读记忆与排版', () => {
     expect(meta).not.toHaveTextContent('页')
   })
 
-  it('章节标题旁提供全文复制入口', () => {
+  it('把章节全文交给常驻工具栏的复制入口，标题旁不再重复显示', () => {
     render(<BookReader theme="academic" />)
 
-    expect(screen.getByTestId('book-copy-full-text')).toHaveTextContent('复制全文')
+    expect(readerControlsMock).toHaveBeenCalledWith(expect.objectContaining({
+      copyContent: '第一段\n\n第二段',
+      copyTestId: 'book-copy-full-text',
+    }), expect.anything())
+    expect(screen.queryByTestId('book-copy-full-text')).not.toBeInTheDocument()
   })
 
   it('沉浸模式滚动条仅在滚动时短暂显示', () => {

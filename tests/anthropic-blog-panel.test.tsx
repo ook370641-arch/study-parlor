@@ -698,8 +698,9 @@ describe('AnthropicBlogPanel', () => {
     })
   })
 
-  it('对照模式下点已保存文章：路由到对照槽，并 toast 提示 + 自动展开导读面板', async () => {
+  it('对照模式下点已保存博客：不切换主文或对照文，只提示博客不能加入对照', async () => {
     const selectArticleCompanion = vi.fn()
+    const openReader = vi.fn()
     const showToast = vi.fn()
     const setArticleAssistantGuideCollapsed = vi.fn()
     useStore.setState({
@@ -710,6 +711,7 @@ describe('AnthropicBlogPanel', () => {
       },
       anthropicReaderFilePath: 'lib/current.md',
       articlePanelMode: { anthropic: 'companion', scout: 'guide', job: 'guide' },
+      openAnthropicReader: openReader,
       selectArticleCompanion, showToast, setArticleAssistantGuideCollapsed,
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
@@ -717,10 +719,10 @@ describe('AnthropicBlogPanel', () => {
     const row = screen.getAllByTestId('anthropic-article-row')
       .find((r) => !r.querySelector('[data-testid="anthropic-constitution-pill"]'))!
     fireEvent.click(row)
-    await waitFor(() =>
-      expect(selectArticleCompanion).toHaveBeenCalledWith('anthropic', 'lib/current.md', 'lib/old-1.md'))
-    expect(setArticleAssistantGuideCollapsed).toHaveBeenCalledWith(false)
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('对照'))
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('博客不能加入对照，请从写作或笔记中选择'))
+    expect(selectArticleCompanion).not.toHaveBeenCalled()
+    expect(openReader).not.toHaveBeenCalled()
+    expect(setArticleAssistantGuideCollapsed).not.toHaveBeenCalled()
   })
 
   it('对照模式下从专辑墙打开首篇文章：仍进入主阅读器', async () => {

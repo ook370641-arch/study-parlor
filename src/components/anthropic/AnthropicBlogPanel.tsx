@@ -256,18 +256,9 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
       await useStore.getState().cancelAnthropicImport(article.url)
       return
     }
-    // 对照模式：已保存文章改为在右侧对照槽打开（主区正文不变）。
-    // 路由必须可见：强制展开导读面板 + toast，否则面板折叠时点了像没反应（2026-09-23 根因）
+    // 博客只能作为主文阅读，不进入对照槽；对照文从写作挑选器选择。
     if (readerFilePath && useStore.getState().articlePanelMode.anthropic === 'companion' && article.isSaved && article.filePath) {
-      const st = useStore.getState()
-      const main = st.anthropicReaderFilePath
-      if (main === article.filePath) {
-        st.showToast('该文章已在主区打开')
-        return
-      }
-      st.setArticleAssistantGuideCollapsed(false)
-      st.showToast('已在右侧对照区打开')
-      await st.selectArticleCompanion('anthropic', main ?? 'anthropic-main', article.filePath)
+      useStore.getState().showToast('博客不能加入对照，请从写作或笔记中选择')
       return
     }
     // 本地内置条目（宪法报告）直接打开报告视图

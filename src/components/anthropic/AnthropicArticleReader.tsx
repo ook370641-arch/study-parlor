@@ -4,7 +4,6 @@ import { useStore } from '@/store'
 import { AnthropicErrorMessage } from './AnthropicErrorMessage'
 import { ArticleBodyChunks } from '@/components/article-assistant/ArticleBodyChunks'
 import { ArticleAnnotations } from '@/components/article-assistant/ArticleAnnotations'
-import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 import { useTransientScrollbar } from '@/lib/use-transient-scrollbar'
 import { Quote } from '@/components/Quote'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
@@ -259,6 +258,8 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
           onIncrease={() => void increaseFontSize()}
           swapTestId="anthropic-swap-painting-button"
           fontTestIdPrefix="briefing"
+          copyContent={sourceBody}
+          copyTestId="blog-copy-full-text"
         />
         <div className={`flex-1 flex flex-col overflow-y-auto min-w-0 ${immersive ? 'immersive-reader-scroll' : ''} ${transientScrollbar.scrolling ? 'is-scrolling' : ''}`} ref={scrollContainerRef} onScroll={() => { onReaderScroll(); transientScrollbar.onScroll() }} data-testid="anthropic-reader-scroll">
           <style dangerouslySetInnerHTML={{ __html: articleStyles }} />
@@ -312,7 +313,6 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                     )}
                   </div>
                   <div className={`mt-4 flex items-center gap-2 ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}>
-                    <CopyFullTextButton content={sourceBody} theme={theme} testId="blog-copy-full-text" />
                     <TransferToWritingButton
                       name={frontmatter.title ?? 'article'}
                       content={body}

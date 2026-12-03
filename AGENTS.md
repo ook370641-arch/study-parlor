@@ -206,6 +206,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 - 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。博客正文不随鼠标悬浮或导读章节联动显示橙色选中态。
 - 对照按主文路径（博客文章／书籍章节）保存单篇映射：显式选择优先，无显式映射时恢复已有关联笔记，无笔记则清空，不自动创建；切换主文、章节、来源或重进对照均不得残留旧主文对照。文章／仓库复用 `writingCompanionMap` 恢复各自主文的对照文。
+- 博客不进入博客自身的对照槽：对照打开时点击博客只提示「博客不能加入对照，请从写作或笔记中选择」，主文与当前对照均保持不变；对照文仍通过写作挑选器选择。
 
 ### 写作功能 (`electron/lib/writing-tree.ts`, `electron/lib/writing-catalog.ts`, `electron/lib/writing-assistant/`)
 
@@ -220,7 +221,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
 - **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），顶级分组、子分组与文件列表用逐级减弱的圆角容器、底色和字号区分层级；字数／类型和修改时间位于标题下方，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
-- **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口。
+- **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口，图标位于右上常驻阅读工具栏最左侧，正文标题区不再重复显示。
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
 ### 书籍来源（简报第三来源，2026-10-27 上线）

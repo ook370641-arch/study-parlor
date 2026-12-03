@@ -12,7 +12,6 @@ import { useScrollMemory } from '@/lib/use-scroll-memory'
 import { bookScrollMemoryKey } from '@/lib/scroll-memory'
 import { useImmersiveWidth } from '@/lib/use-immersive-width'
 import type { ArticleAnnotation, BriefingTheme } from '@shared/index'
-import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 import { useTransientScrollbar } from '@/lib/use-transient-scrollbar'
 
 /** 章节阅读器：只读 md 渲染 + 旁注 + 右侧导读/对照。
@@ -104,6 +103,8 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
           onIncrease={() => void increaseFontSize()}
           swapTestId="book-swap-painting-button"
           fontTestIdPrefix="book"
+          copyContent={chapter.content}
+          copyTestId="book-copy-full-text"
         />
         <div
           ref={scrollContainerRef}
@@ -118,7 +119,6 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
             {isAcademic && <PaintingPlate />}
             <div className="mb-1 flex items-start gap-3">
               <h1 className={`min-w-0 flex-1 font-serif text-xl ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{chapter.meta.title}</h1>
-              <CopyFullTextButton content={chapter.content} theme={theme} testId="book-copy-full-text" />
             </div>
             <div className={`text-[11px] mb-3 ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
               第 {chapter.meta.chapterIndex} 章

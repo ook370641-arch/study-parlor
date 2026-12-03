@@ -32,4 +32,12 @@ describe('CopyFullTextButton', () => {
 
     await waitFor(() => expect(useStore.getState().toast?.message).toBe('复制全文失败'))
   })
+
+  it('工具栏紧凑模式只显示复制图标并保留无障碍名称', () => {
+    render(<CopyFullTextButton content="正文" theme="academic" compact />)
+    const button = screen.getByRole('button', { name: '复制全文' })
+
+    expect(button).toHaveClass('swap-btn')
+    expect(button).toHaveTextContent('')
+  })
 })

@@ -1,4 +1,5 @@
 import { SwapPaintingButton } from '@/components/SwapPaintingButton'
+import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 import { useStore } from '@/store'
 import type { BriefingFontSize, BriefingTheme } from '@shared/index'
 
@@ -14,6 +15,8 @@ type Props = {
   label?: string
   immersiveDisabled?: boolean
   belowTopNav?: boolean
+  copyContent?: string
+  copyTestId?: string
 }
 
 export function BriefingReaderControls({
@@ -28,6 +31,8 @@ export function BriefingReaderControls({
   label = '字号',
   immersiveDisabled = false,
   belowTopNav = false,
+  copyContent,
+  copyTestId,
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const immersive = useStore((s) => s.immersiveMode)
@@ -40,6 +45,9 @@ export function BriefingReaderControls({
         data-testid="reader-controls"
         className={`pointer-events-none flex items-start gap-1 transition-opacity duration-200 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}
       >
+        {copyContent !== undefined && (
+          <CopyFullTextButton content={copyContent} theme={theme} testId={copyTestId} compact />
+        )}
         {isAcademic && (
           <SwapPaintingButton
             surface="briefing"

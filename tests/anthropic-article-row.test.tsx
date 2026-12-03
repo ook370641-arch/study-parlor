@@ -55,6 +55,26 @@ describe('AnthropicArticleRow', () => {
     expect(useStore.getState().importAnthropicArticle).not.toHaveBeenCalled()
   })
 
+  it('独立使用时也不会在对照模式下把博客放进对照槽', async () => {
+    const selectArticleCompanion = vi.fn()
+    const showToast = vi.fn()
+    const openAnthropicReader = vi.fn()
+    useStore.setState({
+      articlePanelMode: { anthropic: 'companion', book: 'guide' },
+      anthropicReaderFilePath: '/current.md',
+      selectArticleCompanion,
+      showToast,
+      openAnthropicReader,
+    } as any)
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: '/x.md' })} theme="academic" />)
+
+    fireEvent.click(screen.getByTestId('anthropic-article-row'))
+
+    expect(showToast).toHaveBeenCalledWith('博客不能加入对照，请从写作或笔记中选择')
+    expect(selectArticleCompanion).not.toHaveBeenCalled()
+    expect(openAnthropicReader).not.toHaveBeenCalled()
+  })
+
   it('uses the same 512px CDN cover as the album wall', () => {
     const { container } = render(<AnthropicArticleRow article={article({ imageUrl: 'https://www-cdn.anthropic.com/images/a.jpg' })} theme="academic" />)
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://www-cdn.anthropic.com/images/a.jpg?w=512&q=75&auto=format')
