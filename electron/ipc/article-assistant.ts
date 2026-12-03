@@ -1,18 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ipcMain } from 'electron'
-import { chatStream, buildChatBody } from '../lib/kimi'
+import { buildChatBody } from '../lib/kimi'
 import type { ThinkingConfig } from '../lib/kimi'
-import { searchWeb } from '../lib/search'
-import { getSearchApiKey } from '../lib/credentials'
 import { parseFrontmatter, serializeFrontmatter } from '../lib/frontmatter'
 import { dumpRecovery } from '../lib/recovery'
 import {
   buildAssistantSystemPrompt,
   buildAssistantUserPrompt,
-  formatSearchResults,
 } from '../lib/article-assistant-prompt'
-import { generateArticleSearchQuery } from '../lib/article-search-query'
+import { runArticleAssistantTurn } from '../lib/article-assistant/loop'
+import { buildArticleAssistantTools } from '../lib/article-assistant/tool-protocol'
 import { runBlogGuideV2, runGuideV2ForBook } from '../lib/guide-v2-pipeline'
 import { buildBookContextBlock } from '../lib/book-guide'
 import { GUIDE_FORMAT_VERSION } from '../lib/guide-v2'
@@ -165,11 +163,11 @@ function splitSessionSections(body: string): string[] {
   return sections
 }
 
-export function serializeAssistantSessionBody(messages: ArticleAssistantMessage[]): string {
+export function serializeAssistantSessionBody(messages: (ArticleAssistantMessage | import('@shared/index').WritingAssistantMessage)[]): string {
   return messages
     .map((m) => {
       const selLine =
-        m.role === 'user' && m.selection?.trim()
+        m.role === 'user' && 'selection' in m && m.selection?.trim()
           ? `> 选段：${m.selection.trim().replace(/\s*\n\s*/g, ' ')}\n\n`
           : ''
       const snapshotBlock =
@@ -180,7 +178,15 @@ export function serializeAssistantSessionBody(messages: ArticleAssistantMessage[
         m.role === 'assistant' && m.reasoning?.trim()
           ? `<!-- reasoning:start -->\n${m.reasoning.trim()}\n<!-- reasoning:end -->\n\n`
           : ''
-      return `## ${m.role === 'user' ? '用户' : '助手'}\n\n${selLine}${snapshotBlock}${reasoningLine}${m.content}\n`
+      const metadata = m.role === 'assistant' ? {
+        ...(m.toolActivity?.length ? { toolActivity: m.toolActivity } : {}),
+        ...('searchSources' in m && m.searchSources?.length ? { searchSources: m.searchSources } : {}),
+        ...('blogCards' in m && m.blogCards?.length ? { blogCards: m.blogCards } : {}),
+      } : {}
+      const metadataBlock = Object.keys(metadata).length
+        ? `<!-- assistant-meta:start -->\n${Buffer.from(JSON.stringify(metadata), 'utf8').toString('base64')}\n<!-- assistant-meta:end -->\n\n`
+        : ''
+      return `## ${m.role === 'user' ? '用户' : '助手'}\n\n${selLine}${snapshotBlock}${reasoningLine}${metadataBlock}${m.content}\n`
     })
     .join('\n')
 }
@@ -213,6 +219,7 @@ export function parseAssistantSessionBody(body: string): ArticleAssistantMessage
       messages.push({ role: 'user', content, selection, snapshot })
     } else if (heading.startsWith('助手')) {
       let reasoning: string | undefined
+      let metadata: Pick<ArticleAssistantMessage, 'toolActivity' | 'searchSources' | 'blogCards'> = {}
       if (content.startsWith('<!-- reasoning:start -->')) {
         const startTagEnd = content.indexOf('\n')
         const afterStart = content.slice(startTagEnd + 1)
@@ -223,7 +230,23 @@ export function parseAssistantSessionBody(body: string): ArticleAssistantMessage
           content = afterEnd.trim()
         }
       }
-      messages.push({ role: 'assistant', content, reasoning })
+      if (content.startsWith('<!-- assistant-meta:start -->')) {
+        const startTagEnd = content.indexOf('\n')
+        const afterStart = content.slice(startTagEnd + 1)
+        const endIdx = afterStart.indexOf('\n<!-- assistant-meta:end -->')
+        if (endIdx !== -1) {
+          try {
+            const parsed = JSON.parse(Buffer.from(afterStart.slice(0, endIdx).trim(), 'base64').toString('utf8'))
+            metadata = {
+              ...(Array.isArray(parsed.toolActivity) ? { toolActivity: parsed.toolActivity } : {}),
+              ...(Array.isArray(parsed.searchSources) ? { searchSources: parsed.searchSources } : {}),
+              ...(Array.isArray(parsed.blogCards) ? { blogCards: parsed.blogCards } : {}),
+            }
+          } catch { /* 元数据损坏时仍保留正文 */ }
+          content = afterStart.slice(endIdx + '\n<!-- assistant-meta:end -->'.length).trim()
+        }
+      }
+      messages.push({ role: 'assistant', content, reasoning, ...metadata })
     }
   }
   return messages
@@ -377,7 +400,7 @@ export function registerArticleAssistantIpc(cfg: AppConfig) {
       args: {
         parentPath: string
         parentType: 'anthropic-article' | 'writing' | 'book-chapter'
-        messages: ArticleAssistantMessage[]
+        messages: (ArticleAssistantMessage | import('@shared/index').WritingAssistantMessage)[]
       }
     ): Promise<{ filePath: string }> => {
       const parsed = path.parse(resolveParentPath(args.parentPath, cfg.libraryPath))
@@ -456,12 +479,13 @@ export function registerArticleAssistantIpc(cfg: AppConfig) {
         sessionId: string
         articleContent: string
         articleType: 'anthropic-article' | 'book-chapter'
+        articleTitle?: string
+        articleUrl?: string
+        blogCandidates?: import('@shared/index').AnthropicArticleMeta[]
         messages: ArticleAssistantMessage[]
         annotations?: ArticleAnnotation[]
         selection?: string
-        useSearch?: boolean
         guide?: ArticleAssistantGuide | null
-        socraticMode?: boolean
         thinkingEffort?: AssistantThinkingEffort
       }
     ): Promise<void> => {
@@ -484,26 +508,22 @@ export function registerArticleAssistantIpc(cfg: AppConfig) {
               snippet: 'Constitutional AI 的原始论文摘要（E2E mock）。',
             },
           ]
-          const searchResults = args.useSearch
-            ? formatSearchResults(mockSources.map((s) => ({ title: s.title, url: s.url, content: s.snippet })))
-            : undefined
           const userPrompt = buildAssistantUserPrompt({
             articleContent: args.articleContent,
             guide: args.guide ?? null,
             annotations: args.annotations,
             selection: args.selection,
             messages: args.messages,
-            searchResults,
-            socratic: args.socraticMode,
           })
           const requestBody = buildChatBody(cfg, {
             messages: [
-              { role: 'system', content: buildAssistantSystemPrompt(args.socraticMode ?? true) },
+              { role: 'system', content: buildAssistantSystemPrompt(args.articleType === 'anthropic-article') },
               { role: 'user', content: userPrompt },
             ],
             temperature: 0.7,
             stream: true,
             thinking: toThinkingConfig(args.thinkingEffort),
+            tools: buildArticleAssistantTools(args.articleType === 'anthropic-article'),
           })
           fs.writeFileSync(
             path.join(process.env.E2E_CONFIG_DIR as string, 'last-assistant-request.json'),
@@ -511,8 +531,37 @@ export function registerArticleAssistantIpc(cfg: AppConfig) {
             'utf8'
           )
 
-          if (args.useSearch) {
-            send('articleAssistant:searchDone', args.sessionId, { searchSources: mockSources })
+          const latest = args.messages.at(-1)?.content ?? ''
+          if (/联网|最新|网络搜索/.test(latest)) {
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-search', tool: 'web_search', phase: 'start', detail: latest,
+            })
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-search', tool: 'web_search', phase: 'done',
+              result: '1 个来源', searchSources: mockSources,
+            })
+          }
+          if (/学懂|学习|掌握/.test(latest)) {
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-socratic', tool: 'socratic_guide', phase: 'start', detail: latest,
+            })
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-socratic', tool: 'socratic_guide', phase: 'done', result: '已启用学习引导',
+            })
+          }
+          if (/相关博客|延伸阅读|推荐.*博客/.test(latest)) {
+            const candidate = args.blogCandidates?.find(item => item.url !== args.articleUrl)
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-blogs', tool: 'find_related_blogs', phase: 'start', detail: latest,
+            })
+            send('articleAssistant:tool', {
+              sessionId: args.sessionId, callId: 'mock-blogs', tool: 'find_related_blogs', phase: 'done',
+              result: candidate ? '1 篇结果' : '无相关结果',
+              blogCards: candidate ? [{
+                url: candidate.url, title: candidate.title, section: candidate.section, imageUrl: candidate.imageUrl,
+                isSaved: candidate.isSaved, filePath: candidate.filePath, reason: '与当前文章存在相同的机制或实践联系。',
+              }] : [],
+            })
           }
           if (args.thinkingEffort && args.thinkingEffort !== 'off') {
             for (const chunk of ['先梳理', '文章结构。']) {
@@ -533,75 +582,35 @@ export function registerArticleAssistantIpc(cfg: AppConfig) {
         return
       }
 
-      // --- search phase (only when useSearch) ---
-      let searchSources: { title: string; url: string; snippet: string }[] | undefined
-      let searchError: 'NO_RESULTS' | 'SEARCH_ERROR' | undefined
-      if (args.useSearch) {
-        console.log('[article-assistant] search phase started')
-        const apiKey = await getSearchApiKey()
-        if (!apiKey) {
-          searchError = 'SEARCH_ERROR'
-        } else {
-          let query: string
-          try {
-            query = await generateArticleSearchQuery(cfg, {
-              articleContent: args.articleContent,
-              selection: args.selection,
-              lastMessage: args.messages.at(-1)?.content,
-            })
-          } catch (err) {
-            console.warn('[article-assistant] smart query generation failed, falling back to concatenation', err)
-            // Fallback: preserve old concatenation behavior
-            query = [args.selection, args.messages.at(-1)?.content]
-              .filter(Boolean)
-              .join(' ')
-              .trim()
-          }
-          try {
-            const results = await searchWeb({ query, apiKey, maxResults: 8 })
-            searchSources = results.map((r) => ({
-              title: r.title,
-              url: r.url,
-              snippet: r.content.slice(0, 300),
-            }))
-          } catch (err) {
-            searchError =
-              (err as Error & { code?: string })?.code === 'NO_RESULTS' ? 'NO_RESULTS' : 'SEARCH_ERROR'
-          }
-        }
-        send('articleAssistant:searchDone', args.sessionId, { searchSources, searchError })
-      }
-
-      // --- assemble prompt ---
-      const searchResults = searchSources
-        ? formatSearchResults(
-            searchSources.map((s) => ({ title: s.title, url: s.url, content: s.snippet }))
-          )
-        : undefined
       const userPrompt = buildAssistantUserPrompt({
         articleContent: args.articleContent,
         guide: args.guide ?? null,
         annotations: args.annotations,
         selection: args.selection,
         messages: args.messages,
-        searchResults,
-        socratic: args.socraticMode,
       })
-      const llmMessages: Message[] = [
-        { role: 'system', content: buildAssistantSystemPrompt(args.socraticMode ?? true) },
+      const history: Message[] = [
+        { role: 'system', content: buildAssistantSystemPrompt(args.articleType === 'anthropic-article') },
         { role: 'user', content: userPrompt },
       ]
 
-      // --- stream ---
       const ctl = new AbortController()
       assistantSessions.set(args.sessionId, ctl)
       try {
-        await chatStream(
-          cfg,
-          { messages: llmMessages, temperature: 0.7, signal: ctl.signal, thinking: toThinkingConfig(args.thinkingEffort) },
-          (chunk) => send('llm:chunk', args.sessionId, chunk),
-          (reasoning) => send('articleAssistant:reasoningChunk', args.sessionId, reasoning)
-        )
+        await runArticleAssistantTurn(cfg, {
+          sessionId: args.sessionId,
+          history,
+          articleType: args.articleType,
+          articleTitle: args.articleTitle,
+          articleContent: args.articleContent,
+          articleUrl: args.articleUrl,
+          blogCandidates: args.blogCandidates,
+          thinkingEffort: args.thinkingEffort ?? 'off',
+          signal: ctl.signal,
+          send,
+          onChunk: chunk => send('llm:chunk', args.sessionId, chunk),
+          onReasoning: reasoning => send('articleAssistant:reasoningChunk', args.sessionId, reasoning),
+        })
         send('llm:done', args.sessionId)
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return

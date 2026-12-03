@@ -46,6 +46,8 @@
     "article-assistant": {
       "sources": [
         "electron/ipc/article-assistant.ts",
+        "electron/lib/article-assistant/**",
+        "electron/lib/article-assistant-prompt.ts",
         "electron/lib/guide-v2*.ts",
         "src/components/article-assistant/**",
         "src/lib/assistant-*.ts",

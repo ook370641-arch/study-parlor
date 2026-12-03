@@ -61,7 +61,7 @@ test.describe('@p1 article assistant history', () => {
 })
 
 test.describe('@p1 article assistant request contract', () => {
-  test('默认：system 含苏格拉底提示词，thinking disabled 且无 reasoning_effort', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('默认直接回答并声明工具，thinking disabled 且无 reasoning_effort', async ({ window, testLibraryPath, testConfigDir }) => {
     seedArticle(testLibraryPath, testConfigDir)
     const assistant = await openAssistantArticle(window)
     await assistant.openChat()
@@ -69,19 +69,21 @@ test.describe('@p1 article assistant request contract', () => {
     const req = readLastRequest(testConfigDir)
     expect(req.messages[0].role).toBe('system')
     expect(req.messages[0].content).toContain('苏格拉底')
+    expect(req.messages[0].content).toContain('默认直接')
+    expect(req.tools.map((tool: any) => tool.function.name)).toEqual(['socratic_guide', 'web_search', 'find_related_blogs'])
     expect(req.thinking).toEqual({ type: 'disabled' })
     expect(req.reasoning_effort).toBeUndefined()
   })
 
-  test('苏格拉底关：system 不含质询措辞、含直接回答', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('明确学习请求触发苏格拉底工具，完成后保留低调痕迹', async ({ window, testLibraryPath, testConfigDir }) => {
     seedArticle(testLibraryPath, testConfigDir)
     const assistant = await openAssistantArticle(window)
     await assistant.openChat()
-    await assistant.clickSocratic()
-    await sendAndWait(assistant, 'Q1')
+    await sendAndWait(assistant, '带我学懂这篇')
     const req = readLastRequest(testConfigDir)
-    expect(req.messages[0].content).not.toContain('苏格拉底')
+    expect(req.messages[0].content).toContain('苏格拉底')
     expect(req.messages[0].content).toContain('直接')
+    await expect(assistant.toolTrace).toContainText('用过：苏格拉底引导')
   })
 
   test('深度思考 high/max 传对应 reasoning_effort', async ({ window, testLibraryPath, testConfigDir }) => {
@@ -111,15 +113,16 @@ test.describe('@p1 article assistant request contract', () => {
     expect(req.messages[1].content).toContain('第一问标记')
   })
 
-  test('搜索开：user prompt 含网络搜索结果段', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('明确联网需求提供搜索工具，结果通过工具事件回显而非预注入', async ({ window, testLibraryPath, testConfigDir }) => {
     seedArticle(testLibraryPath, testConfigDir)
     const assistant = await openAssistantArticle(window)
     await assistant.openChat()
-    await assistant.clickSearch()
-    await sendAndWait(assistant, 'Q1')
+    await sendAndWait(assistant, '请联网搜索最新资料')
     const req = readLastRequest(testConfigDir)
-    expect(req.messages[1].content).toContain('网络搜索结果')
-    expect(req.messages[1].content).toContain('Constitutional AI（测试来源）')
+    expect(req.messages[1].content).not.toContain('网络搜索结果')
+    expect(req.tools.some((tool: any) => tool.function.name === 'web_search')).toBe(true)
+    await expect(assistant.toolTrace).toContainText('联网搜索')
+    await expect(assistant.chatWindow).toContainText('已搜索 1 个来源')
   })
 
   test('preload 暴露 reasoningChunk 监听（IPC 契约探测）', async ({ window, testLibraryPath, testConfigDir }) => {
@@ -131,24 +134,22 @@ test.describe('@p1 article assistant request contract', () => {
 })
 
 test.describe('@p1 article assistant controls UI', () => {
-  test('三开关状态持久化：写入 state.json 且 reload 后保持', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('深度思考与旁读放置偏好持久化', async ({ window, testLibraryPath, testConfigDir }) => {
     seedArticle(testLibraryPath, testConfigDir)
     const assistant = await openAssistantArticle(window)
     await assistant.openChat()
-    await assistant.clickSearch()
-    await assistant.clickSocratic() // 关
     await assistant.setThinkingEffort('max')
+    await assistant.togglePlacement()
 
     await expect.poll(() => {
       const s = JSON.parse(fs.readFileSync(path.join(testConfigDir, 'state.json'), 'utf8'))
-      return [s.assistantSearchEnabled, s.assistantSocraticMode, s.assistantThinkingEffort]
-    }).toEqual([true, false, 'max'])
+      return [s.assistantPlacement, s.assistantThinkingEffort]
+    }).toEqual(['sidebar', 'max'])
 
     await window.reload()
     const assistant2 = await openAssistantArticle(window)
     await assistant2.openChat()
-    await expect(assistant2.searchBtn).toHaveAttribute('aria-pressed', 'true')
-    await expect(assistant2.socraticBtn).toHaveAttribute('aria-pressed', 'false')
+    await expect(assistant2.placementBtn).toHaveAttribute('aria-label', '弹出为浮窗')
     await expect(assistant2.thinkingBtn).toHaveCSS('color', 'rgb(56, 189, 248)')
   })
 

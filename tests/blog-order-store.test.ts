@@ -86,6 +86,28 @@ describe('blog reorder store action', () => {
     expect(useStore.getState().anthropicBlogCache.articles[0].importing).toBe(false)
   })
 
+  it('相关博客卡片仅保存时不切换当前主文', async () => {
+    useStore.setState({
+      anthropicReaderFilePath: 'current.md',
+      anthropicReaderBody: '当前正文',
+      lastAnthropicReaderFile: 'current.md',
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [{ url: 'a', title: 'A', summary: null, publishedAt: null, imageUrl: null, isSaved: false }],
+        loading: false, error: null, sectionStatus: {},
+      },
+    })
+    vi.mocked(ipc.anthropicImportArticle).mockResolvedValue({
+      ok: true, filePath: 'a.md', wasAlreadySaved: false, collection: previous,
+    })
+
+    await useStore.getState().importAnthropicArticle('a', { open: false })
+
+    expect(useStore.getState().anthropicReaderFilePath).toBe('current.md')
+    expect(useStore.getState().anthropicReaderBody).toBe('当前正文')
+    expect(useStore.getState().lastAnthropicReaderFile).toBe('current.md')
+  })
+
   it('导入开始立即进入已保存，失败后移除临时占位', async () => {
     const emptyCollection: BlogCollectionFile = {
       ...previous,

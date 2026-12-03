@@ -6,6 +6,7 @@ vi.mock('@/lib/ipc', () => ({
     onLlmDone: vi.fn(() => () => {}),
     onLlmError: vi.fn(() => () => {}),
     onArticleAssistantSearchDone: vi.fn(() => () => {}),
+    onArticleAssistantTool: vi.fn(() => () => {}),
     onArticleAssistantReasoningChunk: vi.fn(() => () => {}),
     onArticleAssistantGuideProgress: vi.fn(() => () => {}),
     articleAssistantWriteSession: vi.fn().mockResolvedValue({ filePath: '/x.assistant.md' }),
@@ -53,6 +54,7 @@ const chunkCb = () => vi.mocked(ipc.onLlmChunk).mock.calls[0][0]
 const doneCb = () => vi.mocked(ipc.onLlmDone).mock.calls[0][0]
 const reasoningCb = () => vi.mocked(ipc.onArticleAssistantReasoningChunk).mock.calls[0][0]
 const errorCb = () => vi.mocked(ipc.onLlmError).mock.calls[0][0]
+const toolCb = () => vi.mocked(ipc.onArticleAssistantTool).mock.calls[0][0]
 
 describe('assistant session runtime', () => {
   beforeAll(() => {
@@ -152,5 +154,23 @@ describe('assistant session runtime', () => {
     })
     expect(useStore.getState().assistantSession?.messages.at(-1)?.content).toBe('A 回答')
     expect(useStore.getState().assistantSession?.streaming).toBe(false)
+  })
+
+  it('工具开始与完成后都在同一条助手消息保留调用痕迹和来源', () => {
+    toolCb()({
+      sessionId: 's1', callId: 'c1', tool: 'web_search', phase: 'start', detail: 'agent runtime',
+    })
+    expect(useStore.getState().assistantSession?.messages.at(-1)?.toolActivity).toEqual([
+      { callId: 'c1', tool: 'web_search', phase: 'start', detail: 'agent runtime' },
+    ])
+
+    toolCb()({
+      sessionId: 's1', callId: 'c1', tool: 'web_search', phase: 'done', result: '1 个来源',
+      searchSources: [{ title: 'A', url: 'https://a.com', snippet: 'summary' }],
+    })
+
+    const message = useStore.getState().assistantSession?.messages.at(-1)
+    expect(message?.toolActivity?.[0]).toMatchObject({ phase: 'done', detail: 'agent runtime', result: '1 个来源' })
+    expect(message?.searchSources).toEqual([{ title: 'A', url: 'https://a.com', snippet: 'summary' }])
   })
 })

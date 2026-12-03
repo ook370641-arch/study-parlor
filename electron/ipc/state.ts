@@ -38,6 +38,7 @@ const DEFAULT: StateJson = {
   anthropicBlogLastSeenAt: null,
   assistantSearchEnabled: false,
   assistantSocraticMode: true,
+  assistantPlacement: 'floating',
   assistantThinkingEffort: 'off',
   writingFontSize: 'base',
   writingTone: 'parchment',

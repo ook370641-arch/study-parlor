@@ -11,7 +11,9 @@ export class ArticleAssistantPage {
   readonly tab: Locator
   readonly chatWindow: Locator
   readonly input: Locator
-  readonly searchBtn: Locator
+  readonly placementBtn: Locator
+  readonly toolTrace: Locator
+  readonly relatedBlogCards: Locator
   readonly sendBtn: Locator
   readonly stopBtn: Locator
   readonly divider: Locator
@@ -20,7 +22,6 @@ export class ArticleAssistantPage {
   readonly bodyChunks: Locator
   readonly swapPaintingButton: Locator
   readonly anthropicSwapPaintingButton: Locator
-  readonly socraticBtn: Locator
   readonly thinkingBtn: Locator
   readonly pendingSelection: Locator
   readonly selectionCancelBtn: Locator
@@ -31,7 +32,9 @@ export class ArticleAssistantPage {
     this.tab = page.locator(SELECTORS.articleAssistant.tab)
     this.chatWindow = page.locator(SELECTORS.articleAssistant.chatWindow)
     this.input = page.locator(SELECTORS.articleAssistant.input)
-    this.searchBtn = page.locator(SELECTORS.articleAssistant.searchBtn)
+    this.placementBtn = page.locator(SELECTORS.articleAssistant.placementBtn)
+    this.toolTrace = page.locator(SELECTORS.articleAssistant.toolTrace)
+    this.relatedBlogCards = page.locator(SELECTORS.articleAssistant.relatedBlogCards)
     this.sendBtn = page.locator(SELECTORS.articleAssistant.sendBtn)
     this.stopBtn = page.locator(SELECTORS.articleAssistant.stopBtn)
     this.divider = page.locator(SELECTORS.articleAssistant.divider)
@@ -40,7 +43,6 @@ export class ArticleAssistantPage {
     this.bodyChunks = page.locator(SELECTORS.articleAssistant.bodyChunk)
     this.swapPaintingButton = page.locator(SELECTORS.articleAssistant.swapPaintingButton)
     this.anthropicSwapPaintingButton = page.locator(SELECTORS.articleAssistant.anthropicSwapPaintingButton)
-    this.socraticBtn = page.locator(SELECTORS.articleAssistant.socraticBtn)
     this.thinkingBtn = page.locator(SELECTORS.articleAssistant.thinkingBtn)
     this.pendingSelection = page.locator(SELECTORS.articleAssistant.pendingSelection)
     this.selectionCancelBtn = page.locator(SELECTORS.articleAssistant.selectionCancelBtn)
@@ -72,16 +74,7 @@ export class ArticleAssistantPage {
     await this.sendBtn.click()
   }
 
-  /**
-   * Toggle the search switch, then park the mouse at a neutral corner: the
-   * button has a hover:text-parchment/70 variant in its off state, so leaving
-   * the cursor on it would make non-hover color assertions (toHaveCSS) read
-   * the hover color instead.
-   */
-  async clickSearch() {
-    await this.searchBtn.click()
-    await this.page.mouse.move(0, 0)
-  }
+  async togglePlacement() { await this.placementBtn.click() }
 
   /**
    * Wait until the assistant has produced a non-empty reply. Keys on the store
@@ -207,7 +200,6 @@ export class ArticleAssistantPage {
     return box
   }
 
-  async clickSocratic() { await this.socraticBtn.click() }
   async clickThinking() { await this.thinkingBtn.click() }
 
   /** 从默认 off 起，把深度思考循环到目标档位 */

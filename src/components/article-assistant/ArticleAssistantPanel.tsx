@@ -20,6 +20,7 @@ interface Props {
 export function ArticleAssistantPanel({ articleType, parentPath, articleTitle, articleContent, showGuide = true, theme = 'academic', source, bookContext }: Props) {
   const contextId = useStore((s) => s.assistantSession?.contextId ?? null)
   const isOpen = useStore((s) => s.assistantSession?.isOpen ?? false)
+  const floating = useStore((s) => s.assistantPlacement === 'floating' || !source)
   const hasPendingSelection = useStore((s) => !!s.assistantSession?.pendingSelection)
   const openAssistantSession = useStore((s) => s.openAssistantSession)
   const persistAssistantState = useStore((s) => s.persistAssistantState)
@@ -105,19 +106,19 @@ export function ArticleAssistantPanel({ articleType, parentPath, articleTitle, a
         onClick={toggleAssistantOpen}
         className={`absolute top-24 z-40 w-6 h-28 bg-ink/80 border border-parchment/20 border-r-0 rounded-l flex items-center justify-center hover:bg-ink/90 ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : 'transition-colors'}`}
         style={{ right: sidebarWidth }}
-        title={isOpen ? '关闭旁注' : '打开旁注'}
+        title={isOpen ? '关闭旁读' : '打开旁读'}
       >
         <span
           className="text-[10px] tracking-widest text-parchment/70 select-none"
           style={{ writingMode: 'vertical-rl' }}
         >
-          旁注
+          旁读
         </span>
         {hasPendingSelection && !isOpen && (
           <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-ember" />
         )}
       </button>
-      <ChatWindow />
+      {floating && <ChatWindow />}
     </div>
   )
 }

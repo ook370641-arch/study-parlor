@@ -285,6 +285,33 @@ export type ArticleAssistantMessage = {
   selection?: string
   reasoning?: string
   snapshot?: string
+  toolActivity?: ArticleAssistantToolActivity[]
+  blogCards?: ArticleAssistantBlogCard[]
+}
+
+export type ArticleAssistantBlogCard = {
+  url: string
+  title: string
+  section?: AnthropicSectionKey
+  imageUrl: string | null
+  isSaved?: boolean
+  filePath?: string
+  reason: string
+}
+
+export type ArticleAssistantToolName = 'socratic_guide' | 'web_search' | 'find_related_blogs'
+export type ArticleAssistantToolActivity = {
+  callId: string
+  tool: ArticleAssistantToolName
+  phase: 'start' | 'done' | 'error'
+  detail?: string
+  result?: string
+  error?: string
+}
+export type ArticleAssistantToolEvent = ArticleAssistantToolActivity & {
+  sessionId: string
+  searchSources?: { title: string; url: string; snippet: string }[]
+  blogCards?: ArticleAssistantBlogCard[]
 }
 
 export type ArticleAssistantSessionFile = {
@@ -645,6 +672,8 @@ export interface NotepadLogEntry extends NotepadItem {
 }
 
 export type ArticlePanelMode = 'guide' | 'companion' | 'browser'
+export type AssistantPlacement = 'floating' | 'sidebar'
+export type AssistantFloatingFrame = { width: number; height: number; x?: number; y?: number }
 export type BrowserBounds = { x: number; y: number; width: number; height: number }
 export type BrowserViewState = {
   url: string
@@ -681,6 +710,7 @@ export type StateJson = {
   articleAssistantGuideCollapsed?: boolean
   assistantSearchEnabled?: boolean
   assistantSocraticMode?: boolean
+  assistantPlacement?: AssistantPlacement
   assistantThinkingEffort?: AssistantThinkingEffort
   writingFontSize?: BriefingFontSize
   writingTone?: WritingTone
@@ -790,6 +820,7 @@ export type IpcApi = {
   onLlmDone: (cb: (sessionId: string) => void) => () => void
   onLlmError: (cb: (sessionId: string, err: { code: string; message: string }) => void) => () => void
   onArticleAssistantSearchDone: (cb: (sessionId: string, payload: { searchSources?: { title: string; url: string; snippet: string }[]; searchError?: 'NO_RESULTS' | 'SEARCH_ERROR' }) => void) => () => void
+  onArticleAssistantTool: (cb: (event: ArticleAssistantToolEvent) => void) => () => void
   onArticleAssistantGuideProgress: (cb: (payload: GuideProgress) => void) => () => void
   onArticleAssistantReasoningChunk: (cb: (sessionId: string, text: string) => void) => () => void
   bootFatal: () => Promise<string | null>
@@ -962,12 +993,13 @@ export type IpcApi = {
     sessionId: string
     articleContent: string
     articleType: 'anthropic-article' | 'book-chapter'
+    articleTitle?: string
+    articleUrl?: string
+    blogCandidates?: AnthropicArticleMeta[]
     messages: ArticleAssistantMessage[]
     annotations?: ArticleAnnotation[]
     selection?: string
-    useSearch?: boolean
     guide?: ArticleAssistantGuide | null
-    socraticMode?: boolean
     thinkingEffort?: AssistantThinkingEffort
   }) => Promise<void>
 
@@ -981,7 +1013,7 @@ export type IpcApi = {
   articleAssistantWriteSession: (args: {
     parentPath: string
     parentType: 'anthropic-article' | 'writing' | 'book-chapter'
-    messages: ArticleAssistantMessage[]
+    messages: (ArticleAssistantMessage | WritingAssistantMessage)[]
   }) => Promise<{ filePath: string }>
 
   articleAssistantReadGuide: (args: {

@@ -1,20 +1,18 @@
 import type { ArticleAssistantGuide, ArticleAssistantMessage, ArticleAnnotation } from '@shared/index'
 
-export function buildAssistantSystemPrompt(socratic = true): string {
-  if (!socratic) {
-    return `你是一位陪伴用户阅读文章的信息检索助手。
-
-你的职责：
-- 用户正在阅读一篇文章，你在旁边帮助他快速获取信息。
-- 直接、简洁地回答问题，基于文章内容与搜索结果给出结论。
-- 不要反问、不要质询、不要用提问引导用户。
-- 除非用户明确要求用其他语言，一律用中文回答。`
-  }
-  return `你是一位陪伴用户阅读文章的苏格拉底式助手。
+export function buildAssistantSystemPrompt(includeRelatedBlogs = true): string {
+  const relatedBlogRule = includeRelatedBlogs
+    ? '- 只有用户明确提出查找、推荐相关博客或延伸阅读时，才调用 find_related_blogs；其他请求不要调用。\n'
+    : ''
+  const relatedBlogOutput = includeRelatedBlogs ? '，相关博客由界面卡片展示' : ''
+  return `你是一位陪伴用户阅读文章的旁读助手。
 
 你的职责：
 - 用户正在阅读一篇文章，你在旁边帮助他理解、思考和联想。
-- 用简短的问题、类比和联想引导用户自己思考，而不是直接给出结论。
+- 默认直接、简洁地回答普通问题；文章足以回答时不要联网。
+- 只有当用户目标是学习、理解或掌握内容时，才调用 socratic_guide 进行苏格拉底引导；不要对普通事实提问反问。
+- 需要最新信息、外部事实或用户明确要求联网时，调用 web_search。
+${relatedBlogRule}- 工具结束后基于结果继续回答。不要把工具返回的 JSON 原样贴进回复；联网信息附可点击来源${relatedBlogOutput}。
 - 回答要简洁，不要长篇大论，一次聚焦一两个要点。
 - 结合文章上下文、背景资料和用户选中的文本作答。
 - 除非用户明确要求用其他语言，一律用中文回答。`
@@ -26,8 +24,6 @@ export function buildAssistantUserPrompt(args: {
   annotations?: ArticleAnnotation[]
   selection?: string
   messages: ArticleAssistantMessage[]
-  searchResults?: string
-  socratic?: boolean
 }): string {
   const sections: string[] = []
 
@@ -55,10 +51,6 @@ export function buildAssistantUserPrompt(args: {
     sections.push(`# 用户选中文本\n${args.selection.trim()}`)
   }
 
-  if (args.searchResults) {
-    sections.push(`# 网络搜索结果\n${args.searchResults}`)
-  }
-
   if (args.messages.length > 0) {
     const historyText = args.messages
       .map((m) => `${m.role === 'user' ? '用户' : '助手'}：${m.content}`)
@@ -70,11 +62,7 @@ export function buildAssistantUserPrompt(args: {
     sections.push(`# 当前提问优先级\n- 当前选中文本是本次提问的唯一锚点，用户当前的问题都针对这段新选中文本。\n- 历史对话仅作表达背景；不要沿用上一条选段或把当前问题解释成对上一选段的追问。`)
   }
 
-  sections.push(
-    args.socratic === false
-      ? '请针对用户当前问题或选中文本直接给出简明回答。'
-      : '请针对用户当前问题或选中文本给出苏格拉底式回复。'
-  )
+  sections.push('请针对用户当前问题或选中文本作答，并根据任务需要决定是否调用工具。')
 
   return sections.join('\n\n')
 }

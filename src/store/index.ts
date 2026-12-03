@@ -13,6 +13,7 @@ import type {
   TopicContinueCache, SearchResult, SearchSource, SearchErrorCode,
   Terminology, BriefingTheme, BriefingFontSize, BriefingSourceId, AnthropicBlogCache,
   ArticleAnnotation, AnnotationHighlightColor, ArticleAssistantGuide, ArticleAssistantMessage, ArticleAssistantErrorCode,
+  ArticleAssistantToolEvent,
   AnthropicArticleMeta, AnthropicError, AssistantThinkingEffort,
   WritingTreeNode, WritingRoot, WritingTone, WritingAssistantMessage, WritingToolEvent, WritingToolActivity, WritingPreviewKind,
   GuideProgress,
@@ -22,7 +23,7 @@ import type {
   NoteEntry, NoteMeta, NoteSource, NoteSortBy,
   AiNoteCandidate, AiNoteStage,
   BookEntry, BookTocItem, ChapterMeta, BookGuideContext, BookScrollMemory,
-  ArticlePanelMode, BrowserFavorite,
+  ArticlePanelMode, BrowserFavorite, AssistantPlacement, AssistantFloatingFrame,
 } from '@shared/index'
 import { ipc } from '@/lib/ipc'
 import type { DemoNote, DemoNoteOverrides } from '@/lib/demo-notes'
@@ -208,7 +209,7 @@ type AppStore = {
     newArticles: AnthropicArticleMeta[],
     lastFetchedAt: string
   ) => void
-  importAnthropicArticle: (url: string) => Promise<void>
+  importAnthropicArticle: (url: string, opts?: { open?: boolean }) => Promise<void>
   cancelAnthropicImport: (url?: string) => Promise<void>
   openAnthropicReader: (filePath: string, opts?: { restoreCompanion?: boolean }) => Promise<void>
   closeAnthropicReader: () => void
@@ -389,12 +390,16 @@ type AppStore = {
   assistantSession: AssistantSession | null
   assistantSearchEnabled: boolean
   assistantSocraticMode: boolean
+  assistantPlacement: AssistantPlacement
+  assistantFloatingFrame: AssistantFloatingFrame
   assistantThinkingEffort: AssistantThinkingEffort
   toggleAssistantSocratic: () => void
   cycleAssistantThinkingEffort: () => void
   openAssistantSession: (args: { contextId: string; contextType: 'anthropic-article' | 'book-chapter'; articleTitle?: string; articleContent: string; bookContext?: BookGuideContext }) => void
   closeAssistantSession: () => void
   toggleAssistantOpen: () => void
+  setAssistantPlacement: (placement: AssistantPlacement) => void
+  setAssistantFloatingFrame: (frame: AssistantFloatingFrame) => void
   toggleAssistantSearch: () => void
   setAssistantSelection: (text: string) => void
   loadAssistantGuide: () => Promise<void>
@@ -402,8 +407,9 @@ type AppStore = {
   saveAssistantSession: () => Promise<void>
   sendAssistantMessage: (text: string) => Promise<void>
   retryAssistantMessage: () => Promise<void>
-  runAssistantStream: (history: ArticleAssistantMessage[], useSearch: boolean, selection?: string) => Promise<void>
+  runAssistantStream: (history: ArticleAssistantMessage[], selection?: string) => Promise<void>
   applyAssistantSearchResult: (sessionId: string, payload: { searchSources?: { title: string; url: string; snippet: string }[]; searchError?: 'NO_RESULTS' | 'SEARCH_ERROR' }) => void
+  applyAssistantToolEvent: (event: ArticleAssistantToolEvent) => void
   appendAssistantChunk: (text: string, sessionId?: string) => void
   appendAssistantReasoning: (text: string, sessionId?: string) => void
   finishAssistantStreaming: (sessionId?: string, chatError?: ArticleAssistantErrorCode | null) => void
@@ -631,7 +637,9 @@ function resolveAssistantStream(current: AssistantSession | null, sessionId?: st
 
 async function writeAssistantSession(session: AssistantSession): Promise<void> {
   const persistable = session.messages.filter(
-    message => message.content.trim().length > 0 || (message.role === 'user' && !!message.selection)
+    message => message.content.trim().length > 0
+      || (message.role === 'user' && !!message.selection)
+      || (message.role === 'assistant' && (message.toolActivity?.length || message.blogCards?.length))
   )
   if (persistable.length === 0) return
   await ipc.articleAssistantWriteSession({ parentPath: session.contextId, parentType: session.contextType, messages: persistable })
@@ -770,6 +778,8 @@ export const useStore = create<AppStore>((set, get) => ({
   assistantSession: null,
   assistantSearchEnabled: false,
   assistantSocraticMode: true,
+  assistantPlacement: 'floating',
+  assistantFloatingFrame: { width: 340, height: 260 },
   assistantThinkingEffort: 'off',
   articleAssistantGuideWidth: 320,
   articleAssistantGuideCollapsed: false,
@@ -842,6 +852,7 @@ export const useStore = create<AppStore>((set, get) => ({
       articleAssistantGuideCollapsed: state.articleAssistantGuideCollapsed ?? false,
       assistantSearchEnabled: state.assistantSearchEnabled ?? false,
       assistantSocraticMode: state.assistantSocraticMode ?? true,
+      assistantPlacement: state.assistantPlacement === 'sidebar' ? 'sidebar' : 'floating',
       assistantThinkingEffort: state.assistantThinkingEffort ?? 'off',
       writingFontSize: state.writingFontSize ?? 'base',
       writingTone: state.writingTone ?? 'parchment',
@@ -1729,7 +1740,7 @@ export const useStore = create<AppStore>((set, get) => ({
     }))
   },
 
-  importAnthropicArticle: async (url) => {
+  importAnthropicArticle: async (url, opts) => {
     lastAnthropicImportUrl = url
     const clearImporting = () => set(s => ({
       anthropicBlogCache: {
@@ -1750,7 +1761,7 @@ export const useStore = create<AppStore>((set, get) => ({
     try {
       const result = await ipc.anthropicImportArticle(url)
       if (result.ok) {
-        const openReader = lastAnthropicImportUrl === url
+        const openReader = opts?.open !== false && lastAnthropicImportUrl === url
         set(s => ({
           anthropicBlogCache: {
             ...s.anthropicBlogCache,
@@ -2289,8 +2300,27 @@ export const useStore = create<AppStore>((set, get) => ({
   toggleAssistantOpen: () => {
     const s = get().assistantSession
     if (!s) return
-    set({ assistantSession: { ...s, isOpen: !s.isOpen } })
+    const visible = s.isOpen && (get().assistantPlacement === 'floating' || !get().articleAssistantGuideCollapsed)
+    const isOpen = !visible
+    set({ assistantSession: { ...s, isOpen } })
+    if (isOpen && get().assistantPlacement === 'sidebar' && get().articleAssistantGuideCollapsed) {
+      get().setArticleAssistantGuideCollapsed(false)
+    }
   },
+
+  setAssistantPlacement: (placement) => {
+    const s = get().assistantSession
+    set({
+      assistantPlacement: placement,
+      ...(s ? { assistantSession: { ...s, isOpen: true } } : {}),
+    })
+    if (placement === 'sidebar' && get().articleAssistantGuideCollapsed) {
+      get().setArticleAssistantGuideCollapsed(false)
+    }
+    void ipc.patchState({ assistantPlacement: placement } as Partial<StateJson>)
+  },
+
+  setAssistantFloatingFrame: (frame) => set({ assistantFloatingFrame: frame }),
 
   toggleImmersiveMode: () => {
     if (get().immersiveMode) {
@@ -2307,7 +2337,9 @@ export const useStore = create<AppStore>((set, get) => ({
       },
     })
     if (!s.articleAssistantGuideCollapsed) s.setArticleAssistantGuideCollapsed(true)
-    if (s.assistantSession?.isOpen) s.toggleAssistantOpen()
+    if (s.assistantSession?.isOpen) {
+      set({ assistantSession: { ...s.assistantSession, isOpen: false } })
+    }
     if (s.writingAssistantOpen) s.setWritingAssistantOpen(false)
   },
 
@@ -2318,8 +2350,10 @@ export const useStore = create<AppStore>((set, get) => ({
     if (get().articleAssistantGuideCollapsed !== restore.guideCollapsed) {
       get().setArticleAssistantGuideCollapsed(restore.guideCollapsed)
     }
-    const chatOpen = get().assistantSession?.isOpen ?? false
-    if (chatOpen !== restore.chatOpen) get().toggleAssistantOpen()
+    const currentAssistant = get().assistantSession
+    if (currentAssistant && currentAssistant.isOpen !== restore.chatOpen) {
+      set({ assistantSession: { ...currentAssistant, isOpen: restore.chatOpen } })
+    }
     if (get().writingAssistantOpen !== restore.writingAssistantOpen) {
       get().setWritingAssistantOpen(restore.writingAssistantOpen)
     }
@@ -2407,14 +2441,13 @@ export const useStore = create<AppStore>((set, get) => ({
     if (!s || s.streaming || s.searchLoading) return
     const content = text.trim()
     if (!content && !s.pendingSelection) return
-    const useSearch = get().assistantSearchEnabled
     // 发送即消费选段：chip 随之清除，下一条消息不再重复注入同一选段。
     // 选段值必须显式传给 runAssistantStream——它会重新 get()，读不到快照里的值。
     const selection = s.pendingSelection
     const userMessage: ArticleAssistantMessage = { role: 'user', content, selection }
     const history = [...s.messages, userMessage]
-    set({ assistantSession: { ...s, messages: history, retryContext: { text, useSearch }, pendingSelection: undefined } })
-    await get().runAssistantStream(history, useSearch, selection)
+    set({ assistantSession: { ...s, messages: history, retryContext: { text, useSearch: false }, pendingSelection: undefined } })
+    await get().runAssistantStream(history, selection)
   },
 
   retryAssistantMessage: async () => {
@@ -2425,10 +2458,10 @@ export const useStore = create<AppStore>((set, get) => ({
     if (last && last.role === 'assistant' && last.content.trim() === '') msgs = msgs.slice(0, -1)
     const lastUser = [...msgs].reverse().find((m) => m.role === 'user')
     set({ assistantSession: { ...s, messages: msgs, chatError: null } })
-    await get().runAssistantStream(msgs, s.retryContext.useSearch, lastUser?.selection)
+    await get().runAssistantStream(msgs, lastUser?.selection)
   },
 
-  runAssistantStream: async (history, useSearch, selection) => {
+  runAssistantStream: async (history, selection) => {
     const s = get().assistantSession
     if (!s) return
     const abortId = `article-assistant-${Date.now()}`
@@ -2439,7 +2472,7 @@ export const useStore = create<AppStore>((set, get) => ({
         ...s,
         messages: [...history, placeholder],
         streaming: true,
-        searchLoading: useSearch,
+        searchLoading: false,
         searchError: null,
         chatError: null,
         abortId,
@@ -2454,16 +2487,22 @@ export const useStore = create<AppStore>((set, get) => ({
         if (annoList.length > 0) annotations = annoList
       } catch { /* annotationsRead returns [] for missing file */ }
 
+      const article = s.contextType === 'anthropic-article'
+        ? get().anthropicBlogCache.articles.find(item => item.filePath === s.contextId)
+        : undefined
       await ipc.articleAssistantSendMessage({
         sessionId: abortId,
         articleContent: s.articleContent,
         articleType: s.contextType,
+        articleTitle: s.articleTitle,
+        articleUrl: s.contextType === 'anthropic-article'
+          ? get().anthropicReaderSourceUrl ?? article?.url
+          : undefined,
+        blogCandidates: s.contextType === 'anthropic-article' ? get().anthropicBlogCache.articles : [],
         messages: history,
         annotations,
         selection,
-        useSearch,
         guide: s.guide,
-        socraticMode: get().assistantSocraticMode,
         thinkingEffort: get().assistantThinkingEffort,
       })
     } catch (err) {
@@ -2491,6 +2530,33 @@ export const useStore = create<AppStore>((set, get) => ({
       msgs[lastIdx] = { ...msgs[lastIdx], searchSources: payload.searchSources }
     }
     const next = { ...s, messages: msgs, searchLoading: false, searchError: payload.searchError ?? null }
+    if (resolved.inactive) inactiveAssistantSessions.set(next.contextId, next)
+    else set({ assistantSession: next })
+  },
+
+  applyAssistantToolEvent: (event) => {
+    const resolved = resolveAssistantStream(get().assistantSession, event.sessionId)
+    if (!resolved) return
+    const s = resolved.session
+    const last = s.messages.at(-1)
+    if (!last || last.role !== 'assistant') return
+    const { sessionId: _sessionId, searchSources, blogCards, ...activity } = event
+    const activities = [...(last.toolActivity ?? [])]
+    const index = activities.findIndex(item => item.callId === event.callId)
+    if (index >= 0) activities[index] = { ...activities[index], ...activity }
+    else activities.push(activity)
+    const updated: ArticleAssistantMessage = {
+      ...last,
+      toolActivity: activities,
+      ...(searchSources !== undefined ? { searchSources } : {}),
+      ...(blogCards !== undefined ? { blogCards } : {}),
+    }
+    const next = {
+      ...s,
+      messages: [...s.messages.slice(0, -1), updated],
+      searchLoading: event.tool === 'web_search' ? event.phase === 'start' : s.searchLoading,
+      searchError: event.tool === 'web_search' && event.phase === 'error' ? 'SEARCH_ERROR' as const : s.searchError,
+    }
     if (resolved.inactive) inactiveAssistantSessions.set(next.contextId, next)
     else set({ assistantSession: next })
   },

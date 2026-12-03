@@ -17,6 +17,8 @@ const actions = {
   toggleAssistantSocratic: vi.fn(),
   cycleAssistantThinkingEffort: vi.fn(),
   setAssistantSelection: vi.fn(),
+  setAssistantPlacement: vi.fn(),
+  setAssistantFloatingFrame: vi.fn(),
 }
 
 function baseSession(overrides: Partial<AssistantSession> = {}): AssistantSession {
@@ -49,6 +51,9 @@ function mockStore(session: AssistantSession | null, globals: Record<string, unk
     assistantSearchEnabled: false,
     assistantSocraticMode: true,
     assistantThinkingEffort: 'off' as const,
+    assistantPlacement: 'floating' as const,
+    assistantFloatingFrame: { width: 340, height: 260 },
+    demoNotesHidden: [],
     briefingFontSize: 'base' as const,
     ...globals,
     ...actions,
@@ -85,11 +90,11 @@ describe('ChatWindow', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('disables all three toggle buttons while streaming', () => {
+  it('只保留深度思考控制，流式时禁用', () => {
     mockStore(baseSession({ streaming: true }))
     render(<ChatWindow />)
-    expect(screen.getByTestId('article-assistant-search-btn')).toBeDisabled()
-    expect(screen.getByTestId('article-assistant-socratic-btn')).toBeDisabled()
+    expect(screen.queryByTestId('article-assistant-search-btn')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('article-assistant-socratic-btn')).not.toBeInTheDocument()
     expect(screen.getByTestId('article-assistant-thinking-btn')).toBeDisabled()
   })
 
@@ -127,22 +132,7 @@ describe('ChatWindow', () => {
     expect(screen.getByText('已搜索 3 个来源')).toBeInTheDocument()
   })
 
-  it('renders search button in off state with gray color', () => {
-    mockStore(baseSession(), { assistantSearchEnabled: false })
-    render(<ChatWindow />)
-    const btn = screen.getByTestId('article-assistant-search-btn')
-    expect(btn.className).toContain('text-parchment/40')
-    expect(btn.className).not.toContain('text-sky-400')
-  })
-
-  it('renders search button in on state with blue color', () => {
-    mockStore(baseSession(), { assistantSearchEnabled: true })
-    render(<ChatWindow />)
-    const btn = screen.getByTestId('article-assistant-search-btn')
-    expect(btn.className).toContain('text-sky-400')
-  })
-
-  it('sending delegates search state to the store (single-argument send)', () => {
+  it('sending delegates the message to automatic tool routing', () => {
     mockStore(baseSession(), { assistantSearchEnabled: true })
     render(<ChatWindow />)
     fireEvent.change(screen.getByTestId('article-assistant-input'), { target: { value: '问题' } })
@@ -150,20 +140,27 @@ describe('ChatWindow', () => {
     expect(actions.sendAssistantMessage).toHaveBeenCalledWith('问题')
   })
 
-  it('reflects socratic and thinking global state and calls their actions', () => {
+  it('保留深度思考并支持停靠到侧栏', () => {
     mockStore(baseSession(), { assistantSocraticMode: false, assistantThinkingEffort: 'max' })
     render(<ChatWindow />)
-    const socratic = screen.getByTestId('article-assistant-socratic-btn')
     const thinking = screen.getByTestId('article-assistant-thinking-btn')
-    expect(socratic).toHaveAttribute('aria-pressed', 'false')
-    expect(socratic.className).toContain('text-parchment/40')
     expect(thinking.className).toContain('text-sky-400')
     expect(thinking.textContent).toContain('MAX')
 
-    fireEvent.click(socratic)
-    expect(actions.toggleAssistantSocratic).toHaveBeenCalledTimes(1)
     fireEvent.click(thinking)
     expect(actions.cycleAssistantThinkingEffort).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: '停靠到侧栏' }))
+    expect(actions.setAssistantPlacement).toHaveBeenCalledWith('sidebar')
+  })
+
+  it('侧栏形态共用聊天内容，可弹出浮窗且不显示浮窗缩放手柄', () => {
+    mockStore(baseSession(), { assistantPlacement: 'sidebar' })
+    render(<ChatWindow />)
+
+    expect(screen.getByTestId('article-assistant-chat-window')).toHaveClass('relative', 'h-full', 'w-full')
+    expect(screen.queryByTestId('resize-handle-se')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '弹出为浮窗' }))
+    expect(actions.setAssistantPlacement).toHaveBeenCalledWith('floating')
   })
 
   it('moves via transform during drag and commits clamped left/top on pointerup', () => {
@@ -187,8 +184,7 @@ describe('ChatWindow', () => {
 
     fireEvent.pointerUp(window, { clientX: 420, clientY: -100 })
     expect(win.style.transform).toBe('')
-    expect(win.style.top).toBe('0px')
-    expect(win.style.left).toBe('400px')
+    expect(actions.setAssistantFloatingFrame).toHaveBeenCalledWith({ width: 340, height: 260, x: 400, y: 0 })
   })
 
   it('lays out user messages right-aligned and assistant messages left-aligned', () => {

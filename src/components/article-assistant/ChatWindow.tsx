@@ -8,8 +8,6 @@ import { ChatMessageList } from './ChatMessageList'
 
 const MIN_W = 260
 const MIN_H = 180
-const DEFAULT_W = 340
-const DEFAULT_H = 260
 
 export function ChatWindow() {
   const session = useStore((s) => s.assistantSession)
@@ -17,12 +15,12 @@ export function ChatWindow() {
   const retryAssistantMessage = useStore((s) => s.retryAssistantMessage)
   const abortAssistantStream = useStore((s) => s.abortAssistantStream)
   const toggleAssistantOpen = useStore((s) => s.toggleAssistantOpen)
-  const searchEnabled = useStore((s) => s.assistantSearchEnabled)
-  const socraticMode = useStore((s) => s.assistantSocraticMode)
   const thinkingEffort = useStore((s) => s.assistantThinkingEffort)
-  const toggleAssistantSearch = useStore((s) => s.toggleAssistantSearch)
-  const toggleAssistantSocratic = useStore((s) => s.toggleAssistantSocratic)
   const cycleAssistantThinkingEffort = useStore((s) => s.cycleAssistantThinkingEffort)
+  const placement = useStore((s) => s.assistantPlacement)
+  const setAssistantPlacement = useStore((s) => s.setAssistantPlacement)
+  const frame = useStore((s) => s.assistantFloatingFrame)
+  const setAssistantFloatingFrame = useStore((s) => s.setAssistantFloatingFrame)
   const setAssistantSelection = useStore((s) => s.setAssistantSelection)
   const briefingFontSize = useStore((s) => s.briefingFontSize)
   const bodySize = ANNOTATION_NOTE_SIZES[briefingFontSize]
@@ -34,8 +32,6 @@ export function ChatWindow() {
   const searchError = session?.searchError ?? null
   const [searchErrorDismissed, setSearchErrorDismissed] = useState(false)
   useEffect(() => { if (searchError) setSearchErrorDismissed(false) }, [searchError])
-  const [size, setSize] = useState({ width: DEFAULT_W, height: DEFAULT_H })
-  const [position, setPosition] = useState<{ x?: number; y?: number }>({})
   const dragging = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -51,6 +47,7 @@ export function ChatWindow() {
   }
 
   const handleDragStart = (e: React.PointerEvent) => {
+    if (placement === 'sidebar' || (e.target as HTMLElement).closest('button')) return
     const el = (e.target as HTMLElement).closest('[data-chat-window]') as HTMLElement | null
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -86,7 +83,7 @@ export function ChatWindow() {
           dragging.current.originY + (ev.clientY - dragging.current.startY)
         )
         el.style.transform = ''
-        setPosition({ x: p.x, y: p.y })
+        setAssistantFloatingFrame({ ...frame, x: p.x, y: p.y })
       }
       dragging.current = null
     }
@@ -102,22 +99,24 @@ export function ChatWindow() {
     <div
       data-chat-window
       data-testid="article-assistant-chat-window"
-      className="fixed z-50 flex flex-col border border-parchment/20 bg-[#1a1512] shadow-2xl rounded-sm"
-      style={{
-        width: Math.max(MIN_W, size.width),
-        height: Math.max(MIN_H, size.height),
-        right: position.x === undefined ? 24 : undefined,
-        bottom: position.y === undefined ? 24 : undefined,
-        left: position.x,
-        top: position.y,
+      className={placement === 'sidebar'
+        ? 'relative flex h-full min-h-0 w-full flex-col bg-[#1a1512]'
+        : 'fixed z-50 flex flex-col border border-parchment/20 bg-[#1a1512] shadow-2xl rounded-sm'}
+      style={placement === 'sidebar' ? undefined : {
+        width: Math.max(MIN_W, frame.width),
+        height: Math.max(MIN_H, frame.height),
+        right: frame.x === undefined ? 24 : undefined,
+        bottom: frame.y === undefined ? 24 : undefined,
+        left: frame.x,
+        top: frame.y,
       }}
     >
       {/* Title bar - draggable */}
       <div
-        className="h-9 flex items-center justify-between px-3 border-b border-parchment/10 cursor-move select-none shrink-0"
-        onPointerDown={handleDragStart}
+        className={`h-9 flex items-center justify-between px-3 border-b border-parchment/10 select-none shrink-0 ${placement === 'floating' ? 'cursor-move' : ''}`}
+        onPointerDown={placement === 'floating' ? handleDragStart : undefined}
       >
-        <span className="tracking-[0.2em] text-parchment/80 font-serif" style={{ fontSize: uiSmall }}>旁注 · MARGIN</span>
+        <span className="tracking-[0.2em] text-parchment/80 font-serif" style={{ fontSize: uiSmall }}>旁读 · MARGIN</span>
         <div className="flex items-center gap-1">
           <span ref={annoInfoRef} className="contents">
             <DemoInfoButton
@@ -129,6 +128,18 @@ export function ChatWindow() {
               onClick={() => setOpenNote((v) => (v === 'annotation' ? null : 'annotation'))}
             />
           </span>
+          <button
+            type="button"
+            data-testid="assistant-placement-toggle"
+            className="text-parchment/45 hover:text-parchment/80 px-1"
+            onClick={() => setAssistantPlacement(placement === 'floating' ? 'sidebar' : 'floating')}
+            aria-label={placement === 'floating' ? '停靠到侧栏' : '弹出为浮窗'}
+            title={placement === 'floating' ? '停靠到侧栏' : '弹出为浮窗'}
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+              {placement === 'floating' ? <path d="M3 4h14v12H3zM11 4v12" /> : <path d="M7 4H3v12h4M11 10h6m-2-2 2 2-2 2" />}
+            </svg>
+          </button>
           <button
             className="text-parchment/60 hover:text-ember text-sm leading-none px-1"
             onClick={toggleAssistantOpen}
@@ -152,7 +163,7 @@ export function ChatWindow() {
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: bodySize }}>
         {!hasMessages && (
           <div className="text-parchment/40 text-center mt-8" style={{ fontSize: uiSmall }}>
-            选中文章内容后点击旁注 tab，或直接输入问题
+            直接提问即可；需要学习引导、最新资料或相关博客时，我会自动处理。
           </div>
         )}
 
@@ -198,15 +209,13 @@ export function ChatWindow() {
         </div>
       )}
 
-      {/* Input area：input(min-w-0) 可收缩，发送(shrink-0) 常驻，
-          三控件在小窗(<320px)整体隐藏（size.width 是组件内 state，
-          Tailwind 视口断点无效，必须用阈值类名）。 */}
+      {/* Input area：input(min-w-0) 可收缩，发送(shrink-0) 常驻。 */}
       <div className="p-2 border-t border-parchment/10 flex items-center gap-1.5 shrink-0">
         <input
           data-testid="article-assistant-input"
           className="flex-1 min-w-0 bg-[#0c0806] border border-parchment/20 rounded px-2 py-1 text-parchment/90 placeholder:text-parchment/40 outline-none focus:border-ember/50"
           style={{ fontSize: bodySize }}
-          placeholder="问点什么……"
+          placeholder="提问，或说“带我学懂这篇”……"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -218,38 +227,8 @@ export function ChatWindow() {
         />
         <div
           data-testid="assistant-extras"
-          className={`items-center gap-1.5 ${size.width < 320 ? 'hidden' : 'flex'}`}
+          className={`items-center gap-1.5 ${placement === 'floating' && frame.width < 320 ? 'hidden' : 'flex'}`}
         >
-          <button
-            data-testid="article-assistant-search-btn"
-            className={`px-1.5 py-1 rounded text-sm transition-colors duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${
-              searchEnabled ? 'text-sky-400' : 'text-parchment/40 hover:text-parchment/70'
-            }`}
-            onClick={toggleAssistantSearch}
-            disabled={session.streaming || session.searchLoading}
-            aria-pressed={searchEnabled}
-            aria-label={searchEnabled ? '搜索已开启' : '搜索已关闭'}
-            title={searchEnabled ? '搜索已开启 — 发送时将联网搜索' : '搜索已关闭 — 点击开启联网搜索'}
-          >
-            {session.searchLoading ? (
-              <span className="inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin align-middle" />
-            ) : (
-              '🔍'
-            )}
-          </button>
-          <button
-            data-testid="article-assistant-socratic-btn"
-            className={`px-1.5 py-1 rounded text-sm transition-colors duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${
-              socraticMode ? 'text-sky-400' : 'text-parchment/40 hover:text-parchment/70'
-            }`}
-            onClick={toggleAssistantSocratic}
-            disabled={session.streaming || session.searchLoading}
-            aria-pressed={socraticMode}
-            aria-label={socraticMode ? '苏格拉底模式已开启' : '苏格拉底模式已关闭'}
-            title="苏格拉底学习模式：关闭后只做信息检索，不再质询"
-          >
-            🎓
-          </button>
           <button
             data-testid="article-assistant-thinking-btn"
             className={`relative px-1.5 py-1 rounded text-sm transition-colors duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${
@@ -287,14 +266,15 @@ export function ChatWindow() {
         )}
       </div>
 
-      <ResizeHandles
-        minWidth={MIN_W}
-        minHeight={MIN_H}
-        onResize={(next) => {
-          setSize({ width: next.width, height: next.height })
-          setPosition({ x: next.x, y: next.y })
-        }}
-      />
+      {placement === 'floating' && (
+        <ResizeHandles
+          minWidth={MIN_W}
+          minHeight={MIN_H}
+          onResize={(next) => {
+            setAssistantFloatingFrame({ width: next.width, height: next.height, x: next.x, y: next.y })
+          }}
+        />
+      )}
     </div>
   )
 }

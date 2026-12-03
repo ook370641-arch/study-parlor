@@ -11,6 +11,7 @@ const mockIpc = vi.hoisted(() => ({
 vi.mock('@/lib/ipc', () => ({ ipc: mockIpc }))
 vi.mock('@/components/article-assistant/GuideSidebar', () => ({ GuideSidebar: () => null }))
 vi.mock('@/components/article-assistant/ArticleCompanionBoard', () => ({ ArticleCompanionBoard: () => null }))
+vi.mock('@/components/article-assistant/ChatWindow', () => ({ ChatWindow: () => <div data-testid="sidebar-chat-window" /> }))
 
 import { ArticleGuideTabs } from '@/components/article-assistant/ArticleGuideTabs'
 import { useStore } from '@/store'
@@ -53,6 +54,8 @@ beforeEach(() => {
     notesList: [existingNote],
     articleCompanion: null,
     articleCompanionMap: {},
+    assistantPlacement: 'floating',
+    assistantSession: { isOpen: false },
   })
 })
 
@@ -75,8 +78,8 @@ describe('对照页笔记快捷入口', () => {
     expect(shortcut.querySelector('svg')).not.toBeNull()
     expect(shortcut).toHaveClass('h-9', 'w-9')
     expect(shortcut.querySelector('svg')).toHaveAttribute('width', '20')
-    expect(shortcut.parentElement).toHaveClass('h-11')
-    expect(screen.getByTestId('article-panel-tab-companion-anthropic')).toHaveClass('text-sm')
+    expect(shortcut.parentElement).toHaveClass('relative')
+    expect(screen.getByTestId('article-panel-tab-companion-anthropic')).toHaveClass('text-xs')
     expect(shortcut).not.toHaveTextContent('笔记')
     fireEvent.click(shortcut)
 
@@ -149,5 +152,22 @@ describe('对照页笔记快捷入口', () => {
 
     await waitFor(() => expect(useStore.getState().articleCompanion?.filePath).toBe(existingNote.path))
     expect(mockIpc.notesCreate).not.toHaveBeenCalled()
+  })
+
+  it('旁读进入四等分右栏页签，切回导读只改变可见形态不清会话', () => {
+    render(<ArticleGuideTabs source="anthropic" />)
+
+    const tabs = screen.getByTestId('article-panel-tabs')
+    expect(tabs).toHaveClass('grid', 'grid-cols-4')
+    fireEvent.click(screen.getByTestId('article-panel-tab-assistant-anthropic'))
+
+    expect(useStore.getState().assistantPlacement).toBe('sidebar')
+    expect(useStore.getState().assistantSession?.isOpen).toBe(true)
+    expect(screen.getByTestId('sidebar-chat-window')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('article-panel-tab-guide-anthropic'))
+    expect(useStore.getState().assistantSession?.isOpen).toBe(false)
+    expect(useStore.getState().assistantSession).not.toBeNull()
+    expect(screen.queryByTestId('sidebar-chat-window')).not.toBeInTheDocument()
   })
 })

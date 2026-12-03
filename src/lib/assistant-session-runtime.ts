@@ -66,6 +66,10 @@ export function attachAssistantSessionListeners() {
     if (!hasAssistantStream(sid)) return
     useStore.getState().applyAssistantSearchResult(sid, payload)
   })
+  ipc.onArticleAssistantTool((event) => {
+    if (!hasAssistantStream(event.sessionId)) return
+    useStore.getState().applyAssistantToolEvent(event)
+  })
   ipc.onArticleAssistantGuideProgress((payload) => {
     const s = useStore.getState().assistantSession
     if (!s || !s.guideLoading) return

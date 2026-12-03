@@ -382,8 +382,13 @@ describe('store article assistant', () => {
   })
 
   describe('sendAssistantMessage', () => {
-    it('passes global socraticMode and thinkingEffort to the IPC send', async () => {
+    it('passes automatic tool context and thinkingEffort without legacy mode switches', async () => {
       useStore.setState({ assistantSocraticMode: false, assistantThinkingEffort: 'max' })
+      const blogCandidates = [{ url: 'https://a.com/post', title: 'Post', summary: null, publishedAt: null, imageUrl: null }]
+      useStore.setState({
+        anthropicBlogCache: { lastFetchedAt: null, articles: blogCandidates, loading: false, error: null, sectionStatus: {} },
+        anthropicReaderSourceUrl: 'https://a.com/current',
+      })
       useStore.getState().openAssistantSession({
         contextId: '/lib/c.md',
         contextType: 'anthropic-article',
@@ -394,8 +399,15 @@ describe('store article assistant', () => {
       await useStore.getState().sendAssistantMessage('问题')
 
       expect(ipc.articleAssistantSendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ socraticMode: false, thinkingEffort: 'max' })
+        expect.objectContaining({
+          thinkingEffort: 'max',
+          articleUrl: 'https://a.com/current',
+          blogCandidates,
+        })
       )
+      const args = vi.mocked(ipc.articleAssistantSendMessage).mock.calls.at(-1)?.[0]
+      expect(args).not.toHaveProperty('socraticMode')
+      expect(args).not.toHaveProperty('useSearch')
     })
 
     it('records the pending selection on the user message when sending', async () => {
@@ -430,6 +442,29 @@ describe('store article assistant', () => {
       const written = vi.mocked(ipc.articleAssistantWriteSession).mock.calls.at(-1)?.[0]
       expect(written?.messages.some((m) => m.role === 'user' && m.selection === '只有选段')).toBe(true)
     })
+
+    it('正文尚未生成时也持久化已经完成的工具痕迹', async () => {
+      useStore.getState().openAssistantSession({
+        contextId: '/lib/tools.md',
+        contextType: 'anthropic-article',
+        articleContent: 'body',
+      })
+      await flush()
+      await useStore.getState().sendAssistantMessage('带我学懂')
+      const sessionId = useStore.getState().assistantSession!.abortId
+      useStore.getState().applyAssistantToolEvent({
+        sessionId, callId: 'c1', tool: 'socratic_guide', phase: 'start', detail: '理解正文',
+      })
+      useStore.getState().applyAssistantToolEvent({
+        sessionId, callId: 'c1', tool: 'socratic_guide', phase: 'done', result: '已启用学习引导',
+      })
+
+      await useStore.getState().saveAssistantSession()
+
+      const written = vi.mocked(ipc.articleAssistantWriteSession).mock.calls.at(-1)?.[0]
+      const assistant = written?.messages.find(m => m.role === 'assistant')
+      expect(assistant?.toolActivity?.[0]).toMatchObject({ phase: 'done', detail: '理解正文' })
+    })
   })
 
   describe('setArticleAssistantGuideWidth', () => {
@@ -446,6 +481,27 @@ describe('store article assistant', () => {
     it('keeps values within range', () => {
       useStore.getState().setArticleAssistantGuideWidth(400)
       expect(useStore.getState().articleAssistantGuideWidth).toBe(400)
+    })
+  })
+
+  describe('assistant placement and immersive mode', () => {
+    it('侧栏旁读进入沉浸时正确关闭，退出后恢复原侧栏会话', () => {
+      useStore.getState().openAssistantSession({
+        contextId: '/lib/immersive.md', contextType: 'book-chapter', articleContent: 'body',
+      })
+      useStore.getState().setAssistantPlacement('sidebar')
+      useStore.getState().toggleImmersiveMode()
+
+      expect(useStore.getState().immersiveMode).toBe(true)
+      expect(useStore.getState().assistantSession?.isOpen).toBe(false)
+      expect(useStore.getState().articleAssistantGuideCollapsed).toBe(true)
+
+      useStore.getState().exitImmersiveMode()
+
+      expect(useStore.getState().immersiveMode).toBe(false)
+      expect(useStore.getState().assistantSession?.isOpen).toBe(true)
+      expect(useStore.getState().assistantPlacement).toBe('sidebar')
+      expect(useStore.getState().articleAssistantGuideCollapsed).toBe(false)
     })
   })
 })

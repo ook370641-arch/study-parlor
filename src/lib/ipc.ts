@@ -136,6 +136,7 @@ export const ipc = {
   get articleAssistantReadGuide() { return ensure().articleAssistantReadGuide },
   get articleAssistantWriteGuide() { return ensure().articleAssistantWriteGuide },
   get onArticleAssistantReasoningChunk() { return ensure().onArticleAssistantReasoningChunk },
+  get onArticleAssistantTool() { return ensure().onArticleAssistantTool },
   get onArticleAssistantGuideProgress() { return ensure().onArticleAssistantGuideProgress },
 
   get openExternal() { return ensure().openExternal },

@@ -87,27 +87,19 @@ test.describe('@p1 article assistant', () => {
     expect(raw).toContain('parent_type: anthropic-article')
   })
 
-  test('搜索按钮为持久开关，点击不发送消息', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('旁读没有旧模式开关，明确联网请求完成后保留工具痕迹', async ({ window, testLibraryPath, testConfigDir }) => {
     const assistant = await openAssistantArticle(window, testLibraryPath, testConfigDir)
     await assistant.openChat()
 
-    // 初始：关闭态（灰色，aria-pressed=false）
-    await expect(assistant.searchBtn).toBeVisible()
-    await expect(assistant.searchBtn).toHaveAttribute('aria-pressed', 'false')
-    await expect(assistant.searchBtn).toHaveCSS('color', 'rgba(232, 213, 183, 0.4)')
+    await expect(window.locator('[data-testid="article-assistant-search-btn"]')).toHaveCount(0)
+    await expect(window.locator('[data-testid="article-assistant-socratic-btn"]')).toHaveCount(0)
     expect(await assistant.messageCount()).toBe(0)
 
-    // 点击 → 开启态（蓝色）；开关本身不应发送任何消息
-    await assistant.clickSearch()
-    await expect(assistant.searchBtn).toHaveAttribute('aria-pressed', 'true')
-    await expect(assistant.searchBtn).toHaveCSS('color', 'rgb(56, 189, 248)')
-    expect(await assistant.messageCount()).toBe(0)
-
-    // 再次点击 → 回到关闭态
-    await assistant.clickSearch()
-    await expect(assistant.searchBtn).toHaveAttribute('aria-pressed', 'false')
-    await expect(assistant.searchBtn).toHaveCSS('color', 'rgba(232, 213, 183, 0.4)')
-    expect(await assistant.messageCount()).toBe(0)
+    await assistant.typeQuestion('请联网搜索最新资料')
+    await assistant.send()
+    await assistant.waitForAssistantReply()
+    await expect(assistant.toolTrace).toContainText('用过：联网搜索')
+    await expect(assistant.toolTrace).toContainText('1 个来源')
   })
 
   test('导读折叠箭头可点击（真实点击，pointer-capture 回归）', async ({ window, testLibraryPath, testConfigDir }) => {

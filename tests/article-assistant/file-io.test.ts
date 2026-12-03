@@ -154,3 +154,20 @@ describe('snapshot round-trip', () => {
     expect(parsed[0].snapshot).toBe('草稿v1')
   })
 })
+
+describe('assistant tool trace round-trip', () => {
+  it('persists completed tool activity, sources and related-blog cards without blocking legacy reads', () => {
+    const messages: ArticleAssistantMessage[] = [{
+      role: 'assistant',
+      content: '回复',
+      toolActivity: [{ callId: 'c1', tool: 'find_related_blogs', phase: 'done', detail: '延伸阅读', result: '1 篇结果' }],
+      searchSources: [{ title: '来源', url: 'https://a.com', snippet: '摘要' }],
+      blogCards: [{ url: 'https://a.com/related', title: '相关文章', reason: '同一机制', imageUrl: null }],
+    }]
+
+    const parsed = parseAssistantSessionBody(serializeAssistantSessionBody(messages))
+
+    expect(parsed).toEqual(messages)
+    expect(parsed[0].toolActivity?.[0].phase).toBe('done')
+  })
+})

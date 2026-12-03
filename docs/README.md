@@ -55,7 +55,8 @@
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）
 - current：`specs/2026-11-27-four-ui-optimizations-design.md`（笔记列减负、全来源中性置顶、暖色来源选中态、学习／session／文章／仓库双列布局）
-- planned：`specs/2026-12-03-reading-companion-skills-design.md`（旁读自动调用苏格拉底／联网／相关博客，博客卡片仅保存，浮窗与右栏双形态；尚未实现）
+- current：`specs/2026-12-03-reading-companion-skills-design.md`（旁读自动调用苏格拉底／联网／按需相关博客，弱色工具痕迹随会话保存；24 篇初筛 → 5 篇精选，卡片仅保存；浮窗与右栏双形态）
+- historical：`plans/2026-12-04-reading-companion-skills.md`（实施与真实模型原型验证记录）
 - historical：`plans/2026-11-27-four-ui-optimizations.md`
 - historical：`plans/2026-11-24-content-pinning-across-sources.md`
 **历史链**：06-21 night-briefing → 06-22 night-briefing → 06-27 briefing-entry-and-loading → 06-27 briefing-ui-upgrade → 07-06 night-briefing-optimization → 07-14 briefing-polish → 07-15 renderer-buffer-and-startup-timing → 07-21 briefing-debug-fixes → 07-23 briefing-ui → 07-23 briefing-loop-closure → 07-25 pre-launch-briefing-fixes → 07-26 briefing-polish-batch → 08-01 briefing-background-generation → 11-17 learning-source-restructure → 11-22 study-and-writing-wall-list

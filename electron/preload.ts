@@ -65,6 +65,11 @@ const api: IpcApi = {
     ipcRenderer.on('articleAssistant:reasoningChunk', handler)
     return () => ipcRenderer.off('articleAssistant:reasoningChunk', handler)
   },
+  onArticleAssistantTool: (cb) => {
+    const handler = (_: unknown, event: import('@shared/index').ArticleAssistantToolEvent) => cb(event)
+    ipcRenderer.on('articleAssistant:tool', handler)
+    return () => ipcRenderer.removeListener('articleAssistant:tool', handler)
+  },
   onArticleAssistantGuideProgress: (cb) => {
     const handler = (_e: unknown, payload: unknown) => cb(payload as import('@shared/index').GuideProgress)
     ipcRenderer.on('articleAssistant:guideProgress', handler)

@@ -32,21 +32,20 @@ describe('buildAssistantUserPrompt', () => {
     chunks: [{ heading: '第一节', summary: '第一节摘要', terms: [] }],
   }
 
-  it('includes all sections when guide, selection, search, and history present', () => {
+  it('includes article, guide, selection and history without eagerly injecting search results', () => {
     const out = buildAssistantUserPrompt({
       articleContent: '文章正文',
       guide,
       selection: '选中的一段',
       messages: [{ role: 'user', content: '这是什么意思？' }],
-      searchResults: '来源 1：X\nY\n链接：https://x.example',
     })
     expect(out).toContain('# 文章全文')
     expect(out).toContain('# 文章背景')
     expect(out).toContain('# 文章摘要')
     expect(out).toContain('# 用户选中文本')
-    expect(out).toContain('# 网络搜索结果')
+    expect(out).not.toContain('# 网络搜索结果')
     expect(out).toContain('# 历史对话')
-    expect(out).toContain('请针对用户当前问题或选中文本给出苏格拉底式回复。')
+    expect(out).toContain('根据任务需要决定是否调用工具')
   })
 
   it('omits background/selection/search sections when absent', () => {
@@ -56,7 +55,7 @@ describe('buildAssistantUserPrompt', () => {
       messages: [],
     })
     expect(out).toContain('# 文章全文')
-    expect(out).toContain('请针对用户当前问题或选中文本给出苏格拉底式回复。')
+    expect(out).toContain('根据任务需要决定是否调用工具')
     expect(out).not.toContain('# 文章背景')
     expect(out).not.toContain('# 用户选中文本')
     expect(out).not.toContain('# 网络搜索结果')
@@ -81,35 +80,22 @@ describe('buildAssistantUserPrompt', () => {
   })
 })
 
-describe('buildAssistantSystemPrompt socratic modes', () => {
-  it('socratic mode keeps the questioning stance', () => {
-    const p = buildAssistantSystemPrompt(true)
+describe('buildAssistantSystemPrompt automatic skills', () => {
+  it('defaults to direct answers and reserves Socratic guidance for learning intent', () => {
+    const p = buildAssistantSystemPrompt()
+    expect(p).toContain('默认直接')
     expect(p).toContain('苏格拉底')
-    expect(p).toMatch(/引导/)
+    expect(p).toMatch(/学习.*苏格拉底|苏格拉底.*学习/)
   })
 
-  it('retrieval mode answers directly without questioning', () => {
-    const p = buildAssistantSystemPrompt(false)
-    expect(p).not.toContain('苏格拉底')
-    expect(p).toContain('直接')
-    expect(p).toContain('不要反问')
+  it('requires an explicit related-blog request and forbids dumping tool JSON', () => {
+    const p = buildAssistantSystemPrompt()
+    expect(p).toMatch(/明确提出.*相关.*博客|明确提出.*博客/)
+    expect(p).toContain('不要把工具返回的 JSON 原样贴进回复')
   })
 
-  it('defaults to socratic when the argument is omitted', () => {
-    expect(buildAssistantSystemPrompt()).toContain('苏格拉底')
-  })
-})
-
-describe('buildAssistantUserPrompt socratic flag', () => {
-  const base = { articleContent: '正文内容', guide: null, messages: [] }
-
-  it('ends with the socratic instruction by default', () => {
-    expect(buildAssistantUserPrompt(base)).toContain('苏格拉底式回复')
+  it('书籍旁读不声明未提供的相关博客工具', () => {
+    expect(buildAssistantSystemPrompt(false)).not.toContain('find_related_blogs')
   })
 
-  it('ends with the direct-answer instruction when socratic is false', () => {
-    const out = buildAssistantUserPrompt({ ...base, socratic: false })
-    expect(out).toContain('直接给出简明回答')
-    expect(out).not.toContain('苏格拉底式回复')
-  })
 })
