@@ -46,15 +46,17 @@ beforeEach(() => {
 })
 
 describe('AI 笔记 store', () => {
-  it('生成前等待目标主笔记保存，完成后仅展示候选', async () => {
+  it('生成前等待目标主笔记保存，成功后由后台任务自动写入', async () => {
     useStore.setState({ writingFile: { path: entry.path, body: '最新原笔迹', kind: 'md', dirty: true, saving: 'idle' } })
 
     await useStore.getState().generateAiNote(entry.path)
 
     expect(mockIpc.writingWrite).toHaveBeenCalledWith({ path: entry.path, body: '最新原笔迹' })
     expect(mockIpc.notesGenerateAi).toHaveBeenCalledWith({ path: entry.path })
+    expect(mockIpc.notesApplyAi).toHaveBeenCalledWith({ generationId: candidate.generationId })
     expect(mockIpc.writingWrite.mock.invocationCallOrder[0]).toBeLessThan(mockIpc.notesGenerateAi.mock.invocationCallOrder[0])
-    expect(useStore.getState().aiNoteGenerations[entry.path]).toEqual({ path: entry.path, stage: 'reading', candidate, applying: false })
+    expect(useStore.getState().writingFile).toMatchObject({ body: applied.body, dirty: false, saving: 'saved' })
+    expect(useStore.getState().aiNoteGenerations).toEqual({})
   })
 
   it('确认后同步主笔记、对照笔记和永久标记', async () => {
@@ -112,7 +114,7 @@ describe('AI 笔记 store', () => {
     expect(mockIpc.notesGenerateAi).toHaveBeenCalledTimes(2)
   })
 
-  it('不同笔记可并行生成并分别保留候选', async () => {
+  it('不同笔记可并行生成并分别自动写回', async () => {
     const otherPath = 'notes/b.md'
     const otherCandidate = { generationId: 'generation-2', path: otherPath, body: '另一篇 AI 正文' }
     let resolveFirst!: (value: typeof candidate) => void
@@ -121,6 +123,11 @@ describe('AI 笔记 store', () => {
       if (path === entry.path) resolveFirst = resolve
       else resolveSecond = resolve
     }))
+    mockIpc.notesApplyAi.mockImplementation(({ generationId }: { generationId: string }) => Promise.resolve(
+      generationId === candidate.generationId
+        ? applied
+        : { path: otherPath, body: '另一篇 AI 正文\n\n---\n\n## 原笔迹\n\nB 原笔迹\n', aiGeneratedAt: '2026-11-05T03:00:00.000Z' },
+    ))
 
     const first = useStore.getState().generateAiNote(entry.path)
     const second = useStore.getState().generateAiNote(otherPath)
@@ -129,10 +136,28 @@ describe('AI 笔记 store', () => {
     resolveSecond(otherCandidate)
     await second
     expect(useStore.getState().aiNoteGenerations[entry.path]?.candidate).toBeNull()
-    expect(useStore.getState().aiNoteGenerations[otherPath]?.candidate).toEqual(otherCandidate)
+    expect(useStore.getState().aiNoteGenerations[otherPath]).toBeUndefined()
+    expect(mockIpc.notesApplyAi).toHaveBeenCalledWith({ generationId: otherCandidate.generationId })
 
     resolveFirst(candidate)
     await first
-    expect(useStore.getState().aiNoteGenerations[entry.path]?.candidate).toEqual(candidate)
+    expect(useStore.getState().aiNoteGenerations).toEqual({})
+    expect(mockIpc.notesApplyAi).toHaveBeenCalledWith({ generationId: candidate.generationId })
+  })
+
+  it('A 笔记生成中切到 B 博客，A 仍自动写回且不改动 B 对照正文', async () => {
+    const otherPath = 'notes/b.md'
+    const otherCompanion = { key: 'blog-b', filePath: otherPath, kind: 'md' as const, body: 'B 原笔迹', readonly: false, dirty: false, saving: 'idle' as const }
+    let resolveGeneration!: (value: typeof candidate) => void
+    mockIpc.notesGenerateAi.mockImplementation(() => new Promise(resolve => { resolveGeneration = resolve }))
+
+    const generation = useStore.getState().generateAiNote(entry.path)
+    useStore.setState({ articleCompanion: otherCompanion, writingFile: null })
+    resolveGeneration(candidate)
+    await generation
+
+    expect(mockIpc.notesApplyAi).toHaveBeenCalledWith({ generationId: candidate.generationId })
+    expect(useStore.getState().aiNoteGenerations).toEqual({})
+    expect(useStore.getState().articleCompanion).toEqual(otherCompanion)
   })
 })

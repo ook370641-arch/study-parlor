@@ -47,8 +47,6 @@ export function AiNoteGenerator({ entry, theme = 'academic' }: { entry: NoteEntr
           onClick={() => {
             if (!generation) {
               void generate(entry.path)
-                .then(() => apply(entry.path))
-                .catch(() => {})
             }
           }}
           className={`flex h-9 w-9 items-center justify-center rounded ${buttonTone} disabled:cursor-wait disabled:opacity-70`}

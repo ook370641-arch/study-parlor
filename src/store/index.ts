@@ -2772,6 +2772,8 @@ export const useStore = create<AppStore>((set, get) => ({
           aiNoteGenerations: { ...state.aiNoteGenerations, [notePath]: { ...generation, candidate } },
         } : {}
       })
+      // 自动写回属于后台任务本身，不能依赖发起按钮仍挂载在当前博客/笔记页面。
+      await get().applyAiNote(notePath)
     } catch (error) {
       set(state => {
         const generations = { ...state.aiNoteGenerations }
