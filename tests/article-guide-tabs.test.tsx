@@ -60,6 +60,26 @@ beforeEach(() => {
 })
 
 describe('对照页笔记快捷入口', () => {
+  it('四个右栏页签之间显示三条竖向分隔线', () => {
+    render(<ArticleGuideTabs source="anthropic" />)
+
+    expect(screen.getAllByTestId('article-panel-tab-divider')).toHaveLength(3)
+  })
+
+  it('根据新建或打开已有笔记显示不同的 hover 文案', () => {
+    const existing = render(<ArticleGuideTabs source="anthropic" />)
+    const openShortcut = screen.getByTestId('article-note-shortcut-anthropic')
+    expect(openShortcut).toHaveAttribute('aria-label', '打开已有文章笔记')
+    expect(openShortcut.parentElement).toHaveAttribute('title', '打开已有文章笔记')
+    existing.unmount()
+
+    useStore.setState({ notesList: [] })
+    render(<ArticleGuideTabs source="book" />)
+    const createShortcut = screen.getByTestId('article-note-shortcut-book')
+    expect(createShortcut).toHaveAttribute('aria-label', '新建当前章节笔记')
+    expect(createShortcut.parentElement).toHaveAttribute('title', '新建当前章节笔记')
+  })
+
   it('报纸版式页签与笔记按钮使用深色样式', () => {
     render(<ArticleGuideTabs source="anthropic" theme="newspaper" />)
 
@@ -78,7 +98,7 @@ describe('对照页笔记快捷入口', () => {
     expect(shortcut.querySelector('svg')).not.toBeNull()
     expect(shortcut).toHaveClass('h-9', 'w-9')
     expect(shortcut.querySelector('svg')).toHaveAttribute('width', '20')
-    expect(shortcut.parentElement).toHaveClass('relative')
+    expect(shortcut.parentElement?.parentElement).toHaveClass('relative')
     expect(screen.getByTestId('article-panel-tab-companion-anthropic')).toHaveClass('text-xs')
     expect(shortcut).not.toHaveTextContent('笔记')
     fireEvent.click(shortcut)
@@ -118,7 +138,9 @@ describe('对照页笔记快捷入口', () => {
     })
     render(<ArticleGuideTabs source="anthropic" />)
 
-    expect(screen.getByTestId('article-note-shortcut-anthropic')).toBeDisabled()
+    const shortcut = screen.getByTestId('article-note-shortcut-anthropic')
+    expect(shortcut).toBeDisabled()
+    expect(shortcut.parentElement).toHaveAttribute('title', '打开已有文章笔记')
   })
 
   it('博客文章不在远程发现缓存时仍能生成对应笔记（本地库打开的老文章）', async () => {

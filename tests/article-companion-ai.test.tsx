@@ -4,7 +4,11 @@ import { ArticleCompanionBoard } from '@/components/article-assistant/ArticleCom
 import { useStore } from '@/store'
 import type { NoteEntry } from '@shared/index'
 
-vi.mock('@/components/writing/WritingEditor', () => ({ WritingEditor: () => <div data-testid="companion-writing-editor" /> }))
+vi.mock('@/components/writing/WritingEditor', () => ({
+  WritingEditor: ({ gutterRequireFocus }: { gutterRequireFocus?: boolean }) => (
+    <div data-testid="companion-writing-editor" data-gutter-require-focus={gutterRequireFocus ? 'true' : undefined} />
+  ),
+}))
 
 const blogEntry: NoteEntry = {
   path: 'notes/a.md',
@@ -45,6 +49,7 @@ describe('对照页 AI 笔记入口', () => {
     expect(getByTestId('note-ai-generate').querySelector('svg')).toHaveAttribute('width', '18')
     expect(getByTestId('article-companion-actions')).toHaveClass('ml-auto')
     expect(queryByTestId('article-companion-close')).toBeNull()
+    expect(getByTestId('companion-writing-editor')).toHaveAttribute('data-gutter-require-focus', 'true')
   })
 
   it('错配、只读与已生成笔记不显示入口', () => {

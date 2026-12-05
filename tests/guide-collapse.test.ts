@@ -1,5 +1,4 @@
-// 2026-10-22 回归：对照侧边栏收起后仍处于对照模式，点文章被路由进不可见的对照槽（"退不出来"）。
-// 修复：折叠右栏时一并退出对照模式并关闭挑选器。
+// 折叠只改变右栏可见性；重新展开后应恢复先前选定的页签。
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/ipc', () => ({ ipc: { patchState: vi.fn() } }))
@@ -7,7 +6,7 @@ vi.mock('@/lib/ipc', () => ({ ipc: { patchState: vi.fn() } }))
 import { useStore } from '@/store'
 
 describe('setArticleAssistantGuideCollapsed', () => {
-  it('折叠右栏时退出对照模式并关闭挑选器', () => {
+  it('折叠右栏时保留对照模式并关闭挑选器', () => {
     useStore.setState({
       articlePanelMode: { anthropic: 'companion' },
       writingCompanionPicker: 'anthropic',
@@ -17,7 +16,7 @@ describe('setArticleAssistantGuideCollapsed', () => {
     useStore.getState().setArticleAssistantGuideCollapsed(true)
 
     const s = useStore.getState()
-    expect(s.articlePanelMode.anthropic).toBe('guide')
+    expect(s.articlePanelMode.anthropic).toBe('companion')
     expect(s.writingCompanionPicker).toBeNull()
     expect(s.articleAssistantGuideCollapsed).toBe(true)
   })
@@ -34,7 +33,7 @@ describe('setArticleAssistantGuideCollapsed', () => {
     expect(useStore.getState().articlePanelMode.anthropic).toBe('companion')
   })
 
-  it('书籍对照模式折叠右栏 → book 回到 guide 且 picker 清空', () => {
+  it('书籍对照模式折叠右栏 → book 保留对照且 picker 清空', () => {
     useStore.setState({
       articlePanelMode: { anthropic: 'guide', book: 'companion' },
       writingCompanionPicker: 'book',
@@ -44,7 +43,7 @@ describe('setArticleAssistantGuideCollapsed', () => {
     useStore.getState().setArticleAssistantGuideCollapsed(true)
 
     const s = useStore.getState()
-    expect(s.articlePanelMode.book).toBe('guide')
+    expect(s.articlePanelMode.book).toBe('companion')
     expect(s.articlePanelMode.anthropic).toBe('guide')
     expect(s.writingCompanionPicker).toBeNull()
     expect(s.articleAssistantGuideCollapsed).toBe(true)

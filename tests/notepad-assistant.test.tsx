@@ -471,6 +471,28 @@ describe('NotepadPanel 图片附件', () => {
     })
   })
 
+  it('编辑已有待办时可 Ctrl+V 粘贴图片并随文字保存', async () => {
+    store.notepadItems = [{
+      id: 'edit-paste-image', text: '原文字', category: 'bug', createdAt: '2026-11-21T00:00:00Z',
+    }]
+    renderPanel()
+    fireEvent.click(screen.getByTestId('notepad-edit'))
+    const input = screen.getByTestId('notepad-edit-input')
+    fireEvent.change(input, { target: { value: '粘贴后文字' } })
+    fireEvent.paste(input, {
+      clipboardData: {
+        items: [{ type: 'image/png', getAsFile: () => new File(['image'], 'paste.png', { type: 'image/png' }) }],
+        getData: () => '',
+      },
+    })
+
+    const pasted = await screen.findByTestId('notepad-edit-image-0')
+    fireEvent.click(screen.getByTestId('notepad-edit-save'))
+    expect(store.updateNotepadItem).toHaveBeenCalledWith('edit-paste-image', {
+      text: '粘贴后文字', category: 'bug', images: [pasted.getAttribute('src')],
+    })
+  })
+
   it('评论可粘贴图片，失焦时随文字一起保存并可预览', async () => {
     store.notepadLog = [{
       id: 'comment-image', text: '已完成', category: 'bug', createdAt: '2026-11-21T00:00:00Z',

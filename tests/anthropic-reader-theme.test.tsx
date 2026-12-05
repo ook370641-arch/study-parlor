@@ -63,11 +63,14 @@ describe('AnthropicArticleReader theme', () => {
     expect(fontButton).toHaveClass('pointer-events-auto')
   })
 
-  it('博客全文复制入口位于常驻工具栏最左侧', async () => {
+  it('博客全文复制入口紧跟换画按钮，位于沉浸模式之前', async () => {
     render(<AnthropicArticleReader filePath="/tmp/test.md" theme="academic" />)
     const copy = await screen.findByTestId('blog-copy-full-text')
+    const swap = screen.getByTestId('anthropic-swap-painting-button')
+    const immersive = screen.getByTestId('briefing-immersive-toggle')
     expect(copy.parentElement).toHaveAttribute('data-testid', 'reader-controls')
-    expect(copy.parentElement?.firstElementChild).toBe(copy)
+    expect(swap.parentElement?.nextElementSibling).toBe(copy)
+    expect(copy.nextElementSibling).toBe(immersive)
   })
 
   it('博客沉浸滚动条静止隐藏、滚动显示', async () => {

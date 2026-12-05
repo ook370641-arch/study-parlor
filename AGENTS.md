@@ -155,7 +155,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 **关键字段（notepad.json）**：
 
-- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底（纯图片条目为「图片需求」）；`images` 为随条目持久化的图片 data URL，输入框可连续选择/粘贴多图并显示可移除缩略图，待提交、待办、编辑态与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）；编辑待办可增删图片，只有图片、文字为空也可录入
+- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底（纯图片条目为「图片需求」）；`images` 为随条目持久化的图片 data URL，输入框可连续选择/粘贴多图并显示可移除缩略图，待提交、待办、编辑态与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）；编辑待办可增删图片并支持 Ctrl+V 粘贴，只有图片、文字为空也可录入
 - `notepadLog: [{ id, title?, text, category, createdAt, resolvedAt, source: 'user' | 'agent', comments? }]` — 迭代档案（已解决），面板「已完成」时间线数据源；`title` 短标题 ≤15 字，skill 归档时由 agent 总结；`comments: [{ id, text, createdAt, images?, resolvedAt?, resolution? }]` 是用户对已完成条目的反馈，点「评论」按钮才展开右侧输入框，局部草稿输入 250ms 防抖自动保存，失焦/收起立即保存（避免逐键全量写盘），无保存/取消按钮，点评论区域外自动收起；评论可粘贴图片，图片随评论持久化并可双击预览；同 ID 评论重开等待旧实例读图保存完成并采用其最终快照，等待中收起/改开会使旧请求失效；待办读图保存期间改开其他待办时排队，保存后自动切换；已有评论（含已处理）可双击继续编辑，清空全部文字与图片即自动删除，无删除按钮
 - `notepadFontSize: 'sm' | 'base' | 'lg'`、`notepadPanelSize: { w, h } | null` — 面板字号与自定义尺寸
 - `coverNotepad`（纯字符串）已废弃，仅作一次性迁移源（非空且 notepadItems 为空时按行迁入后清空）
@@ -207,6 +207,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - 博客／书籍简报阅读器中的 GIF 默认只显示静态首帧，用户点击「播放动画」才加载动画，可切回静态图。博客正文不随鼠标悬浮或导读章节联动显示橙色选中态。
 - 博客与书籍的聊天统一称「旁读」，默认直接回答；模型按需调用苏格拉底引导、联网搜索，相关博客只在用户明确提出需求时调用。旁读不再有搜索／苏格拉底开关，深度思考保留；工具开始、完成与失败以弱色、默认折叠的记录随会话持久化。相关博客对全部有效候选做标题粗筛（≤400 篇／批并行）→ 汇总 ≤24 篇补摘要（≤240 字符）做语义精选（≤5 篇），不做关键词淘汰；完整目录与封面不进入主模型上下文，单批失败保留其他批次结果并标记不完整。卡片经 `importAnthropicArticle(url, { open:false })` 仅保存不跳转。旁读浮窗与右栏页签共用会话、工具和流式状态，浮窗可拖拽／缩放，位置与尺寸在放置切换时保留但不跨重启。
 - 对照按主文路径（博客文章／书籍章节）保存单篇映射：显式选择优先，无显式映射时恢复已有关联笔记，无笔记则清空，不自动创建；切换主文、章节、来源或重进对照均不得残留旧主文对照。文章／仓库复用 `writingCompanionMap` 恢复各自主文的对照文。
+- 博客／书籍右栏四个页签以竖线分隔；折叠与展开只改变右栏可见性，保留先前选定的页签。对照笔记快捷入口按「新建当前笔记／打开已有笔记」显示 hover 文案；可编辑对照的 gutter「+」仅在编辑器聚焦后显示。
 - 博客不进入博客自身的对照槽：对照打开时点击博客只提示「博客不能加入对照，请从写作或笔记中选择」，主文与当前对照均保持不变；对照文仍通过写作挑选器选择。
 
 ### 写作功能 (`electron/lib/writing-tree.ts`, `electron/lib/writing-catalog.ts`, `electron/lib/writing-assistant/`)
@@ -222,7 +223,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **渲染组件**: `src/components/writing/` (编辑器/树/工具栏)、`src/components/writing-assistant/` (助手面板)
 - **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），顶级分组、子分组与文件列表用逐级减弱的圆角容器、底色和字号区分层级；字数／类型和修改时间位于标题下方，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
-- **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口，图标位于右上常驻阅读工具栏最左侧，正文标题区不再重复显示。
+- **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口，图标位于右上常驻阅读工具栏的换画按钮右侧（报纸版式无换画时为最左），正文标题区不再重复显示。
 - **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
 
 ### 书籍来源（简报第三来源，2026-10-27 上线）

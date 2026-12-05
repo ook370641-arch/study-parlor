@@ -26,7 +26,7 @@ import { codeblockViewPlugins } from '@/lib/milkdown-codeblock-view'
 import { codeblockHighlightPlugins } from '@/lib/milkdown-codeblock-highlight'
 import './writing-editor.css'
 
-function EditorInner({ initial, onChange, registerAction = true, registerLocalAction, theme, filePath }: { initial: string; onChange: (md: string) => void; registerAction?: boolean; registerLocalAction?: (action: ((fn: (ctx: any) => void) => void) | null) => void; theme: 'academic' | 'newspaper'; filePath: string }) {
+function EditorInner({ initial, onChange, registerAction = true, registerLocalAction, theme, filePath, gutterRequireFocus = false }: { initial: string; onChange: (md: string) => void; registerAction?: boolean; registerLocalAction?: (action: ((fn: (ctx: any) => void) => void) | null) => void; theme: 'academic' | 'newspaper'; filePath: string; gutterRequireFocus?: boolean }) {
   const ref = useRef(onChange)
   ref.current = onChange
   // 本地 action 通道回调经 ref 实时取,避免闭包捕获过期 props
@@ -105,16 +105,16 @@ function EditorInner({ initial, onChange, registerAction = true, registerLocalAc
   }, [loading, setAction, registerAction])
 
   return (
-    <div className="writing-editor-root" data-theme={theme}>
+    <div className="writing-editor-root" data-theme={theme} data-gutter-require-focus={gutterRequireFocus ? 'true' : undefined}>
       <Milkdown />
     </div>
   )
 }
 
-export function WritingEditor(props: { initial: string; onChange: (md: string) => void; registerToolbarAction?: boolean; registerLocalAction?: (action: ((fn: (ctx: any) => void) => void) | null) => void; theme: 'academic' | 'newspaper'; filePath: string }) {
+export function WritingEditor(props: { initial: string; onChange: (md: string) => void; registerToolbarAction?: boolean; registerLocalAction?: (action: ((fn: (ctx: any) => void) => void) | null) => void; theme: 'academic' | 'newspaper'; filePath: string; gutterRequireFocus?: boolean }) {
   return (
     <MilkdownProvider>
-      <EditorInner initial={props.initial} onChange={props.onChange} registerAction={props.registerToolbarAction} registerLocalAction={props.registerLocalAction} theme={props.theme} filePath={props.filePath} />
+      <EditorInner initial={props.initial} onChange={props.onChange} registerAction={props.registerToolbarAction} registerLocalAction={props.registerLocalAction} theme={props.theme} filePath={props.filePath} gutterRequireFocus={props.gutterRequireFocus} />
     </MilkdownProvider>
   )
 }

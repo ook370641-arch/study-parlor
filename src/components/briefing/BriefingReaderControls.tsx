@@ -45,15 +45,15 @@ export function BriefingReaderControls({
         data-testid="reader-controls"
         className={`pointer-events-none flex items-start gap-1 transition-opacity duration-200 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}
       >
-        {copyContent !== undefined && (
-          <CopyFullTextButton content={copyContent} theme={theme} testId={copyTestId} compact />
-        )}
         {isAcademic && (
           <SwapPaintingButton
             surface="briefing"
             data-testid={swapTestId}
             className="text-parchment/70 hover:text-parchment"
           />
+        )}
+        {copyContent !== undefined && (
+          <CopyFullTextButton content={copyContent} theme={theme} testId={copyTestId} compact />
         )}
         <button
           type="button"

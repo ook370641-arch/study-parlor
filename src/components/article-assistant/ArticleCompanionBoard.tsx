@@ -120,7 +120,7 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
           // 不设 fontFamily——继承全局默认（Source Han Sans SC），与写作页原生编辑器同一条
           // 继承路径；字号字重仍跟随主区正文（2026-09-16 用户定锚：字体跟写作页，字号跟正文）
           style={{ fontSize: bodyStyle.size, fontWeight: bodyStyle.weight }}>
-          <WritingEditor key={`${file.filePath}:${noteEntry?.meta.ai_generated_at ?? 'original'}`} initial={file.body} onChange={(md) => updateBody(md)} registerToolbarAction={false} registerLocalAction={registerHrAction} theme={theme} filePath={file.filePath} />
+          <WritingEditor key={`${file.filePath}:${noteEntry?.meta.ai_generated_at ?? 'original'}`} initial={file.body} onChange={(md) => updateBody(md)} registerToolbarAction={false} registerLocalAction={registerHrAction} theme={theme} filePath={file.filePath} gutterRequireFocus />
         </div>
       ) : file.kind === 'html' ? (
         <div className="flex-1 min-h-0"><HtmlPreview file={{ path: file.filePath, body: file.body }} /></div>

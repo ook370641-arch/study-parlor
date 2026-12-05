@@ -2611,21 +2611,11 @@ export const useStore = create<AppStore>((set, get) => ({
     debounceSaveGuideWidth({ articleAssistantGuideWidth: clamped })
   },
   setArticleAssistantGuideCollapsed: (collapsed) => {
-    // 右栏折叠后对照槽不可见：挑选器一并关闭，对照模式一并退出
-    // （2026-10-22 回归：折叠后 mode 仍是 companion，点文章全被路由进不可见的对照槽，"退不出来"）
-    const cur = get().articlePanelMode
-    const modeReset = collapsed && (cur.anthropic !== 'guide' || cur.book !== 'guide')
-      ? { anthropic: 'guide' as const, book: 'guide' as const }
-      : null
     set({
       articleAssistantGuideCollapsed: collapsed,
       ...(collapsed ? { writingCompanionPicker: null } : {}),
-      ...(modeReset ? { articlePanelMode: modeReset } : {}),
     })
-    debounceSaveGuideWidth({
-      articleAssistantGuideCollapsed: collapsed,
-      ...(modeReset ? { articlePanelMode: modeReset } : {}),
-    })
+    debounceSaveGuideWidth({ articleAssistantGuideCollapsed: collapsed })
   },
   setAssistantActiveChunk: (index) => {
     const s = get().assistantSession

@@ -76,6 +76,8 @@ class GutterInsertView {
 
     document.addEventListener('scroll', this.relayout, true)
     window.addEventListener('resize', this.relayout)
+    this.view.dom.addEventListener('focus', this.relayout)
+    this.view.dom.addEventListener('blur', this.relayout)
     // 构造即 layout 一次:光标在首段 depth 1 时 plus 立即可见,不等首次 update
     this.layout()
   }
@@ -105,6 +107,11 @@ class GutterInsertView {
   }
 
   private layout() {
+    if (this.root.dataset.gutterRequireFocus === 'true' && !this.view.hasFocus()) {
+      this.plus.style.display = 'none'
+      this.closeMenu()
+      return
+    }
     const { $from } = this.view.state.selection
     // 代码块内隐藏;depth < 1 无顶层块可言;表格内隐藏——表格已有自己的行列手柄组
     // (x 坐标与 gutter 重叠),且 gutter 六项 wrap/setBlockType 在 table_cell 内静默失败无意义
@@ -141,6 +148,8 @@ class GutterInsertView {
   destroy() {
     document.removeEventListener('scroll', this.relayout, true)
     window.removeEventListener('resize', this.relayout)
+    this.view.dom.removeEventListener('focus', this.relayout)
+    this.view.dom.removeEventListener('blur', this.relayout)
     document.removeEventListener('click', this.onDocClick)
     if (this.hintTimer !== null) clearTimeout(this.hintTimer)
     this.plus.remove()

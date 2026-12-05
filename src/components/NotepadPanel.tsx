@@ -459,6 +459,15 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
                           if (e.key === 'Enter') submitEdit()
                           if (e.key === 'Escape') cancelEdit()
                         }}
+                        onPaste={e => {
+                          const images = Array.from(e.clipboardData.items)
+                            .filter(item => item.type.startsWith('image/'))
+                            .map(item => item.getAsFile())
+                            .filter((file): file is File => !!file)
+                          if (!images.length) return
+                          e.preventDefault()
+                          addEditImages(images)
+                        }}
                         className="w-full bg-parchment/10 rounded px-2 py-1 outline-none text-parchment"
                       />
                       <span className="flex gap-1 mt-1" data-testid="notepad-edit-category-picker">

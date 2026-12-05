@@ -22,6 +22,22 @@ async function makeEditor(initial: string) {
 }
 
 describe('加号栏代码块入口', () => {
+  it('要求聚焦的对照编辑器只在获得焦点后显示加号', async () => {
+    const te = await makeEditor('前文段落')
+    const view = te.ctx.get(editorViewCtx)
+    const root = view.dom.closest('.writing-editor-root') as HTMLElement
+    root.dataset.gutterRequireFocus = 'true'
+    view.dispatch(view.state.tr)
+    const plus = root.querySelector('[data-testid="writing-gutter-plus"]') as HTMLButtonElement
+    expect(plus.style.display).toBe('none')
+
+    view.dom.focus()
+    expect(plus.style.display).not.toBe('none')
+    view.dom.blur()
+    expect(plus.style.display).toBe('none')
+    te.destroy()
+  })
+
   it('菜单含「代码块」项,点击后当前段落变成代码块(NodeView 外壳挂载)', async () => {
     const te = await makeEditor('前文段落')
     const view = te.ctx.get(editorViewCtx)
