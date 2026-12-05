@@ -85,7 +85,7 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
 
   return (
     <div data-testid="article-companion-board" className="flex flex-col h-full min-h-0">
-      <div className={`flex items-center gap-2 px-3 h-12 border-b ${cls.border} shrink-0`}>
+      <div className={`flex items-center gap-2 px-3 pr-14 h-12 border-b ${cls.border} shrink-0`}>
         <span className={`truncate text-base min-w-0 font-serif ${cls.filename}`}>{base}</span>
         <span data-testid="article-companion-save-status" className="shrink-0 text-xs">
           {file.saving === 'saving' ? <span className={cls.muted}>保存中…</span>

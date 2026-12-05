@@ -59,6 +59,7 @@ describe('对照页 AI 笔记入口', () => {
     expect(getByTestId('note-ai-generate')).toHaveClass('h-9', 'w-9')
     expect(getByTestId('note-ai-generate').querySelector('svg')).toHaveAttribute('width', '18')
     expect(getByTestId('article-companion-actions')).toHaveClass('ml-auto')
+    expect(getByTestId('article-companion-actions').parentElement).toHaveClass('pr-14')
     expect(queryByTestId('article-companion-close')).toBeNull()
     expect(getByTestId('companion-writing-editor')).toHaveAttribute('data-gutter-require-focus', 'true')
   })
