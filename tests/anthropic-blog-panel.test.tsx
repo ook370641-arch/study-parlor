@@ -711,6 +711,9 @@ describe('AnthropicBlogPanel', () => {
       },
       anthropicReaderFilePath: 'lib/current.md',
       articlePanelMode: { anthropic: 'companion', scout: 'guide', job: 'guide' },
+      articleAssistantGuideCollapsed: false,
+      assistantPlacement: 'floating',
+      assistantSession: null,
       openAnthropicReader: openReader,
       selectArticleCompanion, showToast, setArticleAssistantGuideCollapsed,
     } as any)
@@ -723,6 +726,61 @@ describe('AnthropicBlogPanel', () => {
     expect(selectArticleCompanion).not.toHaveBeenCalled()
     expect(openReader).not.toHaveBeenCalled()
     expect(setArticleAssistantGuideCollapsed).not.toHaveBeenCalled()
+  })
+
+  it('右栏折叠时残留对照模式不拦截已保存博客切换主文', async () => {
+    const openReader = vi.fn()
+    const showToast = vi.fn()
+    useStore.setState({
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [{ ...article('old-1', 'Old Article'), isSaved: true, filePath: 'lib/old-1.md' }],
+        loading: false, error: null, sectionStatus: {},
+      },
+      anthropicReaderFilePath: 'lib/current.md',
+      articlePanelMode: { anthropic: 'companion', book: 'guide' },
+      articleAssistantGuideCollapsed: true,
+      assistantPlacement: 'floating',
+      assistantSession: null,
+      openAnthropicReader: openReader,
+      showToast,
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    const row = screen.getAllByTestId('anthropic-article-row')
+      .find((r) => !r.querySelector('[data-testid="anthropic-constitution-pill"]'))!
+    fireEvent.click(row)
+
+    await waitFor(() => expect(openReader).toHaveBeenCalledWith('lib/old-1.md'))
+    expect(showToast).not.toHaveBeenCalled()
+  })
+
+  it('右栏展开但旁读可见时残留对照模式不拦截已保存博客切换主文', async () => {
+    const openReader = vi.fn()
+    const showToast = vi.fn()
+    useStore.setState({
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [{ ...article('old-1', 'Old Article'), isSaved: true, filePath: 'lib/old-1.md' }],
+        loading: false, error: null, sectionStatus: {},
+      },
+      anthropicReaderFilePath: 'lib/current.md',
+      anthropicReaderBody: null,
+      articlePanelMode: { anthropic: 'companion', book: 'guide' },
+      articleAssistantGuideCollapsed: false,
+      assistantPlacement: 'sidebar',
+      assistantSession: { isOpen: true },
+      openAnthropicReader: openReader,
+      showToast,
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    const row = screen.getAllByTestId('anthropic-article-row')
+      .find((r) => !r.querySelector('[data-testid="anthropic-constitution-pill"]'))!
+    fireEvent.click(row)
+
+    await waitFor(() => expect(openReader).toHaveBeenCalledWith('lib/old-1.md'))
+    expect(showToast).not.toHaveBeenCalled()
   })
 
   it('对照模式下从专辑墙打开首篇文章：仍进入主阅读器', async () => {

@@ -69,9 +69,13 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
       return
     }
 
-    // 博客只能作为主文阅读，不进入对照槽；对照文从写作挑选器选择。
-    if (useStore.getState().articlePanelMode.anthropic === 'companion' && article.isSaved && article.filePath) {
-      useStore.getState().showToast('博客不能加入对照，请从写作或笔记中选择')
+    // 只有右栏实际显示对照时才拦截；折叠或旁读可见时，残留的 mode 不影响主文切换。
+    const state = useStore.getState()
+    const companionVisible = !state.articleAssistantGuideCollapsed
+      && state.articlePanelMode.anthropic === 'companion'
+      && !(state.assistantPlacement === 'sidebar' && state.assistantSession?.isOpen)
+    if (companionVisible && article.isSaved && article.filePath) {
+      state.showToast('博客不能加入对照，请从写作或笔记中选择')
       return
     }
 

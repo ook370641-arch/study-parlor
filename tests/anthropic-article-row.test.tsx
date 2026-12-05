@@ -62,6 +62,9 @@ describe('AnthropicArticleRow', () => {
     useStore.setState({
       articlePanelMode: { anthropic: 'companion', book: 'guide' },
       anthropicReaderFilePath: '/current.md',
+      articleAssistantGuideCollapsed: false,
+      assistantPlacement: 'floating',
+      assistantSession: null,
       selectArticleCompanion,
       showToast,
       openAnthropicReader,
@@ -73,6 +76,26 @@ describe('AnthropicArticleRow', () => {
     expect(showToast).toHaveBeenCalledWith('博客不能加入对照，请从写作或笔记中选择')
     expect(selectArticleCompanion).not.toHaveBeenCalled()
     expect(openAnthropicReader).not.toHaveBeenCalled()
+  })
+
+  it('右栏折叠时残留对照模式也不会拦截博客主文切换', async () => {
+    const showToast = vi.fn()
+    const openAnthropicReader = vi.fn()
+    useStore.setState({
+      articlePanelMode: { anthropic: 'companion', book: 'guide' },
+      anthropicReaderFilePath: '/current.md',
+      articleAssistantGuideCollapsed: true,
+      assistantPlacement: 'floating',
+      assistantSession: null,
+      showToast,
+      openAnthropicReader,
+    } as any)
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: '/x.md' })} theme="academic" />)
+
+    fireEvent.click(screen.getByTestId('anthropic-article-row'))
+
+    await vi.waitFor(() => expect(openAnthropicReader).toHaveBeenCalledWith('/x.md'))
+    expect(showToast).not.toHaveBeenCalled()
   })
 
   it('uses the same 512px CDN cover as the album wall', () => {
