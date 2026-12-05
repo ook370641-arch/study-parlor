@@ -2,6 +2,8 @@ import type { AnthropicArticleMeta, ArticleAssistantBlogCard } from '@shared/ind
 import { extractJsonObject } from '../extract-json'
 
 export const RELATED_BLOG_CANDIDATE_LIMIT = 24
+export const RELATED_BLOG_TITLE_BATCH_LIMIT = 400
+export const RELATED_BLOG_TITLE_BATCH_RESULT_LIMIT = 12
 export const RELATED_BLOG_SUMMARY_LIMIT = 240
 export const RELATED_BLOG_ANCHOR_LIMIT = 1200
 export const RELATED_BLOG_RESULT_LIMIT = 5
@@ -22,37 +24,18 @@ type FindRelatedBlogsInput = {
   candidates: AnthropicArticleMeta[]
 }
 
-const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'into', 'your', 'you',
-  'how', 'what', 'why', 'when', 'they', 'them', 'their', 'can', 'will', 'would', 'should',
-  '这些', '这个', '一个', '我们', '你们', '以及', '因为', '所以', '文章', '博客', '相关',
-])
-
-function tokenize(text: string): Set<string> {
-  const tokens = new Set<string>()
-  for (const match of text.toLowerCase().match(/[a-z][a-z0-9-]{1,}|[\u3400-\u9fff]+/g) ?? []) {
-    if (/^[\u3400-\u9fff]+$/.test(match)) {
-      if (match.length <= 4 && !STOP_WORDS.has(match)) tokens.add(match)
-      for (let i = 0; i < match.length - 1; i++) {
-        const bigram = match.slice(i, i + 2)
-        if (!STOP_WORDS.has(bigram)) tokens.add(bigram)
-      }
-    } else if (!STOP_WORDS.has(match)) {
-      tokens.add(match)
-    }
-  }
-  return tokens
+type RelatedBlogSearchResult = {
+  cards: ArticleAssistantBlogCard[]
+  modelText: string
+  candidateCount: number
+  batchCount: number
+  failedBatches: number
 }
 
-export function shortlistRelatedBlogCandidates(
+export function prepareRelatedBlogCandidates(
   input: Omit<FindRelatedBlogsInput, 'candidates'>,
   candidates: AnthropicArticleMeta[],
 ): RelatedBlogCandidate[] {
-  const anchor = tokenize([
-    input.query,
-    input.articleTitle,
-    input.articleContent.slice(0, RELATED_BLOG_ANCHOR_LIMIT),
-  ].join('\n'))
   const seen = new Set<string>()
   return candidates
     .filter((article): article is AnthropicArticleMeta & { title: string } => {
@@ -60,36 +43,19 @@ export function shortlistRelatedBlogCandidates(
       seen.add(article.url)
       return true
     })
-    .map(article => {
-      const titleTokens = tokenize(article.title)
-      const summaryTokens = tokenize(article.summary ?? '')
-      let score = 0
-      for (const token of anchor) {
-        if (titleTokens.has(token)) score += 5
-        else if (summaryTokens.has(token)) score += 1
-      }
-      return { article, score }
-    })
-    .filter(item => item.score > 0)
-    .sort((a, b) => b.score - a.score || (b.article.publishedAt ?? '').localeCompare(a.article.publishedAt ?? ''))
-    .slice(0, RELATED_BLOG_CANDIDATE_LIMIT)
-    .map(({ article }) => ({
+    .map(article => ({
       url: article.url,
-      title: article.title,
+      title: article.title.trim(),
       summary: (article.summary ?? '').slice(0, RELATED_BLOG_SUMMARY_LIMIT),
       section: article.section,
     }))
 }
 
-function parsePicks(text: string): { url: string; reason: string }[] {
+function parsePicks(text: string, requireReason: boolean): { url: string; reason: string }[] {
   const raw = extractJsonObject(text)
-  if (!raw) {
-    const error = new Error('相关博客精选结果不是合法 JSON') as Error & { code: string }
-    error.code = 'LLM_PARSE_ERROR'
-    throw error
-  }
   let value: unknown
-  try { value = JSON.parse(raw) } catch {
+  try { value = raw ? JSON.parse(raw) : null } catch { value = null }
+  if (!value) {
     const error = new Error('相关博客精选结果不是合法 JSON') as Error & { code: string }
     error.code = 'LLM_PARSE_ERROR'
     throw error
@@ -98,32 +64,90 @@ function parsePicks(text: string): { url: string; reason: string }[] {
   if (!Array.isArray(picks)) return []
   return picks.flatMap(pick => {
     const item = pick as { url?: unknown; reason?: unknown }
-    return typeof item?.url === 'string' && typeof item.reason === 'string' && item.reason.trim()
-      ? [{ url: item.url, reason: item.reason.trim() }]
-      : []
+    if (typeof item?.url !== 'string' || !item.url.trim()) return []
+    if (requireReason && (typeof item.reason !== 'string' || !item.reason.trim())) return []
+    return [{ url: item.url.trim(), reason: typeof item.reason === 'string' ? item.reason.trim() : '' }]
   })
+}
+
+function batchesOf<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = []
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size))
+  return batches
+}
+
+function emptyResult(batchCount: number, failedBatches: number): RelatedBlogSearchResult {
+  return {
+    cards: [],
+    modelText: `未找到与当前文章有足够关联的博客。${failedBatches ? `另有 ${failedBatches} 个标题批次未完成。` : ''}`,
+    candidateCount: 0,
+    batchCount,
+    failedBatches,
+  }
 }
 
 export async function findRelatedBlogs(
   input: FindRelatedBlogsInput,
   rerank: (prompt: string) => Promise<string>,
-): Promise<{ cards: ArticleAssistantBlogCard[]; modelText: string; candidateCount: number }> {
-  const shortlist = shortlistRelatedBlogCandidates(input, input.candidates)
-  if (shortlist.length === 0) {
-    return { cards: [], modelText: '未找到与当前文章有足够关联的博客。', candidateCount: 0 }
-  }
+): Promise<RelatedBlogSearchResult> {
+  const candidates = prepareRelatedBlogCandidates(input, input.candidates)
+  if (candidates.length === 0) return emptyResult(0, 0)
 
-  const prompt = `你在为读者寻找与当前文章真正相关的其他 Anthropic 博客。只从候选目录选择，最多 ${RELATED_BLOG_RESULT_LIMIT} 篇，宁缺毋滥。排除仅因同属 Anthropic 而产生的弱相关。每篇用一句不超过 80 字的中文说明具体的概念、机制或实践联系。只输出 JSON：{"picks":[{"url":"...","reason":"..."}]}\n\n当前文章：${input.articleTitle}\n${input.articleContent.slice(0, RELATED_BLOG_ANCHOR_LIMIT)}\n\n用户想找：${input.query}\n\n候选目录：\n${JSON.stringify(shortlist)}`
-  const picks = parsePicks(await rerank(prompt))
-  const byUrl = new Map(shortlist.map(candidate => [candidate.url, candidate]))
-  const originalByUrl = new Map(input.candidates.map(candidate => [candidate.url, candidate]))
+  const batches = batchesOf(candidates, RELATED_BLOG_TITLE_BATCH_LIMIT)
+  const perBatchLimit = Math.min(
+    RELATED_BLOG_TITLE_BATCH_RESULT_LIMIT,
+    Math.max(1, Math.ceil(RELATED_BLOG_CANDIDATE_LIMIT / batches.length)),
+  )
+  const titleResults = await Promise.allSettled(batches.map(batch => {
+    const catalog = batch.map(({ url, title, section }) => ({ url, title, section }))
+    const prompt = `你在做相关博客的全量标题粗筛。只从本批候选中选择与当前文章可能相关的文章，允许跨语言、同义概念、机制、风险或实践关联；不要为了凑数选择弱相关。最多 ${perBatchLimit} 篇。只输出 JSON：{"picks":[{"url":"..."}]}，不要摘要或解释。\n\n当前文章：${input.articleTitle}\n${input.articleContent.slice(0, RELATED_BLOG_ANCHOR_LIMIT)}\n\n用户想找：${input.query}\n\n本批候选目录：\n${JSON.stringify(catalog)}`
+    return rerank(prompt)
+  }))
+
   const used = new Set<string>()
+  const shortlist: RelatedBlogCandidate[] = []
+  let successfulBatches = 0
+  let firstError: unknown = null
+  titleResults.forEach((result, batchIndex) => {
+    if (result.status === 'rejected') {
+      firstError ??= result.reason
+      return
+    }
+    try {
+      const picks = parsePicks(result.value, false)
+      const batch = batches[batchIndex]
+      const byUrl = new Map(batch.map(candidate => [candidate.url, candidate]))
+      let count = 0
+      for (const pick of picks) {
+        const candidate = byUrl.get(pick.url)
+        if (!candidate || used.has(pick.url)) continue
+        used.add(pick.url)
+        shortlist.push(candidate)
+        count++
+        if (count === perBatchLimit) break
+      }
+      successfulBatches++
+    } catch (error) {
+      firstError ??= error
+    }
+  })
+
+  const failedBatches = batches.length - successfulBatches
+  if (successfulBatches === 0) throw firstError ?? new Error('相关博客标题粗筛失败')
+  const finalists = shortlist.slice(0, RELATED_BLOG_CANDIDATE_LIMIT)
+  if (finalists.length === 0) return emptyResult(batches.length, failedBatches)
+
+  const finalPrompt = `你在为读者寻找与当前文章真正相关的其他 Anthropic 博客。只从候选目录选择，最多 ${RELATED_BLOG_RESULT_LIMIT} 篇，宁缺毋滥。排除仅因同属 Anthropic 而产生的弱相关。每篇用一句不超过 80 字的中文说明具体的概念、机制或实践联系。只输出 JSON：{"picks":[{"url":"...","reason":"..."}]}\n\n当前文章：${input.articleTitle}\n${input.articleContent.slice(0, RELATED_BLOG_ANCHOR_LIMIT)}\n\n用户想找：${input.query}\n\n候选目录：\n${JSON.stringify(finalists)}`
+  const picks = parsePicks(await rerank(finalPrompt), true)
+  const byUrl = new Map(finalists.map(candidate => [candidate.url, candidate]))
+  const originalByUrl = new Map(input.candidates.map(candidate => [candidate.url, candidate]))
+  const cardUrls = new Set<string>()
   const cards: ArticleAssistantBlogCard[] = []
   for (const pick of picks) {
-    if (!byUrl.has(pick.url) || used.has(pick.url)) continue
+    if (!byUrl.has(pick.url) || cardUrls.has(pick.url)) continue
     const candidate = byUrl.get(pick.url)!
     const original = originalByUrl.get(pick.url)!
-    used.add(pick.url)
+    cardUrls.add(pick.url)
     cards.push({
       url: candidate.url,
       title: candidate.title,
@@ -136,11 +160,14 @@ export async function findRelatedBlogs(
     if (cards.length === RELATED_BLOG_RESULT_LIMIT) break
   }
 
+  const partialNote = failedBatches ? `\n注意：${failedBatches} 个标题批次未完成，结果可能不完整。` : ''
   return {
     cards,
-    candidateCount: shortlist.length,
-    modelText: cards.length
+    candidateCount: finalists.length,
+    batchCount: batches.length,
+    failedBatches,
+    modelText: (cards.length
       ? JSON.stringify({ picks: cards.map(card => ({ url: card.url, title: card.title, reason: card.reason })) })
-      : '未找到与当前文章有足够关联的博客。',
+      : '未找到与当前文章有足够关联的博客。') + partialNote,
   }
 }

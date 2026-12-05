@@ -55,7 +55,7 @@
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md` + `plans/2026-11-22-study-and-writing-wall-list.md`（主题／session 粒度、固定五列操作、分组内推荐、学习字号作用域；文章／仓库列表视图见域 12）
 - current：`specs/2026-11-24-content-pinning-across-sources-design.md`（全局置顶区先于分组；学习主题、MD／HTML 文件、笔记显示项、博客文章、书籍；双视图同步、菜单／右键与 hover 交互、库内 `.pins.json` 持久化；11-23 初稿已由新 spec 取代）
 - current：`specs/2026-11-27-four-ui-optimizations-design.md`（笔记列减负、全来源中性置顶、暖色来源选中态、学习／session／文章／仓库双列布局）
-- current：`specs/2026-12-03-reading-companion-skills-design.md`（旁读自动调用苏格拉底／联网／按需相关博客，弱色工具痕迹随会话保存；24 篇初筛 → 5 篇精选，卡片仅保存；浮窗与右栏双形态）
+- current：`specs/2026-12-03-reading-companion-skills-design.md`（旁读自动调用苏格拉底／联网／按需相关博客，弱色工具痕迹随会话保存；全量标题 ≤400 篇／批并行粗筛 → 24 篇摘要 → 5 篇精选，卡片仅保存；浮窗与右栏双形态）
 - historical：`plans/2026-12-04-reading-companion-skills.md`（实施与真实模型原型验证记录）
 - historical：`plans/2026-11-27-four-ui-optimizations.md`
 - historical：`plans/2026-11-24-content-pinning-across-sources.md`

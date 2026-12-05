@@ -87,9 +87,10 @@ export async function executeArticleAssistantTool(
       thinking: { type: 'disabled' },
       signal: context.signal,
     }))
+    const partial = search.failedBatches ? ` · ${search.failedBatches} 批失败` : ''
     const result = search.cards.length
-      ? `${search.candidateCount} 篇候选 · ${search.cards.length} 篇结果`
-      : '无相关结果'
+      ? `${search.batchCount} 批粗筛 · ${search.candidateCount} 篇候选 · ${search.cards.length} 篇结果${partial}`
+      : `无相关结果${partial}`
     emit('done', { result, blogCards: search.cards })
     return { text: search.modelText, detail, result, blogCards: search.cards }
   } catch (error) {

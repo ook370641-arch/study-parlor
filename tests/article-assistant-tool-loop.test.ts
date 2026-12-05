@@ -134,4 +134,20 @@ describe('旁读工具执行事件', () => {
     expect(result.text).toContain('搜索失败')
     expect(sent.at(-1)?.[1]).toMatchObject({ phase: 'error', error: '联网搜索失败' })
   })
+
+  it('相关博客部分标题批次失败时，工具痕迹明确标记结果不完整', async () => {
+    const sent: any[] = []
+    await executeArticleAssistantTool(cfg, {
+      id: 'call-3', name: 'find_related_blogs', args: { query: '延伸阅读' },
+    }, {
+      sessionId: 's1', send: (...args: unknown[]) => { sent.push(args) }, signal: new AbortController().signal,
+      articleTitle: 'A', articleContent: 'body', blogCandidates: [],
+    }, {
+      findRelatedBlogs: async () => ({
+        cards: [], modelText: '未找到', candidateCount: 0, batchCount: 2, failedBatches: 1,
+      }),
+    })
+
+    expect(sent.at(-1)?.[1]).toMatchObject({ phase: 'done', result: expect.stringContaining('1 批失败') })
+  })
 })
