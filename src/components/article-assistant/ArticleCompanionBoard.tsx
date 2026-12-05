@@ -16,6 +16,7 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
   const updateBody = useStore((s) => s.updateArticleCompanionBody)
   const save = useStore((s) => s.saveArticleCompanion)
   const notesList = useStore((s) => s.notesList)
+  const loadNotes = useStore((s) => s.loadNotes)
   const readerFilePath = useStore((s) => s.anthropicReaderFilePath)
   const currentArticle = useStore((s) => s.anthropicBlogCache.articles.find((article) => article.filePath === s.anthropicReaderFilePath))
   const activeChapter = useStore((s) => s.activeChapter)
@@ -42,6 +43,11 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
     const t = setTimeout(() => void save(), 1500)
     return () => clearTimeout(t)
   }, [file?.body, file?.dirty])
+
+  // 直接恢复已有对照映射时，笔记列表可能尚未进入过书架而仍为 null。
+  useEffect(() => {
+    if (file && notesList === null) void loadNotes()
+  }, [file?.filePath, notesList, loadNotes])
 
   // 对照滚动位置记忆(2026-09-29 spec,退出时落盘):仅 md 可编辑态;html/只读预览不记。
   // 块容器 = 编辑器 .ProseMirror 直接子元素(与 WritingBoard 同层,无博客正文的嵌套坑)。

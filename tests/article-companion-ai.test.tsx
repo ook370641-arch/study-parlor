@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { ArticleCompanionBoard } from '@/components/article-assistant/ArticleCompanionBoard'
 import { useStore } from '@/store'
 import type { NoteEntry } from '@shared/index'
@@ -38,6 +38,17 @@ beforeEach(() => {
 })
 
 describe('对照页 AI 笔记入口', () => {
+  it('直接恢复对照映射且笔记列表未加载时，加载元数据后显示入口', async () => {
+    const loadNotes = vi.fn(async () => {
+      useStore.setState({ notesList: [blogEntry] })
+    })
+    useStore.setState({ notesList: null, loadNotes })
+    const { getByTestId } = render(<ArticleCompanionBoard />)
+
+    await waitFor(() => expect(getByTestId('note-ai-generate')).toBeTruthy())
+    expect(loadNotes).toHaveBeenCalledTimes(1)
+  })
+
   it('当前博客与对照笔记精确匹配时显示 Sparkles', () => {
     const { getByTestId, getByText, queryByTestId } = render(<ArticleCompanionBoard />)
     expect(getByTestId('article-companion-ai-entry')).toBeTruthy()
