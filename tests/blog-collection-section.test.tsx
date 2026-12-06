@@ -47,6 +47,8 @@ describe('BlogCollectionSection', () => {
       toggleBlogRead: vi.fn(),
       removeBlogCollection: vi.fn(),
       removeBlogRead: vi.fn(),
+      archiveBlogArticle: vi.fn(),
+      restoreBlogArticle: vi.fn(),
       openAnthropicReader: vi.fn(),
       openRecommendView: vi.fn(),
       showToast: vi.fn(),
@@ -93,6 +95,27 @@ describe('BlogCollectionSection', () => {
     fireEvent.click(deleteButton)
     expect(current.onRequestDelete).toHaveBeenCalledWith({ kind: 'mine', article: savedArticle })
     expect(current.onOpenArticle).not.toHaveBeenCalled()
+  })
+
+  it('归档收进统一更多菜单，已归档卡显示紧凑恢复按钮', async () => {
+    const current = props()
+    current.groups.saved = [savedArticle]
+    render(<BlogCollectionSection {...current} />)
+
+    fireEvent.click(screen.getByTestId('blog-card-more-saved'))
+    fireEvent.click(screen.getByTestId('blog-card-archive-saved'))
+    expect(useStore.getState().archiveBlogArticle).toHaveBeenCalledWith(savedArticle)
+
+    cleanup()
+    useStore.setState({
+      blogCollection: {
+        ...collection,
+        archived: [{ sourceUrl: 'saved', title: 'Saved', filePath: 'saved.md', publishedAt: null, imageUrl: null, archivedAt: 'now' }],
+      },
+    } as any)
+    render(<BlogCollectionSection {...current} />)
+    fireEvent.click(screen.getByTestId('blog-card-restore-saved'))
+    expect(useStore.getState().restoreBlogArticle).toHaveBeenCalledWith('saved')
   })
 
   it('已保存卡片三个操作按钮同尺寸并仅在悬停时显示', () => {

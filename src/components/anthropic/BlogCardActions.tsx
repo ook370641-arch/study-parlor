@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AnthropicArticleMeta, BriefingTheme } from '@shared/index'
+import { useStore } from '@/store'
 import { BlogPinButton } from './BlogPinButton'
-import { BookIcon, BookmarkIcon } from './blog-icons'
+import { BookIcon, BookmarkIcon, HistoryIcon } from './blog-icons'
 
-export function BlogCardActions({ article, theme = 'academic', inCollection, isRead, onToggleCollection, onToggleRead, onRequestDelete, menu: controlledMenu, onMenuChange }: {
+export function BlogCardActions({ article, theme = 'academic', inCollection, isRead, onToggleCollection, onToggleRead, onRequestDelete, menu: controlledMenu, onMenuChange, className, testIdPrefix = 'blog-card', pinTestId, pinClassName = '' }: {
   article: AnthropicArticleMeta
   theme?: BriefingTheme
   inCollection: boolean
@@ -14,8 +15,15 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
   onRequestDelete?: () => void
   menu?: { x: number; y: number } | null
   onMenuChange?: (menu: { x: number; y: number } | null) => void
+  className?: string
+  testIdPrefix?: string
+  pinTestId?: string
+  pinClassName?: string
 }) {
   const isAcademic = theme !== 'newspaper'
+  const archived = useStore(state => state.blogCollection.archived?.some(entry => entry.sourceUrl === article.url) ?? false)
+  const archiveBlogArticle = useStore(state => state.archiveBlogArticle)
+  const restoreBlogArticle = useStore(state => state.restoreBlogArticle)
   const [internalMenu, setInternalMenu] = useState<{ x: number; y: number } | null>(null)
   const menu = controlledMenu === undefined ? internalMenu : controlledMenu
   const setMenu = onMenuChange ?? setInternalMenu
@@ -32,23 +40,29 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
   }`
 
   return (
-    <div data-testid={`blog-card-actions-${article.url}`}
-      className="mt-2 flex h-7 w-full flex-nowrap items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-      <BlogPinButton article={article} testId={`pin-blog-${article.url}`} className="h-7 w-7" />
-      {onToggleCollection && (
+    <div data-testid={`${testIdPrefix}-actions-${article.url}`}
+      className={className ?? "mt-2 flex h-7 w-full flex-nowrap items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>
+      {archived ? (
+        <button type="button" data-testid={`${testIdPrefix}-restore-${article.url}`} title="恢复" aria-label="恢复"
+          onClick={event => { event.stopPropagation(); void restoreBlogArticle(article.url) }} className={actionClass()}>
+          <HistoryIcon />
+        </button>
+      ) : <BlogPinButton article={article} testId={pinTestId ?? `pin-blog-${article.url}`}
+        className={`h-7 w-7 ${pinClassName}`} />}
+      {!archived && onToggleCollection && (
         <button type="button" data-testid={`blog-favorite-toggle-${article.url}`} aria-pressed={inCollection}
           title={inCollection ? '取消收藏' : '收藏'} onClick={event => { event.stopPropagation(); onToggleCollection() }} className={actionClass(inCollection)}>
           <BookmarkIcon active={inCollection} />
         </button>
       )}
-      {onToggleRead && (
+      {!archived && onToggleRead && (
         <button type="button" data-testid={`blog-read-toggle-${article.url}`} aria-pressed={isRead}
           title={isRead ? '已读（点击取消）' : '标为已读'} onClick={event => { event.stopPropagation(); onToggleRead() }} className={actionClass(isRead)}>
           <BookIcon active={isRead} />
         </button>
       )}
-      {onRequestDelete && (
-        <button type="button" data-testid={`blog-card-more-${article.url}`} title="更多操作" aria-label="更多操作"
+      {(onRequestDelete || (!archived && !article.local)) && (
+        <button type="button" data-testid={`${testIdPrefix}-more-${article.url}`} title="更多操作" aria-label="更多操作"
           onClick={event => {
             event.stopPropagation()
             const rect = event.currentTarget.getBoundingClientRect()
@@ -60,9 +74,14 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
         <div data-testid="anthropic-row-menu" onClick={event => event.stopPropagation()}
           className="fixed z-50 rounded border border-parchment/20 bg-ink py-1 text-xs shadow-lg"
           style={{ left: menu.x, top: menu.y }}>
-          <button type="button" data-testid={`blog-card-delete-${article.url}`}
+          {!archived && !article.local && (
+            <button type="button" data-testid={`${testIdPrefix}-archive-${article.url}`}
+              className="block w-full px-3 py-1.5 text-left text-parchment/80 hover:bg-parchment/10"
+              onClick={() => { setMenu(null); void archiveBlogArticle(article) }}>归档</button>
+          )}
+          {onRequestDelete && <button type="button" data-testid={`${testIdPrefix}-delete-${article.url}`}
             className="block w-full px-3 py-1.5 text-left text-red-400 hover:bg-parchment/10"
-            onClick={() => { setMenu(null); onRequestDelete?.() }}>删除</button>
+            onClick={() => { setMenu(null); onRequestDelete() }}>删除</button>}
         </div>,
         document.body
       )}

@@ -128,6 +128,27 @@ export function deriveBlogMineGroups(
   }
 }
 
+export function deriveArchivedBlogArticles(
+  articles: AnthropicArticleMeta[],
+  collection: BlogCollectionFile
+): AnthropicArticleMeta[] {
+  const cached = new Map(articles.map(article => [article.url, article]))
+  return (collection.archived ?? []).map(entry => {
+    const article = cached.get(entry.sourceUrl)
+    const filePath = article?.filePath ?? entry.filePath
+    return {
+      url: entry.sourceUrl,
+      title: entry.title,
+      summary: article?.summary ?? null,
+      publishedAt: article?.publishedAt ?? entry.publishedAt,
+      imageUrl: article?.imageUrl ?? entry.imageUrl,
+      section: article?.section ?? entry.section,
+      ...(filePath ? { filePath } : {}),
+      isSaved: !!filePath,
+    }
+  })
+}
+
 export function reorderBlog(order: BlogOrder, request: BlogReorderRequest): BlogOrder {
   if (request.kind === 'group') {
     if (request.source === request.target || !order.groups.includes(request.source)) return order

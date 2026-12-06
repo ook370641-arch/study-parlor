@@ -587,6 +587,25 @@ describe('AnthropicBlogPanel', () => {
     await waitFor(() => expect(ipc.anthropicCollectionMarkRead).toHaveBeenCalledWith({ sourceUrl: 'old-1', filePath: 'lib/old-1.md', title: 'Old Article' }))
   })
 
+  it('归档文章从普通视图消失，只在全部来源的已归档类型显示', () => {
+    const saved = { ...article('old-1', 'Old Article'), isSaved: true, filePath: 'lib/old-1.md' }
+    useStore.setState({
+      anthropicBlogCache: { lastFetchedAt: null, articles: [saved], loading: false, error: null, sectionStatus: {} },
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], history: [], read: [],
+        archived: [{ sourceUrl: 'old-1', title: 'Old Article', filePath: 'lib/old-1.md', publishedAt: null, imageUrl: null, archivedAt: 'now' }],
+      },
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    expect(screen.queryByText('Old Article')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('list-view-all'))
+    expect(screen.queryByText('Old Article')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'archived' } })
+    expect(screen.getByTestId('anthropic-article-title')).toHaveTextContent('Old Article')
+    expect(screen.getByTestId('blog-card-restore-old-1')).toBeInTheDocument()
+  })
+
   it.each(['mine', 'all'] as const)('%s 模式下已导入行显示删除按钮；点击弹确认框，确认后删除', async (view) => {
     const deleteAnthropicArticle = vi.fn()
     useStore.setState({

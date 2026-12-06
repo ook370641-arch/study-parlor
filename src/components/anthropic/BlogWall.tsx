@@ -9,12 +9,12 @@ import { BlogRecommendationTools } from './BlogRecommendationTools'
 import { AlbumCard } from '@/components/album-wall/AlbumCard'
 import { AlbumGrid, AlbumWall } from '@/components/album-wall/AlbumWall'
 import { PinnedSection } from '@/components/PinnedSection'
-import { BlogPinButton } from './BlogPinButton'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { useStore } from '@/store'
 import { blogPinKey } from '@/lib/blog-groups'
 import { ImportSpinner } from './blog-icons'
+import { BlogCardActions } from './BlogCardActions'
 
 interface Props {
   articles: AnthropicArticleMeta[]
@@ -119,7 +119,10 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
       cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full object-cover" /> : undefined}
       topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
         {article.isSaved && <span data-testid={`blog-wall-saved-${article.url}`} className="rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/85">已导入</span>}
-        <BlogPinButton article={article} testId={`pin-blog-wall-${article.url}`} className="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
+        <BlogCardActions article={article} theme={theme} inCollection={false} isRead={false}
+          testIdPrefix="blog-wall-action" pinTestId={`pin-blog-wall-${article.url}`}
+          pinClassName="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          className="flex h-7 items-center gap-1 rounded bg-black/35 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
       </div>}
       titleClassName="line-clamp-3 text-[13px] group-hover:line-clamp-none"
       meta={<div className="mt-2 text-[10px] text-[#f0e2c8]/65">{section?.label ?? 'Anthropic'}{article.publishedAt ? ` · ${article.publishedAt.slice(0, 10)}` : ''}</div>}
@@ -135,8 +138,8 @@ export function BlogWall({
   const contentPins = useStore(state => state.contentPins)
   const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
-  const pinnedAll = globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
-  const normalAll = normalItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const pinnedAll = filter.source === 'archived' ? [] : globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const normalAll = filter.source === 'archived' ? articles : normalItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const fixedAll = articles.filter(article => article.local)
   const selectCls = `text-[11px] border rounded px-2 py-1 outline-none ${isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7] border-parchment/20 focus:border-ember' : 'bg-[#f5f2ed] text-[#2a1f1a] border-[#c9c3b8] focus:border-[#8a3a3a]'}`
   const optionCls = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-[#f5f2ed] text-[#2a1f1a]'

@@ -117,6 +117,18 @@ describe('BlogWall', () => {
     expect(current.onOpenArticle).toHaveBeenCalledWith(saved)
   })
 
+  it('专辑墙更多菜单提供归档，不增加常驻操作区', () => {
+    const archiveBlogArticle = vi.fn()
+    useStore.setState({ archiveBlogArticle } as any)
+    const current = wallProps()
+    render(<BlogWall {...current} />)
+
+    fireEvent.click(screen.getByTestId('blog-wall-action-more-saved'))
+    fireEvent.click(screen.getByTestId('blog-wall-action-archive-saved'))
+    expect(archiveBlogArticle).toHaveBeenCalledWith(saved)
+    expect(screen.getByTestId('blog-wall-action-actions-saved').parentElement).toHaveClass('absolute', 'right-2', 'top-2')
+  })
+
   it('标题默认截断，仅悬停时展开，卡片不做额外交互动画', () => {
     render(<BlogWall {...wallProps()} />)
     expect(screen.getByText('已保存文章')).toHaveClass('line-clamp-3', 'group-hover:line-clamp-none')

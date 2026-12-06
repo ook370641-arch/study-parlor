@@ -112,6 +112,16 @@ export type BlogReadEntry = {
   filePath: string
   readAt: string      // ISO，首次标记时间
 }
+
+export type BlogArchivedEntry = {
+  sourceUrl: string
+  title: string
+  filePath?: string
+  publishedAt: string | null
+  imageUrl: string | null
+  section?: AnthropicSectionKey
+  archivedAt: string
+}
 /** 笔记来源（文章来源类型四类） */
 export type NoteSource = 'anthropic' | 'web' | 'book' | 'unknown'
 export type NoteSortBy = 'source' | 'time' | 'rating'
@@ -228,6 +238,7 @@ export type BlogCollectionFile = {
   dismissed: string[]      // 用户移除过的推荐 sourceUrl，后续批次不再推荐
   history: BlogRecommendBatch[]  // 往期推荐历史（含用户画像），最新在前
   read: BlogReadEntry[]    // 已读文章，最新在前；后续批次不再推荐
+  archived?: BlogArchivedEntry[] // 已归档快照，最新归档在前；不影响原收藏/已读状态
   order?: BlogOrder
 }
 
@@ -928,6 +939,8 @@ export type IpcApi = {
     anthropicCollectionRemove: (args: { sourceUrl: string }) => Promise<{ ok: true; collection: BlogCollectionFile }>
     anthropicCollectionMarkRead: (args: { sourceUrl: string; filePath: string; title: string }) => Promise<{ ok: true; collection: BlogCollectionFile }>
     anthropicCollectionRemoveRead: (args: { sourceUrl: string }) => Promise<{ ok: true; collection: BlogCollectionFile }>
+    anthropicCollectionArchive: (args: { article: AnthropicArticleMeta }) => Promise<{ ok: true; collection: BlogCollectionFile }>
+    anthropicCollectionRestore: (args: { sourceUrl: string }) => Promise<{ ok: true; collection: BlogCollectionFile }>
     anthropicCollectionRemoveBatch: (args: { batch: number }) => Promise<{ ok: true; collection: BlogCollectionFile }>
     anthropicCollectionReorder: (request: BlogReorderRequest) => Promise<
       { ok: true; collection: BlogCollectionFile } | { ok: false; message: string }

@@ -22,7 +22,7 @@ import { PinnedSection } from '@/components/PinnedSection'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { blogPinKey } from '@/lib/blog-groups'
-import { deriveBlogMineGroups, reconcileBlogOrder } from '@/lib/blog-groups'
+import { deriveArchivedBlogArticles, deriveBlogMineGroups, reconcileBlogOrder } from '@/lib/blog-groups'
 import type { AnthropicArticleMeta, AnthropicError, BlogMineGroup, BriefingTheme } from '@shared/index'
 
 type PendingDelete = BlogDeleteRequest
@@ -33,6 +33,7 @@ interface Props {
 
 function articlesForFilter(articles: AnthropicArticleMeta[], filter: BlogViewFilter): AnthropicArticleMeta[] {
   return articles.filter(article => {
+    if (filter.source === 'archived') return false
     if (article.local) return filter.view === 'all' && filter.source === 'all'
     if (filter.view === 'mine' && !article.isSaved && !article.importing) return false
     return filter.source === 'all' || filterGroupOf(article) === filter.source
@@ -130,11 +131,17 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     favorite: false,
   })
 
+  const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection), [articles, blogCollection])
+  // 归档只改变展示位置，不删除缓存、文件或原收藏状态。
+  const activeArticles = useMemo(() => {
+    const archived = new Set((blogCollection.archived ?? []).map(entry => entry.sourceUrl))
+    return articles.filter(article => !archived.has(article.url))
+  }, [articles, blogCollection])
   // 宪法可视化报告是本地内置条目，不经过网络抓取，始终置顶合成；合并时间线按日期倒序
-  const displayArticles = useMemo(() => sortArticlesByDateDesc(withConstitutionEntry(articles)), [articles])
+  const displayArticles = useMemo(() => sortArticlesByDateDesc(withConstitutionEntry(activeArticles)), [activeArticles])
 
   const filtered = useMemo(() => {
-    const bySource = articlesForFilter(displayArticles, listFilter)
+    const bySource = listFilter.source === 'archived' ? archivedArticles : articlesForFilter(displayArticles, listFilter)
     const q = query.trim().toLowerCase()
     if (!q) return bySource
     return bySource.filter(
@@ -142,7 +149,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         a.title?.toLowerCase().includes(q) ||
         (a.summary ?? '').toLowerCase().includes(q)
     )
-  }, [displayArticles, query, listFilter])
+  }, [displayArticles, archivedArticles, query, listFilter])
   const blogOrder = useMemo(
     () => reconcileBlogOrder(blogCollection, displayArticles),
     [blogCollection, displayArticles]
@@ -171,11 +178,13 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     }
   }, [derivedMineGroups, wallFilter])
   const wallArticles = useMemo(
-    () => sortBlogArticles(articlesForFilter(displayArticles, wallFilter), wallSort),
-    [displayArticles, wallFilter, wallSort]
+    () => wallFilter.source === 'archived'
+      ? archivedArticles
+      : sortBlogArticles(articlesForFilter(displayArticles, wallFilter), wallSort),
+    [displayArticles, archivedArticles, wallFilter, wallSort]
   )
-  const allPinned = useMemo(() => globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, contentPins])
-  const normalFiltered = useMemo(() => normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, contentPins])
+  const allPinned = useMemo(() => listFilter.source === 'archived' ? [] : globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
+  const normalFiltered = useMemo(() => listFilter.source === 'archived' ? filtered : normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
   const fixedFiltered = useMemo(() => filtered.filter(article => article.local), [filtered])
 
   // 加载收藏夹
@@ -196,7 +205,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     if (readerFilePath) { restoredRef.current = true; return }
     if (!lastAnthropicReaderFile) return
     if (articles.length === 0) return // 缓存尚未载入,等下一次渲染
-    const stillThere = articles.some((a) => a.isSaved && a.filePath === lastAnthropicReaderFile)
+    const stillThere = activeArticles.some((a) => a.isSaved && a.filePath === lastAnthropicReaderFile)
     restoredRef.current = true
     if (stillThere) {
       void openReader(lastAnthropicReaderFile, { restoreCompanion: false })
@@ -207,7 +216,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         void useStore.getState().selectArticleCompanion('anthropic', lac.mainKey, lac.filePath)
       }
     }
-  }, [articles, loading, readerFilePath, lastAnthropicReaderFile, openReader])
+  }, [activeArticles, loading, readerFilePath, lastAnthropicReaderFile, openReader])
 
   // 自动检测新文章
   useEffect(() => {

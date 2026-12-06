@@ -86,6 +86,8 @@ export const ipc = {
   get anthropicCollectionRemove() { return ensure().anthropicCollectionRemove },
   get anthropicCollectionMarkRead() { return ensure().anthropicCollectionMarkRead },
   get anthropicCollectionRemoveRead() { return ensure().anthropicCollectionRemoveRead },
+  get anthropicCollectionArchive() { return ensure().anthropicCollectionArchive },
+  get anthropicCollectionRestore() { return ensure().anthropicCollectionRestore },
   get anthropicCollectionRemoveBatch() { return ensure().anthropicCollectionRemoveBatch },
   get anthropicCollectionReorder() { return ensure().anthropicCollectionReorder },
   get anthropicRecommendStart() { return ensure().anthropicRecommendStart },

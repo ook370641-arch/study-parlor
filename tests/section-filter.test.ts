@@ -22,4 +22,11 @@ describe('blog view filter', () => {
     expect(selectBlogSource({ view: 'all', source: 'product' }, 'all'))
       .toEqual({ view: 'all', source: 'all' })
   })
+
+  it('已归档只属于全部，切回我的恢复全部来源', () => {
+    expect(selectBlogSource({ view: 'mine', source: 'all' }, 'archived'))
+      .toEqual({ view: 'all', source: 'archived' })
+    expect(selectBlogView({ view: 'all', source: 'archived' }, 'mine'))
+      .toEqual({ view: 'mine', source: 'all' })
+  })
 })

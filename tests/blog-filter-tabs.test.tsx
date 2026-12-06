@@ -42,5 +42,13 @@ describe('BlogFilterTabs', () => {
     expect(screen.getByTestId('list-source-all')).toBeInTheDocument()
     expect(screen.getByTestId('list-source-research')).toBeInTheDocument()
     expect(screen.queryByText('来源', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('list-source-archived')).not.toBeInTheDocument()
+  })
+
+  it('全部的类型下拉提供紧凑已归档入口', () => {
+    render(<BlogFilterTabs area="list" value={{ view: 'all', source: 'all' }} onChange={() => {}} />)
+
+    expect(screen.getByTestId('list-source-archived')).toHaveTextContent('已归档')
+    expect(screen.getByTestId('list-source-filter-row')).toHaveClass('flex', 'items-center')
   })
 })

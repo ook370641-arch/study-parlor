@@ -2,13 +2,13 @@ import path from 'path'
 import { safeReadJson, safeWriteJson } from './safe-json'
 import { loadBlogCache } from './library-data'
 import { reconcileBlogOrder } from '../../src/lib/blog-groups'
-import type { BlogCollectionFile, BlogCollectionEntry, BlogOrderChange, BlogRecommendBatch, BlogReadEntry } from '@shared/index'
+import type { AnthropicArticleMeta, BlogCollectionFile, BlogCollectionEntry, BlogOrderChange, BlogRecommendBatch, BlogReadEntry } from '@shared/index'
 
 export function collectionPath(lib: string): string {
   return path.join(lib, 'Anthropic博客', '.collection.json')
 }
 
-const EMPTY: BlogCollectionFile = { version: 1, entries: [], dismissed: [], history: [], read: [] }
+const EMPTY: BlogCollectionFile = { version: 1, entries: [], dismissed: [], history: [], read: [], archived: [] }
 
 export function loadCollection(lib: string): BlogCollectionFile {
   const raw = safeReadJson<Partial<BlogCollectionFile>>(collectionPath(lib), { fallback: {} })
@@ -18,9 +18,37 @@ export function loadCollection(lib: string): BlogCollectionFile {
     dismissed: Array.isArray(raw.dismissed) ? raw.dismissed : [],
     history: Array.isArray(raw.history) ? raw.history : [],
     read: Array.isArray(raw.read) ? raw.read : [],
+    archived: Array.isArray(raw.archived) ? raw.archived : [],
     order: raw.order,
   }
   return { ...collection, order: reconcileBlogOrder(collection, loadBlogCache(lib).cache.articles) }
+}
+
+export function archiveBlogEntry(
+  collection: BlogCollectionFile,
+  article: AnthropicArticleMeta,
+  archivedAt = new Date().toISOString()
+): BlogCollectionFile {
+  const archived = collection.archived ?? []
+  if (archived.some(entry => entry.sourceUrl === article.url)) return collection
+  return {
+    ...collection,
+    archived: [{
+      sourceUrl: article.url,
+      title: article.title,
+      ...(article.filePath ? { filePath: article.filePath } : {}),
+      publishedAt: article.publishedAt,
+      imageUrl: article.imageUrl,
+      ...(article.section ? { section: article.section } : {}),
+      archivedAt,
+    }, ...archived],
+  }
+}
+
+export function restoreBlogEntry(collection: BlogCollectionFile, sourceUrl: string): BlogCollectionFile {
+  const archived = collection.archived ?? []
+  if (!archived.some(entry => entry.sourceUrl === sourceUrl)) return collection
+  return { ...collection, archived: archived.filter(entry => entry.sourceUrl !== sourceUrl) }
 }
 
 export function saveCollection(

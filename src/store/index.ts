@@ -229,6 +229,8 @@ type AppStore = {
   markBlogRead: (args: { sourceUrl: string; filePath: string; title: string }) => Promise<void>
   removeBlogRead: (sourceUrl: string) => Promise<void>
   toggleBlogRead: (args: { sourceUrl: string; filePath: string; title: string }) => Promise<void>
+  archiveBlogArticle: (article: AnthropicArticleMeta) => Promise<void>
+  restoreBlogArticle: (sourceUrl: string) => Promise<void>
   openRecommendView: (batch: number) => void
   closeRecommendView: () => void
   removeBlogBatch: (batch: number) => Promise<void>
@@ -1921,6 +1923,14 @@ export const useStore = create<AppStore>((set, get) => ({
   },
   removeBlogRead: async (sourceUrl) => {
     const r = await ipc.anthropicCollectionRemoveRead({ sourceUrl })
+    if (r.ok) set({ blogCollection: r.collection })
+  },
+  archiveBlogArticle: async (article) => {
+    const r = await ipc.anthropicCollectionArchive({ article })
+    if (r.ok) set({ blogCollection: r.collection })
+  },
+  restoreBlogArticle: async (sourceUrl) => {
+    const r = await ipc.anthropicCollectionRestore({ sourceUrl })
     if (r.ok) set({ blogCollection: r.collection })
   },
   openRecommendView: (batch) =>

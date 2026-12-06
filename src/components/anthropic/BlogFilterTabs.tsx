@@ -51,6 +51,7 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
           className={`rounded border px-2 py-1 text-xs outline-none ${isAcademic ? 'border-parchment/20 bg-[#2a1f1a] text-parchment/80' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
         >
           <option data-testid={`${area}-source-all`} value="all">全部来源</option>
+          {value.view === 'all' && <option data-testid={`${area}-source-archived`} value="archived">已归档</option>}
           {ANTHROPIC_SOURCES.map(source => (
             <option key={source.key} data-testid={`${area}-source-${source.key}`} value={source.key}>{source.label}</option>
           ))}
