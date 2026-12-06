@@ -525,6 +525,7 @@ const BASE_STATE = {
   lastWritingFile: null,
   lastAnthropicReaderFile: null,
   writingScrollMemory: null,
+  anthropicScrollPositions: {},
   anthropicScrollMemory: null,
   writingCompanionScrollMemory: null,
   lastArticleCompanion: null,

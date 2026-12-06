@@ -448,9 +448,9 @@ type AppStore = {
   lastWritingFile: string | null
   /** 博客最后阅读的文章 filePath(进入博客面板即恢复) */
   lastAnthropicReaderFile: string | null
-  /** 四个浏览位置槽位(2026-10-03:只记最后的写作/博客/二者对照,见 StateJson 注释) */
+  /** 写作与对照使用单槽；博客按文章保存位置，避免互相覆盖 */
   writingScrollMemory: ScrollMemorySlot | null
-  anthropicScrollMemory: ScrollMemorySlot | null
+  anthropicScrollPositions: Record<string, number>
   writingCompanionScrollMemory: ScrollMemorySlot | null
   articleCompanionScrollMemory: ScrollMemorySlot | null
   /** 博客对照槽最后打开的对照文(✕关闭时清 null) */
@@ -805,7 +805,7 @@ export const useStore = create<AppStore>((set, get) => ({
   lastWritingFile: null,
   lastAnthropicReaderFile: null,
   writingScrollMemory: null,
-  anthropicScrollMemory: null,
+  anthropicScrollPositions: {},
   writingCompanionScrollMemory: null,
   articleCompanionScrollMemory: null,
   writingOrder: {},
@@ -870,7 +870,12 @@ export const useStore = create<AppStore>((set, get) => ({
       lastWritingFile: state.lastWritingFile ?? null,
       lastAnthropicReaderFile: state.lastAnthropicReaderFile ?? null,
       writingScrollMemory: state.writingScrollMemory ?? null,
-      anthropicScrollMemory: state.anthropicScrollMemory ?? null,
+      anthropicScrollPositions: {
+        ...(state.anthropicScrollMemory
+          ? { [state.anthropicScrollMemory.filePath]: state.anthropicScrollMemory.blockIndex }
+          : {}),
+        ...(state.anthropicScrollPositions ?? {}),
+      },
       writingCompanionScrollMemory: state.writingCompanionScrollMemory ?? null,
       articleCompanionScrollMemory: state.articleCompanionScrollMemory ?? null,
       lastArticleCompanion: state.lastArticleCompanion ?? null,
@@ -1825,9 +1830,9 @@ export const useStore = create<AppStore>((set, get) => ({
     ipc.patchStateSync({ writingScrollMemory: mem } as Partial<StateJson>)
   },
   flushAnthropicScrollPosition: (filePath, blockIndex) => {
-    const mem: ScrollMemorySlot = { filePath, blockIndex }
-    set({ anthropicScrollMemory: mem })
-    ipc.patchStateSync({ anthropicScrollMemory: mem } as Partial<StateJson>)
+    const next = { ...get().anthropicScrollPositions, [filePath]: blockIndex }
+    set({ anthropicScrollPositions: next })
+    ipc.patchStateSync({ anthropicScrollPositions: next } as Partial<StateJson>)
   },
   flushWritingCompanionScrollPosition: (filePath, blockIndex) => {
     const mem: ScrollMemorySlot = { filePath, blockIndex }

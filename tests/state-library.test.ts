@@ -78,6 +78,14 @@ describe('patchState 路由', () => {
     expect(raw.articles).toHaveLength(1)
   })
 
+  it('博客按文章阅读位置可以落盘，写作旧 map 仍被剔除', () => {
+    patchState({ anthropicScrollPositions: { 'C:/lib/a.md': 8 } })
+    expect(readStateRaw().anthropicScrollPositions).toEqual({ 'C:/lib/a.md': 8 })
+
+    patchState({ writingScrollPositions: { 'C:/lib/writing.md': 4 } } as any)
+    expect(readStateRaw().writingScrollPositions).toBeUndefined()
+  })
+
   it('三来源旧字段在任意 patch 落盘时被无条件剥离，articlePanelMode 逐键剔除 scout/job', () => {
     // 模拟三来源时代遗留的 state.json（绕过 patchState 直接写盘）
     fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({

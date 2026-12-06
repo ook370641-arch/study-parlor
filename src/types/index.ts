@@ -723,9 +723,11 @@ export type StateJson = {
   lastWritingFile?: string | null
   /** 博客最后阅读的文章 filePath(进入博客面板即恢复) */
   lastAnthropicReaderFile?: string | null
-  /** 四个浏览位置槽位(2026-10-03 用户指令:只记最后的写作/博客/二者对照,
-   *  其他文章不记位置);恢复时校验 filePath 与当前文档一致才生效 */
+  /** 写作与对照只记各自最后的位置 */
   writingScrollMemory?: ScrollMemorySlot | null
+  /** 博客按文章保存首可见块索引，切换其他文章不覆盖已有位置 */
+  anthropicScrollPositions?: Record<string, number>
+  /** 旧博客单槽位置；启动时迁入 anthropicScrollPositions */
   anthropicScrollMemory?: ScrollMemorySlot | null
   writingCompanionScrollMemory?: ScrollMemorySlot | null
   writingOrder?: Record<string, string[]>

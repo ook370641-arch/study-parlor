@@ -51,6 +51,7 @@ const DEFAULT: StateJson = {
   lastWritingFile: null,
   lastAnthropicReaderFile: null,
   writingScrollMemory: null,
+  anthropicScrollPositions: {},
   anthropicScrollMemory: null,
   writingCompanionScrollMemory: null,
   writingOrder: {},
@@ -243,9 +244,8 @@ export function patchState(patch: Partial<StateJson>): void {
       }
     }
 
-    // 2026-10-03 起滚动位置改四槽位(*ScrollMemory),旧三 map 字段落盘前剔除
+    // 写作/对照保留单槽，剔除旧 map；博客位置自 2026-12-07 起恢复按文章保存。
     delete merged.writingScrollPositions
-    delete merged.anthropicScrollPositions
     delete merged.articleCompanionScrollPositions
 
     // 2026-10-10 三来源（求职/前沿/拾贝）删除：旧字段无条件剥离（patchState 每次从
