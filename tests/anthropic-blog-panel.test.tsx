@@ -580,7 +580,7 @@ describe('AnthropicBlogPanel', () => {
       blogCollection: { version: 1, entries: [], dismissed: [], history: [], read: [] },
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
-    const btn = screen.getByTestId('blog-read-mark')
+    const btn = screen.getByTestId('blog-read-toggle-old-1')
     expect(btn).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(btn)
     const { ipc } = await import('@/lib/ipc')
@@ -600,9 +600,8 @@ describe('AnthropicBlogPanel', () => {
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
     if (view === 'all') fireEvent.click(screen.getByTestId('list-view-all'))
-    const btn = screen.getByTestId('anthropic-row-unimport')
-    expect(btn).toHaveClass('h-7', 'w-7')
-    expect(btn.querySelector('[data-testid="blog-icon-trash"]')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('blog-card-more-old-1'))
+    const btn = screen.getByTestId('blog-card-delete-old-1')
     fireEvent.click(btn)
     // 确认弹窗
     expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument()
@@ -618,7 +617,7 @@ describe('AnthropicBlogPanel', () => {
 
   it('未保存文章行不显示已读按钮', () => {
     render(<AnthropicBlogPanel theme="academic" />)
-    expect(screen.queryByTestId('blog-read-mark')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('blog-read-toggle-e1')).not.toBeInTheDocument()
   })
 
   it('recommend 条目点 ★ 走移除（全局真 toggle，promote 已废弃）', async () => {
@@ -636,7 +635,7 @@ describe('AnthropicBlogPanel', () => {
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
     fireEvent.click(screen.getByTestId('list-view-all'))
-    fireEvent.click(screen.getByTestId('blog-fav-toggle'))
+    fireEvent.click(screen.getByTestId('blog-favorite-toggle-old-1'))
     await waitFor(() => expect(ipc.anthropicCollectionRemove).toHaveBeenCalledWith({ sourceUrl: 'old-1' }))
     expect(ipc.anthropicCollectionAdd).not.toHaveBeenCalled()
   })
@@ -689,7 +688,8 @@ describe('AnthropicBlogPanel', () => {
       removeBlogCollection, deleteAnthropicArticle,
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
-    fireEvent.click(screen.getByTestId('blog-collection-remove-u-m1'))
+    fireEvent.click(screen.getByTestId('blog-card-more-u-m1'))
+    fireEvent.click(screen.getByTestId('blog-card-delete-u-m1'))
     expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'))
     await waitFor(() => {

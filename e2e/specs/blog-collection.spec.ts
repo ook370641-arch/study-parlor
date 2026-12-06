@@ -32,7 +32,8 @@ test.describe('博客收藏夹与推荐', () => {
     await expect(window.getByText('为什么推荐：E2E 推荐理由')).toBeVisible()
 
     // 移除推荐条目 → 确认弹窗 → 空态
-    await window.locator('[data-testid^="blog-collection-remove-"]').first().click()
+    await window.locator('[data-testid^="blog-card-more-"]').first().click()
+    await window.locator('[data-testid^="blog-card-delete-"]').first().click()
     await window.locator('[data-testid="confirm-dialog-confirm"]').click()
     await expect(window.locator('[data-testid="blog-collection-empty"]')).toBeVisible()
     const collection = JSON.parse(fs.readFileSync(path.join(testLibraryPath, 'Anthropic博客', '.collection.json'), 'utf8'))

@@ -187,7 +187,7 @@ test.describe('@p1 博客导读终态（Task 8 验收）', () => {
 
       // 删除弹确认：右键行 → 删除 → 确认对话框 → 确认
       await row.click({ button: 'right' })
-      await window.locator('[data-testid="anthropic-row-delete"]').click()
+      await window.locator('[data-testid^="blog-card-delete-"]').click()
       const confirmDialog = window.locator(SELECTORS.confirmDialog.dialog)
       await expect(confirmDialog).toBeVisible()
       await window.locator(SELECTORS.confirmDialog.confirmButton).click()

@@ -176,7 +176,7 @@ describe('AnthropicArticleRow', () => {
       />
     )
     fireEvent.contextMenu(screen.getByTestId('anthropic-article-row'))
-    fireEvent.click(screen.getByTestId('anthropic-row-delete'))
+    fireEvent.click(screen.getByTestId(`blog-card-delete-${article().url}`))
     expect(onRequestDelete).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: '/lib/Anthropic博客/x.md' })
     )
@@ -240,8 +240,8 @@ describe('AnthropicArticleRow', () => {
 
   it('shows the details trigger only on hover and keeps its menu open after mouse leave', () => {
     render(<AnthropicArticleRow article={article({ isSaved: true, filePath: '/lib/Anthropic博客/x.md' })} theme="academic" onRequestDelete={vi.fn()} />)
-    expect(screen.getByTestId('anthropic-row-actions')).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
-    fireEvent.click(screen.getByTestId('anthropic-row-more'))
+    expect(screen.getByTestId(`blog-card-actions-${article().url}`)).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100')
+    fireEvent.click(screen.getByTestId(`blog-card-more-${article().url}`))
     expect(screen.getByTestId('anthropic-row-menu')).toBeVisible()
     fireEvent.mouseLeave(screen.getByTestId('anthropic-article-row'))
     expect(screen.getByTestId('anthropic-row-menu')).toBeVisible()

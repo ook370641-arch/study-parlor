@@ -1,13 +1,12 @@
-import { memo, useState, useEffect, useCallback } from 'react'
-import { createPortal } from 'react-dom'
+import { memo, useCallback, useState } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { ANTHROPIC_SOURCES, LEGACY_SECTION_META, sectionOf } from '@/lib/anthropic-sections'
 import { findBatchForUrl } from '@/lib/blog-rec-lookup'
 import { coverImageUrl } from '@/lib/anthropic-articles'
-import { BlogDeleteButton, BookIcon, BookmarkIcon, ImportSpinner } from './blog-icons'
+import { ImportSpinner } from './blog-icons'
 import type { AnthropicArticleMeta, BriefingTheme } from '@shared/index'
-import { BlogPinButton } from './BlogPinButton'
+import { BlogCardActions } from './BlogCardActions'
 
 interface Props {
   article: AnthropicArticleMeta
@@ -31,7 +30,7 @@ function isRecent(iso: string | null | undefined) {
   return date >= cutoff && date <= now
 }
 
-export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, theme = 'academic', onRequestDelete, showUnimport, inCollection, onToggleCollection, isRead, onToggleRead, onOpenArticle }: Props) {
+export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, theme = 'academic', onRequestDelete, inCollection, onToggleCollection, isRead, onToggleRead, onOpenArticle }: Props) {
   const isAcademic = theme !== 'newspaper'
   const importArticle = useStore((s) => s.importAnthropicArticle)
   const cancelImport = useStore((s) => s.cancelAnthropicImport)
@@ -40,14 +39,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
   const openRecommendView = useStore((s) => s.openRecommendView)
   const recBatch = useStore((s) => findBatchForUrl(s.blogCollection.history, article.url))
   const importing = !!article.importing
-
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  useEffect(() => {
-    if (!menu) return
-    const h = () => setMenu(null)
-    document.addEventListener('click', h)
-    return () => document.removeEventListener('click', h)
-  }, [menu])
 
   const handleClick = useCallback(async () => {
     if (importing) {
@@ -142,10 +134,10 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
         event.preventDefault()
         void handleClick()
       }}
-      onContextMenu={(e) => {
-        if (!article.isSaved || !article.filePath) return
-        e.preventDefault()
-        setMenu({ x: e.clientX, y: e.clientY })
+      onContextMenu={event => {
+        if (!article.isSaved || !article.filePath || !onRequestDelete) return
+        event.preventDefault()
+        setMenu({ x: event.clientX, y: event.clientY })
       }}
       className={`w-full cursor-pointer text-left rounded border p-4 transition-colors group relative overflow-hidden ${borderClass} ${bgClass} ${hoverBorder}`}
       style={borderStyle}
@@ -235,93 +227,15 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
                 交互报告
               </span>
             )}
-            {(!article.local || onToggleCollection || onToggleRead || (showUnimport && onRequestDelete)) && (
-              <span data-testid="anthropic-row-actions" className="ml-auto flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                <BlogPinButton article={article} testId={`pin-blog-${article.url}`} />
-                {onToggleCollection && (
-                  <span
-                    data-testid="blog-fav-toggle"
-                    role="button"
-                    aria-pressed={inCollection}
-                    title={inCollection ? '取消收藏' : '收藏'}
-                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); onToggleCollection() }}
-                    className={`inline-flex h-7 w-7 items-center justify-center leading-none ${
-                      inCollection
-                        ? 'text-ember'
-                        : isAcademic ? 'text-parchment/30 hover:text-ember' : 'text-[#6b5d52]/40 hover:text-ember'
-                    }`}
-                  >
-                    <BookmarkIcon active={inCollection} />
-                  </span>
-                )}
-                {onToggleRead && (
-                  <span
-                    data-testid="blog-read-mark"
-                    role="button"
-                    aria-pressed={isRead}
-                    title={isRead ? '已读（点击取消）' : '标为已读'}
-                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); onToggleRead() }}
-                    className={`inline-flex h-7 w-7 items-center justify-center leading-none ${
-                      isRead
-                        ? 'text-ember'
-                        : isAcademic ? 'text-parchment/30 hover:text-ember' : 'text-[#6b5d52]/40 hover:text-ember'
-                    }`}
-                  >
-                    <BookIcon active={isRead} />
-                  </span>
-                )}
-                {showUnimport && onRequestDelete && article.isSaved && article.filePath && !article.local && (
-                  <BlogDeleteButton theme={theme} testId="anthropic-row-unimport" title="取消导入（删除文章）"
-                    onClick={() => onRequestDelete(article)} />
-                )}
-                {article.isSaved && article.filePath && !article.local && (
-                  <span
-                    data-testid="anthropic-row-more"
-                    role="button"
-                    tabIndex={0}
-                    title="更多操作"
-                    onClick={event => {
-                      event.stopPropagation()
-                      event.preventDefault()
-                      const rect = event.currentTarget.getBoundingClientRect()
-                      setMenu({ x: rect.right - 72, y: rect.bottom + 4 })
-                    }}
-                    onKeyDown={event => {
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      const rect = event.currentTarget.getBoundingClientRect()
-                      setMenu({ x: rect.right - 72, y: rect.bottom + 4 })
-                    }}
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-parchment/45 hover:text-ember"
-                  >⋯</span>
-                )}
-              </span>
-            )}
           </div>
+          <BlogCardActions article={article} theme={theme} inCollection={!!inCollection} isRead={!!isRead}
+            onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+            onRequestDelete={onRequestDelete && article.isSaved && article.filePath && !article.local
+              ? () => onRequestDelete(article) : undefined} menu={menu} onMenuChange={setMenu} />
         </div>
       </div>
       {/* Hidden element for E2E selectors — indicates saved state without text badge */}
       {article.isSaved && <span data-testid="anthropic-article-saved" className="sr-only" />}
-      {menu && createPortal(
-        <div
-          data-testid="anthropic-row-menu"
-          className="fixed z-50 bg-ink border border-parchment/20 rounded shadow-lg py-1 text-xs"
-          style={{ left: menu.x, top: menu.y }}
-        >
-          <button
-            type="button"
-            data-testid="anthropic-row-delete"
-            className="block w-full text-left px-3 py-1.5 hover:bg-parchment/10 text-red-400"
-            onClick={() => {
-              setMenu(null)
-              onRequestDelete?.(article)
-            }}
-          >
-            删除
-          </button>
-        </div>,
-        document.body
-      )}
     </div>
   )
 })

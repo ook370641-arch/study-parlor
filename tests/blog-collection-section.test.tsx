@@ -58,6 +58,26 @@ describe('BlogCollectionSection', () => {
     vi.useRealTimers()
   })
 
+  it('已保存、已读与收藏使用同一独立 hover 操作行，核心操作完整且不截断', () => {
+    const current = props()
+    current.groups = { saved: [savedArticle], read: [readArticle], favorite: [favoriteArticle] }
+    render(<BlogCollectionSection {...current} />)
+
+    for (const article of [savedArticle, readArticle, favoriteArticle]) {
+      const actions = screen.getByTestId(`blog-card-actions-${article.url}`)
+      expect(actions).toHaveClass('mt-2', 'h-7', 'w-full', 'flex-nowrap', 'justify-end', 'opacity-0', 'group-hover:opacity-100')
+      expect(actions.previousSibling).toHaveTextContent('Engineering')
+      for (const action of [
+        screen.getByTestId(`pin-blog-${article.url}`),
+        screen.getByTestId(`blog-favorite-toggle-${article.url}`),
+        screen.getByTestId(`blog-read-toggle-${article.url}`),
+        screen.getByTestId(`blog-card-more-${article.url}`),
+      ]) {
+        expect(action).toHaveClass('h-7', 'w-7', 'shrink-0')
+      }
+    }
+  })
+
   it('已保存卡片保留收藏、已读和取消导入按钮', () => {
     const current = props()
     current.groups.saved = [savedArticle]
@@ -68,9 +88,8 @@ describe('BlogCollectionSection', () => {
     expect(useStore.getState().toggleBlogCollection).toHaveBeenCalledWith({ sourceUrl: 'saved', filePath: 'saved.md', title: 'Saved' })
     fireEvent.click(screen.getByTitle('标为已读'))
     expect(useStore.getState().toggleBlogRead).toHaveBeenCalledWith({ sourceUrl: 'saved', filePath: 'saved.md', title: 'Saved' })
-    const deleteButton = screen.getByTestId('anthropic-row-unimport')
-    expect(deleteButton).toHaveClass('h-7', 'w-7')
-    expect(deleteButton.querySelector('[data-testid="blog-icon-trash"]')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('blog-card-more-saved'))
+    const deleteButton = screen.getByTestId('blog-card-delete-saved')
     fireEvent.click(deleteButton)
     expect(current.onRequestDelete).toHaveBeenCalledWith({ kind: 'mine', article: savedArticle })
     expect(current.onOpenArticle).not.toHaveBeenCalled()
@@ -81,13 +100,13 @@ describe('BlogCollectionSection', () => {
     current.groups.saved = [savedArticle]
     render(<BlogCollectionSection {...current} />)
 
-    const actions = screen.getByTestId('anthropic-row-actions')
-    expect(actions).toHaveClass('flex', 'items-center', 'ml-auto', 'gap-1', 'opacity-0', 'group-hover:opacity-100')
-    expect(actions.parentElement).toBe(screen.getByTestId('anthropic-section-tag').parentElement)
+    const actions = screen.getByTestId('blog-card-actions-saved')
+    expect(actions).toHaveClass('flex', 'items-center', 'justify-end', 'gap-1', 'opacity-0', 'group-hover:opacity-100')
+    expect(actions.parentElement).not.toBe(screen.getByTestId('anthropic-section-tag').parentElement)
     for (const button of [
-      screen.getByTestId('blog-fav-toggle'),
-      screen.getByTestId('blog-read-mark'),
-      screen.getByTestId('anthropic-row-unimport'),
+      screen.getByTestId('blog-favorite-toggle-saved'),
+      screen.getByTestId('blog-read-toggle-saved'),
+      screen.getByTestId('blog-card-more-saved'),
     ]) {
       expect(button).toHaveClass('h-7', 'w-7')
       expect(button.parentElement).toBe(actions)
@@ -126,15 +145,11 @@ describe('BlogCollectionSection', () => {
     current.groups.favorite = [favoriteArticle]
     render(<BlogCollectionSection {...current} />)
 
-    const readDelete = screen.getByTestId('blog-read-remove-read')
-    const favoriteDelete = screen.getByTestId('blog-collection-remove-favorite')
-    for (const button of [readDelete, favoriteDelete]) {
-      expect(button).toHaveClass('h-7', 'w-7')
-      expect(button.querySelector('[data-testid="blog-icon-trash"]')).toBeInTheDocument()
-    }
-    fireEvent.click(readDelete)
+    fireEvent.click(screen.getByTestId('blog-card-more-read'))
+    fireEvent.click(screen.getByTestId('blog-card-delete-read'))
     expect(current.onRequestDelete).toHaveBeenCalledWith({ kind: 'read', sourceUrl: 'read', filePath: 'read.md', title: 'Read' })
-    fireEvent.click(favoriteDelete)
+    fireEvent.click(screen.getByTestId('blog-card-more-favorite'))
+    fireEvent.click(screen.getByTestId('blog-card-delete-favorite'))
     expect(current.onRequestDelete).toHaveBeenCalledWith({ kind: 'collection', sourceUrl: 'favorite', filePath: 'favorite.md', title: 'Favorite' })
   })
 
@@ -211,10 +226,10 @@ describe('BlogCollectionSection', () => {
     expect(screen.getByTestId('list-group-header-favorite')).toHaveClass('text-lg')
     expect(screen.getByTestId('blog-read-source-read')).toHaveTextContent('Engineering')
     expect(screen.getByTestId('blog-collection-source-favorite')).toHaveTextContent('Engineering')
-    expect(screen.getByTestId('blog-read-actions-read').parentElement).toBe(screen.getByTestId('blog-read-source-read').parentElement)
-    expect(screen.getByTestId('blog-collection-actions-favorite').parentElement).toBe(screen.getByTestId('blog-collection-source-favorite').parentElement)
-    expect(screen.getByTestId('blog-read-actions-read')).toHaveClass('ml-auto')
-    expect(screen.getByTestId('blog-collection-actions-favorite')).toHaveClass('ml-auto')
+    expect(screen.getByTestId('blog-card-actions-read').previousSibling).toHaveTextContent('Engineering')
+    expect(screen.getByTestId('blog-card-actions-favorite').previousSibling).toHaveTextContent('Engineering')
+    expect(screen.getByTestId('blog-card-actions-read')).toHaveClass('justify-end')
+    expect(screen.getByTestId('blog-card-actions-favorite')).toHaveClass('justify-end')
     for (const title of [screen.getByTestId('blog-read-open-read'), screen.getByTestId('blog-collection-open-favorite')]) {
       expect(title).toHaveClass('block', 'w-full')
       expect(title.firstElementChild).toHaveClass('line-clamp-2', 'group-hover:line-clamp-none')
@@ -231,7 +246,7 @@ describe('BlogCollectionSection', () => {
     const source = screen.getByTestId('blog-collection-source-favorite')
     expect(reason.parentElement).toBe(source.parentElement)
     expect(reason.nextElementSibling).toBe(source)
-    expect(screen.getByTestId('blog-collection-actions-favorite').parentElement).toBe(source.parentElement)
+    expect(screen.getByTestId('blog-card-actions-favorite').previousSibling).toBe(source.parentElement)
     fireEvent.click(screen.getByTestId('blog-collection-reason-favorite'))
     expect(screen.getByText('推荐日期：').parentElement).toHaveTextContent('推荐日期：2026年1月1日')
     expect(screen.getByText('为什么推荐：', { exact: false })).toBeInTheDocument()
@@ -292,6 +307,6 @@ describe('BlogCollectionSection', () => {
     expect(within(section).queryByText('收藏')).not.toBeInTheDocument()
     expect(within(section).queryByText('已保存')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('blog-favorite-card-favorite')).toHaveLength(1)
-    expect(screen.getByTestId('pin-blog-read-read')).toBeInTheDocument()
+    expect(screen.getByTestId('pin-blog-read')).toBeInTheDocument()
   })
 })

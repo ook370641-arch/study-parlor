@@ -8,12 +8,11 @@ import type { AnthropicArticleMeta, BlogCollectionEntry, BlogMineGroup, BlogOrde
 import { AnthropicArticleRow } from './AnthropicArticleRow'
 import { BlogMineGroupSection } from './BlogMineGroupSection'
 import { BlogRecommendationTools } from './BlogRecommendationTools'
-import { BlogDeleteButton, BookIcon } from './blog-icons'
 import { PinnedSection } from '@/components/PinnedSection'
-import { BlogPinButton } from './BlogPinButton'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { blogPinKey } from '@/lib/blog-groups'
+import { BlogCardActions } from './BlogCardActions'
 
 export type BlogDeleteRequest =
   | { kind: 'mine'; article: AnthropicArticleMeta }
@@ -146,7 +145,9 @@ export function BlogCollectionSection({
       if (!entry) return null
       card = <ReadCard entry={entry} isAcademic={isAcademic} titleSize={listStyles.title}
         imageUrl={article.imageUrl} dateIso={article.publishedAt ?? entry.readAt} section={section}
-        pin={<BlogPinButton article={article} testId={`pin-blog-read-${article.url}`} />}
+        article={article} inCollection={collection.entries.some(item => item.sourceUrl === article.url)}
+        onToggleCollection={() => void toggleBlogCollection({ sourceUrl: article.url, filePath: entry.filePath, title: entry.title })}
+        onToggleRead={() => void toggleBlogRead({ sourceUrl: article.url, filePath: entry.filePath, title: entry.title })}
         onOpen={() => void openMarkedFile(article, () => removeBlogRead(article.url), '该文件已被删除，已从已读移除')}
         onRemove={() => onRequestDelete({ kind: 'read', sourceUrl: article.url, filePath: entry.filePath, title: entry.title })} />
     } else {
@@ -154,7 +155,8 @@ export function BlogCollectionSection({
       if (!entry) return null
       card = <CollectionCard entry={entry} isAcademic={isAcademic} titleSize={listStyles.title} metaSize={listStyles.meta}
         imageUrl={article.imageUrl} recommendedAt={formatDate(entry.addedAt)} section={section}
-        pin={<BlogPinButton article={article} testId={`pin-blog-favorite-${article.url}`} />}
+        article={article}
+        onToggleCollection={() => void toggleBlogCollection({ sourceUrl: article.url, filePath: entry.filePath, title: entry.title })}
         recent={isRecent(article.publishedAt ?? entry.addedAt)}
         isRead={collection.read.some(item => item.sourceUrl === article.url)} expanded={expandedReason === article.url}
         onToggleReason={() => setExpandedReason(current => current === article.url ? null : article.url)}
@@ -217,8 +219,10 @@ export function BlogCollectionSection({
   )
 }
 
-function ReadCard({ entry, isAcademic, titleSize, imageUrl, dateIso, section, onOpen, onRemove, pin }: {
+function ReadCard({ entry, article, inCollection, isAcademic, titleSize, imageUrl, dateIso, section, onOpen, onRemove, onToggleCollection, onToggleRead }: {
   entry: BlogReadEntry
+  article: AnthropicArticleMeta
+  inCollection: boolean
   isAcademic: boolean
   titleSize: string
   imageUrl?: string | null
@@ -226,7 +230,8 @@ function ReadCard({ entry, isAcademic, titleSize, imageUrl, dateIso, section, on
   section: { label: string; color: string } | null
   onOpen: () => void
   onRemove: () => void
-  pin?: ReactNode
+  onToggleCollection: () => void
+  onToggleRead: () => void
 }) {
   return (
     <div className={`group relative rounded border border-l-[3px] border-l-ember p-4 ${isAcademic ? 'bg-ink/30 border-parchment/10' : 'bg-white border-[#1a1a1a]/10'}`}>
@@ -240,20 +245,18 @@ function ReadCard({ entry, isAcademic, titleSize, imageUrl, dateIso, section, on
             {section && <span data-testid={`blog-read-source-${entry.sourceUrl}`}
               className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
-            <span data-testid={`blog-read-actions-${entry.sourceUrl}`} className="ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              {pin}
-              <BlogDeleteButton theme={isAcademic ? 'academic' : 'newspaper'} testId={`blog-read-remove-${entry.sourceUrl}`}
-                title="移出已读并删除文章" onClick={onRemove} />
-            </span>
           </div>
+          <BlogCardActions article={article} inCollection={inCollection} isRead onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+            onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
         </div>
       </div>
     </div>
   )
 }
 
-function CollectionCard({ entry, isAcademic, titleSize, metaSize, imageUrl, recommendedAt, recent, section, isRead, expanded, onToggleReason, onOpen, onRemove, onToggleRead, pin }: {
+function CollectionCard({ entry, article, isAcademic, titleSize, metaSize, imageUrl, recommendedAt, recent, section, isRead, expanded, onToggleReason, onOpen, onRemove, onToggleRead, onToggleCollection }: {
   entry: BlogCollectionEntry
+  article: AnthropicArticleMeta
   isAcademic: boolean
   titleSize: string
   metaSize: string
@@ -267,7 +270,7 @@ function CollectionCard({ entry, isAcademic, titleSize, metaSize, imageUrl, reco
   onOpen: () => void
   onRemove: () => void
   onToggleRead: () => void
-  pin?: ReactNode
+  onToggleCollection: () => void
 }) {
   return (
     <div className={`group relative rounded border border-l-[3px] border-l-ember p-4 ${isAcademic ? 'bg-ink/30 border-parchment/10' : 'bg-white border-[#1a1a1a]/10'}`}>
@@ -284,17 +287,9 @@ function CollectionCard({ entry, isAcademic, titleSize, metaSize, imageUrl, reco
             {section && <span data-testid={`blog-collection-source-${entry.sourceUrl}`}
               className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
-            <span data-testid={`blog-collection-actions-${entry.sourceUrl}`} className="ml-auto flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              {pin}
-              <span data-testid={`blog-collection-read-${entry.sourceUrl}`} role="button" aria-pressed={isRead}
-                title={isRead ? '已读（点击取消）' : '标为已读'} onClick={onToggleRead}
-                className={`flex h-7 w-7 items-center justify-center ${isRead ? 'text-ember' : `${isAcademic ? 'text-parchment/30' : 'text-[#6b5d52]/40'} hover:text-ember`}`}>
-                <BookIcon active={isRead} size={13} />
-              </span>
-              <BlogDeleteButton theme={isAcademic ? 'academic' : 'newspaper'} testId={`blog-collection-remove-${entry.sourceUrl}`}
-                title="移出收藏并删除文章" onClick={onRemove} />
-            </span>
           </div>
+          <BlogCardActions article={article} inCollection isRead={isRead} onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+            onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
         </div>
       </div>
       {expanded && entry.origin === 'recommend' && (
