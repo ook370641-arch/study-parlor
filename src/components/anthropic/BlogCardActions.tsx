@@ -43,7 +43,7 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
 
   return (
     <div data-testid={`${testIdPrefix}-actions-${article.url}`}
-      className={className ?? "mt-2 flex h-7 w-full flex-nowrap items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>
+      className={className ?? "ml-auto flex h-7 shrink-0 flex-nowrap items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>
       {archived ? (
         <button type="button" data-testid={`${testIdPrefix}-restore-${article.url}`} title="恢复" aria-label="恢复"
           onClick={event => { event.stopPropagation(); void restoreBlogArticle(article.url) }} className={actionClass()}>
@@ -51,12 +51,6 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
         </button>
       ) : <BlogPinButton article={article} testId={pinTestId ?? `pin-blog-${article.url}`}
         className={`h-7 w-7 ${pinClassName}`} />}
-      {!archived && onToggleCollection && (
-        <button type="button" data-testid={`blog-favorite-toggle-${article.url}`} aria-pressed={inCollection}
-          title={inCollection ? '取消收藏' : '收藏'} onClick={event => { event.stopPropagation(); onToggleCollection() }} className={actionClass(inCollection)}>
-          <BookmarkIcon active={inCollection} />
-        </button>
-      )}
       {!archived && onToggleRead && (
         <button type="button" data-testid={`blog-read-toggle-${article.url}`} aria-pressed={isRead}
           title={isRead ? '已读（点击取消）' : '标为已读'} onClick={event => { event.stopPropagation(); onToggleRead() }} className={actionClass(isRead)}>
@@ -75,7 +69,15 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
       {menu && createPortal(
         <div data-testid="anthropic-row-menu" onClick={event => event.stopPropagation()}
           className="fixed z-50 rounded border border-parchment/20 bg-ink py-1 text-xs shadow-lg"
-          style={{ left: menu.x, top: menu.y }}>
+          style={{ left: menu.x, top: menu.y, width: 112 }}>
+          {!archived && onToggleCollection && (
+            <button type="button" data-testid={`blog-favorite-toggle-${article.url}`} aria-pressed={inCollection}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-parchment/80 hover:bg-parchment/10"
+              onClick={() => { setMenu(null); onToggleCollection() }}>
+              <BookmarkIcon active={inCollection} />
+              {inCollection ? '取消收藏' : '收藏'}
+            </button>
+          )}
           {!archived && !article.local && (
             <button type="button" data-testid={`${testIdPrefix}-archive-${article.url}`}
               className="block w-full px-3 py-1.5 text-left text-parchment/80 hover:bg-parchment/10"

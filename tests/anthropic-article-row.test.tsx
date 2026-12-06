@@ -248,4 +248,18 @@ describe('AnthropicArticleRow', () => {
     fireEvent.mouseLeave(screen.getByTestId('anthropic-article-row'))
     expect(screen.getByTestId('anthropic-row-menu')).toBeVisible()
   })
+
+  it('right-aligns the fixed-width dropdown with its details trigger', () => {
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: '/lib/Anthropic博客/x.md' })} theme="academic" onRequestDelete={vi.fn()} />)
+    const trigger = screen.getByTestId(`blog-card-more-${article().url}`)
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      right: 200, bottom: 100, left: 172, top: 72, width: 28, height: 28, x: 172, y: 72,
+      toJSON: () => ({}),
+    })
+
+    fireEvent.click(trigger)
+
+    const menu = screen.getByTestId('anthropic-row-menu')
+    expect(menu).toHaveStyle({ left: '88px', top: '104px', width: '112px' })
+  })
 })

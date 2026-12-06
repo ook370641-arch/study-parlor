@@ -227,11 +227,11 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
                 交互报告
               </span>
             )}
+            <BlogCardActions article={article} theme={theme} inCollection={!!inCollection} isRead={!!isRead}
+              onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+              onRequestDelete={onRequestDelete && article.isSaved && article.filePath && !article.local
+                ? () => onRequestDelete(article) : undefined} menu={menu} onMenuChange={setMenu} />
           </div>
-          <BlogCardActions article={article} theme={theme} inCollection={!!inCollection} isRead={!!isRead}
-            onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
-            onRequestDelete={onRequestDelete && article.isSaved && article.filePath && !article.local
-              ? () => onRequestDelete(article) : undefined} menu={menu} onMenuChange={setMenu} />
         </div>
       </div>
       {/* Hidden element for E2E selectors — indicates saved state without text badge */}

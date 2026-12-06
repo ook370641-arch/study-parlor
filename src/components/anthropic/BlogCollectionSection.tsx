@@ -247,9 +247,9 @@ function ReadCard({ entry, article, inCollection, isAcademic, titleSize, imageUr
             {section && <span data-testid={`blog-read-source-${entry.sourceUrl}`}
               className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
+            <BlogCardActions article={article} inCollection={inCollection} isRead onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+              onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
           </div>
-          <BlogCardActions article={article} inCollection={inCollection} isRead onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
-            onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
         </div>
       </div>
     </div>
@@ -289,9 +289,9 @@ function CollectionCard({ entry, article, isAcademic, titleSize, metaSize, image
             {section && <span data-testid={`blog-collection-source-${entry.sourceUrl}`}
               className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
+            <BlogCardActions article={article} inCollection isRead={isRead} onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
+              onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
           </div>
-          <BlogCardActions article={article} inCollection isRead={isRead} onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
-            onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
         </div>
       </div>
       {expanded && entry.origin === 'recommend' && (

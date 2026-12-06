@@ -19,11 +19,12 @@ export function initAnthropicRuntime(): void {
   })
   ipc.onAnthropicRecommendDone((p) => {
     if (p.ok) {
+      const readerOpen = useStore.getState().anthropicReaderFilePath != null
       useStore.setState({
         blogCollection: p.collection,
         recommendRunning: false,
         recommendStage: null,
-        recommendViewBatch: p.collection.history[0]?.batch ?? null,
+        ...(readerOpen ? {} : { recommendViewBatch: p.collection.history[0]?.batch ?? null }),
       })
     } else {
       useStore.setState({ recommendRunning: false, recommendStage: null })

@@ -680,6 +680,7 @@ describe('AnthropicBlogPanel', () => {
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
     fireEvent.click(screen.getByTestId('list-view-all'))
+    fireEvent.click(screen.getByTestId('blog-card-more-old-1'))
     fireEvent.click(screen.getByTestId('blog-favorite-toggle-old-1'))
     await waitFor(() => expect(ipc.anthropicCollectionRemove).toHaveBeenCalledWith({ sourceUrl: 'old-1' }))
     expect(ipc.anthropicCollectionAdd).not.toHaveBeenCalled()
