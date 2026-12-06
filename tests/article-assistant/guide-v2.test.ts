@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
+  buildBookGuidePlanPrompt,
   parseGuidePlan,
   assignMaterials,
   countStreamedChunks,
@@ -111,11 +114,40 @@ describe('isValidGuideBlogV2', () => {
 })
 
 describe('buildBlogGuidePlanPrompt', () => {
-  it('包含章节计数与 JSON schema', () => {
+  it('包含章节计数与 JSON schema，并避免默认逐章检索', () => {
     const p = buildBlogGuidePlanPrompt('## A\nx\n\n## B\ny', 'T')
     expect(p).toContain('2 个章节')
     expect(p).toContain('"queries"')
     expect(p).toContain('T')
+    expect(p).toContain('默认不检索')
+    expect(p).toContain('0-3')
+    expect(p).not.toContain('默认需要')
+  })
+})
+
+describe('buildBookGuidePlanPrompt', () => {
+  it('书籍章节同样只在确有必要时检索', () => {
+    const p = buildBookGuidePlanPrompt('## A\nx\n\n## B\ny', 'T')
+    expect(p).toContain('默认不检索')
+    expect(p).toContain('0-3')
+    expect(p).not.toContain('默认需要')
+  })
+})
+
+describe('guide system prompts', () => {
+  const cases = [
+    { name: 'blog', file: 'blog-guide-v2.md', valuePhrase: '为什么值得读' },
+    { name: 'book', file: 'book-guide-v2.md', valuePhrase: '阅读价值' },
+  ]
+
+  it.each(cases)('$name 导读优先帮助读者进入正文，而不是堆砌摘要', ({ file, valuePhrase }) => {
+    const prompt = fs.readFileSync(path.resolve(process.cwd(), 'electron/prompts', file), 'utf8')
+    expect(prompt).toContain('导读不是摘要')
+    expect(prompt).toContain(valuePhrase)
+    expect(prompt).toContain('误读')
+    expect(prompt).toContain('每节 0-3 个')
+    expect(prompt).toContain('不为压缩篇幅删去必要术语')
+    expect(prompt).not.toContain('密度优先')
   })
 })
 

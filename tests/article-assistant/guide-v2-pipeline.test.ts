@@ -67,6 +67,13 @@ describe('runBlogGuideV2 编排', () => {
     expect(userContent).toContain('无外部资料')
   })
 
+  it('合法空查询是有效规划，只调用一次且不搜索', async () => {
+    vi.mocked(chatNonStream).mockResolvedValue('{"queries":[]}')
+    await runBlogGuideV2(CFG, ARGS, () => {})
+    expect(chatNonStream).toHaveBeenCalledTimes(1)
+    expect(searchWeb).not.toHaveBeenCalled()
+  })
+
   it('digest context 形状在博客管线被判非法 → GUIDE_JSON_ERROR', async () => {
     vi.mocked(chatStream).mockImplementation(async (_c, _a, onChunk) => {
       onChunk(VALID_GUIDE) // digest 形状（context 而非 summary）

@@ -72,7 +72,7 @@ async function runGuideV2(
   // 阶段 1：检索规划
   onProgress({ stage: 'planning' })
   let queries: GuidePlanQuery[] = []
-  for (let attempt = 0; attempt < 2 && queries.length === 0; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const raw = await chatNonStream(cfg, {
         messages: [{ role: 'user', content: hooks.buildPlanPrompt(args.articleContent, args.articleTitle) }],
@@ -80,7 +80,11 @@ async function runGuideV2(
         thinking: { type: 'disabled' },
         signal,
       })
+      const extracted = extractJsonObject(raw)
+      const plan = extracted ? JSON.parse(extracted) as { queries?: unknown } : null
       queries = parseGuidePlan(raw, entryCount)
+      // 合法的空计划表示文章自足，不是失败，无需再调用一次模型。
+      if (plan && Array.isArray(plan.queries)) break
     } catch (err) {
       if (signal.aborted) throwIfAborted(signal)
       // 下一轮重试；两次都失败则 queries 保持 []，降级为无搜索
