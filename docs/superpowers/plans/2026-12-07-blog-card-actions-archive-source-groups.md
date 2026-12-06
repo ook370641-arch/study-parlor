@@ -19,23 +19,23 @@
 
 **Files:** 新建共享 `BlogCardActions.tsx`；修改 `AnthropicArticleRow.tsx`、`BlogCollectionSection.tsx` 及对应测试。
 
-- [ ] 先写三种卡片同位、同尺寸、无截断及操作不冒泡的失败测试。
-- [ ] 共享独立操作行，直接保留置顶/收藏/已读，把删除收进「⋯」。
-- [ ] 跑相关测试并提交。
+- [x] 先写三种卡片同位、同尺寸、无截断及操作不冒泡的失败测试。
+- [x] 共享独立操作行，直接保留置顶/收藏/已读，把删除收进「⋯」。
+- [x] 跑相关测试并提交。
 
 ### Task 2: 可恢复归档
 
 **Files:** `src/types/index.ts`、`electron/lib/blog-collection.ts`、`electron/ipc/anthropic.ts`、`electron/preload.ts`、`src/store/index.ts`、筛选与卡片组件及测试。
 
-- [ ] 先写归档快照、幂等、恢复、持久化和筛选切换的失败测试。
-- [ ] 加 `archived` 记录、IPC、store action 与卡片菜单；已归档卡显示恢复。
-- [ ] 「全部」来源下拉追加紧凑「已归档」，切回「我的」时回退全部来源。
-- [ ] 跑相关测试并提交。
+- [x] 先写归档快照、幂等、恢复、持久化和筛选切换的失败测试。
+- [x] 加 `archived` 记录、IPC、store action 与卡片菜单；已归档卡显示恢复。
+- [x] 「全部」来源下拉追加紧凑「已归档」，切回「我的」时回退全部来源。
+- [x] 跑相关测试并提交。
 
 ### Task 3: 具体来源分组与非博客过滤
 
 **Files:** `AnthropicBlogPanel.tsx`、`BlogWall.tsx`、双进程 `anthropic-sections.ts`、抓取测试与墙/面板测试。
 
-- [ ] 先写全部来源不变、具体来源非空分组、置顶去重及团队页过滤的失败测试。
-- [ ] 实现最小分组和过滤，保留现有共享顺序。
-- [ ] 跑全部受影响测试、构建和 docs 检查并提交。
+- [x] 先写全部来源不变、具体来源非空分组、置顶去重及团队页过滤的失败测试。
+- [x] 实现最小分组和过滤，保留现有共享顺序。
+- [x] 跑全部受影响测试、构建和 docs 检查并提交。

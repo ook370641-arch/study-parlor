@@ -29,6 +29,7 @@ export const ANTHROPIC_SOURCES: AnthropicSource[] = [
     sitemapUrl: 'https://www.anthropic.com/sitemap.xml',
     linkPrefix: '/engineering/',
     listingLinkPrefixes: ['/engineering/', '/research/'],
+    excludePrefixes: ['/research/team/'],
   },
   {
     key: 'research', label: 'Research', color: '#6b8fa3',
@@ -92,4 +93,8 @@ export function filterGroupOf(
   if (article.local === 'constitution') return 'engineering'
   const s = sectionOf(article)
   return s === 'institute' ? 'research' : s
+}
+
+export function isBlogArticle(article: Pick<AnthropicArticleMeta, 'url'>): boolean {
+  return !article.url.includes('/research/team/')
 }

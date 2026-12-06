@@ -39,6 +39,8 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
     active ? 'text-ember' : isAcademic ? 'text-parchment/30 hover:text-ember' : 'text-[#6b5d52]/40 hover:text-ember'
   }`
 
+  if (article.local && !onToggleCollection && !onToggleRead && !onRequestDelete) return null
+
   return (
     <div data-testid={`${testIdPrefix}-actions-${article.url}`}
       className={className ?? "mt-2 flex h-7 w-full flex-nowrap items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>

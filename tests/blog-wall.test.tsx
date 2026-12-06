@@ -117,6 +117,24 @@ describe('BlogWall', () => {
     expect(current.onOpenArticle).toHaveBeenCalledWith(saved)
   })
 
+  it('全部来源保持平铺；具体来源只显示非空状态分组并保留其他文章', () => {
+    const other: AnthropicArticleMeta = { ...saved, url: 'other', title: '其他文章', isSaved: false, filePath: undefined }
+    const current = wallProps()
+    current.articles = [saved, read, favorite, other]
+    const { container, rerender } = render(<BlogWall {...current} />)
+    expect(container.querySelectorAll('[data-group-section]')).toHaveLength(0)
+
+    current.filter = { view: 'all', source: 'engineering' }
+    current.articles = [saved, other]
+    current.groups = { saved: [saved], read: [], favorite: [] }
+    rerender(<BlogWall {...current} />)
+    expect(Array.from(container.querySelectorAll('[data-group-section]')).map(node => node.getAttribute('data-group-section'))).toEqual(['saved'])
+    expect(screen.getByTestId('blog-wall-card-saved')).toBeInTheDocument()
+    expect(screen.getByTestId('blog-wall-card-other')).toBeInTheDocument()
+    expect(screen.queryByTestId('blog-wall-card-read')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('blog-wall-card-favorite')).not.toBeInTheDocument()
+  })
+
   it('专辑墙更多菜单提供归档，不增加常驻操作区', () => {
     const archiveBlogArticle = vi.fn()
     useStore.setState({ archiveBlogArticle } as any)

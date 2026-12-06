@@ -29,6 +29,7 @@ export const ANTHROPIC_SOURCES: AnthropicSource[] = [
     sitemapUrl: 'https://www.anthropic.com/sitemap.xml',
     linkPrefix: '/engineering/',
     listingLinkPrefixes: ['/engineering/', '/research/'],
+    excludePrefixes: ['/research/team/'],
   },
   {
     key: 'research', label: 'Research', color: '#6b8fa3',

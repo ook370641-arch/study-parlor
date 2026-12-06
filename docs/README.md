@@ -63,11 +63,12 @@
 
 ### 7. 简报来源 — Anthropic 博客（含精选集与推荐流）
 
-**现状**：在用。博客面板 `AnthropicBlogPanel` + 发现/抓取链 `electron/lib/anthropic-*`（`ipc/anthropic.ts`）；导读走 guide-v2 管线。正文抓取在 `dom-ready` 后进入选择器等待且每篇只导航一次，60 秒仅作异常兜底。点击导入后文章以临时 `importing` 占位实时进入「已保存」，第二列与专辑墙同步橙色脉冲、shimmer、spinner 和「导入中…」；成功写文件并打开，失败或取消移除未完成占位。第二列与专辑墙分别维护「我的 / 全部 + 来源」筛选；「我的」同屏展示已保存、已读、收藏三组，两侧独立折叠，分组与组内文章共享拖拽顺序并持久化到 `.collection.json`。置顶卡保留原分组身份但不重复显示来源组标签；Product 色签使用灰玫色，与 Engineering 橙色区分。收藏标题下方保留推荐记录与重新推荐，推荐理由、dismissed、缺失文件清理和不同删除确认沿用原逻辑。重新推荐先展示逻辑说明并允许填写方向备注，备注进入画像 prompt 与批次记录；历史可直接切换批次，展示画像、认知缺口、检索词与逐篇推荐详情。
+**现状**：在用。博客面板 `AnthropicBlogPanel` + 发现/抓取链 `electron/lib/anthropic-*`（`ipc/anthropic.ts`）；导读走 guide-v2 管线。正文抓取在 `dom-ready` 后进入选择器等待且每篇只导航一次，60 秒仅作异常兜底。点击导入后文章以临时 `importing` 占位实时进入「已保存」，第二列与专辑墙同步橙色脉冲、shimmer、spinner 和「导入中…」；成功写文件并打开，失败或取消移除未完成占位。第二列与专辑墙分别维护「我的 / 全部 + 来源」筛选；「我的」同屏展示已保存、已读、收藏三组，两侧独立折叠，分组与组内文章共享拖拽顺序并持久化到 `.collection.json`；「全部 → 具体来源」只显示非空三组后再平铺其他文章，全部来源仍平铺，归档从同一来源下拉进入且可恢复。置顶卡保留原分组身份但不重复显示来源组标签；Product 色签使用灰玫色，与 Engineering 橙色区分。收藏标题下方保留推荐记录与重新推荐，推荐理由、dismissed、缺失文件清理和不同删除确认沿用原逻辑。重新推荐先展示逻辑说明并允许填写方向备注，备注进入画像 prompt 与批次记录；历史可直接切换批次，展示画像、认知缺口、检索词与逐篇推荐详情。
+- current：`specs/2026-12-07-blog-card-actions-archive-source-groups-design.md`（统一卡片 hover 操作、紧凑可恢复归档、具体来源非空分组与团队页排除）
 - 阅读器 GIF 默认静态显示，点击后才播放。
 - 对照打开时点击博客不会把该博客放进对照槽，只提示从写作或笔记中选择；主文与已有对照保持不动。
 - superseded：`specs/2026-08-07-anthropic-blog-sections-design.md`（栏目配置与发现链路被 08-08 blog-multi-source 取代）
-**历史链**：07-10 anthropic-blog-briefing → 07-10 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-redesign → 07-11 anthropic-blog-ui-redesign → 07-15 briefing-blog-polish → 07-15 briefing-blog-polish-v2 → 08-07 anthropic-blog-sections（plan；spec 已标 superseded）→ 08-08 blog-multi-source → 08-23 blog-recommend-collection → 08-30 blog-recommend-iteration → 08-31 blog-recommend-page → 09-16 source-sidebar-order-and-blog-typography → 09-18 blog-panel-upgrade → 09-23 blog-panel-ui-polish → 11-13 blog-my-groups-and-ordering
+**历史链**：07-10 anthropic-blog-briefing → 07-10 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-fixes → 07-11 briefing-blog-reader-ui-redesign → 07-11 anthropic-blog-ui-redesign → 07-15 briefing-blog-polish → 07-15 briefing-blog-polish-v2 → 08-07 anthropic-blog-sections（plan；spec 已标 superseded）→ 08-08 blog-multi-source → 08-23 blog-recommend-collection → 08-30 blog-recommend-iteration → 08-31 blog-recommend-page → 09-16 source-sidebar-order-and-blog-typography → 09-18 blog-panel-upgrade → 09-23 blog-panel-ui-polish → 11-13 blog-my-groups-and-ordering → 12-07 blog-card-actions-archive-source-groups
 
 ### 8. 简报来源 — 求职/前沿/拾贝（已移除）
 

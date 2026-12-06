@@ -16,7 +16,7 @@ import { ArticleAssistantPanel } from '@/components/article-assistant'
 import { CompanionWritingPicker } from '@/components/article-assistant/CompanionWritingPicker'
 import { findNewArticleUrls, sortArticlesByDateDesc, sortBlogArticles, type BlogWallSort } from '@/lib/anthropic-articles'
 import { withConstitutionEntry } from '@/lib/constitution-report'
-import { ANTHROPIC_SOURCES, filterGroupOf } from '@/lib/anthropic-sections'
+import { ANTHROPIC_SOURCES, filterGroupOf, isBlogArticle } from '@/lib/anthropic-sections'
 import { DEFAULT_BLOG_FILTER, type BlogViewFilter } from '@/lib/section-filter'
 import { PinnedSection } from '@/components/PinnedSection'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
@@ -131,11 +131,11 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     favorite: false,
   })
 
-  const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection), [articles, blogCollection])
+  const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection).filter(isBlogArticle), [articles, blogCollection])
   // 归档只改变展示位置，不删除缓存、文件或原收藏状态。
   const activeArticles = useMemo(() => {
     const archived = new Set((blogCollection.archived ?? []).map(entry => entry.sourceUrl))
-    return articles.filter(article => !archived.has(article.url))
+    return articles.filter(article => isBlogArticle(article) && !archived.has(article.url))
   }, [articles, blogCollection])
   // 宪法可视化报告是本地内置条目，不经过网络抓取，始终置顶合成；合并时间线按日期倒序
   const displayArticles = useMemo(() => sortArticlesByDateDesc(withConstitutionEntry(activeArticles)), [activeArticles])
@@ -185,6 +185,9 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   )
   const allPinned = useMemo(() => listFilter.source === 'archived' ? [] : globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
   const normalFiltered = useMemo(() => listFilter.source === 'archived' ? filtered : normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
+  const sourceSpecificList = listFilter.view === 'all' && listFilter.source !== 'all' && listFilter.source !== 'archived'
+  const sourceGroupedUrls = new Set(Object.values(mineGroups).flatMap(group => group.map(article => article.url)))
+  const otherFiltered = sourceSpecificList ? normalFiltered.filter(article => !sourceGroupedUrls.has(article.url)) : normalFiltered
   const fixedFiltered = useMemo(() => filtered.filter(article => article.local), [filtered])
 
   // 加载收藏夹
@@ -492,7 +495,20 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                   <PinnedSection scope="blogArticles" count={allPinned.length}>
                     <div className="space-y-3">{allPinned.map(article => renderFilteredArticle(article, true))}</div>
                   </PinnedSection>
-                  <div className="space-y-3">{normalFiltered.map(article => renderFilteredArticle(article))}</div>
+                  {sourceSpecificList && (
+                    <BlogCollectionSection
+                      theme={theme}
+                      groups={mineGroups}
+                      order={blogOrder}
+                      collapsedGroups={listCollapsedGroups}
+                      onToggleGroup={group => setListCollapsedGroups(current => ({ ...current, [group]: !current[group] }))}
+                      onReorder={request => { void reorderBlog(request) }}
+                      onOpenArticle={openOrImportArticle}
+                      onRequestDelete={setPendingDelete}
+                      sourceMode
+                    />
+                  )}
+                  <div className="space-y-3">{otherFiltered.map(article => renderFilteredArticle(article))}</div>
                 </>
               )}
             </div>

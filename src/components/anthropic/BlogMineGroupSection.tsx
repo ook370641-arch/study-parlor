@@ -14,6 +14,7 @@ interface Props {
   onGroupDrop: (event: DragEvent<HTMLElement>) => void
   recommendationTools?: ReactNode
   children: ReactNode
+  draggable?: boolean
 }
 
 export function BlogMineGroupSection({
@@ -28,6 +29,7 @@ export function BlogMineGroupSection({
   onGroupDrop,
   recommendationTools,
   children,
+  draggable = true,
 }: Props) {
   return (
     <AlbumGroupSection
@@ -38,7 +40,7 @@ export function BlogMineGroupSection({
       collapsed={collapsed}
       onToggle={onToggle}
       headerClassName="text-lg"
-      draggable
+      draggable={draggable}
       longPressDrag
       headerAction={recommendationTools}
       onGroupDragStart={onGroupDragStart}

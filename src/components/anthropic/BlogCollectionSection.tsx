@@ -27,6 +27,7 @@ interface Props {
   onReorder: (request: BlogReorderRequest) => void
   onOpenArticle: (article: AnthropicArticleMeta) => void | Promise<void>
   onRequestDelete: (request: BlogDeleteRequest) => void
+  sourceMode?: boolean
 }
 
 const LABELS: Record<BlogMineGroup, string> = { saved: '已保存', read: '已读', favorite: '收藏' }
@@ -71,7 +72,7 @@ function CardThumb({ imageUrl, isAcademic, recent }: { imageUrl?: string | null;
 }
 
 export function BlogCollectionSection({
-  theme = 'academic', groups, order, collapsedGroups, onToggleGroup, onReorder, onOpenArticle, onRequestDelete,
+  theme = 'academic', groups, order, collapsedGroups, onToggleGroup, onReorder, onOpenArticle, onRequestDelete, sourceMode = false,
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const collection = useStore(state => state.blogCollection)
@@ -88,7 +89,7 @@ export function BlogCollectionSection({
   const [dragOverArticleUrl, setDragOverArticleUrl] = useState<string | null>(null)
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
   const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
-  const pinnedArticles = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
+  const pinnedArticles = sourceMode ? [] : globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
   const groupOf = (article: AnthropicArticleMeta) => order.groups.find(group => groups[group].some(item => item.url === article.url)) ?? 'saved'
 
@@ -167,14 +168,14 @@ export function BlogCollectionSection({
     return (
       <div key={article.url} data-testid={`blog-${group}-card-${article.url}`}
         className={`group/article relative ${draggingArticleUrl === article.url ? 'opacity-40' : ''} ${dragOverArticleUrl === article.url ? 'rounded ring-1 ring-ember' : ''}`}
-        onDragOver={pinnedView ? undefined : event => {
+        onDragOver={pinnedView || sourceMode ? undefined : event => {
           if (!event.dataTransfer.types.includes(ARTICLE_MIME)) return
           event.preventDefault()
           event.dataTransfer.dropEffect = 'move'
           setDragOverArticleUrl(article.url)
         }}
-        onDrop={pinnedView ? undefined : event => { clearArticleDrag(); dropArticle(event, group, article.url) }}>
-        {!pinnedView && <span data-testid={`blog-list-article-handle-${article.url}`} title="拖拽排序" draggable onClick={event => event.stopPropagation()}
+        onDrop={pinnedView || sourceMode ? undefined : event => { clearArticleDrag(); dropArticle(event, group, article.url) }}>
+        {!pinnedView && !sourceMode && <span data-testid={`blog-list-article-handle-${article.url}`} title="拖拽排序" draggable onClick={event => event.stopPropagation()}
           onDragStart={event => {
             event.stopPropagation()
             event.dataTransfer.setData(ARTICLE_MIME, JSON.stringify({ group, sourceUrl: article.url }))
@@ -198,17 +199,18 @@ export function BlogCollectionSection({
           </PinnedBlogArticleDnd>
         })}</div>
       </PinnedSection>
-      {order.groups.map(group => (
+      {order.groups.filter(group => !sourceMode || normalGroups[group].length > 0).map(group => (
         <BlogMineGroupSection key={group} area="list" group={group} label={LABELS[group]} count={normalGroups[group].length}
+          draggable={!sourceMode}
           collapsed={collapsedGroups[group]} onToggle={() => onToggleGroup(group)}
           onGroupDragStart={event => { event.dataTransfer.setData(GROUP_MIME, group); event.dataTransfer.effectAllowed = 'move' }}
           onGroupDragOver={event => { if (event.dataTransfer.types.includes(GROUP_MIME)) event.preventDefault() }}
           onGroupDrop={event => dropGroup(event, group)}
-          recommendationTools={group === 'favorite' ? <BlogRecommendationTools theme={theme} /> : undefined}>
+          recommendationTools={!sourceMode && group === 'favorite' ? <BlogRecommendationTools theme={theme} /> : undefined}>
           <div data-testid={`blog-list-${group}-order`}
             data-order={normalGroups[group].map(article => article.url).join(',')}
             className="mt-1.5 space-y-1.5">
-            {normalGroups[group].length === 0 && (!recommendRunning || group !== 'favorite') && (
+            {!sourceMode && normalGroups[group].length === 0 && (!recommendRunning || group !== 'favorite') && (
               <p data-testid={group === 'favorite' ? 'blog-collection-empty' : `blog-${group}-empty`} className={muted} style={{ fontSize: listStyles.meta }}>{EMPTY_TEXT[group]}</p>
             )}
             {normalGroups[group].map(article => renderCard(group, article))}

@@ -158,8 +158,10 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.getByTestId('blog-favorite-card-favorite')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('list-view-all'))
+    expect(screen.getByTestId('blog-collection-section')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'all' } })
     expect(screen.queryByTestId('blog-collection-section')).not.toBeInTheDocument()
-    expect(screen.getByTestId('anthropic-article-row')).toBeInTheDocument()
+    expect(screen.getAllByTestId('anthropic-article-row').length).toBeGreaterThan(0)
   })
 
   it('专辑墙三组使用独立筛选与折叠，并复用共享排序 action', () => {
@@ -604,6 +606,30 @@ describe('AnthropicBlogPanel', () => {
     fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'archived' } })
     expect(screen.getByTestId('anthropic-article-title')).toHaveTextContent('Old Article')
     expect(screen.getByTestId('blog-card-restore-old-1')).toBeInTheDocument()
+  })
+
+  it('第二列仅在全部的具体来源下显示非空分组，其他文章继续平铺', () => {
+    useStore.setState({
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [
+          { ...article('saved-1', 'Saved One'), isSaved: true, filePath: 'lib/saved-1.md', section: 'engineering' as const },
+          { ...article('other-1', 'Other One'), section: 'engineering' as const },
+        ],
+        loading: false, error: null, sectionStatus: {},
+      },
+      blogCollection: { version: 1, entries: [], dismissed: [], history: [], read: [] },
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+    fireEvent.click(screen.getByTestId('list-view-all'))
+    const list = screen.getByTestId('anthropic-article-list')
+    expect(within(list).queryByTestId('list-group-header-saved')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'engineering' } })
+    expect(within(list).getByTestId('list-group-header-saved')).toBeInTheDocument()
+    expect(within(list).queryByTestId('list-group-header-read')).not.toBeInTheDocument()
+    expect(within(list).queryByTestId('list-group-header-favorite')).not.toBeInTheDocument()
+    expect(within(list).getByText('Other One')).toBeInTheDocument()
   })
 
   it.each(['mine', 'all'] as const)('%s 模式下已导入行显示删除按钮；点击弹确认框，确认后删除', async (view) => {

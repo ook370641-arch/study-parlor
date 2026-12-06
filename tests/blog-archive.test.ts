@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { archiveBlogEntry, restoreBlogEntry } from '@electron/lib/blog-collection'
+import { applyRecommend, archiveBlogEntry, restoreBlogEntry } from '@electron/lib/blog-collection'
 import { deriveArchivedBlogArticles } from '@/lib/blog-groups'
 import type { AnthropicArticleMeta, BlogCollectionFile } from '@shared/index'
 
@@ -49,5 +49,14 @@ describe('博客归档', () => {
       isSaved: true,
       imageUrl: 'cover.jpg',
     })])
+  })
+
+  it('生成新推荐不会清掉归档记录', () => {
+    const archived = archiveBlogEntry(collection, article, 'now')
+    const next = applyRecommend(archived, {
+      batch: 2, generatedAt: 'now', profile: 'p', gaps: [], queries: [], searchUsed: false,
+    }, [])
+
+    expect(next.archived).toBe(archived.archived)
   })
 })

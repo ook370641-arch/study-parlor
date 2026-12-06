@@ -228,8 +228,10 @@ describe('AnthropicArticleRow', () => {
   })
 
   it('no section tag for constitution entry', () => {
-    render(<AnthropicArticleRow article={{ ...article(), local: 'constitution' }} theme="academic" />)
+    const local = { ...article(), local: 'constitution' as const }
+    render(<AnthropicArticleRow article={local} theme="academic" />)
     expect(screen.queryByTestId('anthropic-section-tag')).not.toBeInTheDocument()
+    expect(screen.queryByTestId(`blog-card-actions-${local.url}`)).not.toBeInTheDocument()
   })
 
   it('falls back to URL-inferred section tag when section is missing', () => {

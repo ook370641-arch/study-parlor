@@ -10,6 +10,7 @@ import {
   sectionForUrl,
   sectionOf,
   filterGroupOf,
+  isBlogArticle,
 } from '../src/lib/anthropic-sections'
 
 describe('ANTHROPIC_SOURCES config', () => {
@@ -26,6 +27,7 @@ describe('ANTHROPIC_SOURCES config', () => {
   it('research excludes team pages', () => {
     const research = MAIN_SOURCES.find((s) => s.key === 'research')
     expect(research?.excludePrefixes).toEqual(['/research/team/'])
+    expect(MAIN_SOURCES.find(s => s.key === 'engineering')?.excludePrefixes).toEqual(['/research/team/'])
   })
 
   it('sitemap 源带 sitemapUrl 与 linkPrefix/sitemapInclude；static-list/rss 不带', () => {
@@ -120,5 +122,12 @@ describe('filterGroupOf', () => {
     expect(filterGroupOf({ url: 'https://claude.com/blog/1m-context' })).toBe('product')
     expect(filterGroupOf({ url: 'https://claude.com/resources/articles/1m-context' })).toBe('product')
     expect(filterGroupOf({ url: 'https://www.anthropic.com/engineering/x' })).toBe('engineering')
+  })
+})
+
+describe('isBlogArticle', () => {
+  it('团队介绍页不是博客，即使旧缓存误标 engineering 也排除', () => {
+    expect(isBlogArticle({ url: 'https://www.anthropic.com/research/team/alignment', section: 'engineering' })).toBe(false)
+    expect(isBlogArticle({ url: 'https://www.anthropic.com/research/alignment-faking', section: 'research' })).toBe(true)
   })
 })
