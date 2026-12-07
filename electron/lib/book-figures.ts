@@ -1,6 +1,8 @@
 import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
-import type { TextRow } from './book-parse'
+import { itemsToRows, type RawTextItem, type TextRow } from './book-parse'
 import { renderPdfPage } from './book-cover'
 
 export interface FigureDetection {
@@ -116,4 +118,54 @@ export function replaceFigureTextWithImage(
   }
   if (bodyIndex < 0) throw new Error(`Figure body boundary not found in markdown: ${caption}`)
   return `${markdown.slice(0, captionIndex)}![${caption}](${imageSrc})\n\n${markdown.slice(bodyIndex)}`
+}
+
+export interface BookFigureAsset {
+  file: string
+  data: Buffer
+}
+
+export function figureAssetPath(pageNumber: number, caption: string): string {
+  const slug = caption.toLowerCase().replace(/\s+/g, '-').replace(/[–—]/g, '-').replace(/[^a-z0-9.-]/g, '')
+  return `assets/p${pageNumber}-${slug}.png`
+}
+
+/** 高置信度图片提取；任何单页失败都保留该页原文，不阻断整本书。 */
+export async function extractBookFigures(
+  pdfPath: string,
+  pages: string[],
+): Promise<{ pages: string[]; assets: BookFigureAsset[] }> {
+  const output = [...pages]
+  const assets: BookFigureAsset[] = []
+  const pdfjsPath = path.join(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')
+  const pdfjs = await import(pathToFileURL(pdfjsPath).href)
+  const standardFontDataUrl = pathToFileURL(path.join(process.cwd(), 'node_modules/pdfjs-dist/standard_fonts')).href + '/'
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(fs.readFileSync(pdfPath)), disableWorker: true, standardFontDataUrl,
+  }).promise
+  try {
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+      try {
+        const page = await doc.getPage(pageNumber)
+        const text = await page.getTextContent()
+        const rows = itemsToRows(text.items as RawTextItem[])
+        const viewport = page.getViewport({ scale: 1 })
+        const figure = detectTopCaptionFigure(rows, { pageWidth: viewport.width, pageHeight: viewport.height })
+        if (!figure || !output[pageNumber - 1]) continue
+        const pagePng = await renderPdfPage(pdfPath, pageNumber, 1800)
+        const cropped = await cropRenderedPage(pagePng, figure)
+        const file = figureAssetPath(pageNumber, figure.caption)
+        const replaced = replaceFigureTextWithImage(
+          output[pageNumber - 1], figure.caption, figure.bodyStartText, `../${file}`,
+        )
+        output[pageNumber - 1] = replaced
+        assets.push({ file, data: cropped.png })
+      } catch {
+        // 保守降级：图题、正文边界或渲染不可靠时保留原始文字层。
+      }
+    }
+  } finally {
+    await doc.destroy()
+  }
+  return { pages: output, assets }
 }

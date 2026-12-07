@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { extractPagesTextWithStructure, __test__importFromPages } from '../electron/lib/books'
 import { itemsToRows, type RawTextItem } from '../electron/lib/book-parse'
-import { detectTopCaptionFigure, renderFigureRegion, replaceFigureTextWithImage } from '../electron/lib/book-figure-spike'
+import { detectTopCaptionFigure, renderFigureRegion, replaceFigureTextWithImage } from '../electron/lib/book-figures'
 
 const [pdfPath, outDir, pageArg] = process.argv.slice(2)
 if (!pdfPath || !outDir) throw new Error('Usage: spike-book-figure-inline <pdf> <out-dir> [physical-page=29]')

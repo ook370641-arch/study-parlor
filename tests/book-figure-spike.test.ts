@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
-import { cropRenderedPage, detectTopCaptionFigure, replaceFigureTextWithImage } from '@electron/lib/book-figure-spike'
+import path from 'node:path'
+import { cropRenderedPage, detectTopCaptionFigure, extractBookFigures, figureAssetPath, replaceFigureTextWithImage } from '@electron/lib/book-figures'
 import type { TextRow } from '@electron/lib/book-parse'
 
 const row = (text: string, y: number, h: number, x0: number, x1: number): TextRow => ({ text, y, h, x0, x1 })
 
 describe('book figure spike', () => {
+  it('正式资产使用书目录 assets，并从章节目录以相对路径引用', () => {
+    expect(figureAssetPath(29, 'Figure 2–1')).toBe('assets/p29-figure-2-1.png')
+  })
+
+  it('没有高置信度 figure 时保留输入正文且不产生资产', async () => {
+    const fixture = path.resolve(__dirname, 'fixtures/sample.pdf')
+    const pages = ['Hello PDF from Study Parlor spike']
+    const result = await extractBookFigures(fixture, pages)
+    expect(result.pages).toEqual(pages)
+    expect(result.assets).toEqual([])
+  })
+
   it('用图题、图内短标签和正文长行确定图形区域及需移除的文字行', () => {
     const rows = [
       row('15', 748, 9, 300, 320),
