@@ -189,17 +189,18 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             {article.title}
             {importing && <ImportSpinner className="ml-1.5" />}
           </h3>
-          <div className="mt-1 flex items-center gap-1 whitespace-nowrap">
+          <div className="mt-1 flex min-w-0 items-center gap-1 whitespace-nowrap">
             {importing && (
               <span
-                className={`shrink-0 ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}
+                className={`min-w-0 truncate ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}
                 style={{ fontSize: 'var(--briefing-list-meta-size)' }}
               >导入中…</span>
             )}
             {section && (
               <span
                 data-testid="anthropic-section-tag"
-                className="inline-block shrink-0 px-1 py-0.5 rounded-full border text-[9px]"
+                className="inline-block min-w-0 truncate px-1 py-0.5 rounded-full border text-[9px]"
+                title={section.label}
                 style={{ borderColor: `${section.color}66`, color: section.color }}
               >
                 {section.label}
@@ -211,7 +212,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
                 role="button"
                 title={`来自第 ${recBatch} 批推荐，点击查看推荐页`}
                 onClick={(e) => { e.stopPropagation(); e.preventDefault(); openRecommendView(recBatch) }}
-                className="inline-block px-2 py-0.5 rounded-full border border-ember/40 text-ember cursor-pointer"
+                className="inline-block shrink-0 px-2 py-0.5 rounded-full border border-ember/40 text-ember cursor-pointer"
                 style={{ fontSize: 'var(--briefing-list-meta-size)' }}
               >
                 ◆{recBatch}

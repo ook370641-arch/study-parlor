@@ -252,6 +252,11 @@ describe('BlogCollectionSection', () => {
     expect(screen.getByTestId('blog-card-actions-favorite').parentElement).toBe(screen.getByTestId('blog-collection-source-favorite').parentElement)
     expect(screen.getByTestId('blog-card-actions-read')).toHaveClass('ml-auto')
     expect(screen.getByTestId('blog-card-actions-favorite')).toHaveClass('ml-auto')
+    for (const source of [screen.getByTestId('blog-read-source-read'), screen.getByTestId('blog-collection-source-favorite')]) {
+      expect(source.parentElement).toHaveClass('min-w-0')
+      expect(source).toHaveClass('min-w-0', 'truncate')
+      expect(source).not.toHaveClass('shrink-0')
+    }
     for (const title of [screen.getByTestId('blog-read-open-read'), screen.getByTestId('blog-collection-open-favorite')]) {
       expect(title).toHaveClass('block', 'w-full')
       expect(title.firstElementChild).toHaveClass('line-clamp-2', 'group-hover:line-clamp-none')

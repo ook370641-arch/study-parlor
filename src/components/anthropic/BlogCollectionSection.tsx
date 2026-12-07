@@ -243,9 +243,10 @@ function ReadCard({ entry, article, inCollection, isAcademic, titleSize, imageUr
           <button type="button" data-testid={`blog-read-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
             style={{ fontSize: titleSize }}><span className="line-clamp-2 group-hover:line-clamp-none">{entry.title}</span></button>
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex min-w-0 items-center gap-1">
             {section && <span data-testid={`blog-read-source-${entry.sourceUrl}`}
-              className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
+              className="inline-block min-w-0 truncate rounded-full border px-1 py-0.5 text-[9px]"
+              title={section.label}
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
             <BlogCardActions article={article} inCollection={inCollection} isRead onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
               onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
@@ -282,12 +283,13 @@ function CollectionCard({ entry, article, isAcademic, titleSize, metaSize, image
           <button type="button" data-testid={`blog-collection-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
             style={{ fontSize: titleSize }}><span className="line-clamp-2 group-hover:line-clamp-none">{entry.title}</span></button>
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex min-w-0 items-center gap-1">
             {entry.origin === 'recommend' && <button type="button" data-testid={`blog-collection-reason-${entry.sourceUrl}`} onClick={onToggleReason}
               className="inline-flex shrink-0 items-center justify-center rounded-full border border-ember/40 px-1 py-0.5 text-[10px] leading-none text-ember hover:bg-ember/10"
               title="推荐理由">&#128161;</button>}
             {section && <span data-testid={`blog-collection-source-${entry.sourceUrl}`}
-              className="inline-block shrink-0 rounded-full border px-1 py-0.5 text-[9px]"
+              className="inline-block min-w-0 truncate rounded-full border px-1 py-0.5 text-[9px]"
+              title={section.label}
               style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
             <BlogCardActions article={article} inCollection isRead={isRead} onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
               onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />

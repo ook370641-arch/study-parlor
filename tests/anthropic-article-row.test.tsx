@@ -201,6 +201,44 @@ describe('AnthropicArticleRow', () => {
     expect(screen.queryByText(/7月1日|2026年/)).not.toBeInTheDocument()
   })
 
+  it('lets the section label truncate so recommendation and menu actions stay in one row', () => {
+    useStore.setState({
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], read: [],
+        history: [{
+          batch: 3, generatedAt: 'now', profile: 'p', gaps: [], queries: [], searchUsed: false,
+          picks: [{ sourceUrl: article().url, title: 'A', filePath: 'a.md', reason: 'r', gap: 'g' }],
+        }],
+      },
+    } as any)
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: 'a.md' })} theme="academic"
+      onToggleRead={vi.fn()} onRequestDelete={vi.fn()} />)
+
+    const tag = screen.getByTestId('anthropic-section-tag')
+    expect(tag.parentElement).toHaveClass('min-w-0')
+    expect(tag).toHaveClass('min-w-0', 'truncate')
+    expect(tag).not.toHaveClass('shrink-0')
+    expect(screen.getByTestId('blog-rec-badge')).toHaveClass('shrink-0')
+    expect(screen.getByTestId(`blog-card-actions-${article().url}`)).toHaveClass('shrink-0')
+  })
+
+  it('also truncates the importing label in the most crowded metadata row', () => {
+    useStore.setState({
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], read: [],
+        history: [{
+          batch: 3, generatedAt: 'now', profile: 'p', gaps: [], queries: [], searchUsed: false,
+          picks: [{ sourceUrl: article().url, title: 'A', filePath: 'a.md', reason: 'r', gap: 'g' }],
+        }],
+      },
+    } as any)
+    render(<AnthropicArticleRow article={article({ isSaved: true, filePath: 'a.md', importing: true })} theme="academic"
+      onToggleRead={vi.fn()} onRequestDelete={vi.fn()} />)
+
+    expect(screen.getByText('导入中…')).toHaveClass('min-w-0', 'truncate')
+    expect(screen.getByText('导入中…')).not.toHaveClass('shrink-0')
+  })
+
   it('marks a recent article as new without displaying its publication date', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-17T00:00:00.000Z'))
