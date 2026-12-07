@@ -33,6 +33,14 @@ describe('BlogRecommendView', () => {
     vi.clearAllMocks()
     useStore.setState({
       blogCollection: collectionWith([newBatch, oldBatch]),
+      anthropicBlogCache: {
+        lastFetchedAt: null,
+        articles: [],
+        loading: false,
+        error: null,
+        sectionStatus: {},
+        articleMetaCache: {},
+      },
       recommendViewBatch: 2,
       recommendRunning: false,
       recommendStage: null,
@@ -99,12 +107,47 @@ describe('BlogRecommendView', () => {
   })
 
   it('单篇横卡默认展示封面、导读、独立推荐理由和对应缺口', () => {
+    const imageUrl = 'https://cdn.example.com/p1.png'
+    useStore.setState({
+      anthropicBlogCache: {
+        ...useStore.getState().anthropicBlogCache,
+        articles: [{
+          url: 'https://anthropic.com/p1', title: '文章1', summary: null, publishedAt: null,
+          imageUrl, isSaved: true, filePath: 'lib/p1.md',
+        }],
+      },
+    } as any)
     render(<BlogRecommendView theme="academic" />)
 
-    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1')).toBeInTheDocument()
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1').tagName).toBe('IMG')
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1')).toHaveAttribute('src', imageUrl)
     expect(screen.getByTestId('blog-rec-guide-https://anthropic.com/p1')).toHaveTextContent('导读1')
     expect(screen.getByTestId('blog-rec-reason-https://anthropic.com/p1')).toHaveTextContent('理由1')
     expect(screen.getByTestId('blog-rec-gap-https://anthropic.com/p1')).toHaveTextContent('缺口一')
+  })
+
+  it('文章列表未命中时使用已持久化的文章元数据封面', () => {
+    const imageUrl = 'https://cdn.example.com/p1-meta.png'
+    useStore.setState({
+      anthropicBlogCache: {
+        ...useStore.getState().anthropicBlogCache,
+        articleMetaCache: {
+          'https://anthropic.com/p1': { title: '文章1', publishedAt: null, summary: null, imageUrl },
+        },
+      },
+    } as any)
+
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1').tagName).toBe('IMG')
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1')).toHaveAttribute('src', imageUrl)
+  })
+
+  it('文章没有封面时保留 Anthropic 占位', () => {
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1').tagName).toBe('DIV')
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1')).toHaveTextContent('Anthropic')
   })
 
   it('本批备注独立展示，推荐依据按需展开', () => {

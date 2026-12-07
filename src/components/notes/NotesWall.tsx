@@ -31,6 +31,7 @@ export function NotesWall() {
   const setNotesSortBy = useStore(s => s.setNotesSortBy)
   const selectWritingFile = useStore(s => s.selectWritingFile)
   const articleMetaCache = useStore(s => s.anthropicBlogCache.articleMetaCache)
+  const blogArticles = useStore(s => s.anthropicBlogCache.articles)
   const writingUISize = useStore(s => s.writingUIFontSize)
   const contentPins = useStore(s => s.contentPins)
   const deleteNoteAction = useStore(s => s.deleteNoteAction)
@@ -99,7 +100,7 @@ export function NotesWall() {
             >🗑</button>
           </div>
         )}
-        topLeft={!noteCoverImage(coverEntry, articleMetaCache) ? (
+        topLeft={!noteCoverImage(coverEntry, articleMetaCache, blogArticles) ? (
           <NoteCoverGenerator entry={entry} fillCover className="absolute left-2 top-2 z-10" />
         ) : undefined}
       />
@@ -118,11 +119,11 @@ export function NotesWall() {
           className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-1 outline-none"
         >
           <option className={OPTION_CLASS} value="all">全部来源</option>
-          <option className={OPTION_CLASS} value="archived">已归档</option>
           <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
-          <option className={OPTION_CLASS} value="web">网页</option>
           <option className={OPTION_CLASS} value="book">书籍</option>
+          <option className={OPTION_CLASS} value="web">网页</option>
           <option className={OPTION_CLASS} value="unknown">未知</option>
+          <option className={OPTION_CLASS} value="archived">已归档</option>
         </select>
         <select
           data-testid="notes-wall-sort-select"

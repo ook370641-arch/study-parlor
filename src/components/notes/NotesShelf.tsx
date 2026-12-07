@@ -59,11 +59,11 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
           className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-0.5 outline-none"
         >
           <option className={OPTION_CLASS} value="all">全部</option>
-          <option className={OPTION_CLASS} value="archived">已归档</option>
           <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
-          <option className={OPTION_CLASS} value="web">网页</option>
           <option className={OPTION_CLASS} value="book">书籍</option>
+          <option className={OPTION_CLASS} value="web">网页</option>
           <option className={OPTION_CLASS} value="unknown">未知</option>
+          <option className={OPTION_CLASS} value="archived">已归档</option>
         </select>
         <button data-testid="notes-new-button" onClick={() => setNewNote({ step: 'title' })}
           className="ml-auto text-[1em] text-parchment border border-ember/50 bg-ember/15 rounded px-2 py-0.5">

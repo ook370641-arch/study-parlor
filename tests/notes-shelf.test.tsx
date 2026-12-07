@@ -48,6 +48,12 @@ describe('NotesShelf 点击分派', () => {
     expect(getByTestId('notes-sort-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
   })
 
+  it('来源筛选按全部、博客、书籍、网页、未知、已归档排列', () => {
+    const { getByTestId } = render(<NotesShelf />)
+    const options = Array.from(getByTestId('notes-category-select').querySelectorAll('option'), option => option.getAttribute('value'))
+    expect(options).toEqual(['all', 'anthropic', 'book', 'web', 'unknown', 'archived'])
+  })
+
   it('常态点击打开主文', () => {
     const spy = vi.fn()
     useStore.setState({ selectWritingFile: spy })

@@ -15,6 +15,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
   const viewBatch = useStore((s) => s.recommendViewBatch)
   const running = useStore((s) => s.recommendRunning)
   const articles = useStore((s) => s.anthropicBlogCache.articles)
+  const articleMetaCache = useStore((s) => s.anthropicBlogCache.articleMetaCache)
   const fontSize = useStore((s) => s.briefingFontSize)
   const selectRecommendBatch = useStore((s) => s.selectRecommendBatch)
   const closeRecommendView = useStore((s) => s.closeRecommendView)
@@ -134,6 +135,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
         <div className="grid gap-3 xl:grid-cols-2">
           {(b.picks ?? []).map((p) => {
             const article = articles.find(item => item.url === p.sourceUrl)
+            const imageUrl = article?.imageUrl ?? articleMetaCache?.[p.sourceUrl]?.imageUrl
             const section = article
               ? ANTHROPIC_SOURCES.find(item => item.key === sectionOf(article)) ?? LEGACY_SECTION_META[sectionOf(article)]
               : null
@@ -143,8 +145,8 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
               <article key={p.sourceUrl} className={`group relative flex min-w-0 gap-3 rounded-md border p-3 ${isAcademic ? 'border-parchment/10 bg-ink/35' : 'border-[#1a1a1a]/10 bg-white'}`}>
                 <button type="button" data-testid={`blog-rec-cover-button-${p.sourceUrl}`} aria-label={`打开 ${p.title}`} onClick={() => void openPick(p)}
                   className={`w-24 shrink-0 self-stretch overflow-hidden rounded text-left ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
-                  {article?.imageUrl ? (
-                    <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" className="h-full min-h-40 w-full object-cover" />
+                  {imageUrl ? (
+                    <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(imageUrl)} alt="" loading="lazy" decoding="async" className="h-full min-h-40 w-full object-cover" />
                   ) : (
                     <div data-testid={`blog-rec-cover-${p.sourceUrl}`} className={`flex h-full min-h-40 items-center justify-center p-2 text-center text-xs ${muted}`}>{section?.label ?? 'Anthropic'}</div>
                   )}

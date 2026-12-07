@@ -40,4 +40,11 @@ describe('noteCoverImage', () => {
     expect(noteCoverImage(local, {})).toBe(local.sourceCoverUrl)
     expect(noteCoverImage(local, cache)).toBe('https://cdn.example.com/foo.png')
   })
+
+  it('复用博客列表原图，不以正文配图替代已有博客封面', () => {
+    const local = { ...entry, coverUrl: undefined, sourceCoverUrl: 'data:image/png;base64,local' }
+    const articles = [{ url: entry.meta.url, imageUrl: 'https://assets.claude.com/foo.jpg' }]
+    expect(noteCoverImageUrl(entry.meta.url, {}, articles)).toBe('https://assets.claude.com/foo.jpg')
+    expect(noteCoverImage(local, {}, articles)).toBe('https://assets.claude.com/foo.jpg')
+  })
 })

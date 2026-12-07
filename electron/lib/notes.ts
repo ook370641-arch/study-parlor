@@ -146,7 +146,8 @@ export function scanNotes(lib: string): NoteEntry[] {
   const dir = notesDirAbs(lib)
   const bookCovers = new Map(scanBooks(lib).map(book => [book.title, bookCoverDataUrl(book.dir, book.cover)]))
   const collection = loadCollection(lib)
-  const articleMetaCache = loadBlogCache(lib).cache.articleMetaCache ?? {}
+  const blogCache = loadBlogCache(lib).cache
+  const articleMetaCache = blogCache.articleMetaCache ?? {}
   const articleFiles = new Map<string, string>()
   for (const entry of [...collection.entries, ...collection.read, ...(collection.archived ?? [])]) {
     if (entry.filePath) {
@@ -162,7 +163,7 @@ export function scanNotes(lib: string): NoteEntry[] {
       const pdfCover = entry.meta.source === 'book' && entry.meta.book ? bookCovers.get(entry.meta.book) : null
       const coverUrl = pdfCover ?? (entry.meta.cover ? noteCoverDataUrl(lib, entry.meta.cover) : null)
       const sourceCoverUrl = !coverUrl && entry.meta.source === 'anthropic'
-        && !noteCoverImageUrl(entry.meta.url, articleMetaCache)
+        && !noteCoverImageUrl(entry.meta.url, articleMetaCache, blogCache.articles)
         ? articleSourceCoverDataUrl(lib, articleFiles.get(entry.meta.url))
         : null
       return { ...entry, ...(coverUrl ? { coverUrl } : {}), ...(sourceCoverUrl ? { sourceCoverUrl } : {}) }

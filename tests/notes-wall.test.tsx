@@ -42,6 +42,11 @@ describe('NotesWall', () => {
     expect(getByTestId('notes-wall-category-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
     expect(getByTestId('notes-wall-sort-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
   })
+  it('来源筛选按全部、博客、书籍、网页、未知、已归档排列', () => {
+    const { getByTestId } = render(<NotesWall />)
+    const options = Array.from(getByTestId('notes-wall-category-select').querySelectorAll('option'), option => option.getAttribute('value'))
+    expect(options).toEqual(['all', 'anthropic', 'book', 'web', 'unknown', 'archived'])
+  })
   it('渲染全部专辑卡', () => {
     const { getByTestId } = render(<NotesWall />)
     expect(getByTestId('notes-wall')).toHaveAttribute('data-album-wall', 'notes')
