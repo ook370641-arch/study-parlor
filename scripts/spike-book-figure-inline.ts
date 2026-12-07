@@ -54,6 +54,8 @@ const checks = {
   followingBodyKept: chapterMarkdown.includes('Anode’s bid and Positronics’ cost, there would be no remaining uncertainty'),
   openingParagraphsMerged: chapterMarkdown.includes('Uncertainty is a fact of life in the modern world. Both in business and in personal life, there is an almost universal realization')
     && chapterMarkdown.includes('In this chapter, we concentrate on describing and communicating about uncertainty. In Chapter 3, we deal with how to make decisions under uncertainty.'),
+  numberedListsMerged: chapterMarkdown.includes('1. If we compare the probability ranges of the group for any one term, the ranges vary greatly.')
+    && chapterMarkdown.includes('While these people may think they are effectively communicating about the likelihood of an uncertain event'),
 }
 const summary = { pageNumber, detection, pixelBounds: rendered.pixelBounds, figurePath, previewPath, rebuiltChapterPath: chapterPath, checks }
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2), 'utf8')

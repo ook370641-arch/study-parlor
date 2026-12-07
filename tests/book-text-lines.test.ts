@@ -256,6 +256,45 @@ describe('rowsToBlocks（行距 / 字号 / 缩进判段）', () => {
     ])
   })
 
+  it('编号列表使用局部缩进时，续行与后续说明合并到各自列表项', () => {
+    const blocks = rowsToBlocks([
+      row('Ordinary body line one establishes the margin.', 459, { x0: 129, width: 359, h: 10 }),
+      row('Ordinary body line two continues the paragraph.', 447, { x0: 129, width: 359, h: 10 }),
+      row('Ordinary body line three continues the paragraph.', 435, { x0: 129, width: 359, h: 10 }),
+      row('1. If we compare the probability ranges for any one', 423, { x0: 153, width: 311, h: 10 }),
+      row('term, the ranges vary greatly. If we form a composite', 411, { x0: 168, width: 296, h: 10 }),
+      row('group range spanning the individuals’ ranges.', 399, { x0: 168, width: 296, h: 10 }),
+      row('2. In any moderate-size group, we find people who assign', 363, { x0: 153, width: 311, h: 10 }),
+      row('nonoverlapping probability ranges to the same word.', 351, { x0: 168, width: 296, h: 10 }),
+      row('While these people may think they are effectively communicat-', 315, { x0: 168, width: 296, h: 10 }),
+      row('ing about the likelihood of an uncertain event, they actually', 303, { x0: 168, width: 296, h: 10 }),
+      row('have quite different judgments and are unaware of the differences.', 291, { x0: 168, width: 296, h: 10 }),
+      row('Positronics was just beginning to use decision analysis.', 267, { x0: 149, width: 339, h: 10 }),
+      row('and had just discovered how differently participants used terms.', 255, { x0: 129, width: 359, h: 10 }),
+    ])
+
+    expect(blocks.map(block => block.text)).toEqual([
+      'Ordinary body line one establishes the margin. Ordinary body line two continues the paragraph. Ordinary body line three continues the paragraph.',
+      '1. If we compare the probability ranges for any one term, the ranges vary greatly. If we form a composite group range spanning the individuals’ ranges.',
+      '2. In any moderate-size group, we find people who assign nonoverlapping probability ranges to the same word. While these people may think they are effectively communicating about the likelihood of an uncertain event, they actually have quite different judgments and are unaware of the differences.',
+      'Positronics was just beginning to use decision analysis. and had just discovered how differently participants used terms.',
+    ])
+  })
+
+  it('练习题的字母列表标记也支持局部缩进续行', () => {
+    const blocks = rowsToBlocks([
+      row('a. Draw the influence diagram for this problem.', 500, { x0: 147, width: 318, h: 10 }),
+      row('Is there any information not reflected in the diagram?', 488, { x0: 162, width: 303, h: 10 }),
+      row('b. What is the probability that the second light', 476, { x0: 147, width: 318, h: 10 }),
+      row('will be green?', 464, { x0: 162, width: 303, h: 10 }),
+    ])
+
+    expect(blocks.map(block => block.text)).toEqual([
+      'a. Draw the influence diagram for this problem. Is there any information not reflected in the diagram?',
+      'b. What is the probability that the second light will be green?',
+    ])
+  })
+
   it('页码与页眉页脚被丢弃', () => {
     const blocks = rowsToBlocks(
       [

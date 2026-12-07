@@ -347,8 +347,8 @@ export function itemsToLines(items: RawTextItem[]): string[] {
 
 /** 印刷页码孤行：1-4 位数字、总长 ≤ 6（含个别空白）。 */
 const PAGE_NUMBER_LINE = /^\d{1,4}$/
-/** 列表标记行：项目符号 / 短横 / 星号 / 1. / 2) 等。 */
-const LIST_MARKER = /^\s*(?:[•·*+-]|\d+[.)])\s+/
+/** 列表标记行：项目符号 / 短横 / 星号 / 1. / 2) / a. / b) 等。 */
+const LIST_MARKER = /^\s*(?:[•·*+-]|\d+[.)]|[A-Za-z][.)])\s+/
 /** 句末标点：落在行尾即视为句子结束。 */
 const SENTENCE_END = /[。！？.!?:"'”’)）\]】]$/
 /** CJK 统一表意文字（含扩展 A 起始段）。 */
@@ -359,6 +359,46 @@ const HYPHEN_END = /[A-Za-z]-$/
 const LOWER_LETTER = /^[a-z]/
 /** 行尾是「带连字符的复合词前缀」：21-year- / user-defined-，连字符属于原词的一部分。 */
 const HYPHENATED_STEM = /[A-Za-z0-9]+-[A-Za-z0-9]+-$/
+
+function joinWrappedText(buf: string, next: string): string {
+  if (HYPHEN_END.test(buf)) {
+    if (HYPHENATED_STEM.test(buf)) return buf + next
+    if (LOWER_LETTER.test(next)) return buf.slice(0, -1) + next
+    if (/^[A-Z]/.test(next)) return buf + next
+  }
+  const prevChar = buf.slice(-1)
+  const nextChar = next.slice(0, 1)
+  return buf + (CJK_CHAR.test(prevChar) && CJK_CHAR.test(nextChar) ? next : ' ' + next)
+}
+
+/** 编号/项目符号后的续行使用局部缩进，先合并成完整列表项，再进入普通判段。 */
+function mergeListContinuationRows(rows: TextRow[], bodyH: number): TextRow[] {
+  const out: TextRow[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (!LIST_MARKER.test(row.text)) {
+      out.push(row)
+      continue
+    }
+    let text = row.text
+    let continuationLeft: number | null = null
+    let j = i + 1
+    for (; j < rows.length; j++) {
+      const next = rows[j]
+      if (LIST_MARKER.test(next.text)) break
+      if (continuationLeft === null) {
+        if (next.x0 <= row.x0 + bodyH * 0.6) break
+        continuationLeft = next.x0
+      } else if (next.x0 < continuationLeft - bodyH * 0.6) {
+        break
+      }
+      text = joinWrappedText(text, next.text)
+    }
+    out.push({ ...row, text })
+    i = j - 1
+  }
+  return out
+}
 
 /**
  * 行数组 → 段落数组。
@@ -508,7 +548,7 @@ export function rowsToBlocks(rows: TextRow[], opts: { pageHeight?: number } = {}
   const pageH = opts.pageHeight
 
   // 页码孤行 + 页眉页脚（页顶/页底 6% 区域内的短行）直接丢弃
-  const kept = rows.filter((r) => {
+  const kept = mergeListContinuationRows(rows.filter((r) => {
     const text = r.text.trim()
     if (!text) return false
     if (text.length <= 6 && PAGE_NUMBER_LINE.test(text)) return false
@@ -516,7 +556,7 @@ export function rowsToBlocks(rows: TextRow[], opts: { pageHeight?: number } = {}
       if (r.y > pageH * 0.94 || r.y < pageH * 0.06) return false
     }
     return true
-  })
+  }), bodyH)
   if (kept.length === 0) return []
 
   // 只用正文字号附近的行估计栏宽和左边距；更小的脚注可能更靠左、更长，
@@ -619,24 +659,7 @@ export function rowsToBlocks(rows: TextRow[], opts: { pageHeight?: number } = {}
     }
 
     // 同一段内的折行合并（与 linesToParagraphs 的连字符规则保持一致）
-    if (HYPHEN_END.test(buf)) {
-      if (HYPHENATED_STEM.test(buf)) {
-        buf += row.text
-        continue
-      }
-      if (LOWER_LETTER.test(row.text)) {
-        buf = buf.slice(0, -1) + row.text
-        continue
-      }
-      if (/^[A-Z]/.test(row.text)) {
-        buf += row.text
-        continue
-      }
-    }
-
-    const prevChar = buf.slice(-1)
-    const nextChar = row.text.slice(0, 1)
-    buf += CJK_CHAR.test(prevChar) && CJK_CHAR.test(nextChar) ? row.text : ' ' + row.text
+    buf = joinWrappedText(buf, row.text)
   }
 
   flush()
