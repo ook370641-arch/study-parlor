@@ -52,6 +52,8 @@ const checks = {
   duplicateLabelsRemoved: !chapterMarkdown.includes('aa ProfitProfit') && !chapterMarkdown.includes('AnodeAnode BidBid'),
   precedingDiscussionKept: chapterMarkdown.includes('The team then asked if there were other relevant uncertainties'),
   followingBodyKept: chapterMarkdown.includes('Anode’s bid and Positronics’ cost, there would be no remaining uncertainty'),
+  openingParagraphsMerged: chapterMarkdown.includes('Uncertainty is a fact of life in the modern world. Both in business and in personal life, there is an almost universal realization')
+    && chapterMarkdown.includes('In this chapter, we concentrate on describing and communicating about uncertainty. In Chapter 3, we deal with how to make decisions under uncertainty.'),
 }
 const summary = { pageNumber, detection, pixelBounds: rendered.pixelBounds, figurePath, previewPath, rebuiltChapterPath: chapterPath, checks }
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2), 'utf8')

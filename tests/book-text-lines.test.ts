@@ -239,6 +239,23 @@ describe('rowsToBlocks（行距 / 字号 / 缩进判段）', () => {
     )
   })
 
+  it('小节标题更靠左时，正文左边距取多数行起点而不是最小值', () => {
+    const blocks = rowsToBlocks([
+      row('Probability: A Language of Uncertainty', 455, { x0: 105, width: 384, h: 11 }),
+      row('Uncertainty is a fact of life in the modern world.', 435, { x0: 138, width: 359, h: 10 }),
+      row('personal life, there is an almost universal realization.', 423, { x0: 138, width: 359, h: 10 }),
+      row('counted on as certain, at least in the long run.', 411, { x0: 138, width: 359, h: 10 }),
+      row('Thinking clearly about these uncertainties.', 315, { x0: 158, width: 339, h: 10 }),
+      row('make better decisions, or communicate better.', 303, { x0: 138, width: 359, h: 10 }),
+    ])
+
+    expect(blocks.map(block => block.text)).toEqual([
+      'Probability: A Language of Uncertainty',
+      'Uncertainty is a fact of life in the modern world. personal life, there is an almost universal realization. counted on as certain, at least in the long run.',
+      'Thinking clearly about these uncertainties. make better decisions, or communicate better.',
+    ])
+  })
+
   it('页码与页眉页脚被丢弃', () => {
     const blocks = rowsToBlocks(
       [

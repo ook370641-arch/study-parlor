@@ -524,10 +524,22 @@ export function rowsToBlocks(rows: TextRow[], opts: { pageHeight?: number } = {}
   const bodyRows = kept.filter((r) => r.h >= bodyH * 0.9 && r.h < bodyH * 1.15)
   const widths = bodyRows.map((r) => r.x1 - r.x0).filter((w) => w > 0)
   const maxWidth = widths.length > 0 ? Math.max(...widths) : 0
-  // 正文左边距：只取满行（≥ 半页宽）的起点，避免被居中的标题带偏
+  // 正文左边距：只取满行（≥ 半页宽）的起点，再取数量最多的起点簇。
+  // 最小值会被单个更靠左的小节标题带偏，导致每个正文行都被误判成首行缩进。
   const fullLineStarts = bodyRows.filter((r) => r.x1 - r.x0 >= maxWidth * 0.5).map((r) => r.x0)
-  const bodyLeft =
-    fullLineStarts.length > 0 ? Math.min(...fullLineStarts) : Math.min(...kept.map((r) => r.x0))
+  const startClusters: number[][] = []
+  for (const start of [...fullLineStarts].sort((a, b) => a - b)) {
+    const cluster = startClusters[startClusters.length - 1]
+    if (cluster && start - cluster[cluster.length - 1] <= bodyH * 0.6) cluster.push(start)
+    else startClusters.push([start])
+  }
+  const dominantStarts = startClusters.reduce<number[] | null>(
+    (best, cluster) => !best || cluster.length > best.length ? cluster : best,
+    null,
+  )
+  const bodyLeft = dominantStarts
+    ? dominantStarts.reduce((sum, start) => sum + start, 0) / dominantStarts.length
+    : Math.min(...kept.map((r) => r.x0))
 
   const gaps: number[] = []
   for (let i = 1; i < kept.length; i++) {
