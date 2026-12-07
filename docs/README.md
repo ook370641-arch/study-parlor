@@ -126,9 +126,10 @@
 - current：`specs/2026-10-27-books-reading-polish-design.md`（设计 + 实现记录；§6 记了三处实现期修正）
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（含最后章节/滚动位置记忆、段间距、备注锚点与垃圾桶删除入口）
 - current：`specs/2026-11-23-book-pdf-cover-design.md` + `plans/2026-11-23-book-pdf-cover.md`（PDF 首页渲染、旧书回填与书籍列/笔记复用）
+- planned：`specs/2026-12-08-book-inline-figures-safe-reparse-design.md` + `plans/2026-12-08-book-inline-figures-safe-reparse.md`（高置信度正文图片、段落修复与保留笔记/旁文件的受控迁移）
 - historical：`specs/2026-10-27-books-source-design.md` + `plans/2026-10-27-books-source.md`（设计与实施记录；当前事实以代码和 AGENTS.md 为准）
 - 验证：书籍单测 96/96 通过（10 个 `tests/book*.test.ts`，2026-10-28 复核实跑）；E2E 3 用例（books + books-import spec，source-map 已登记 books group，实现者报告通过）；`tsc --noEmit` 双 tsconfig 通过
-- **历史链**：10-27 books-source → 10-27 books-reading-polish
+- **历史链**：10-27 books-source → 10-27 books-reading-polish → 12-08 book-inline-figures-safe-reparse
 
 ### 15. 迭代记事板
 
