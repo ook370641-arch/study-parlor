@@ -34,9 +34,12 @@ describe('BlogRecommendView', () => {
     useStore.setState({
       blogCollection: collectionWith([newBatch, oldBatch]),
       recommendViewBatch: 2,
+      recommendRunning: false,
+      recommendStage: null,
       briefingFontSize: 'base',
       openRecommendView: vi.fn((b: number) => useStore.setState({ recommendViewBatch: b })),
       closeRecommendView: vi.fn(() => useStore.setState({ recommendViewBatch: null })),
+      cancelBlogRecommend: vi.fn(),
       removeBlogBatch: vi.fn(),
       toggleBlogCollection: vi.fn(),
       toggleBlogRead: vi.fn(),
@@ -49,11 +52,12 @@ describe('BlogRecommendView', () => {
     render(<BlogRecommendView theme="academic" />)
     expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
     expect(screen.getAllByText(/评测集构建/).length).toBeGreaterThan(0)
-    expect(screen.getByText('画像全文')).toBeInTheDocument()
     expect(screen.getAllByText(/缺口一/).length).toBeGreaterThan(0)
     expect(screen.getByText('导读1')).toBeInTheDocument()
     expect(screen.getByText(/理由1/)).toBeInTheDocument()
     expect(screen.getByTestId('blog-rec-note')).toHaveTextContent('避开纯理论文章')
+    fireEvent.click(screen.getByTestId('blog-rec-reason-toggle'))
+    expect(screen.getByText('画像全文')).toBeInTheDocument()
   })
 
   it('批次列表可直接切换，并展示各批核心方向', () => {
@@ -65,15 +69,6 @@ describe('BlogRecommendView', () => {
 
     expect(useStore.getState().openRecommendView).toHaveBeenCalledWith(1)
     expect(screen.getByText('旧画像')).toBeInTheDocument()
-  })
-
-  it('批次切换：上一批到旧批次并降级渲染，边界置灰', () => {
-    render(<BlogRecommendView theme="academic" />)
-    expect(screen.getByTestId('blog-rec-next')).toBeDisabled()   // 已是最新
-    fireEvent.click(screen.getByTestId('blog-rec-prev'))
-    expect(screen.getByText('旧画像')).toBeInTheDocument()
-    expect(screen.queryByTestId(/^blog-rec-pick-/)).not.toBeInTheDocument()
-    expect(screen.getByTestId('blog-rec-prev')).toBeDisabled()   // 已是最旧
   })
 
   it('删除本批调用 removeBlogBatch', () => {
@@ -93,5 +88,44 @@ describe('BlogRecommendView', () => {
     fireEvent.click(screen.getByTestId('blog-rec-pick-https://anthropic.com/p1'))
     await waitFor(() => expect(mockIpc.readMd).toHaveBeenCalledWith('lib/p1.md'))
     expect(useStore.getState().openAnthropicReader).toHaveBeenCalledWith('lib/p1.md')
+  })
+
+  it('单篇横卡默认展示封面、导读、独立推荐理由和对应缺口', () => {
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-cover-https://anthropic.com/p1')).toBeInTheDocument()
+    expect(screen.getByTestId('blog-rec-guide-https://anthropic.com/p1')).toHaveTextContent('导读1')
+    expect(screen.getByTestId('blog-rec-reason-https://anthropic.com/p1')).toHaveTextContent('理由1')
+    expect(screen.getByTestId('blog-rec-gap-https://anthropic.com/p1')).toHaveTextContent('缺口一')
+  })
+
+  it('本批备注独立展示，推荐依据按需展开', () => {
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-batch-note')).toHaveTextContent('避开纯理论文章')
+    expect(screen.queryByTestId('blog-rec-reason-panel')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('blog-rec-reason-toggle'))
+    expect(screen.getByTestId('blog-rec-reason-panel')).toBeInTheDocument()
+  })
+
+  it('运行中展示真实阶段步进和取消入口', () => {
+    useStore.setState({ recommendRunning: true, recommendStage: 'search' } as any)
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-progress')).toBeInTheDocument()
+    expect(screen.getByTestId('blog-rec-stage-context')).toHaveAttribute('data-state', 'done')
+    expect(screen.getByTestId('blog-rec-stage-profile')).toHaveAttribute('data-state', 'done')
+    expect(screen.getByTestId('blog-rec-stage-search')).toHaveAttribute('data-state', 'current')
+    expect(screen.getByTestId('blog-rec-stage-pick')).toHaveAttribute('data-state', 'pending')
+    fireEvent.click(screen.getByTestId('blog-rec-progress-cancel'))
+    expect(useStore.getState().cancelBlogRecommend).toHaveBeenCalledTimes(1)
+  })
+
+  it('旧批次没有单篇快照时明确降级而非留白', () => {
+    useStore.setState({ recommendViewBatch: 1 } as any)
+    render(<BlogRecommendView theme="academic" />)
+
+    expect(screen.getByTestId('blog-rec-legacy')).toHaveTextContent('旧批次未保存单篇推荐详情')
+    expect(screen.getByTestId('blog-rec-reason-panel')).toBeInTheDocument()
   })
 })

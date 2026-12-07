@@ -52,7 +52,7 @@ test.describe('博客收藏夹与推荐', () => {
     await window.locator('[data-testid="blog-recommend-start"]').click()
     await expect(window.locator('[data-testid="blog-rec-view"]')).toBeVisible({ timeout: 15000 })
     await expect(window.locator('[data-testid="blog-rec-note"]')).toHaveText('本批备注：E2E 推荐备注')
-    await expect(window.getByText('◆ E2E 核心方向')).toBeVisible()
+    await expect(window.getByText('E2E 核心方向', { exact: true })).toBeVisible()
     await expect(window.getByText('E2E 导读摘要')).toBeVisible()
     await expect(window.getByText(/E2E 推荐理由/)).toBeVisible()
 
@@ -78,18 +78,18 @@ test.describe('博客收藏夹与推荐', () => {
       window.locator('[data-testid="briefing-source-icon-anthropic"] path').first()
     ).toHaveAttribute('fill', '#d97757')
 
-    // 推荐 mock → 右栏自动出推荐页；关闭后可通过固定入口回来
+    // 推荐 mock → 右栏在我的展开推荐记录；收起后可通过固定入口回来
     await window.locator(RECOMMEND_BUTTON).click()
     await window.locator('[data-testid="blog-recommend-start"]').click()
     await expect(window.locator('[data-testid="blog-rec-view"]')).toBeVisible({ timeout: 15000 })
-    await window.locator('[data-testid="blog-rec-close"]').click()
+    await window.getByRole('button', { name: '收起推荐记录', exact: true }).last().click()
     await expect(window.locator('[data-testid="blog-rec-view"]')).toBeHidden()
     await window.locator(RECOMMEND_HISTORY).click()
     await expect(window.locator('[data-testid="blog-rec-view"]')).toBeVisible()
 
     // 互斥：pick 初始在收藏夹（推荐自动入夹）；标已读 → 出收藏夹、入已读
     await window.locator('[data-testid^="blog-rec-read-"]').first().click()
-    await window.locator('[data-testid="blog-rec-close"]').click()
+    await window.getByRole('button', { name: '收起推荐记录', exact: true }).last().click()
     await expect(window.locator(READ_HEADER)).toContainText('1')
     await expect(window.locator('[data-testid="blog-collection-empty"]')).toBeVisible()
   })

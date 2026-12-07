@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { AnthropicArticleMeta, BlogMineGroup, BlogOrder, BlogReorderRequest, BriefingTheme } from '@shared/index'
 import { coverImageUrl, type BlogWallSort } from '@/lib/anthropic-articles'
@@ -8,6 +9,7 @@ import { BlogMineGroupSection } from './BlogMineGroupSection'
 import { BlogRecommendationTools } from './BlogRecommendationTools'
 import { AlbumCard } from '@/components/album-wall/AlbumCard'
 import { AlbumGrid, AlbumWall } from '@/components/album-wall/AlbumWall'
+import { AlbumGroupSection } from '@/components/album-wall/AlbumGroupSection'
 import { PinnedSection } from '@/components/PinnedSection'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
@@ -15,6 +17,8 @@ import { useStore } from '@/store'
 import { blogPinKey } from '@/lib/blog-groups'
 import { ImportSpinner } from './blog-icons'
 import { BlogCardActions } from './BlogCardActions'
+import { BlogRecommendView } from './BlogRecommendView'
+import { BlogRecommendationStatus } from './BlogRecommendationStatus'
 
 interface Props {
   articles: AnthropicArticleMeta[]
@@ -137,6 +141,12 @@ export function BlogWall({
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const contentPins = useStore(state => state.contentPins)
+  const historyCount = useStore(state => state.blogCollection.history.length)
+  const recommendViewBatch = useStore(state => state.recommendViewBatch)
+  const [recommendationCollapsed, setRecommendationCollapsed] = useState(false)
+  useEffect(() => {
+    if (recommendViewBatch != null) setRecommendationCollapsed(false)
+  }, [recommendViewBatch])
   const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
   const pinnedAll = filter.source === 'archived' ? [] : globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))
@@ -180,32 +190,49 @@ export function BlogWall({
           </select>
         )}
       </div>
+      <BlogRecommendationStatus theme={theme} area="wall" onOpen={() => {
+        setRecommendationCollapsed(false)
+        onFilterChange({ view: 'mine', source: 'all' })
+      }} />
       {loading && !hasArticles ? (
         <div data-testid="blog-wall-loading" className={`flex h-[calc(100%-3rem)] items-center justify-center text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>正在加载博客…</div>
       ) : filter.view === 'mine' ? (
         <div>
-          <PinnedSection scope="blogArticles" count={pinnedMine.length}>{grid(pinnedMine, undefined, true)}</PinnedSection>
-        <div className="space-y-7">
-          {order.groups.map(group => (
-            <BlogMineGroupSection
-              key={group}
-              area="wall"
-              group={group}
-              label={LABELS[group]}
-              count={normalGroups[group].length}
-              collapsed={collapsedGroups[group]}
-              onToggle={() => onToggleGroup(group)}
-              onGroupDragStart={event => { event.dataTransfer.setData(GROUP_MIME, group); event.dataTransfer.effectAllowed = 'move' }}
-              onGroupDragOver={event => { if (event.dataTransfer.types.includes(GROUP_MIME)) event.preventDefault() }}
-              onGroupDrop={event => dropGroup(event, group)}
-              recommendationTools={group === 'favorite' ? <BlogRecommendationTools theme={theme} /> : undefined}
-            >
-              {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : (
-                <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/35' : 'text-[#6b5d52]/70'}`}>暂无文章</p>
-              )}
-            </BlogMineGroupSection>
-          ))}
-        </div>
+          <AlbumGroupSection
+            groupKey="recommendation"
+            testIdPrefix="wall"
+            label="推荐记录"
+            count={historyCount}
+            collapsed={recommendationCollapsed}
+            onToggle={() => setRecommendationCollapsed(current => !current)}
+            headerClassName="text-lg"
+            headerAction={<BlogRecommendationTools theme={theme} />}
+          >
+            <BlogRecommendView theme={theme} />
+          </AlbumGroupSection>
+          <div className="mt-7">
+            <PinnedSection scope="blogArticles" count={pinnedMine.length}>{grid(pinnedMine, undefined, true)}</PinnedSection>
+            <div className="space-y-7">
+              {order.groups.map(group => (
+                <BlogMineGroupSection
+                  key={group}
+                  area="wall"
+                  group={group}
+                  label={LABELS[group]}
+                  count={normalGroups[group].length}
+                  collapsed={collapsedGroups[group]}
+                  onToggle={() => onToggleGroup(group)}
+                  onGroupDragStart={event => { event.dataTransfer.setData(GROUP_MIME, group); event.dataTransfer.effectAllowed = 'move' }}
+                  onGroupDragOver={event => { if (event.dataTransfer.types.includes(GROUP_MIME)) event.preventDefault() }}
+                  onGroupDrop={event => dropGroup(event, group)}
+                >
+                  {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : (
+                    <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/35' : 'text-[#6b5d52]/70'}`}>暂无文章</p>
+                  )}
+                </BlogMineGroupSection>
+              ))}
+            </div>
+          </div>
         </div>
       ) : articles.length === 0 ? (
         <div className={`flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-3 text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>

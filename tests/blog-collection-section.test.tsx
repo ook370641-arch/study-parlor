@@ -219,16 +219,16 @@ describe('BlogCollectionSection', () => {
     expect(target).not.toHaveClass('ring-1', 'ring-ember')
   })
 
-  it('按共享顺序渲染分组，收藏折叠时推荐工具一起隐藏', () => {
+  it('按共享顺序渲染分组，收藏折叠不影响推荐记录', () => {
     const current = props()
     current.order = { ...current.order, groups: ['favorite', 'saved', 'read'] }
     current.collapsedGroups = { ...current.collapsedGroups, favorite: true }
     render(<BlogCollectionSection {...current} />)
 
     expect(screen.getAllByTestId(/^list-group-header-/).map(node => node.getAttribute('data-testid'))).toEqual([
-      'list-group-header-favorite', 'list-group-header-saved', 'list-group-header-read',
+      'list-group-header-recommendation', 'list-group-header-favorite', 'list-group-header-saved', 'list-group-header-read',
     ])
-    expect(screen.queryByTestId('blog-recommendation-tools')).not.toBeInTheDocument()
+    expect(screen.getByTestId('blog-recommendation-tools')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '展开收藏' }))
     expect(current.onToggleGroup).toHaveBeenCalledWith('favorite')
   })
@@ -282,13 +282,15 @@ describe('BlogCollectionSection', () => {
     expect(screen.getByText('缺口')).toBeInTheDocument()
   })
 
-  it('收藏展开时推荐工具与分组标题同行', () => {
+  it('推荐记录在三组之前，推荐工具与记录标题同行', () => {
     render(<BlogCollectionSection {...props()} />)
 
-    const header = screen.getByTestId('list-group-header-favorite')
+    const header = screen.getByTestId('list-group-header-recommendation')
     const tools = screen.getByTestId('blog-recommendation-tools')
     expect(header.contains(tools)).toBe(true)
     expect(tools.parentElement).toHaveClass('ml-auto')
+    fireEvent.click(screen.getByTestId('blog-rec-history'))
+    expect(useStore.getState().openRecommendView).toHaveBeenCalledWith(1)
   })
 
   it('已读文件缺失时沿用原清理逻辑', async () => {

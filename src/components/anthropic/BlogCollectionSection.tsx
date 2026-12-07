@@ -9,6 +9,7 @@ import { AnthropicArticleRow } from './AnthropicArticleRow'
 import { BlogMineGroupSection } from './BlogMineGroupSection'
 import { BlogRecommendationTools } from './BlogRecommendationTools'
 import { PinnedSection } from '@/components/PinnedSection'
+import { AlbumGroupSection } from '@/components/album-wall/AlbumGroupSection'
 import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { blogPinKey } from '@/lib/blog-groups'
@@ -79,12 +80,14 @@ export function BlogCollectionSection({
   const recommendRunning = useStore(state => state.recommendRunning)
   const fontSize = useStore(state => state.briefingFontSize)
   const toggleBlogCollection = useStore(state => state.toggleBlogCollection)
+  const openRecommendView = useStore(state => state.openRecommendView)
   const toggleBlogRead = useStore(state => state.toggleBlogRead)
   const removeBlogCollection = useStore(state => state.removeBlogCollection)
   const removeBlogRead = useStore(state => state.removeBlogRead)
   const showToast = useStore(state => state.showToast)
   const contentPins = useStore(state => state.contentPins)
   const [expandedReason, setExpandedReason] = useState<string | null>(null)
+  const [recommendationCollapsed, setRecommendationCollapsed] = useState(false)
   const [draggingArticleUrl, setDraggingArticleUrl] = useState<string | null>(null)
   const [dragOverArticleUrl, setDragOverArticleUrl] = useState<string | null>(null)
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
@@ -191,6 +194,36 @@ export function BlogCollectionSection({
 
   return (
     <div data-testid="blog-collection-section" className={`shrink-0 border-b px-0 py-2 ${isAcademic ? 'border-slate/30' : 'border-[#c9c3b8]'}`}>
+      {!sourceMode && (
+        <AlbumGroupSection
+          groupKey="recommendation"
+          testIdPrefix="list"
+          label="推荐记录"
+          count={collection.history.length}
+          collapsed={recommendationCollapsed}
+          onToggle={() => setRecommendationCollapsed(current => !current)}
+          headerAction={<BlogRecommendationTools theme={theme} />}
+        >
+          {collection.history[0] ? (
+            <button
+              type="button"
+              data-testid="blog-rec-history"
+              onClick={() => openRecommendView(collection.history[0].batch)}
+              className={`mt-1.5 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left ${isAcademic ? 'border-ember/25 bg-ember/5 text-parchment hover:bg-ember/10' : 'border-[#8a3a3a]/25 bg-[#8a3a3a]/5 text-[#1a1a1a] hover:bg-[#8a3a3a]/10'}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate" style={{ fontSize: listStyles.title }}>第 {collection.history[0].batch} 批 · {collection.history[0].focus ?? '推荐记录'}</span>
+                <span className={`mt-1 block ${muted}`} style={{ fontSize: listStyles.meta }}>
+                  {collection.history[0].picks?.length ?? 0} 篇推荐 · {formatDate(collection.history[0].generatedAt)}
+                </span>
+              </span>
+              <span className="text-ember">›</span>
+            </button>
+          ) : (
+            <p className={`py-2 ${muted}`} style={{ fontSize: listStyles.meta }}>暂无推荐记录，点右上角生成第一批。</p>
+          )}
+        </AlbumGroupSection>
+      )}
       <PinnedSection scope="blogArticles" count={pinnedArticles.length}>
         <div className="space-y-1.5">{pinnedArticles.map(article => {
           const group = groupOf(article)
@@ -206,7 +239,7 @@ export function BlogCollectionSection({
           onGroupDragStart={event => { event.dataTransfer.setData(GROUP_MIME, group); event.dataTransfer.effectAllowed = 'move' }}
           onGroupDragOver={event => { if (event.dataTransfer.types.includes(GROUP_MIME)) event.preventDefault() }}
           onGroupDrop={event => dropGroup(event, group)}
-          recommendationTools={!sourceMode && group === 'favorite' ? <BlogRecommendationTools theme={theme} /> : undefined}>
+        >
           <div data-testid={`blog-list-${group}-order`}
             data-order={normalGroups[group].map(article => article.url).join(',')}
             className="mt-1.5 space-y-1.5">

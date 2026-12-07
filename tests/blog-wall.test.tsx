@@ -59,7 +59,14 @@ beforeEach(cleanup)
 
 describe('BlogWall', () => {
   beforeEach(() => {
-    useStore.setState({ contentPins: createEmptyContentPins() })
+    useStore.setState({
+      contentPins: createEmptyContentPins(),
+      blogCollection: { version: 1, entries: [], dismissed: [], history: [], read: [] },
+      recommendRunning: false,
+      recommendStage: null,
+      recommendViewBatch: null,
+      cancelBlogRecommend: vi.fn(),
+    })
   })
 
   it('置顶墙卡不重复显示来源组标签，pin 仍在 hover/focus 时显示', () => {
@@ -190,7 +197,7 @@ describe('BlogWall', () => {
     current.order = { ...current.order, groups: ['favorite', 'read', 'saved'] }
     const { container } = render(<BlogWall {...current} />)
     expect(Array.from(container.querySelectorAll('[data-group-section]')).map(node => node.getAttribute('data-group-section'))).toEqual([
-      'favorite', 'read', 'saved',
+      'recommendation', 'favorite', 'read', 'saved',
     ])
     expect(screen.getByTestId('blog-wall-card-saved')).toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-card-read')).toBeInTheDocument()
@@ -199,27 +206,37 @@ describe('BlogWall', () => {
     expect(screen.queryByTestId('blog-wall-sort-select')).not.toBeInTheDocument()
   })
 
-  it('推荐工具位于收藏标题行，收藏折叠时一起隐藏且不影响其他组', () => {
+  it('推荐记录位于三组之前，收藏折叠不影响推荐分区', () => {
     const current = wallProps()
     current.filter = { view: 'mine', source: 'all' }
     current.collapsedGroups = { ...current.collapsedGroups, favorite: true }
     render(<BlogWall {...current} />)
-    expect(screen.queryByTestId('blog-recommendation-tools')).not.toBeInTheDocument()
+    expect(screen.getByTestId('wall-group-header-recommendation')).toBeInTheDocument()
+    expect(within(screen.getByTestId('wall-group-header-recommendation')).getByTestId('blog-recommendation-tools')).toBeInTheDocument()
     expect(screen.queryByTestId('blog-wall-card-favorite')).not.toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-card-saved')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '展开收藏' }))
     expect(current.onToggleGroup).toHaveBeenCalledWith('favorite')
   })
 
-  it('收藏展开时推荐工具与标题同行', () => {
+  it('推荐工具与推荐记录标题同行', () => {
     const current = wallProps()
     current.filter = { view: 'mine', source: 'all' }
     const { container } = render(<BlogWall {...current} />)
-    const section = container.querySelector('[data-group-section="favorite"]') as HTMLElement
-    const tools = within(section).getByTestId('blog-recommendation-tools')
-    const card = within(section).getByTestId('blog-wall-card-favorite')
-    expect(within(section).getByTestId('wall-group-header-favorite').contains(tools)).toBe(true)
-    expect(tools.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const section = container.querySelector('[data-group-section="recommendation"]') as HTMLElement
+    const header = within(section).getByTestId('wall-group-header-recommendation')
+    const tools = within(header).getByTestId('blog-recommendation-tools')
+    expect(header.contains(tools)).toBe(true)
+    expect(within(section).getByTestId('blog-rec-empty')).toBeInTheDocument()
+  })
+
+  it('博客墙在全部视图也持续展示运行阶段并允许取消', () => {
+    useStore.setState({ recommendRunning: true, recommendStage: 'pick' } as any)
+    render(<BlogWall {...wallProps()} />)
+
+    expect(screen.getByTestId('blog-run-status-wall')).toHaveTextContent('精选本地文章')
+    fireEvent.click(screen.getByTestId('blog-run-status-wall-cancel'))
+    expect(useStore.getState().cancelBlogRecommend).toHaveBeenCalledTimes(1)
   })
 
   it('只有手柄可拖拽，正文点击和键盘仍打开文章', () => {

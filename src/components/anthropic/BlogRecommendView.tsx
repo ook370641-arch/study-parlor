@@ -1,13 +1,20 @@
-// src/components/anthropic/BlogRecommendView.tsx
+import { useState } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { BRIEFING_LIST_STYLES } from '@/lib/briefing-font-size'
+import { coverImageUrl } from '@/lib/anthropic-articles'
+import { ANTHROPIC_SOURCES, LEGACY_SECTION_META, sectionOf } from '@/lib/anthropic-sections'
 import type { BlogRecommendPick, BriefingTheme } from '@shared/index'
+import { BlogRecommendationTools } from './BlogRecommendationTools'
+import { BlogRecommendationProgress } from './BlogRecommendationStatus'
+import { TrashIcon } from './blog-icons'
 
 export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingTheme }) {
   const isAcademic = theme !== 'newspaper'
   const collection = useStore((s) => s.blogCollection)
   const viewBatch = useStore((s) => s.recommendViewBatch)
+  const running = useStore((s) => s.recommendRunning)
+  const articles = useStore((s) => s.anthropicBlogCache.articles)
   const fontSize = useStore((s) => s.briefingFontSize)
   const openRecommendView = useStore((s) => s.openRecommendView)
   const closeRecommendView = useStore((s) => s.closeRecommendView)
@@ -16,25 +23,31 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
   const toggleBlogRead = useStore((s) => s.toggleBlogRead)
   const openAnthropicReader = useStore((s) => s.openAnthropicReader)
   const showToast = useStore((s) => s.showToast)
+  const [reasonOpen, setReasonOpen] = useState(false)
 
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
   const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
   const text = isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'
-
   const history = collection.history
-  const idx = history.findIndex(b => b.batch === viewBatch)
+  const selectedBatch = viewBatch ?? history[0]?.batch ?? null
+  const idx = history.findIndex(b => b.batch === selectedBatch)
+
+  if (running) {
+    return <div data-testid="blog-rec-view" className="pt-2"><BlogRecommendationProgress theme={theme} /></div>
+  }
 
   if (idx < 0) {
     return (
-      <div data-testid="blog-rec-empty" className={`flex-1 flex items-center justify-center ${muted}`} style={{ fontSize: listStyles.title }}>
-        没有推荐批次——点左栏「重新推荐」生成第一批
+      <div data-testid="blog-rec-empty" className={`flex flex-col items-center justify-center px-4 py-7 text-center ${muted}`} style={{ fontSize: listStyles.meta }}>
+        <p>还没有推荐记录</p>
+        <p className="mt-1 text-[0.9em] opacity-75">根据你的收藏、阅读和写作上下文，生成一组值得读的文章。</p>
+        <div className="mt-3"><BlogRecommendationTools theme={theme} showStart /></div>
       </div>
     )
   }
 
   const b = history[idx]
-  const hasPrev = idx < history.length - 1  // 更旧
-  const hasNext = idx > 0                    // 更新
+  const hasPicks = (b.picks?.length ?? 0) > 0
 
   const openPick = async (p: BlogRecommendPick) => {
     try {
@@ -46,109 +59,139 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
   }
 
   const onDelete = () => {
+    const hasPrev = idx < history.length - 1
+    const hasNext = idx > 0
     const neighbor = hasNext ? history[idx - 1].batch : hasPrev ? history[idx + 1].batch : null
     void removeBlogBatch(b.batch)
     if (neighbor != null) openRecommendView(neighbor)
-    // 无相邻批次时保持 recommendViewBatch 指向已删批次 → idx<0 → 回 blog-rec-empty 空态（设计 §删除批次）
+    else closeRecommendView()
   }
 
   return (
-    <div data-testid="blog-rec-view" className="flex-1 overflow-y-auto px-6 py-4">
-      <div className="flex items-center gap-2">
-        <button type="button" data-testid="blog-rec-prev" disabled={!hasPrev}
-          onClick={() => hasPrev && openRecommendView(history[idx + 1].batch)}
-          className={`${muted} hover:text-ember disabled:opacity-20 disabled:cursor-not-allowed`} style={{ fontSize: listStyles.meta }}>
-          ‹ 上一批
-        </button>
-        <span className={muted} style={{ fontSize: listStyles.meta }}>
-          第 {b.batch} 批 · {new Date(b.generatedAt).toLocaleString('zh-CN')}{b.searchUsed ? '' : ' · 未使用网络搜索'}
-        </span>
-        <button type="button" data-testid="blog-rec-next" disabled={!hasNext}
-          onClick={() => hasNext && openRecommendView(history[idx - 1].batch)}
-          className={`${muted} hover:text-ember disabled:opacity-20 disabled:cursor-not-allowed`} style={{ fontSize: listStyles.meta }}>
-          下一批 ›
-        </button>
-        <div className="flex-1" />
-        <button type="button" data-testid="blog-rec-delete-batch" onClick={onDelete}
-          className={`${muted} hover:text-red-400`} style={{ fontSize: listStyles.meta }} title="删除本批推荐历史">
-          🗑 删除本批
-        </button>
-        <button type="button" data-testid="blog-rec-close" onClick={closeRecommendView}
-          className={`${muted} hover:text-ember`} style={{ fontSize: listStyles.meta }} title="关闭推荐页">
-          ✕
-        </button>
-      </div>
-
-      <div data-testid="blog-rec-batch-list" className="mt-3 flex gap-2 overflow-x-auto pb-1">
+    <div data-testid="blog-rec-view" className="pt-1">
+      <div data-testid="blog-rec-batch-list" className={`flex gap-1 overflow-x-auto border-b ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         {history.map((item) => (
           <button
             key={item.batch}
             type="button"
             data-testid={`blog-rec-batch-${item.batch}`}
             aria-pressed={item.batch === b.batch}
-            onClick={() => openRecommendView(item.batch)}
+            onClick={() => {
+              setReasonOpen(false)
+              openRecommendView(item.batch)
+            }}
             title={`${new Date(item.generatedAt).toLocaleString('zh-CN')} · ${item.picks?.length ?? 0} 篇推荐`}
-            className={`shrink-0 rounded border px-3 py-2 text-left ${item.batch === b.batch ? 'border-ember text-ember' : isAcademic ? 'border-parchment/15 text-parchment/60 hover:border-parchment/30' : 'border-[#1a1a1a]/15 text-[#6b5d52] hover:border-[#1a1a1a]/30'}`}
+            className={`min-w-36 flex-1 shrink-0 border-b-2 px-3 py-2 text-left ${item.batch === b.batch ? `border-ember bg-ember/5 ${text}` : `border-transparent ${muted} hover:bg-parchment/5`}`}
             style={{ fontSize: listStyles.meta }}
           >
-            <span className="block">第 {item.batch} 批</span>
-            <span className="mt-0.5 block max-w-52 truncate">{item.focus ?? new Date(item.generatedAt).toLocaleDateString('zh-CN')}</span>
+            <span className="block">第 {item.batch} 批 · {new Date(item.generatedAt).toLocaleDateString('zh-CN')}</span>
+            <span className="mt-0.5 block truncate opacity-70">{item.focus ?? '推荐记录'}</span>
           </button>
         ))}
       </div>
 
-      {b.focus ? (
-        <>
-          <p className={`mt-4 font-serif ${isAcademic ? 'text-ember' : 'text-[#6b5d52]'}`} style={{ fontSize: listStyles.title }}>◆ {b.focus}</p>
-          {b.note && <p data-testid="blog-rec-note" className={`mt-2 ${muted}`} style={{ fontSize: listStyles.meta }}>本批备注：{b.note}</p>}
-          <div className="mt-4">
-            <p className={muted} style={{ fontSize: listStyles.meta }}>画像分析</p>
-            <p className={`mt-1 leading-relaxed ${text}`} style={{ fontSize: listStyles.meta }}>{b.profile}</p>
-          </div>
-          <div className="mt-3">
-            <p className={muted} style={{ fontSize: listStyles.meta }}>知识缺口</p>
-            <p className={`mt-1 ${text}`} style={{ fontSize: listStyles.meta }}>{b.gaps.join('；')}</p>
-          </div>
-          <div className="mt-4 space-y-2">
-            {(b.picks ?? []).map((p) => {
-              const inCol = collection.entries.some(e => e.sourceUrl === p.sourceUrl)
-              const isRead = collection.read.some(r => r.sourceUrl === p.sourceUrl)
-              return (
-                <div key={p.sourceUrl} className={`rounded border p-3 ${isAcademic ? 'bg-ink/60 border-parchment/10' : 'bg-white border-[#1a1a1a]/10'}`}>
-                  <div className="flex items-center gap-2">
-                    <button type="button" data-testid={`blog-rec-pick-${p.sourceUrl}`} onClick={() => void openPick(p)}
-                      className={`flex-1 min-w-0 text-left font-serif ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
-                      style={{ fontSize: listStyles.title }}>
-                      {p.title}
-                    </button>
-                    <button type="button" data-testid={`blog-rec-fav-${p.sourceUrl}`} title={inCol ? '已收藏' : '收藏'}
-                      onClick={() => void toggleBlogCollection({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
-                      className={inCol ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
-                      {inCol ? '★' : '☆'}
-                    </button>
-                    <button type="button" data-testid={`blog-rec-read-${p.sourceUrl}`} title={isRead ? '已读（点击取消）' : '标为已读'}
-                      onClick={() => void toggleBlogRead({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
-                      className={isRead ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
-                      {isRead ? '✓' : '○'}
-                    </button>
-                  </div>
-                  {p.guide && <p className={`mt-1.5 leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#6b5d52]'}`} style={{ fontSize: listStyles.meta }}>{p.guide}</p>}
-                  <p className={`mt-1 ${muted}`} style={{ fontSize: listStyles.meta }}>
-                    {p.reason}{p.gap ? `（挂上：${p.gap}）` : ''}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-          <p className={`mt-4 ${muted}`} style={{ fontSize: listStyles.meta }}>检索方向：{b.queries.join('、')}</p>
-        </>
-      ) : (
-        <>
-          <p className={`mt-4 leading-relaxed ${text}`} style={{ fontSize: listStyles.meta }}>{b.profile}</p>
-          <p className={`mt-2 ${muted}`} style={{ fontSize: listStyles.meta }}>认知缺口：{b.gaps.join('、')}</p>
-          <p className={`mt-1 ${muted}`} style={{ fontSize: listStyles.meta }}>检索方向：{b.queries.join('、')}</p>
-        </>
+      <div className="flex flex-wrap items-start gap-3 px-1 py-3">
+        <div className="min-w-56 flex-1">
+          <p className="text-[10px] text-ember">本批方向</p>
+          <h3 className={`mt-1 font-serif leading-relaxed ${text}`} style={{ fontSize: listStyles.title }}>{b.focus ?? `第 ${b.batch} 批推荐`}</h3>
+          <p className={`mt-1 ${muted}`} style={{ fontSize: listStyles.meta }}>
+            {new Date(b.generatedAt).toLocaleString('zh-CN')} · {b.picks?.length ?? 0} 篇推荐{b.searchUsed ? ' · 使用网络搜索' : ' · 未使用网络搜索'}
+          </p>
+          {b.note && (
+            <div data-testid="blog-rec-batch-note" className={`mt-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>
+              <span data-testid="blog-rec-note">本批备注：{b.note}</span>
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {hasPicks && (
+            <button type="button" data-testid="blog-rec-reason-toggle" aria-expanded={reasonOpen}
+              onClick={() => setReasonOpen(current => !current)}
+              className={`rounded border px-2 py-1 ${muted} hover:text-ember ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/15'}`}
+              style={{ fontSize: listStyles.meta }}>ⓘ 推荐依据</button>
+          )}
+          <button type="button" data-testid="blog-rec-delete-batch" onClick={onDelete}
+            className={`flex items-center gap-1 rounded border px-2 py-1 ${muted} hover:text-red-400 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/15'}`}
+            style={{ fontSize: listStyles.meta }} title="删除本批推荐历史">
+            <TrashIcon size={12} />删除本批
+          </button>
+        </div>
+      </div>
+
+      {(reasonOpen || !hasPicks) && (
+        <div data-testid="blog-rec-reason-panel" className={`mb-3 grid gap-3 border-y py-3 md:grid-cols-3 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+          <ReasonBlock title="画像分析" body={b.profile} muted={muted} text={text} size={listStyles.meta} />
+          <ReasonBlock title="知识缺口" body={b.gaps.join('；')} muted={muted} text={text} size={listStyles.meta} />
+          <ReasonBlock title="检索方向" body={b.queries.join('、')} muted={muted} text={text} size={listStyles.meta} />
+        </div>
       )}
+
+      {!hasPicks ? (
+        <p data-testid="blog-rec-legacy" className={`rounded border border-dashed px-3 py-4 text-center ${muted} ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/15'}`} style={{ fontSize: listStyles.meta }}>
+          旧批次未保存单篇推荐详情，仅保留上方推荐依据。
+        </p>
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {(b.picks ?? []).map((p) => {
+            const article = articles.find(item => item.url === p.sourceUrl)
+            const section = article
+              ? ANTHROPIC_SOURCES.find(item => item.key === sectionOf(article)) ?? LEGACY_SECTION_META[sectionOf(article)]
+              : null
+            const inCol = collection.entries.some(e => e.sourceUrl === p.sourceUrl)
+            const isRead = collection.read.some(r => r.sourceUrl === p.sourceUrl)
+            return (
+              <article key={p.sourceUrl} className={`group relative flex min-w-0 gap-3 rounded-md border p-3 ${isAcademic ? 'border-parchment/10 bg-ink/35' : 'border-[#1a1a1a]/10 bg-white'}`}>
+                <div className={`w-24 shrink-0 self-stretch overflow-hidden rounded ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
+                  {article?.imageUrl ? (
+                    <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" className="h-full min-h-40 w-full object-cover" />
+                  ) : (
+                    <div data-testid={`blog-rec-cover-${p.sourceUrl}`} className={`flex h-full min-h-40 items-center justify-center p-2 text-center text-xs ${muted}`}>{section?.label ?? 'Anthropic'}</div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="pr-12">
+                    <button type="button" data-testid={`blog-rec-pick-${p.sourceUrl}`} onClick={() => void openPick(p)}
+                      className={`text-left font-serif leading-snug ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
+                      style={{ fontSize: listStyles.title }}>{p.title}</button>
+                    <div className={`mt-1 flex flex-wrap items-center gap-2 ${muted}`} style={{ fontSize: listStyles.meta }}>
+                      <span>{section?.label ?? 'Anthropic'}</span>
+                      {article?.publishedAt && <span>{article.publishedAt.slice(0, 10)}</span>}
+                      {article?.isSaved && <span>已导入</span>}
+                    </div>
+                  </div>
+                  {p.guide && <p data-testid={`blog-rec-guide-${p.sourceUrl}`} className={`mt-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>{p.guide}</p>}
+                  <div className={`mt-2 border-l-2 border-ember/60 px-2 py-1.5 ${isAcademic ? 'bg-ember/5' : 'bg-[#8a3a3a]/5'}`}>
+                    <span className="text-[10px] text-ember">推荐理由</span>
+                    <p data-testid={`blog-rec-reason-${p.sourceUrl}`} className={`mt-0.5 leading-relaxed ${text}`} style={{ fontSize: listStyles.meta }}>{p.reason}</p>
+                  </div>
+                  {p.gap && <p data-testid={`blog-rec-gap-${p.sourceUrl}`} className="mt-1.5 text-[10px] leading-relaxed text-ember/75">对应缺口：{p.gap}</p>}
+                </div>
+                <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <button type="button" data-testid={`blog-rec-fav-${p.sourceUrl}`} title={inCol ? '已收藏' : '收藏'}
+                    onClick={() => void toggleBlogCollection({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
+                    className={inCol ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
+                    {inCol ? '★' : '☆'}
+                  </button>
+                  <button type="button" data-testid={`blog-rec-read-${p.sourceUrl}`} title={isRead ? '已读（点击取消）' : '标为已读'}
+                    onClick={() => void toggleBlogRead({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
+                    className={isRead ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
+                    {isRead ? '✓' : '○'}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReasonBlock({ title, body, muted, text, size }: { title: string; body: string; muted: string; text: string; size: string }) {
+  return (
+    <div className="px-1">
+      <h4 className={`text-[10px] ${muted}`}>{title}</h4>
+      <p className={`mt-1 leading-relaxed ${text}`} style={{ fontSize: size }}>{body || '无记录'}</p>
     </div>
   )
 }

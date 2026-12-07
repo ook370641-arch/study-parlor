@@ -7,8 +7,8 @@ import { AnthropicArticleReader } from './AnthropicArticleReader'
 import { BlogCollectionSection, type BlogDeleteRequest } from './BlogCollectionSection'
 import { AnthropicErrorMessage } from './AnthropicErrorMessage'
 import { ConstitutionReportView } from './ConstitutionReportView'
-import { BlogRecommendView } from './BlogRecommendView'
 import { BlogWall } from './BlogWall'
+import { BlogRecommendationStatus } from './BlogRecommendationStatus'
 import { BlogFilterTabs } from './BlogFilterTabs'
 import { SwapPaintingButton } from '@/components/SwapPaintingButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -45,6 +45,7 @@ const KEYFRAME_STYLES = `
   @keyframes shimmer { 0% { left: -60%; } 100% { left: 100%; } }
   @keyframes borderPulse { 0%, 100% { border-left-color: #d97757; } 50% { border-left-color: rgba(217, 119, 87, 0.25); } }
   @keyframes borderPulseNewspaper { 0%, 100% { border-left-color: #1a1a1a; } 50% { border-left-color: rgba(26, 26, 26, 0.25); } }
+  @keyframes blogRecProgress { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
 `
 
 export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
@@ -130,6 +131,9 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     read: false,
     favorite: false,
   })
+  useEffect(() => {
+    if (recommendViewBatch != null) setWallFilter({ view: 'mine', source: 'all' })
+  }, [recommendViewBatch])
 
   const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection).filter(isBlogArticle), [articles, blogCollection])
   // 归档只改变展示位置，不删除缓存、文件或原收藏状态。
@@ -449,6 +453,8 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
               <BlogFilterTabs area="list" value={listFilter} onChange={setListFilter} theme={theme} />
             </div>
 
+            <BlogRecommendationStatus theme={theme} area="list" />
+
             <div
               data-testid="anthropic-article-list"
               className="mx-4 my-3 shrink-0"
@@ -520,8 +526,6 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
       <div className="flex-1 min-w-0 flex flex-col">
         {constitutionReportOpen ? (
           <ConstitutionReportView theme={theme} />
-        ) : recommendViewBatch != null ? (
-          <BlogRecommendView theme={theme} />
         ) : readerFilePath ? (
           <AnthropicArticleReader
             filePath={readerFilePath}

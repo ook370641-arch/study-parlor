@@ -98,23 +98,20 @@ describe('BlogRecommendationTools', () => {
     } as never)
   })
 
-  it('保留推荐记录和备注重新推荐', () => {
+  it('保留备注重新推荐', () => {
     render(<BlogRecommendationTools theme="academic" />)
 
-    fireEvent.click(screen.getByTestId('blog-rec-history'))
-    expect(useStore.getState().openRecommendView).toHaveBeenCalledWith(2)
     fireEvent.click(screen.getByTestId('blog-recommend-button'))
     fireEvent.change(screen.getByTestId('blog-recommend-note'), { target: { value: '关注工程实践' } })
     fireEvent.click(screen.getByTestId('blog-recommend-start'))
     expect(useStore.getState().startBlogRecommend).toHaveBeenCalledWith('关注工程实践')
   })
 
-  it('生成中显示阶段并允许取消，空历史不显示记录', () => {
+  it('生成中保留取消入口，阶段由持续运行状态条承载', () => {
     useStore.setState({ blogCollection: { ...collection, history: [] }, recommendRunning: true, recommendStage: 'search' } as never)
     render(<BlogRecommendationTools theme="academic" />)
 
-    expect(screen.queryByTestId('blog-rec-history')).not.toBeInTheDocument()
-    expect(screen.getByText('搜索前沿博客…')).toBeInTheDocument()
+    expect(screen.queryByText('搜索前沿博客…')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('blog-recommend-button'))
     expect(useStore.getState().cancelBlogRecommend).toHaveBeenCalledTimes(1)
   })

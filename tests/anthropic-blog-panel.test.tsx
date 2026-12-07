@@ -65,6 +65,10 @@ describe('AnthropicBlogPanel', () => {
         error: null,
       },
       anthropicReaderFilePath: null,
+      recommendViewBatch: null,
+      recommendRunning: false,
+      recommendStage: null,
+      cancelBlogRecommend: vi.fn(),
       discoverAnthropicArticles: vi.fn().mockResolvedValue({
         ok: true,
         lastFetchedAt: new Date().toISOString(),
@@ -708,6 +712,32 @@ describe('AnthropicBlogPanel', () => {
     expect(badge).toHaveTextContent('◆3')
     fireEvent.click(badge)
     expect(openRecommendView).toHaveBeenCalledWith(3)
+  })
+
+  it('推荐记录嵌入专辑墙而不是替换整面内容', () => {
+    useStore.setState({
+      recommendViewBatch: 3,
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], read: [],
+        history: [{ batch: 3, generatedAt: 'g', profile: 'p', gaps: [], queries: [], searchUsed: false }],
+      },
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    expect(screen.getByTestId('blog-wall')).toBeInTheDocument()
+    expect(screen.getByTestId('wall-group-header-recommendation')).toBeInTheDocument()
+    expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
+  })
+
+  it('第二列切到全部后仍固定展示推荐运行阶段并允许取消', () => {
+    useStore.setState({ recommendRunning: true, recommendStage: 'search' } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    expect(screen.getByTestId('blog-run-status-list')).toHaveTextContent('搜索前沿博客')
+    fireEvent.click(screen.getByTestId('list-view-all'))
+    expect(screen.getByTestId('blog-run-status-list')).toBeVisible()
+    fireEvent.click(screen.getByTestId('blog-run-status-list-cancel'))
+    expect(useStore.getState().cancelBlogRecommend).toHaveBeenCalledTimes(1)
   })
 
   it('不在任何批次 picks 里的文章行不显示批号徽标', () => {
