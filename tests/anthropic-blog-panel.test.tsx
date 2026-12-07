@@ -37,6 +37,11 @@ import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { AnthropicBlogPanel } from '@/components/anthropic/AnthropicBlogPanel'
 
+const storeActions = {
+  openRecommendView: useStore.getState().openRecommendView,
+  selectRecommendBatch: useStore.getState().selectRecommendBatch,
+}
+
 function article(url: string, title: string) {
   return { url, title, summary: null, publishedAt: null, imageUrl: null }
 }
@@ -66,9 +71,11 @@ describe('AnthropicBlogPanel', () => {
       },
       anthropicReaderFilePath: null,
       recommendViewBatch: null,
+      recommendViewVersion: 0,
       recommendRunning: false,
       recommendStage: null,
       cancelBlogRecommend: vi.fn(),
+      ...storeActions,
       discoverAnthropicArticles: vi.fn().mockResolvedValue({
         ok: true,
         lastFetchedAt: new Date().toISOString(),
@@ -729,11 +736,46 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
   })
 
+  it('同一批次收起后仍能经第二列重新展开', () => {
+    useStore.setState({
+      recommendViewBatch: 3,
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], read: [],
+        history: [{ batch: 3, generatedAt: 'g', profile: 'p', gaps: [], queries: [], searchUsed: false }],
+      },
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    fireEvent.click(screen.getByTestId('wall-group-header-recommendation').querySelector('button')!)
+    expect(screen.queryByTestId('blog-rec-view')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('blog-rec-history'))
+    expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
+  })
+
+  it('推荐批次内部切换保留我的来源筛选', () => {
+    useStore.setState({
+      recommendViewBatch: 3,
+      blogCollection: {
+        version: 1, entries: [], dismissed: [], read: [],
+        history: [
+          { batch: 3, generatedAt: 'g3', profile: 'p3', gaps: [], queries: [], searchUsed: false },
+          { batch: 2, generatedAt: 'g2', profile: 'p2', gaps: [], queries: [], searchUsed: false },
+        ],
+      },
+    } as any)
+    render(<AnthropicBlogPanel theme="academic" />)
+
+    fireEvent.change(screen.getByTestId('wall-source-select'), { target: { value: 'engineering' } })
+    fireEvent.click(screen.getByTestId('blog-rec-batch-2'))
+    expect(screen.getByTestId('wall-source-select')).toHaveValue('engineering')
+  })
+
   it('第二列切到全部后仍固定展示推荐运行阶段并允许取消', () => {
     useStore.setState({ recommendRunning: true, recommendStage: 'search' } as any)
     render(<AnthropicBlogPanel theme="academic" />)
 
     expect(screen.getByTestId('blog-run-status-list')).toHaveTextContent('搜索前沿博客')
+    expect(screen.getByTestId('blog-run-status-list')).toHaveClass('sticky', 'top-0')
     fireEvent.click(screen.getByTestId('list-view-all'))
     expect(screen.getByTestId('blog-run-status-list')).toBeVisible()
     fireEvent.click(screen.getByTestId('blog-run-status-list-cancel'))

@@ -38,6 +38,7 @@ describe('BlogRecommendView', () => {
       recommendStage: null,
       briefingFontSize: 'base',
       openRecommendView: vi.fn((b: number) => useStore.setState({ recommendViewBatch: b })),
+      selectRecommendBatch: vi.fn((b: number) => useStore.setState({ recommendViewBatch: b })),
       closeRecommendView: vi.fn(() => useStore.setState({ recommendViewBatch: null })),
       cancelBlogRecommend: vi.fn(),
       removeBlogBatch: vi.fn(),
@@ -67,7 +68,7 @@ describe('BlogRecommendView', () => {
 
     fireEvent.click(screen.getByTestId('blog-rec-batch-1'))
 
-    expect(useStore.getState().openRecommendView).toHaveBeenCalledWith(1)
+    expect(useStore.getState().selectRecommendBatch).toHaveBeenCalledWith(1)
     expect(screen.getByText('旧画像')).toBeInTheDocument()
   })
 
@@ -86,6 +87,13 @@ describe('BlogRecommendView', () => {
   it('逐篇卡片点标题打开阅读器', async () => {
     render(<BlogRecommendView theme="academic" />)
     fireEvent.click(screen.getByTestId('blog-rec-pick-https://anthropic.com/p1'))
+    await waitFor(() => expect(mockIpc.readMd).toHaveBeenCalledWith('lib/p1.md'))
+    expect(useStore.getState().openAnthropicReader).toHaveBeenCalledWith('lib/p1.md')
+  })
+
+  it('逐篇封面与标题一样打开阅读器', async () => {
+    render(<BlogRecommendView theme="academic" />)
+    fireEvent.click(screen.getByTestId('blog-rec-cover-button-https://anthropic.com/p1'))
     await waitFor(() => expect(mockIpc.readMd).toHaveBeenCalledWith('lib/p1.md'))
     expect(useStore.getState().openAnthropicReader).toHaveBeenCalledWith('lib/p1.md')
   })

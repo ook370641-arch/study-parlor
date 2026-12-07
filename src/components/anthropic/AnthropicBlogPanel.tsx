@@ -87,7 +87,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   const importArticle = useStore((s) => s.importAnthropicArticle)
   const openReader = useStore((s) => s.openAnthropicReader)
   const constitutionReportOpen = useStore((s) => s.constitutionReportOpen)
-  const recommendViewBatch = useStore((s) => s.recommendViewBatch)
+  const recommendViewVersion = useStore((s) => s.recommendViewVersion)
   const openConstitutionReport = useStore((s) => s.openConstitutionReport)
   const deleteAnthropicArticle = useStore((s) => s.deleteAnthropicArticle)
   const fontSize = useStore((s) => s.briefingFontSize)
@@ -132,8 +132,8 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     favorite: false,
   })
   useEffect(() => {
-    if (recommendViewBatch != null) setWallFilter({ view: 'mine', source: 'all' })
-  }, [recommendViewBatch])
+    if (recommendViewVersion > 0) setWallFilter({ view: 'mine', source: 'all' })
+  }, [recommendViewVersion])
 
   const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection).filter(isBlogArticle), [articles, blogCollection])
   // 归档只改变展示位置，不删除缓存、文件或原收藏状态。

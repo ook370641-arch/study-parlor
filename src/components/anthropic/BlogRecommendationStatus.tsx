@@ -39,7 +39,7 @@ export function BlogRecommendationStatus({ theme = 'academic', area, onOpen }: {
         event.preventDefault()
         onOpen()
       }}
-      className={`${area === 'wall' ? 'sticky -top-6 z-20 mb-4' : 'mx-4 my-3 shrink-0'} flex items-center gap-2 rounded-md border px-3 py-2 shadow-lg backdrop-blur ${surface}`}
+      className={`${area === 'wall' ? 'sticky -top-6 z-20 mb-4' : 'sticky top-0 z-20 mx-4 my-3 shrink-0'} flex items-center gap-2 rounded-md border px-3 py-2 shadow-lg backdrop-blur ${surface}`}
     >
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ember/10 text-ember">
         <ImportSpinner size={14} />

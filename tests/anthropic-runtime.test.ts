@@ -28,6 +28,7 @@ describe('anthropic runtime', () => {
       recommendRunning: true,
       recommendStage: 'pick',
       recommendViewBatch: null,
+      recommendViewVersion: 0,
       anthropicReaderFilePath: 'other-article.md',
     })
   })
@@ -46,5 +47,10 @@ describe('anthropic runtime', () => {
     expect(useStore.getState().recommendRunning).toBe(false)
     expect(useStore.getState().anthropicReaderFilePath).toBe('other-article.md')
     expect(useStore.getState().recommendViewBatch).toBeNull()
+
+    useStore.setState({ anthropicReaderFilePath: null, recommendRunning: true })
+    onDone?.({ ok: true, collection })
+    expect(useStore.getState().recommendViewBatch).toBe(3)
+    expect(useStore.getState().recommendViewVersion).toBe(1)
   })
 })

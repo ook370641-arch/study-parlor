@@ -142,11 +142,11 @@ export function BlogWall({
   const isAcademic = theme !== 'newspaper'
   const contentPins = useStore(state => state.contentPins)
   const historyCount = useStore(state => state.blogCollection.history.length)
-  const recommendViewBatch = useStore(state => state.recommendViewBatch)
+  const recommendViewVersion = useStore(state => state.recommendViewVersion)
   const [recommendationCollapsed, setRecommendationCollapsed] = useState(false)
   useEffect(() => {
-    if (recommendViewBatch != null) setRecommendationCollapsed(false)
-  }, [recommendViewBatch])
+    if (recommendViewVersion > 0) setRecommendationCollapsed(false)
+  }, [recommendViewVersion])
   const pinnedMine = globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
   const pinnedAll = filter.source === 'archived' ? [] : globalPinnedItems(articles.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url))

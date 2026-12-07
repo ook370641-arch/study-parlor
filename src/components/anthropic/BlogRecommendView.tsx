@@ -16,7 +16,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
   const running = useStore((s) => s.recommendRunning)
   const articles = useStore((s) => s.anthropicBlogCache.articles)
   const fontSize = useStore((s) => s.briefingFontSize)
-  const openRecommendView = useStore((s) => s.openRecommendView)
+  const selectRecommendBatch = useStore((s) => s.selectRecommendBatch)
   const closeRecommendView = useStore((s) => s.closeRecommendView)
   const removeBlogBatch = useStore((s) => s.removeBlogBatch)
   const toggleBlogCollection = useStore((s) => s.toggleBlogCollection)
@@ -63,7 +63,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
     const hasNext = idx > 0
     const neighbor = hasNext ? history[idx - 1].batch : hasPrev ? history[idx + 1].batch : null
     void removeBlogBatch(b.batch)
-    if (neighbor != null) openRecommendView(neighbor)
+    if (neighbor != null) selectRecommendBatch(neighbor)
     else closeRecommendView()
   }
 
@@ -78,7 +78,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
             aria-pressed={item.batch === b.batch}
             onClick={() => {
               setReasonOpen(false)
-              openRecommendView(item.batch)
+      selectRecommendBatch(item.batch)
             }}
             title={`${new Date(item.generatedAt).toLocaleString('zh-CN')} · ${item.picks?.length ?? 0} 篇推荐`}
             className={`min-w-36 flex-1 shrink-0 border-b-2 px-3 py-2 text-left ${item.batch === b.batch ? `border-ember bg-ember/5 ${text}` : `border-transparent ${muted} hover:bg-parchment/5`}`}
@@ -141,13 +141,14 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
             const isRead = collection.read.some(r => r.sourceUrl === p.sourceUrl)
             return (
               <article key={p.sourceUrl} className={`group relative flex min-w-0 gap-3 rounded-md border p-3 ${isAcademic ? 'border-parchment/10 bg-ink/35' : 'border-[#1a1a1a]/10 bg-white'}`}>
-                <div className={`w-24 shrink-0 self-stretch overflow-hidden rounded ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
+                <button type="button" data-testid={`blog-rec-cover-button-${p.sourceUrl}`} aria-label={`打开 ${p.title}`} onClick={() => void openPick(p)}
+                  className={`w-24 shrink-0 self-stretch overflow-hidden rounded text-left ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
                   {article?.imageUrl ? (
                     <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" className="h-full min-h-40 w-full object-cover" />
                   ) : (
                     <div data-testid={`blog-rec-cover-${p.sourceUrl}`} className={`flex h-full min-h-40 items-center justify-center p-2 text-center text-xs ${muted}`}>{section?.label ?? 'Anthropic'}</div>
                   )}
-                </div>
+                </button>
                 <div className="min-w-0 flex-1">
                   <div className="pr-12">
                     <button type="button" data-testid={`blog-rec-pick-${p.sourceUrl}`} onClick={() => void openPick(p)}

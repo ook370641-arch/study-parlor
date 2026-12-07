@@ -223,6 +223,7 @@ type AppStore = {
   recommendRunning: boolean
   recommendStage: RecommendStage | null
   recommendViewBatch: number | null
+  recommendViewVersion: number
   loadBlogCollection: () => Promise<void>
   toggleBlogCollection: (article: { sourceUrl: string; filePath: string; title: string }) => Promise<void>
   removeBlogCollection: (sourceUrl: string) => Promise<void>
@@ -232,6 +233,7 @@ type AppStore = {
   archiveBlogArticle: (article: AnthropicArticleMeta) => Promise<void>
   restoreBlogArticle: (sourceUrl: string) => Promise<void>
   openRecommendView: (batch: number) => void
+  selectRecommendBatch: (batch: number) => void
   closeRecommendView: () => void
   removeBlogBatch: (batch: number) => Promise<void>
   reorderBlog: (request: BlogReorderRequest) => Promise<void>
@@ -777,6 +779,7 @@ export const useStore = create<AppStore>((set, get) => ({
   recommendRunning: false,
   recommendStage: null,
   recommendViewBatch: null,
+  recommendViewVersion: 0,
   assistantSession: null,
   assistantSearchEnabled: false,
   assistantSocraticMode: true,
@@ -1934,7 +1937,16 @@ export const useStore = create<AppStore>((set, get) => ({
     if (r.ok) set({ blogCollection: r.collection })
   },
   openRecommendView: (batch) =>
-    set({ recommendViewBatch: batch, anthropicReaderFilePath: null, anthropicReaderBody: null, anthropicReaderTitle: null, anthropicReaderSourceUrl: null, constitutionReportOpen: false }),
+    set(state => ({
+      recommendViewBatch: batch,
+      recommendViewVersion: state.recommendViewVersion + 1,
+      anthropicReaderFilePath: null,
+      anthropicReaderBody: null,
+      anthropicReaderTitle: null,
+      anthropicReaderSourceUrl: null,
+      constitutionReportOpen: false,
+    })),
+  selectRecommendBatch: (batch) => set({ recommendViewBatch: batch }),
   closeRecommendView: () => set({ recommendViewBatch: null }),
   removeBlogBatch: async (batch) => {
     const r = await ipc.anthropicCollectionRemoveBatch({ batch })
