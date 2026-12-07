@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { bookCoverDataUrl, ensureBookCover, renderPdfCover } from '../electron/lib/book-cover'
+import { bookCoverDataUrl, ensureBookCover, renderPdfCover, renderPdfPage } from '../electron/lib/book-cover'
 import { readBookJson, writeBookJson, type BookJson } from '../electron/lib/books'
 
 const fixture = path.resolve(__dirname, 'fixtures/sample.pdf')
@@ -17,6 +17,17 @@ afterEach(() => {
 })
 
 describe('PDF 原封面', () => {
+  it('按指定页渲染完整 PDF 页面，保留文字和矢量图形', async () => {
+    const png = await renderPdfPage(fixture, 1, 720)
+
+    expect(png.subarray(1, 4).toString()).toBe('PNG')
+    expect(png.readUInt32BE(16)).toBe(720)
+    expect(png.readUInt32BE(20)).toBeGreaterThan(0)
+    expect(png.length).toBeGreaterThan(2_000)
+    await expect(renderPdfPage(fixture, 0, 720)).rejects.toThrow()
+    await expect(renderPdfPage(fixture, 999, 720)).rejects.toThrow('PDF page out of range')
+  })
+
   it('把没有内嵌图片的矢量 PDF 首页渲染成非空 PNG', async () => {
     const output = path.join(dir, 'cover.png')
     await renderPdfCover(fixture, output)

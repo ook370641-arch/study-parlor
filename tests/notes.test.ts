@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,7 +19,7 @@ describe('sanitizeNoteFilename', () => {
 
 describe('serializeNote / parseNoteFile 往返', () => {
   it('字段全量往返', () => {
-    const meta = { title: 'T', url: 'https://a.b/c', source: 'book' as const, book: '书', bookScope: 'whole' as const, rating: 4, summary: 's', highlight: 'h', collected_at: '2026-10-20T00:00:00.000Z', read_at: '2026-10-18T00:00:00.000Z', cover: 'notes/covers/t.svg', ai_generated_at: '2026-11-05T00:00:00.000Z' }
+    const meta = { title: 'T', url: 'https://a.b/c', source: 'book' as const, book: '书', bookScope: 'whole' as const, rating: 4, summary: 's', highlight: 'h', collected_at: '2026-10-20T00:00:00.000Z', read_at: '2026-10-18T00:00:00.000Z', archived_at: '2026-12-08T00:00:00.000Z', cover: 'notes/covers/t.svg', ai_generated_at: '2026-11-05T00:00:00.000Z' }
     const raw = serializeNote(meta, '正文内容')
     const entry = parseNoteFile('notes/t.md', raw)
     expect(entry.meta).toEqual(meta)
@@ -118,6 +118,57 @@ describe('createNoteFile / scanNotes', () => {
     expect(list).toHaveLength(1)
     expect(list[0].path).toBe('notes/Real.md')
   })
+
+  it('远程封面缺失时，从已读原文的首张本地配图提供兜底封面', () => {
+    const url = 'https://www.anthropic.com/research/components-of-agent-memory'
+    const noteUrl = `${url}/`
+    const articleDir = path.join(lib, 'Anthropic博客', '2026-11')
+    const assetsDir = path.join(articleDir, '.assets')
+    fs.mkdirSync(assetsDir, { recursive: true })
+    const articlePath = path.join(articleDir, 'article.md')
+    fs.writeFileSync(articlePath, '---\ntitle: Article\n---\n正文\n\n![封面](./.assets/first.png)\n', 'utf8')
+    fs.writeFileSync(path.join(assetsDir, 'first.png'), 'local-image')
+    fs.writeFileSync(path.join(lib, 'Anthropic博客', '.collection.json'), JSON.stringify({
+      version: 1, entries: [], dismissed: [], history: [],
+      read: [{ sourceUrl: url, title: 'Article', filePath: articlePath, readAt: '2026-12-08T00:00:00.000Z' }],
+    }), 'utf8')
+    createNoteFile(lib, { title: 'Article note', url: noteUrl, source: 'anthropic' })
+
+    const readSpy = vi.spyOn(fs, 'readFileSync')
+    try {
+      const note = scanNotes(lib).find(entry => entry.meta.url === noteUrl)
+      expect(note?.sourceCoverUrl).toBe(`data:image/png;base64,${Buffer.from('local-image').toString('base64')}`)
+      const imagePath = path.join(assetsDir, 'first.png')
+      const readsAfterFirstScan = readSpy.mock.calls.filter(([file]) => file === imagePath).length
+      expect(readsAfterFirstScan).toBe(1)
+
+      scanNotes(lib)
+      expect(readSpy.mock.calls.filter(([file]) => file === imagePath)).toHaveLength(readsAfterFirstScan)
+    } finally {
+      readSpy.mockRestore()
+    }
+  })
+
+  it('远程封面已存在时不生成本地 base64 兜底', () => {
+    const url = 'https://www.anthropic.com/research/with-remote-cover'
+    const articleDir = path.join(lib, 'Anthropic博客', '2026-11')
+    const assetsDir = path.join(articleDir, '.assets')
+    fs.mkdirSync(assetsDir, { recursive: true })
+    const articlePath = path.join(articleDir, 'remote.md')
+    fs.writeFileSync(articlePath, '---\ntitle: Remote\n---\n![封面](./.assets/remote.png)\n', 'utf8')
+    fs.writeFileSync(path.join(assetsDir, 'remote.png'), 'local-image')
+    fs.writeFileSync(path.join(lib, 'Anthropic博客', '.collection.json'), JSON.stringify({
+      version: 1, entries: [], dismissed: [], history: [],
+      read: [{ sourceUrl: url, title: 'Remote', filePath: articlePath, readAt: '2026-12-08T00:00:00.000Z' }],
+    }), 'utf8')
+    fs.writeFileSync(path.join(lib, 'Anthropic博客', '.cache.json'), JSON.stringify({
+      articleMetaCache: { [url]: { title: 'Remote', publishedAt: null, summary: null, imageUrl: 'https://cdn.example.com/remote.png' } },
+    }), 'utf8')
+    createNoteFile(lib, { title: 'Remote note', url, source: 'anthropic' })
+
+    const note = scanNotes(lib).find(entry => entry.meta.url === url)
+    expect(note?.sourceCoverUrl).toBeUndefined()
+  })
 })
 
 describe('updateNoteMeta', () => {
@@ -130,6 +181,17 @@ describe('updateNoteMeta', () => {
     expect(entry.meta.rating).toBe(5)
     expect(entry.meta.summary).toBe('好文')
     expect(raw).toContain('我的正文')
+  })
+
+  it('归档写入时间，恢复时移除归档字段且保留正文', () => {
+    const { path: p } = createNoteFile(lib, { title: 'A', url: 'https://a', body: '正文' })
+    updateNoteMeta(lib, p, { archived_at: '2026-12-08T00:00:00.000Z' })
+    expect(parseNoteFile(p, fs.readFileSync(path.join(lib, p), 'utf8')).meta.archived_at).toBe('2026-12-08T00:00:00.000Z')
+
+    updateNoteMeta(lib, p, { archived_at: undefined })
+    const raw = fs.readFileSync(path.join(lib, p), 'utf8')
+    expect(parseNoteFile(p, raw).meta.archived_at).toBeUndefined()
+    expect(raw).toContain('正文')
   })
 })
 

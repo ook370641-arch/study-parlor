@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent, cleanup } from '@testing-library/react'
+import { render, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import { useStore } from '@/store'
 import { NotesWall } from '@/components/notes/NotesWall'
 import type { NoteEntry } from '@shared/index'
@@ -39,6 +39,8 @@ describe('NotesWall', () => {
     fireEvent.change(getByTestId('notes-wall-sort-select'), { target: { value: 'source' } })
     expect(setNotesCategory).toHaveBeenCalledWith('web')
     expect(setNotesSortBy).toHaveBeenCalledWith('source')
+    expect(getByTestId('notes-wall-category-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
+    expect(getByTestId('notes-wall-sort-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
   })
   it('渲染全部专辑卡', () => {
     const { getByTestId } = render(<NotesWall />)
@@ -94,5 +96,43 @@ describe('NotesWall', () => {
     } as any)
     const { getAllByTestId } = render(<NotesWall />)
     expect(getAllByTestId('note-cover-generate')).toHaveLength(1)
+  })
+
+  it('本地原文配图也算已有封面，不再显示生成入口', () => {
+    useStore.setState({ notesList: [{ ...mk('local', 'anthropic'), sourceCoverUrl: 'data:image/png;base64,local' }] })
+    const { getByTestId, queryByTestId } = render(<NotesWall />)
+    expect(getByTestId('wall-album-local').querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,local')
+    expect(queryByTestId('note-cover-generate')).not.toBeInTheDocument()
+  })
+
+  it('归档按钮写入归档时间，已归档视图提供恢复', async () => {
+    const updateNoteMetaAction = vi.fn().mockResolvedValue(undefined)
+    useStore.setState({ updateNoteMetaAction })
+    const { getByTestId, rerender } = render(<NotesWall />)
+    fireEvent.click(getByTestId('note-wall-archive-a'))
+    expect(updateNoteMetaAction).toHaveBeenCalledWith('notes/a.md', { archived_at: expect.any(String) })
+    await waitFor(() => expect(getByTestId('note-wall-archive-a')).not.toBeDisabled())
+
+    const archived = { ...mk('a', 'web'), meta: { ...mk('a', 'web').meta, archived_at: '2026-12-08T00:00:00.000Z' } }
+    useStore.setState({ notesList: [archived], notesCategory: 'archived' })
+    rerender(<NotesWall />)
+    fireEvent.click(getByTestId('note-wall-archive-a'))
+    expect(updateNoteMetaAction).toHaveBeenCalledWith('notes/a.md', { archived_at: undefined })
+  })
+
+  it('书组任一笔记归档失败时提示并重新读取磁盘状态', async () => {
+    const updateNoteMetaAction = vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('disk full'))
+    const loadNotes = vi.fn().mockResolvedValue(undefined)
+    const showToast = vi.fn()
+    useStore.setState({ notesList: [bookChapter('ch1', '2026-09-01'), bookChapter('ch2', '2026-09-02')], updateNoteMetaAction, loadNotes, showToast })
+    const { getByTestId } = render(<NotesWall />)
+
+    fireEvent.click(getByTestId('note-wall-archive-ch2'))
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('部分笔记未能更新，已刷新列表'))
+    expect(updateNoteMetaAction).toHaveBeenCalledTimes(2)
+    expect(loadNotes).toHaveBeenCalled()
   })
 })

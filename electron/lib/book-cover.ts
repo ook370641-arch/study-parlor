@@ -15,6 +15,7 @@ interface PdfjsPage {
 }
 
 interface PdfjsDocument {
+  numPages: number
   getPage(n: number): Promise<PdfjsPage>
   destroy(): Promise<void>
 }
@@ -90,8 +91,9 @@ class LocalStandardFontDataFactory {
   }
 }
 
-/** 完整渲染 PDF 首页，覆盖图片、文字与矢量封面。 */
-export async function renderPdfCover(pdfPath: string, outputPath: string): Promise<void> {
+/** 完整渲染指定 PDF 页面，保留文字、图片与矢量图形。 */
+export async function renderPdfPage(pdfPath: string, pageNumber: number, width: number): Promise<Buffer> {
+  if (!Number.isInteger(pageNumber) || pageNumber < 1) throw new Error('Invalid PDF page number')
   const pdfjs = await loadPdfjs()
   const distDir = dependencyDir('pdfjs-dist')
   const doc = await pdfjs.getDocument({
@@ -105,21 +107,31 @@ export async function renderPdfCover(pdfPath: string, outputPath: string): Promi
     standardFontDataUrl: path.join(distDir, 'standard_fonts') + path.sep,
   }).promise
   try {
-    const page = await doc.getPage(1)
-    const initial = page.getViewport({ scale: 1 })
-    const viewport = page.getViewport({ scale: COVER_WIDTH / initial.width })
-    const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
-    const context = canvas.getContext('2d')
-    context.fillStyle = '#ffffff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ canvasContext: context, viewport }).promise
-    const tmp = outputPath + '.tmp'
-    fs.writeFileSync(tmp, canvas.toBuffer('image/png'))
-    fs.renameSync(tmp, outputPath)
-    page.cleanup()
+    if (pageNumber > doc.numPages) throw new Error('PDF page out of range')
+    const page = await doc.getPage(pageNumber)
+    try {
+      const initial = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: width / initial.width })
+      const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
+      const context = canvas.getContext('2d')
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ canvasContext: context, viewport }).promise
+      return canvas.toBuffer('image/png')
+    } finally {
+      page.cleanup()
+    }
   } finally {
     await doc.destroy()
   }
+}
+
+/** 完整渲染 PDF 首页，覆盖图片、文字与矢量封面。 */
+export async function renderPdfCover(pdfPath: string, outputPath: string): Promise<void> {
+  const png = await renderPdfPage(pdfPath, 1, COVER_WIDTH)
+  const tmp = outputPath + '.tmp'
+  fs.writeFileSync(tmp, png)
+  fs.renameSync(tmp, outputPath)
 }
 
 export function bookCoverDataUrl(dirAbs: string, cover: BookJson['cover']): string | null {

@@ -6,7 +6,7 @@ import type { AppConfig } from '../env'
 import type { BookEntry, BookTocItem, ChapterMeta } from '@shared/index'
 import { scanBooks, readBookJson, assertInsideBooks, booksDirAbs, importPdfBook, importMarkdownBook, reparseBook, BookImportError } from '../lib/books'
 import { generateBookOverview } from '../lib/llm-tasks'
-import { bookCoverDataUrl, ensureBookCover } from '../lib/book-cover'
+import { bookCoverDataUrl, ensureBookCover, renderPdfPage } from '../lib/book-cover'
 
 export function registerBooksIpc(cfg: AppConfig) {
   ipcMain.handle('books:list', async (): Promise<BookEntry[]> => {
@@ -44,6 +44,18 @@ export function registerBooksIpc(cfg: AppConfig) {
       pageRange: Array.isArray(fm.page_range) ? (fm.page_range as [number, number]) : [0, 0],
     }
     return { content: d.content.trim(), meta }
+  })
+
+  ipcMain.handle('books:readOriginalPage', async (_e, a: { bookDir: string; page: number }) => {
+    assertInsideBooks(cfg.libraryPath, a.bookDir)
+    const json = readBookJson(a.bookDir)
+    if (!json?.sourceFile || path.extname(json.sourceFile).toLowerCase() !== '.pdf') {
+      throw new Error('这本书没有 PDF 原文')
+    }
+    const pdfPath = path.join(a.bookDir, json.sourceFile)
+    assertInsideBooks(cfg.libraryPath, pdfPath)
+    const png = await renderPdfPage(pdfPath, a.page, 1200)
+    return { imageUrl: `data:image/png;base64,${png.toString('base64')}` }
   })
 
   ipcMain.handle('books:delete', (_e, a: { bookDir: string }) => {

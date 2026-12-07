@@ -104,6 +104,7 @@ export const ipc = {
   get booksImport() { return ensure().booksImport },
   get booksChapters() { return ensure().booksChapters },
   get booksReadChapter() { return ensure().booksReadChapter },
+  get booksReadOriginalPage() { return ensure().booksReadOriginalPage },
   get booksBookGuide() { return ensure().booksBookGuide },
   get booksDelete() { return ensure().booksDelete },
   get booksReparse() { return ensure().booksReparse },

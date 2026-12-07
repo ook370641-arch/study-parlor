@@ -25,5 +25,6 @@ export function noteCoverImage(
   cache: Record<string, { imageUrl: string | null }> | undefined,
 ): string | null {
   if (entry.coverUrl) return entry.coverUrl
-  return entry.meta.source === 'anthropic' ? noteCoverImageUrl(entry.meta.url, cache) : null
+  const original = entry.meta.source === 'anthropic' ? noteCoverImageUrl(entry.meta.url, cache) : null
+  return original ?? entry.sourceCoverUrl ?? null
 }

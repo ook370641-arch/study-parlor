@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { MarkdownRenderer } from '@/components/md/MarkdownRenderer'
@@ -13,6 +13,7 @@ import { bookScrollMemoryKey } from '@/lib/scroll-memory'
 import { useImmersiveWidth } from '@/lib/use-immersive-width'
 import type { ArticleAnnotation, BriefingTheme } from '@shared/index'
 import { useTransientScrollbar } from '@/lib/use-transient-scrollbar'
+import { BookOriginalPageDialog } from './BookOriginalPageDialog'
 
 /** 章节阅读器：只读 md 渲染 + 旁注 + 右侧导读/对照。
  *
@@ -24,6 +25,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
   const chapter = useStore((s) => s.activeChapter)
   const bookContext = useStore((s) => s.bookContext)
   const books = useStore((s) => s.booksList)
+  const activeBookToc = useStore((s) => s.activeBookToc)
   const activeBookDir = useStore((s) => s.activeBookDir)
   const fontSize = useStore((s) => s.briefingFontSize)
   const increaseFontSize = useStore((s) => s.increaseBriefingFontSize)
@@ -33,6 +35,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
   const creatingNoteRef = useRef(false)
   const bodyRef = useRef<HTMLElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const [originalOpen, setOriginalOpen] = useState(false)
   const isAcademic = theme !== 'newspaper'
 
   const { onScroll: onReaderScroll } = useScrollMemory({
@@ -51,6 +54,12 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
   })
 
   const book = books.find((b) => b.dir === activeBookDir)
+  const originalTocItem = chapter
+    ? activeBookToc.find(item => chapter.path.endsWith(item.chapterFile))
+    : undefined
+  const originalPageRange: [number, number] | null = originalTocItem && originalTocItem.pageStart > 0
+    ? [originalTocItem.pageStart, originalTocItem.pageEnd]
+    : null
 
   if (!chapter) {
     return (
@@ -123,6 +132,9 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
             <div className={`text-[11px] mb-3 ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
               第 {chapter.meta.chapterIndex} 章
               {chapter.meta.pageRange[0] > 0 && <> · 页 {chapter.meta.pageRange[0]}–{chapter.meta.pageRange[1]}</>}
+              {activeBookDir && originalPageRange && (
+                <button data-testid="book-original-open" type="button" onClick={() => setOriginalOpen(true)} className={`ml-3 underline underline-offset-2 ${isAcademic ? 'text-parchment/60 hover:text-parchment' : 'text-[#8a3a3a]'}`}>查看 PDF 原文</button>
+              )}
             </div>
             <div className="mb-3 flex justify-center">
               <Quote surface="briefing" />
@@ -166,6 +178,9 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
         theme={theme}
         source="book"
       />
+      {originalOpen && activeBookDir && originalPageRange && (
+        <BookOriginalPageDialog key={chapter.path} bookDir={activeBookDir} pageRange={originalPageRange} onClose={() => setOriginalOpen(false)} />
+      )}
     </div>
   )
 }

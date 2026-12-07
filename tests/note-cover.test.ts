@@ -34,4 +34,10 @@ describe('noteCoverImage', () => {
     expect(noteCoverImage({ ...entry, coverUrl: undefined }, cache)).toBe('https://cdn.example.com/foo.png')
     expect(noteCoverImage({ ...entry, coverUrl: undefined, meta: { ...entry.meta, source: 'web' } }, cache)).toBeNull()
   })
+
+  it('远程原图缺失时使用本地原文配图，远程原图仍优先', () => {
+    const local = { ...entry, coverUrl: undefined, sourceCoverUrl: 'data:image/png;base64,local' }
+    expect(noteCoverImage(local, {})).toBe(local.sourceCoverUrl)
+    expect(noteCoverImage(local, cache)).toBe('https://cdn.example.com/foo.png')
+  })
 })

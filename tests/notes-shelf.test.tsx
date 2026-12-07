@@ -37,6 +37,17 @@ describe('NotesShelf 点击分派', () => {
     expect(getByTestId('confirm-dialog')).toBeInTheDocument()
   })
 
+  it('右键可归档笔记，筛选下拉使用深色选项', () => {
+    const updateNoteMetaAction = vi.fn().mockResolvedValue(undefined)
+    useStore.setState({ updateNoteMetaAction })
+    const { getByTestId } = render(<NotesShelf />)
+    fireEvent.contextMenu(getByTestId('note-card-a'))
+    fireEvent.click(getByTestId('note-context-archive'))
+    expect(updateNoteMetaAction).toHaveBeenCalledWith('notes/a.md', { archived_at: expect.any(String) })
+    expect(getByTestId('notes-category-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
+    expect(getByTestId('notes-sort-select').querySelector('option')).toHaveClass('bg-[#2a1f1a]', 'text-[#e8d5b7]')
+  })
+
   it('常态点击打开主文', () => {
     const spy = vi.fn()
     useStore.setState({ selectWritingFile: spy })

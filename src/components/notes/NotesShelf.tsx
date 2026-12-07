@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '@/store'
-import type { NoteSortBy, NoteSource } from '@shared/index'
+import type { NoteCategory, NoteSortBy } from '@shared/index'
 import { groupNotesForDisplay, noteDisplayPinKey, type NoteDisplayItem } from '@/lib/notes-list'
 import { PromptDialog } from '../writing/PromptDialog'
 import { NoteRow } from './NoteRow'
@@ -8,6 +8,8 @@ import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 import { PinnedSection } from '@/components/PinnedSection'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
+
+const OPTION_CLASS = 'bg-[#2a1f1a] text-[#e8d5b7]'
 
 export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newspaper' }) {
   void theme // 配色与 parchment 色系保持一致，theme 签名保留
@@ -53,14 +55,15 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
         <select
           data-testid="notes-category-select"
           value={notesCategory}
-          onChange={(e) => setNotesCategory(e.target.value as 'all' | NoteSource)}
-          className="bg-transparent text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-0.5 outline-none"
+          onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
+          className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-0.5 outline-none"
         >
-          <option value="all">全部</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="web">网页</option>
-          <option value="book">书籍</option>
-          <option value="unknown">未知</option>
+          <option className={OPTION_CLASS} value="all">全部</option>
+          <option className={OPTION_CLASS} value="archived">已归档</option>
+          <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
+          <option className={OPTION_CLASS} value="web">网页</option>
+          <option className={OPTION_CLASS} value="book">书籍</option>
+          <option className={OPTION_CLASS} value="unknown">未知</option>
         </select>
         <button data-testid="notes-new-button" onClick={() => setNewNote({ step: 'title' })}
           className="ml-auto text-[1em] text-parchment border border-ember/50 bg-ember/15 rounded px-2 py-0.5">
@@ -75,10 +78,10 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
         </button>
         <select data-testid="notes-sort-select" value={notesSortBy}
           onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
-          className="bg-transparent text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-0.5 outline-none">
-          <option value="source">类型</option>
-          <option value="time">时间</option>
-          <option value="rating">星标</option>
+          className="bg-[#2a1f1a] text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-0.5 outline-none">
+          <option className={OPTION_CLASS} value="source">类型</option>
+          <option className={OPTION_CLASS} value="time">时间</option>
+          <option className={OPTION_CLASS} value="rating">星标</option>
         </select>
       </div>
       <div className="px-1.5 pb-3">

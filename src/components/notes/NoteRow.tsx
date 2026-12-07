@@ -7,6 +7,7 @@ import { NoteCover } from './NoteCover'
 import type { NoteEntry, NoteSource } from '@shared/index'
 import { ItemActionMenu } from '@/components/ItemActionMenu'
 import { PinToggleButton } from '@/components/PinToggleButton'
+import { updateNotesArchived } from './note-archive'
 
 const SOURCE_LABEL: Record<NoteSource, string> = { anthropic: 'Anthropic', web: '网页', book: '书籍', unknown: '未知' }
 
@@ -22,14 +23,25 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
   const selected = useStore(s => s.writingFile?.path === currentEntry.path)
   const coverEntry = group?.entries.find(item => item.coverUrl) ?? currentEntry
   const [confirming, setConfirming] = useState(false)
+  const [archiving, setArchiving] = useState(false)
   const { title, rating, source } = currentEntry.meta
   const slug = urlSlug(currentEntry.meta.url)
   const pinKey = group ? `book:${group.book}` : `single:${entry.path}`
   const pinned = contentPins.notes.includes(pinKey)
+  const toggleArchived = async () => {
+    if (archiving) return
+    const entries = group?.entries ?? [currentEntry]
+    const archivedAt = currentEntry.meta.archived_at ? undefined : new Date().toISOString()
+    setArchiving(true)
+    try { await updateNotesArchived(entries, archivedAt) } finally { setArchiving(false) }
+  }
 
   return (
     <>
-      <ItemActionMenu mode="contextmenu" items={[{ label: '删除笔记', testId: 'note-context-delete', danger: true, onSelect: () => setConfirming(true) }]}>
+      <ItemActionMenu mode="contextmenu" items={[
+        { label: currentEntry.meta.archived_at ? '恢复笔记' : '归档笔记', testId: 'note-context-archive', onSelect: toggleArchived },
+        { label: '删除笔记', testId: 'note-context-delete', danger: true, onSelect: () => setConfirming(true) },
+      ]}>
       <div
         data-testid={`note-card-${slug}`}
         className="group relative flex items-start gap-2 px-1.5 py-2 rounded cursor-pointer"

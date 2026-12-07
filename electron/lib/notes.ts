@@ -9,6 +9,8 @@ import { noteCoverDataUrl } from './note-covers'
 import { scanBooks } from './books'
 import { bookCoverDataUrl } from './book-cover'
 import { countTextWords } from './text-stats'
+import { loadBlogCache } from './library-data'
+import { noteCoverImageUrl } from '../../src/lib/note-cover'
 
 export const NOTES_DIR = 'notes'
 
@@ -58,6 +60,8 @@ export function parseNoteFile(relPath: string, raw: string): NoteEntry {
     }
     const readAt = iso(fm.read_at)
     if (readAt) meta.read_at = readAt
+    const archivedAt = iso(fm.archived_at)
+    if (archivedAt) meta.archived_at = archivedAt
     if (typeof fm.book === 'string' && fm.book) meta.book = fm.book
     if (fm.bookScope === 'whole') meta.bookScope = 'whole'
     if (typeof fm.chapter === 'string' && fm.chapter) meta.chapter = fm.chapter
@@ -141,6 +145,15 @@ function uniqueNoteName(absDir: string, base: string): string {
 export function scanNotes(lib: string): NoteEntry[] {
   const dir = notesDirAbs(lib)
   const bookCovers = new Map(scanBooks(lib).map(book => [book.title, bookCoverDataUrl(book.dir, book.cover)]))
+  const collection = loadCollection(lib)
+  const articleMetaCache = loadBlogCache(lib).cache.articleMetaCache ?? {}
+  const articleFiles = new Map<string, string>()
+  for (const entry of [...collection.entries, ...collection.read, ...(collection.archived ?? [])]) {
+    if (entry.filePath) {
+      articleFiles.set(entry.sourceUrl, entry.filePath)
+      articleFiles.set(entry.sourceUrl.endsWith('/') ? entry.sourceUrl.slice(0, -1) : `${entry.sourceUrl}/`, entry.filePath)
+    }
+  }
   const entries = fs
     .readdirSync(dir)
     .filter(f => f.endsWith('.md') && !f.startsWith('.') && !SIDECAR_PATTERN.test(f))
@@ -148,10 +161,56 @@ export function scanNotes(lib: string): NoteEntry[] {
     .map(entry => {
       const pdfCover = entry.meta.source === 'book' && entry.meta.book ? bookCovers.get(entry.meta.book) : null
       const coverUrl = pdfCover ?? (entry.meta.cover ? noteCoverDataUrl(lib, entry.meta.cover) : null)
-      return coverUrl ? { ...entry, coverUrl } : entry
+      const sourceCoverUrl = !coverUrl && entry.meta.source === 'anthropic'
+        && !noteCoverImageUrl(entry.meta.url, articleMetaCache)
+        ? articleSourceCoverDataUrl(lib, articleFiles.get(entry.meta.url))
+        : null
+      return { ...entry, ...(coverUrl ? { coverUrl } : {}), ...(sourceCoverUrl ? { sourceCoverUrl } : {}) }
     })
   entries.sort((a, b) => b.meta.collected_at.localeCompare(a.meta.collected_at))
   return entries
+}
+
+const SOURCE_COVER_MIME: Record<string, string> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+}
+
+const sourceCoverCache = new Map<string, {
+  articleMtimeMs: number
+  assetPath: string
+  assetMtimeMs: number
+  assetSize: number
+  dataUrl: string
+}>()
+
+function articleSourceCoverDataUrl(lib: string, articleFile?: string): string | null {
+  if (!articleFile) return null
+  try {
+    const articlePath = assertInsideRoots(lib, articleFile)
+    if (!fs.existsSync(articlePath)) return null
+    const articleMtimeMs = fs.statSync(articlePath).mtimeMs
+    const cached = sourceCoverCache.get(articlePath)
+    if (cached && cached.articleMtimeMs === articleMtimeMs && fs.existsSync(cached.assetPath)) {
+      const assetStat = fs.statSync(cached.assetPath)
+      if (cached.assetMtimeMs === assetStat.mtimeMs && cached.assetSize === assetStat.size) return cached.dataUrl
+    }
+    const content = matter(fs.readFileSync(articlePath, 'utf8')).content
+    for (const match of content.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
+      const source = match[1].trim().replace(/^<|>$/g, '').split(/\s+/)[0]
+      if (!source || /^(?:[a-z]+:|\/\/)/i.test(source)) continue
+      const assetPath = assertInsideRoots(lib, path.resolve(path.dirname(articlePath), source))
+      const mime = SOURCE_COVER_MIME[path.extname(assetPath).toLowerCase()]
+      if (!mime || !fs.existsSync(assetPath) || !fs.statSync(assetPath).isFile()) continue
+      const assetStat = fs.statSync(assetPath)
+      const dataUrl = `data:${mime};base64,${fs.readFileSync(assetPath).toString('base64')}`
+      sourceCoverCache.set(articlePath, { articleMtimeMs, assetPath, assetMtimeMs: assetStat.mtimeMs, assetSize: assetStat.size, dataUrl })
+      return dataUrl
+    }
+    sourceCoverCache.delete(articlePath)
+  } catch {
+    // 原文或配图已移动时保留来源渐变，不影响笔记列表。
+  }
+  return null
 }
 
 export function createNoteFile(
@@ -180,6 +239,7 @@ export function updateNoteMeta(lib: string, rel: string, patch: Partial<NoteMeta
   const abs = assertInsideRoots(lib, rel)
   const d = matter(fs.readFileSync(abs, 'utf8'))
   const merged = { ...d.data, ...patch }
+  if ('archived_at' in patch && patch.archived_at === undefined) delete merged.archived_at
   const tmp = abs + '.tmp'
   fs.writeFileSync(tmp, matter.stringify(d.content, merged), 'utf8')
   fs.renameSync(tmp, abs)

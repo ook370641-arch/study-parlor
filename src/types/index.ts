@@ -125,6 +125,7 @@ export type BlogArchivedEntry = {
 /** 笔记来源（文章来源类型四类） */
 export type NoteSource = 'anthropic' | 'web' | 'book' | 'unknown'
 export type NoteSortBy = 'source' | 'time' | 'rating'
+export type NoteCategory = 'all' | 'archived' | NoteSource
 
 export type NoteCoverPaint = 'background' | 'ink' | 'accent' | 'secondary' | 'none'
 export type NoteCoverElementStyle = {
@@ -162,6 +163,7 @@ export type NoteMeta = {
   highlight: string
   collected_at: string  // ISO
   read_at?: string      // ISO，可空
+  archived_at?: string  // 归档时间；普通分类隐藏，已归档分类可恢复
   /** 来源书籍名（source='book' 时写入，便于笔记按书聚合） */
   book?: string
   bookScope?: 'whole'
@@ -171,7 +173,7 @@ export type NoteMeta = {
 }
 
 /** 笔记书架条目；path 为库内相对路径（正斜杠），如 notes/foo.md */
-export type NoteEntry = { path: string; meta: NoteMeta; parseError?: boolean; coverUrl?: string; wordCount?: number }
+export type NoteEntry = { path: string; meta: NoteMeta; parseError?: boolean; coverUrl?: string; sourceCoverUrl?: string; wordCount?: number }
 
 export type ContentPinScope = 'studyTopics' | 'writingFiles' | 'notes' | 'blogArticles' | 'books'
 export type ContentPins = {
@@ -728,7 +730,7 @@ export type StateJson = {
   writingListTab?: 'articles' | 'repository' | 'notes'
   writingWallViewMode?: Record<WritingRoot, 'card' | 'list'>
   notesSortBy?: NoteSortBy
-  notesCategory?: 'all' | NoteSource
+  notesCategory?: NoteCategory
   writingAssistantWidth?: number
   writingAssistantOpen?: boolean
   lastWritingFile?: string | null
@@ -972,6 +974,7 @@ export type IpcApi = {
   booksImport: () => Promise<{ book: BookEntry } | { error: string } | null>
   booksChapters: (a: { bookDir: string }) => Promise<BookTocItem[]>
   booksReadChapter: (a: { chapterPath: string }) => Promise<{ content: string; meta: ChapterMeta }>
+  booksReadOriginalPage: (a: { bookDir: string; page: number }) => Promise<{ imageUrl: string }>
   booksBookGuide: (a: { bookDir: string }) => Promise<{ content: string }>
   booksDelete: (a: { bookDir: string }) => Promise<void>
   /** 用当前解析器原地重解析（保留 book.json 元数据，刷新 chapters/ 并清导读缓存） */

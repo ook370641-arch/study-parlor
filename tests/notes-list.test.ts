@@ -38,6 +38,13 @@ describe('sortNotes', () => {
   it('分类过滤', () => {
     expect(sortNotes(list, 'time', 'web').map(e => e.path)).toEqual(['notes/c.md', 'notes/a.md'])
   })
+
+  it('普通分类隐藏归档笔记，已归档分类只显示归档笔记', () => {
+    const archived = { ...list[0], meta: { ...list[0].meta, archived_at: '2026-12-08T00:00:00.000Z' } }
+    expect(sortNotes([archived, ...list.slice(1)], 'time', 'all').map(e => e.path)).toEqual(['notes/b.md', 'notes/c.md'])
+    expect(sortNotes([archived, ...list.slice(1)], 'time', 'web').map(e => e.path)).toEqual(['notes/c.md'])
+    expect(sortNotes([archived, ...list.slice(1)], 'time', 'archived').map(e => e.path)).toEqual(['notes/a.md'])
+  })
 })
 
 describe('groupNotesForDisplay', () => {

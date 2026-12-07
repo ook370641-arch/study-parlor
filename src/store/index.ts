@@ -20,7 +20,7 @@ import type {
   BlogCollectionFile, BlogReorderRequest, RecommendStage, ScrollMemorySlot,
   LocalMaterial,
   NotepadCategory, NotepadFontSize, NotepadItem, NotepadLogEntry,
-  NoteEntry, NoteMeta, NoteSource, NoteSortBy,
+  NoteEntry, NoteMeta, NoteSortBy, NoteCategory,
   AiNoteCandidate, AiNoteStage,
   BookEntry, BookTocItem, ChapterMeta, BookGuideContext, BookScrollMemory,
   ArticlePanelMode, BrowserFavorite, AssistantPlacement, AssistantFloatingFrame,
@@ -442,7 +442,7 @@ type AppStore = {
   notesList: NoteEntry[] | null
   aiNoteGenerations: Record<string, { path: string; stage: AiNoteStage; candidate: AiNoteCandidate | null; applying: boolean }>
   notesSortBy: NoteSortBy
-  notesCategory: 'all' | NoteSource
+  notesCategory: NoteCategory
   writingAssistantWidth: number
   writingAssistantOpen: boolean
   writingPanelMode: 'assistant' | 'companion' | 'browser'
@@ -534,7 +534,7 @@ type AppStore = {
   deleteNoteAction: (path: string) => Promise<void>
   importReadNotesAction: () => Promise<{ created: number; skipped: number } | null>
   setNotesSortBy: (s: NoteSortBy) => void
-  setNotesCategory: (c: 'all' | NoteSource) => void
+  setNotesCategory: (c: NoteCategory) => void
   setWritingAssistantWidth: (width: number) => void
   setWritingAssistantOpen: (open: boolean) => void
   setWritingEditorAction: (action: ((fn: (ctx: any) => void) => void) | null) => void

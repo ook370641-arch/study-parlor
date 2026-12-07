@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '@/store'
 import { groupNotesForDisplay, noteDisplayPinKey, type NoteDisplayItem } from '@/lib/notes-list'
-import type { NoteEntry, NoteSortBy, NoteSource } from '@shared/index'
+import type { NoteCategory, NoteEntry, NoteSortBy } from '@shared/index'
 import { noteCoverImage } from '@/lib/note-cover'
 import { BookChapterSelect } from './BookChapterSelect'
 import { NoteCover } from './NoteCover'
@@ -14,10 +14,13 @@ import { PinToggleButton } from '@/components/PinToggleButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
+import { updateNotesArchived } from './note-archive'
 
 function urlSlug(url: string): string {
   return url.split('/').pop() || 'note'
 }
+
+const OPTION_CLASS = 'bg-[#2a1f1a] text-[#e8d5b7]'
 
 /** 主区专辑墙：无打开笔记时的笔记主页。排序/分类与第二列封面行共享 store 状态。 */
 export function NotesWall() {
@@ -32,6 +35,7 @@ export function NotesWall() {
   const contentPins = useStore(s => s.contentPins)
   const deleteNoteAction = useStore(s => s.deleteNoteAction)
   const [pendingDelete, setPendingDelete] = useState<NoteEntry | null>(null)
+  const [archivingKey, setArchivingKey] = useState<string | null>(null)
 
   const sorted = useMemo(() => groupNotesForDisplay(notesList ?? [], notesSortBy, notesCategory), [notesList, notesSortBy, notesCategory])
   const pinned = useMemo(() => globalPinnedItems(sorted, contentPins, 'notes', noteDisplayPinKey), [sorted, contentPins])
@@ -45,6 +49,13 @@ export function NotesWall() {
     const rating = item.kind === 'book' ? item.rating : entry.meta.rating
     const slug = urlSlug(entry.meta.url)
     const pinKey = noteDisplayPinKey(item)
+    const toggleArchived = async () => {
+      if (archivingKey) return
+      const entries = item.kind === 'book' ? item.entries : [entry]
+      const archivedAt = entry.meta.archived_at ? undefined : new Date().toISOString()
+      setArchivingKey(item.key)
+      try { await updateNotesArchived(entries, archivedAt) } finally { setArchivingKey(null) }
+    }
     const card = (
       <AlbumCard
         key={item.key}
@@ -71,6 +82,15 @@ export function NotesWall() {
             />
             <button
               type="button"
+              data-testid={`note-wall-archive-${slug}`}
+              aria-label={`${entry.meta.archived_at ? '恢复' : '归档'}《${entry.meta.title}》`}
+              title={entry.meta.archived_at ? '恢复笔记' : '归档笔记'}
+              disabled={archivingKey === item.key}
+              onClick={event => { event.stopPropagation(); void toggleArchived() }}
+              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/35 text-xs text-parchment/70 opacity-0 transition-opacity hover:text-parchment group-hover:opacity-100 group-focus-within:opacity-100"
+            >{entry.meta.archived_at ? '↩' : '📦'}</button>
+            <button
+              type="button"
               data-testid={`note-wall-delete-${slug}`}
               aria-label={`删除《${entry.meta.title}》`}
               title="删除笔记"
@@ -94,25 +114,26 @@ export function NotesWall() {
           data-testid="notes-wall-category-select"
           aria-label="筛选笔记来源"
           value={notesCategory}
-          onChange={(e) => setNotesCategory(e.target.value as 'all' | NoteSource)}
-          className="bg-transparent text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-1 outline-none"
+          onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
+          className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-1 outline-none"
         >
-          <option value="all">全部来源</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="web">网页</option>
-          <option value="book">书籍</option>
-          <option value="unknown">未知</option>
+          <option className={OPTION_CLASS} value="all">全部来源</option>
+          <option className={OPTION_CLASS} value="archived">已归档</option>
+          <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
+          <option className={OPTION_CLASS} value="web">网页</option>
+          <option className={OPTION_CLASS} value="book">书籍</option>
+          <option className={OPTION_CLASS} value="unknown">未知</option>
         </select>
         <select
           data-testid="notes-wall-sort-select"
           aria-label="排序笔记"
           value={notesSortBy}
           onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
-          className="bg-transparent text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-1 outline-none"
+          className="bg-[#2a1f1a] text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-1 outline-none"
         >
-          <option value="source">按类型</option>
-          <option value="time">最新收录</option>
-          <option value="rating">按评分</option>
+          <option className={OPTION_CLASS} value="source">按类型</option>
+          <option className={OPTION_CLASS} value="time">最新收录</option>
+          <option className={OPTION_CLASS} value="rating">按评分</option>
         </select>
       </div>
       {sorted.length === 0 && notesList !== null ? (

@@ -171,6 +171,7 @@ const api: IpcApi = {
   booksImport: () => ipcRenderer.invoke('books:import'),
   booksChapters: (a) => ipcRenderer.invoke('books:chapters', a),
   booksReadChapter: (a) => ipcRenderer.invoke('books:readChapter', a),
+  booksReadOriginalPage: (a) => ipcRenderer.invoke('books:readOriginalPage', a),
   booksBookGuide: (a) => ipcRenderer.invoke('books:bookGuide', a),
   booksDelete: (a) => ipcRenderer.invoke('books:delete', a),
   booksReparse: (a) => ipcRenderer.invoke('books:reparse', a),
