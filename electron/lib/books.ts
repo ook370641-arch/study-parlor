@@ -253,10 +253,6 @@ export function stripDuplicateLeadingHeading(body: string, chapterTitle: string)
   return trimmed.slice(m[0].length).replace(/^\s+/, '')
 }
 
-function guidePathFor(chapterFile: string): string {
-  return chapterFile.replace(/\.md$/, '.guide.md')
-}
-
 function sameTitles(a: BookTocItem[], b: BookTocItem[]): boolean {
   return (
     a.length === b.length &&
@@ -597,15 +593,18 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
   let newChaptersInPlace = false
   let committed = false
 
-  // 旧导读清单要在 rename 之前算好（rename 之后原目录已变成 backupDir）
-  const oldGuides = new Map<string, string>()
-  for (const item of json.toc) {
-    const guide = guidePathFor(item.chapterFile)
-    if (fs.existsSync(path.join(dirAbs, guide))) oldGuides.set(item.chapterFile, guide)
-  }
-
   try {
+    const figures = await extractBookFigures(pdfPath, pages)
+    pages = figures.pages
     const { hasToc, toc } = writeChaptersFromPages(tmpDir, pages, json.title, rawPages)
+    for (const asset of figures.assets) {
+      const assetPath = path.join(tmpDir, asset.file)
+      fs.mkdirSync(path.dirname(assetPath), { recursive: true })
+      fs.writeFileSync(assetPath, asset.data)
+    }
+    if (!sameTitles(json.toc, toc)) {
+      throw new Error(`TOC_CHANGED: ${json.title} 章节目录与旧版本不一致，已保留原书`)
+    }
 
     if (fs.existsSync(chaptersDir)) {
       fs.renameSync(chaptersDir, backupDir)
@@ -614,35 +613,37 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
     fs.renameSync(newChapters, chaptersDir)
     newChaptersInPlace = true
 
-    // 章节边界没变时保留旧导读：先按章节文件同名匹配，再按标题同名兜底
-    const claimed = new Set<string>()
-    for (const target of toc) {
-      const old =
-        json.toc.find((t) => t.chapterFile === target.chapterFile) ??
-        json.toc.find(
-          (t) => !claimed.has(t.chapterFile) && normalizeHeading(t.title) === normalizeHeading(target.title)
-        )
-      if (!old || claimed.has(old.chapterFile)) continue
-      const oldGuide = oldGuides.get(old.chapterFile)
-      if (!oldGuide) continue
-      claimed.add(old.chapterFile)
-      // backupDir 就是旧的 chapters/ 目录本身，导读文件在它根下
-      const from = path.join(backupDir, path.basename(oldGuide))
-      const to = path.join(chaptersDir, path.basename(guidePathFor(target.chapterFile)))
-      if (fs.existsSync(from) && !fs.existsSync(to)) fs.copyFileSync(from, to)
+    // 旁读 / 标注 / 导读按章节标题映射回原位置；其他用户文件也原样保留。
+    for (const old of json.toc) {
+      const target = toc.find(item => normalizeHeading(item.title) === normalizeHeading(old.title))
+      if (!target) continue
+      for (const suffix of ['.assistant.md', '.annotations.md', '.guide.md']) {
+        const from = path.join(backupDir, old.chapterFile.replace(/\.md$/, suffix))
+        const to = path.join(chaptersDir, target.chapterFile.replace(/\.md$/, suffix))
+        if (fs.existsSync(from) && !fs.existsSync(to)) fs.copyFileSync(from, to)
+      }
+    }
+    for (const entry of fs.readdirSync(backupDir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const from = path.join(entry.parentPath, entry.name)
+      const relative = path.relative(backupDir, from)
+      if (json.toc.some(item => path.normalize(item.chapterFile) === relative)) continue
+      const to = path.join(chaptersDir, relative)
+      if (!fs.existsSync(to)) {
+        fs.mkdirSync(path.dirname(to), { recursive: true })
+        fs.copyFileSync(from, to)
+      }
     }
 
     const next: BookJson = {
-      title: json.title,
-      importedAt: json.importedAt,
-      sourceFile: json.sourceFile,
+      ...json,
       hasToc,
       toc,
       parserVersion: BOOK_PARSER_VERSION,
-      // 目录没变，全书导读仍然成立；目录变了才丢弃
-      ...(json.bookGuide && sameTitles(json.toc, toc) ? { bookGuide: json.bookGuide } : {}),
     }
     writeBookJson(dirAbs, next)
+    const stagingAssets = path.join(tmpDir, 'assets')
+    if (fs.existsSync(stagingAssets)) fs.cpSync(stagingAssets, path.join(dirAbs, 'assets'), { recursive: true })
     committed = true
 
     return { ...next, dir: dirAbs }

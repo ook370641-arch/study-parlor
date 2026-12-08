@@ -38,32 +38,15 @@ const chapterFiles = (dir: string) =>
   fs.readdirSync(path.join(dir, 'chapters')).filter((n) => n.endsWith('.md') && !n.endsWith('.guide.md'))
 
 describe('reparseBook 成功路径', () => {
-  it('刷新 parserVersion / toc / chapters，删掉 guide 与 bookGuide，保留 title/importedAt/sourceFile', async () => {
+  it('章节目录变化时拒绝迁移并完整保留旧正文和导读', async () => {
     const dir = await makeLegacyBook()
-    const before = readBookJson(dir)!
+    const before = fs.readFileSync(path.join(dir, 'book.json'), 'utf8')
 
-    const result = await reparseBook(lib, dir)
+    await expect(reparseBook(lib, dir)).rejects.toThrow(/TOC_CHANGED/)
 
-    expect(result.dir).toBe(dir)
-    expect(result.parserVersion).toBe(BOOK_PARSER_VERSION)
-    expect(result.title).toBe(before.title)
-    expect(result.importedAt).toBe(before.importedAt)
-    expect(result.sourceFile).toBe(before.sourceFile)
-
-    // toc 用新解析结果覆盖（旧目录指向的 01-old-parser.md 不再存在）
-    expect(result.toc.map((t) => t.chapterFile)).not.toContain('chapters/01-old-parser.md')
-    const files = chapterFiles(dir)
-    expect(files).toHaveLength(result.toc.length)
-    for (const item of result.toc) {
-      expect(fs.existsSync(path.join(dir, item.chapterFile))).toBe(true)
-    }
-
-    // 旧导读与全书导读都必须消失
-    expect(fs.existsSync(path.join(dir, 'chapters', '01-old-parser.guide.md'))).toBe(false)
-    expect(fs.readdirSync(path.join(dir, 'chapters')).some((n) => n.endsWith('.guide.md'))).toBe(false)
-    const after = readBookJson(dir)!
-    expect(after.bookGuide).toBeUndefined()
-    expect(after.parserVersion).toBe(BOOK_PARSER_VERSION)
+    expect(fs.readFileSync(path.join(dir, 'book.json'), 'utf8')).toBe(before)
+    expect(fs.existsSync(path.join(dir, 'chapters', '01-old-parser.md'))).toBe(true)
+    expect(fs.existsSync(path.join(dir, 'chapters', '01-old-parser.guide.md'))).toBe(true)
 
     // 无残留临时目录 / 备份目录
     const entries = fs.readdirSync(dir)
@@ -77,10 +60,18 @@ describe('reparseBook 成功路径', () => {
     const chapterFile = imported.toc[0].chapterFile
     const guideFile = chapterFile.replace(/\.md$/, '.guide.md')
     fs.writeFileSync(path.join(dir, guideFile), 'existing guide', 'utf8')
+    const assistantFile = chapterFile.replace(/\.md$/, '.assistant.md')
+    const annotationsFile = chapterFile.replace(/\.md$/, '.annotations.md')
+    fs.writeFileSync(path.join(dir, assistantFile), 'assistant session', 'utf8')
+    fs.writeFileSync(path.join(dir, annotationsFile), 'annotation data', 'utf8')
+    fs.writeFileSync(path.join(dir, 'chapters', 'custom-user-file.txt'), 'keep me', 'utf8')
+    fs.mkdirSync(path.join(lib, 'notes'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'notes', 'core-note.md'), 'core asset', 'utf8')
 
     const json = readBookJson(dir)!
     json.parserVersion = 2
     json.bookGuide = { content: '全书导读', generatedAt: '2026-10-01T00:00:00.000Z' }
+    json.cover = { file: 'cover.png', sourcePage: 1 }
     writeBookJson(dir, json)
 
     const result = await reparseBook(lib, dir)
@@ -88,6 +79,11 @@ describe('reparseBook 成功路径', () => {
     expect(result.parserVersion).toBe(BOOK_PARSER_VERSION)
     expect(fs.readFileSync(path.join(dir, guideFile), 'utf8')).toBe('existing guide')
     expect(result.bookGuide?.content).toBe('全书导读')
+    expect(result.cover).toEqual({ file: 'cover.png', sourcePage: 1 })
+    expect(fs.readFileSync(path.join(dir, assistantFile), 'utf8')).toBe('assistant session')
+    expect(fs.readFileSync(path.join(dir, annotationsFile), 'utf8')).toBe('annotation data')
+    expect(fs.readFileSync(path.join(dir, 'chapters', 'custom-user-file.txt'), 'utf8')).toBe('keep me')
+    expect(fs.readFileSync(path.join(lib, 'notes', 'core-note.md'), 'utf8')).toBe('core asset')
   })
 })
 
@@ -112,7 +108,7 @@ describe('reparseBook 失败不破坏原数据', () => {
   })
 
   it('chapters 换位后 book.json 写入失败 → 回滚恢复原 chapters', async () => {
-    const dir = await makeLegacyBook()
+    const dir = (await importPdfBook(lib, fixture('sample.pdf'))).dir
     const jsonBefore = fs.readFileSync(path.join(dir, 'book.json'), 'utf8')
     const chaptersBefore = fs.readdirSync(path.join(dir, 'chapters')).sort()
 
@@ -138,7 +134,6 @@ describe('reparseBook 失败不破坏原数据', () => {
 
     expect(fs.readFileSync(path.join(dir, 'book.json'), 'utf8')).toBe(jsonBefore)
     expect(fs.readdirSync(path.join(dir, 'chapters')).sort()).toEqual(chaptersBefore)
-    expect(fs.existsSync(path.join(dir, 'chapters', '01-old-parser.guide.md'))).toBe(true)
     const entries = fs.readdirSync(dir)
     expect(entries.some((n) => n.startsWith('.tmp-reparse-'))).toBe(false)
     expect(entries.some((n) => n.startsWith('chapters.bak-'))).toBe(false)
