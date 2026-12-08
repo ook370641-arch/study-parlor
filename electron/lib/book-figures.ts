@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { itemsToRows, type RawTextItem, type TextRow } from './book-parse'
-import { renderPdfPage } from './book-cover'
+import { dependencyDir, loadPdfjs, renderPdfPage } from './book-cover'
 
 export interface FigureDetection {
   caption: string
@@ -137,9 +137,8 @@ export async function extractBookFigures(
 ): Promise<{ pages: string[]; assets: BookFigureAsset[] }> {
   const output = [...pages]
   const assets: BookFigureAsset[] = []
-  const pdfjsPath = path.join(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')
-  const pdfjs = await import(pathToFileURL(pdfjsPath).href)
-  const standardFontDataUrl = pathToFileURL(path.join(process.cwd(), 'node_modules/pdfjs-dist/standard_fonts')).href + '/'
+  const pdfjs = await loadPdfjs()
+  const standardFontDataUrl = pathToFileURL(path.join(dependencyDir('pdfjs-dist'), 'standard_fonts')).href + '/'
   const doc = await pdfjs.getDocument({
     data: new Uint8Array(fs.readFileSync(pdfPath)), disableWorker: true, standardFontDataUrl,
   }).promise

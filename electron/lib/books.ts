@@ -556,10 +556,8 @@ export async function importMarkdownBook(lib: string, sourcePaths: string[]): Pr
  * 1. 新章节全部写进书目录内的 `.tmp-reparse-*`（外部不可见）
  * 2. `chapters/` → `chapters.bak-<ts>`（rename）
  * 3. 临时目录内的 chapters 目录 → `chapters/`（rename）
- * 4. 旧章节导读按「章节文件同名 / 标题同名」搬到新章节（对不上的丢弃）——
- *    重解析通常只改正文排版，章节边界不变，没必要让用户重生成全部导读
- * 5. book.json 原子写：覆盖 toc / parserVersion；目录未变时保留 bookGuide，
- *    目录变了才丢弃；title/importedAt/sourceFile 保持
+ * 4. 目录标题不一致直接拒绝；一致时原样回迁旁读 / 标注 / 导读与其他用户文件
+ * 5. book.json 原子写：保留 cover / bookGuide 等原字段，只更新 toc / parserVersion
  * 6. 成功：删除 `chapters.bak-*`；失败：删除新 `chapters/` 并把备份 rename 回来
  *
  * 失败路径下原有 chapters/ 与 book.json 保持不变，错误原样抛出。

@@ -118,7 +118,7 @@
 
 **现状**：简报第三来源「书籍」支持 PDF 与同一目录的 Markdown 文档序列导入，写入 `<学习库>/books/`；PDF 按目录拆分章节，Markdown 按文件名自然排序且每个文件一章，章节标题取首个 H1（无则取文件名），无页码时只显示章号（2026-11-05）。书卡取消独立 chevron 列，点击其他书卡选中并展开、点击当前书卡折叠／展开；有无封面同高，标题最多两行，全文复制位于右上常驻工具栏换画右侧。章节阅读、章节导读、全书导读、对照、旁注，以及关联书籍创建笔记均复用同一章节契约。实现入口为 `electron/lib/books.ts` + `electron/ipc/books.ts` + `src/components/books/`。书籍列支持各书独立展开结构化章节目录，展开不切换当前书，切换书籍保留各目录已有的展开/折叠状态；章节直接附属书卡、不显示目录标题行，章节行 hover 显示完整标题；书卡任意区域长按 200ms 即可拖拽、卡内移动不取消计时，顺序由 `booksOrder` 持久化；最近阅读章节以带光晕的圆点标记，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先，不再占用独立章节列。每本书分别记忆最近章节，点击书卡自动恢复并滚动定位，无记录时不默认打开第一章。章节正文取消独立 `760px` 限宽，并复用三来源统一的字号/换画控制；记忆章内滚动位置，正文有段间距，书卡删除为垃圾桶图标 + 确认弹窗。
 - **体验打磨（2026-10-27 已落地）**：折叠列即卸载内容（`BriefingListColumn.renderWhenCollapsed` 为博客 rail 保留逃生口）、导读 SVG 三阶段罗盘（`GuideCompass`）、书籍对照「＋ 新建笔记」、截断文本 hover 全展示（`Tooltip`）。
-- **解析器 v5（2026-11-22）**：`itemsToRows → rowsToBlocks → blocksToMarkdown`（行距 / 字号 / 缩进判段 + `##`/`###` 标题层级 + 页眉页脚过滤）；编号章节支持跨页目录、无页码 `Chapter N` 目录与点线页码，按顶层章节切分并归一化标题校准偏移；重解析按章节对齐保留旧导读，目录未变时保留全书导读；`BOOK_PARSER_VERSION = 5`。已知边界：表格仍拍平、双栏段落顺序可能不等于阅读顺序。
+- **解析器 v6（2026-12-09）**：`itemsToRows → rowsToBlocks → blocksToMarkdown` 保留标题层级与页眉页脚过滤，左边距取多数正文行起点，编号或字母列表先合并局部缩进续行；高置信度顶部 Figure 渲染为书籍资产并在阅读器内嵌显示，低置信度版式保留原文字层。重解析拒绝目录变化，原样保留旁读、标注、导读、封面与笔记关联；`BOOK_PARSER_VERSION = 6`。已知边界：表格仍拍平、双栏段落顺序可能不等于阅读顺序，跨页列表接续仍待覆盖。
 - **新用户内置书（2026-11-16）**：仓库 `resources/default-books/` 保存《DeepSeek SuperAgent》与《Intercom on Jobs-to-be-Done》的独立分发快照，仅含原件、`book.json` 与解析章节，不含全书导读、章节导读、AI 对话或个人标注。仅在首次配置向导完成时复制到所选学习库；同名目录跳过且失败可重试，后续换库、应用升级或用户删书均不补发。打包通过 `extraResources` 携带，现有学习库不会被清理或改写。
 - **PDF 原封面（2026-11-24）**：完整渲染 PDF 首页为 `cover.png`，兼容纯图片、文字与矢量封面；新导入自动生成，旧书在书籍/笔记列表加载时回填，失败仅降级无封面。书籍列显示原封面缩略图，书籍笔记优先复用原封面。
 - **章节笔记聚合（2026-11-02）**：新笔记写入 `NoteMeta.chapter`，旧笔记按标题兼容推导；同书在笔记墙、笔记列与对照挑选器按书聚合，章节下拉可定位每章正文笔记与旁注原始文件。
@@ -126,7 +126,7 @@
 - current：`specs/2026-10-27-books-reading-polish-design.md`（设计 + 实现记录；§6 记了三处实现期修正）
 - current：`specs/2026-10-31-reading-annotation-polish-design.md`（含最后章节/滚动位置记忆、段间距、备注锚点与垃圾桶删除入口）
 - current：`specs/2026-11-23-book-pdf-cover-design.md` + `plans/2026-11-23-book-pdf-cover.md`（PDF 首页渲染、旧书回填与书籍列/笔记复用）
-- planned：`specs/2026-12-08-book-inline-figures-safe-reparse-design.md` + `plans/2026-12-08-book-inline-figures-safe-reparse.md`（高置信度正文图片、段落修复与保留笔记/旁文件的受控迁移）
+- current：`specs/2026-12-08-book-inline-figures-safe-reparse-design.md` + `plans/2026-12-08-book-inline-figures-safe-reparse.md`（高置信度正文图片、段落修复与保留笔记/旁文件的受控迁移）
 - historical：`specs/2026-10-27-books-source-design.md` + `plans/2026-10-27-books-source.md`（设计与实施记录；当前事实以代码和 AGENTS.md 为准）
 - 验证：书籍单测 96/96 通过（10 个 `tests/book*.test.ts`，2026-10-28 复核实跑）；E2E 3 用例（books + books-import spec，source-map 已登记 books group，实现者报告通过）；`tsc --noEmit` 双 tsconfig 通过
 - **历史链**：10-27 books-source → 10-27 books-reading-polish → 12-08 book-inline-figures-safe-reparse

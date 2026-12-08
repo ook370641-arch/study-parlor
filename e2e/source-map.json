@@ -287,6 +287,7 @@
       "sources": [
         "src/components/CopyFullTextButton.tsx",
         "electron/lib/book-parse.ts",
+        "electron/lib/book-figures.ts",
         "electron/lib/books.ts",
     "electron/lib/book-cover.ts",
         "electron/lib/book-guide.ts",

@@ -24,7 +24,7 @@ interface PdfjsModule {
   getDocument(src: Record<string, unknown>): { promise: Promise<PdfjsDocument> }
 }
 
-function dependencyDir(packageName: string): string {
+export function dependencyDir(packageName: string): string {
   try {
     const app = (electron as unknown as { app?: { getAppPath?: () => string } }).app
     const base = typeof app?.getAppPath === 'function' ? app.getAppPath() : ''
@@ -36,7 +36,7 @@ function dependencyDir(packageName: string): string {
 }
 
 let pdfjsPromise: Promise<PdfjsModule> | null = null
-function loadPdfjs(): Promise<PdfjsModule> {
+export function loadPdfjs(): Promise<PdfjsModule> {
   Object.assign(globalThis, {
     DOMMatrix: globalThis.DOMMatrix ?? DOMMatrix,
     ImageData: globalThis.ImageData ?? ImageData,
