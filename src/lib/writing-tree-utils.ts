@@ -1,5 +1,5 @@
-import { isNonMdExt } from '@shared/index'
-import type { WritingTreeNode, WritingRoot, WritingErrorCode, WritingPreviewKind, NonMdKind } from '@shared/index'
+import { isImageExt, isNonMdExt } from '@shared/index'
+import type { WritingTreeNode, WritingRoot, WritingErrorCode, WritingPreviewKind } from '@shared/index'
 
 const DATE_PREFIX_RE = /^(\d{1,2})\.(\d{1,2})(?=[.\s])/
 
@@ -127,7 +127,8 @@ export function normalizeWritingFileRename(name: string, currentExt: string): st
 export function writingPreviewKindOf(filePath: string): WritingPreviewKind {
   const dot = filePath.lastIndexOf('.')
   const ext = dot === -1 ? '' : filePath.slice(dot + 1).toLowerCase()
-  return isNonMdExt(ext) ? (ext as NonMdKind) : 'md'
+  if (isNonMdExt(ext) || isImageExt(ext)) return ext
+  return 'md'
 }
 
 /** 日记分组新建预填：仅 writing 根级「日记」分组直接子级，返回当天 M.D；已存在同名文件返回空串。 */

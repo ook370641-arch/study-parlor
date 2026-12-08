@@ -537,15 +537,20 @@ export type WritingErrorCode = 'WRITING_IO_ERROR' | 'WRITING_PATH_FORBIDDEN' | '
 // html 为原文透传（渲染侧 iframe srcdoc），不经文本提取器
 export const NON_MD_EXTENSIONS = ['xlsx', 'pdf', 'docx', 'html'] as const
 export type NonMdKind = (typeof NON_MD_EXTENSIONS)[number]
-export type WritingPreviewKind = 'md' | NonMdKind
+export const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png'] as const
+export type ImageKind = (typeof IMAGE_EXTENSIONS)[number]
+export type WritingPreviewKind = 'md' | NonMdKind | ImageKind
 export type WritingPreviewResult = {
-  kind: NonMdKind
+  kind: Exclude<WritingPreviewKind, 'md'>
   title: string
   content: string
   truncated: boolean
 }
 export function isNonMdExt(ext: string): ext is NonMdKind {
   return (NON_MD_EXTENSIONS as readonly string[]).includes(ext.toLowerCase())
+}
+export function isImageExt(ext: string): ext is ImageKind {
+  return (IMAGE_EXTENSIONS as readonly string[]).includes(ext.toLowerCase())
 }
 
 export type WritingResult<T> = { ok: true; value: T } | { ok: false; code: WritingErrorCode; message: string }

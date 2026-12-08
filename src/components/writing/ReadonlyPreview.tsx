@@ -6,7 +6,7 @@ import { MarkdownContent } from '@/components/md/MarkdownContent'
 type PreviewFile = {
   path: string
   body: string
-  kind: 'xlsx' | 'pdf' | 'docx'
+  kind: 'xlsx' | 'pdf' | 'docx' | 'jpg' | 'jpeg' | 'png'
   truncated?: boolean
   previewError?: string
 }
@@ -15,6 +15,9 @@ const KIND_LABEL: Record<PreviewFile['kind'], string> = {
   xlsx: 'XLSX',
   pdf: 'PDF',
   docx: 'DOCX',
+  jpg: 'JPG',
+  jpeg: 'JPEG',
+  png: 'PNG',
 }
 
 // 取路径最后一段作为显示名（兼容 / 与 \）
@@ -42,6 +45,7 @@ export function ReadonlyPreview({ file }: { file: PreviewFile }) {
   }
 
   const isPdfNoText = file.previewError === 'PDF_NO_TEXT'
+  const isImage = file.kind === 'jpg' || file.kind === 'jpeg' || file.kind === 'png'
 
   return (
     <div data-testid="writing-readonly-preview" className="flex flex-col h-full min-h-0">
@@ -71,7 +75,9 @@ export function ReadonlyPreview({ file }: { file: PreviewFile }) {
       {/* 内容区：预览 markdown；出错时只展示错误文案 */}
       <div
         data-testid="writing-preview-content"
-        className="flex-1 min-h-0 overflow-y-auto px-8 py-6"
+        className={isImage
+          ? 'flex-1 min-h-0 overflow-auto p-4 flex items-center justify-center'
+          : 'flex-1 min-h-0 overflow-y-auto px-8 py-6'}
         style={{
           fontSize: 'var(--writing-body-size)',
           fontWeight: 'var(--writing-body-weight)',
@@ -95,6 +101,13 @@ export function ReadonlyPreview({ file }: { file: PreviewFile }) {
               {opening ? '打开中…' : '用系统程序打开'}
             </button>
           </div>
+        ) : isImage ? (
+          <img
+            data-testid="writing-image-preview"
+            src={file.body}
+            alt={basename(file.path)}
+            className="max-w-full max-h-full object-contain"
+          />
         ) : (
           <>
             <MarkdownContent children={file.body} />

@@ -5,7 +5,7 @@ import type { AppConfig } from '../env'
 import type { WritingErrorCode, WritingRoot, WritingTreeNode } from '../../src/types'
 import { isNonMdExt } from '../../src/types'
 import * as tree from '../lib/writing-tree'
-import { ensureRoots, isNonMdPath } from '../lib/writing-tree'
+import { ensureRoots } from '../lib/writing-tree'
 import { updateEntry, removeEntry, migrateEntry, migratePrefix, diffStale, loadCatalog, collectGroupDirs, groupSignature, updateGroupSummary, removeGroupSummary } from '../lib/writing-catalog'
 import { generateWritingSummary, generateGroupSummary, generateWritingCoverCandidates } from '../lib/llm-tasks'
 import { previewFile } from '../lib/file-preview'
@@ -39,7 +39,8 @@ function collectNonMdFiles(nodes: WritingTreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
     if (n.kind === 'file') {
-      if (isNonMdPath(n.path)) out.push(n.path)
+      // 图片只读预览，不生成「可由 read_local 读取」的助手资料 stub。
+      if (isNonMdExt(path.extname(n.path).slice(1))) out.push(n.path)
     } else {
       out.push(...collectNonMdFiles(n.children ?? []))
     }

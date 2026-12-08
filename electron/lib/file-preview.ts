@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs'
 import mammoth from 'mammoth'
 import TurndownService from 'turndown'
 import { app } from 'electron'
-import { isNonMdExt, type NonMdKind } from '../../src/types'
+import { isImageExt, isNonMdExt, type NonMdKind, type WritingPreviewKind } from '../../src/types'
 import { assertInsideRoots } from './writing-tree'
 
 // ── 预览上限（防超大文件拖垮渲染与助手上下文）──
@@ -16,8 +16,10 @@ export const DOCX_MAX_CHARS = 50_000
 export const PDF_MAX_PAGES = 30
 /** html 原文透传上限：防内嵌 base64 大图的报告拖垮 IPC/渲染 */
 export const HTML_MAX_BYTES = 5 * 1024 * 1024
+/** 图片 base64 会经 IPC 产生额外副本，超限交给系统图片查看器。 */
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
-export type PreviewOutcome = { kind: NonMdKind; title: string; content: string; truncated: boolean }
+export type PreviewOutcome = { kind: Exclude<WritingPreviewKind, 'md'>; title: string; content: string; truncated: boolean }
 
 type PreviewErrorCode = 'PREVIEW_PARSE_ERROR' | 'PDF_NO_TEXT'
 export function previewError(code: PreviewErrorCode, message: string): Error & { code: PreviewErrorCode } {
@@ -38,9 +40,22 @@ export async function previewFile(
 ): Promise<PreviewOutcome> {
   const abs = assertInsideRoots(lib, rel)
   if (!fs.existsSync(abs)) throw previewError('PREVIEW_PARSE_ERROR', `文件不存在: ${rel}`)
+  const title = path.basename(rel)
+  const ext = path.extname(abs).slice(1).toLowerCase()
+  if (isImageExt(ext)) {
+    if (fs.statSync(abs).size > IMAGE_MAX_BYTES) {
+      throw previewError('PREVIEW_PARSE_ERROR', `图片过大（>${Math.round(IMAGE_MAX_BYTES / 1024 / 1024)}MB），请用系统程序打开: ${rel}`)
+    }
+    const mime = ext === 'png' ? 'image/png' : 'image/jpeg'
+    return {
+      kind: ext,
+      title,
+      content: `data:${mime};base64,${(await fs.promises.readFile(abs)).toString('base64')}`,
+      truncated: false,
+    }
+  }
   const kind = nonMdKindOf(abs)
   if (!kind) throw previewError('PREVIEW_PARSE_ERROR', `不支持的预览类型: ${rel}`)
-  const title = path.basename(rel)
   // html 原文透传（渲染侧 iframe srcdoc 直接渲染），不经文本提取器
   if (kind === 'html') {
     if (fs.statSync(abs).size > HTML_MAX_BYTES) {

@@ -154,6 +154,12 @@ describe('writingPreviewKindOf', () => {
     expect(writingPreviewKindOf('repository/A.HTML')).toBe('html')
     expect(writingPreviewKindOf('writing/a.md')).toBe('md')
   })
+
+  it('JPG/JPEG/PNG 扩展名返回图片类型（含大写）', () => {
+    expect(writingPreviewKindOf('repository/a.jpg')).toBe('jpg')
+    expect(writingPreviewKindOf('repository/b.JPEG')).toBe('jpeg')
+    expect(writingPreviewKindOf('repository/c.png')).toBe('png')
+  })
 })
 
 describe('sortNodesByOrder 全日历目录', () => {

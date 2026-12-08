@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import matter from 'gray-matter'
-import { isNonMdExt } from '../../src/types'
+import { isImageExt, isNonMdExt } from '../../src/types'
 import type { WritingRoot, WritingTreeNode } from '@shared/index'
 import { loadCatalog, saveCatalog } from './writing-catalog'
 
@@ -109,14 +109,15 @@ export function ensureRoots(lib: string): void {
   }
 }
 
-/** 是否为写作树中可预览的非 md 文件（xlsx/pdf/docx）。 */
+/** 是否为写作树中只读预览的非 md 文件（含仓库图片）。 */
 export function isNonMdPath(rel: string): boolean {
-  return isNonMdExt(path.extname(rel).slice(1))
+  const ext = path.extname(rel).slice(1)
+  return isNonMdExt(ext) || isImageExt(ext)
 }
 
 // ── scan ─────────────────────────────────────────────────────
 
-function scanDir(absoluteDir: string, lib: string): WritingTreeNode[] {
+function scanDir(absoluteDir: string, lib: string, includeImages: boolean): WritingTreeNode[] {
   if (!fs.existsSync(absoluteDir)) return []
 
   const entries = fs.readdirSync(absoluteDir, { withFileTypes: true })
@@ -125,14 +126,18 @@ function scanDir(absoluteDir: string, lib: string): WritingTreeNode[] {
   for (const entry of entries) {
     if (isHidden(entry.name)) continue
     if (entry.isDirectory()) {
-      const children = scanDir(path.join(absoluteDir, entry.name), lib)
+      const children = scanDir(path.join(absoluteDir, entry.name), lib, includeImages)
       result.push({
         name: entry.name,
         path: toRel(lib, path.join(absoluteDir, entry.name)),
         kind: 'dir',
         children,
       })
-    } else if (entry.isFile() && (entry.name.toLowerCase().endsWith('.md') || isNonMdExt(path.extname(entry.name).slice(1)))) {
+    } else if (entry.isFile() && (
+      entry.name.toLowerCase().endsWith('.md')
+      || isNonMdExt(path.extname(entry.name).slice(1))
+      || (includeImages && isImageExt(path.extname(entry.name).slice(1)))
+    )) {
       const relPath = toRel(lib, path.join(absoluteDir, entry.name))
       result.push({ name: entry.name, path: relPath, kind: 'file' })
     }
@@ -151,7 +156,7 @@ function scanDir(absoluteDir: string, lib: string): WritingTreeNode[] {
 export function scanRoot(lib: string, root: WritingRoot): WritingTreeNode[] {
   const rootDir = path.join(lib, root)
   if (root === 'repository') stampMissingCreated(lib, rootDir)
-  return scanDir(rootDir, lib)
+  return scanDir(rootDir, lib, root === 'repository')
 }
 
 /**

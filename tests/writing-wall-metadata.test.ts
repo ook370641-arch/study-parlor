@@ -55,6 +55,22 @@ describe('attachWritingWallMetadata', () => {
     expect(pdf?.wordCount).toBeUndefined()
   })
 
+  it('仓库图片只附带修改时间，不进入 AI 摘要 diff', () => {
+    fs.mkdirSync(path.join(lib, 'repository', '参考'), { recursive: true })
+    const pngPath = path.join(lib, 'repository', '参考', 'a.png')
+    const jpgPath = path.join(lib, 'repository', '参考', 'b.jpg')
+    fs.writeFileSync(pngPath, Buffer.from([0x89, 0x50]))
+    fs.writeFileSync(jpgPath, Buffer.from([0xff, 0xd8]))
+    const readSpy = vi.spyOn(fs, 'readFileSync')
+
+    const nodes = attachWritingWallMetadata(lib, 'repository', scanRoot(lib, 'repository'))
+
+    expect(nodes[0].children).toHaveLength(2)
+    expect(nodes[0].children?.every(node => node.wordCount === undefined && typeof node.mtimeMs === 'number')).toBe(true)
+    expect(diffStale(lib, 'repository')).toEqual([])
+    expect(readSpy.mock.calls.filter(call => call[0] === pngPath || call[0] === jpgPath)).toEqual([])
+  })
+
   it('只把根目录 .covers 内的 SVG 暴露为安全 data URL', () => {
     const filePath = path.join(lib, 'writing', '研究', 'a.md')
     fs.mkdirSync(path.join(lib, 'writing', '.covers'), { recursive: true })

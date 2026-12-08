@@ -51,6 +51,17 @@ describe('scanRoot', () => {
     expect(tree[0].name).toBe('a.md')
   })
 
+  it('repository 扫描 JPG/JPEG/PNG 图片，其它根仍忽略图片', () => {
+    fs.mkdirSync(path.join(lib, 'repository/参考'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'repository/参考/a.jpg'), 'jpg')
+    fs.writeFileSync(path.join(lib, 'repository/参考/b.JPEG'), 'jpeg')
+    fs.writeFileSync(path.join(lib, 'repository/参考/c.png'), 'png')
+    fs.writeFileSync(path.join(lib, 'repository/参考/d.gif'), 'gif')
+
+    expect(scanRoot(lib, 'repository')[0].children?.map(n => n.name)).toEqual(['a.jpg', 'b.JPEG', 'c.png'])
+    expect(scanRoot(lib, 'writing')).toEqual([])
+  })
+
   it('隐藏 .assistant.md / .annotations.md / .guide.md 伴生文件', () => {
     fs.mkdirSync(path.join(lib, 'writing'), { recursive: true })
     fs.writeFileSync(path.join(lib, 'writing/doc.md'), '# doc')

@@ -29,6 +29,46 @@ describe('nonMdKindOf', () => {
     expect(nonMdKindOf('dir/a.docx')).toBe('docx')
     expect(nonMdKindOf('a.md')).toBeNull()
     expect(nonMdKindOf('a.txt')).toBeNull()
+    expect(nonMdKindOf('a.png')).toBeNull()
+  })
+})
+
+describe('previewFile: image', () => {
+  it('PNG 按原始字节生成 data URL', async () => {
+    fs.mkdirSync(path.join(lib, 'repository'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'repository', 'pixel.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+
+    const r = await previewFile(lib, 'repository/pixel.png')
+
+    expect(r).toEqual({
+      kind: 'png',
+      title: 'pixel.png',
+      content: 'data:image/png;base64,iVBORw==',
+      truncated: false,
+    })
+  })
+
+  it.each([
+    ['photo.jpg', 'jpg'],
+    ['photo.JPEG', 'jpeg'],
+  ])('%s 使用 JPEG MIME 并保留实际类型', async (name, kind) => {
+    fs.mkdirSync(path.join(lib, 'repository'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'repository', name), Buffer.from([0xff, 0xd8, 0xff]))
+
+    const r = await previewFile(lib, `repository/${name}`)
+
+    expect(r.kind).toBe(kind)
+    expect(r.content).toBe('data:image/jpeg;base64,/9j/')
+  })
+
+  it('超过 5MB 时拒绝读入并提示系统打开', async () => {
+    fs.mkdirSync(path.join(lib, 'repository'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'repository', 'large.png'), Buffer.alloc(5 * 1024 * 1024 + 1))
+
+    await expect(previewFile(lib, 'repository/large.png')).rejects.toMatchObject({
+      code: 'PREVIEW_PARSE_ERROR',
+      message: expect.stringContaining('请用系统程序打开'),
+    })
   })
 })
 

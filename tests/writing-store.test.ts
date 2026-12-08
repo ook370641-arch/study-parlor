@@ -6,6 +6,7 @@ vi.mock('@/lib/ipc', () => ({
     patchState: vi.fn(),
     writingScanTree: vi.fn(),
     writingRead: vi.fn(),
+    writingReadPreview: vi.fn(),
     writingWrite: vi.fn(),
     articleAssistantReadSession: vi.fn(),
   }
@@ -106,6 +107,22 @@ describe('writing store', () => {
 
       expect(useStore.getState().writingFile).toBeNull()
       expect(useStore.getState().writingError).toBe('文件不存在')
+    })
+
+    it('点击仓库图片后载入图片预览', async () => {
+      const content = 'data:image/png;base64,iVBORw=='
+      vi.mocked(ipc.writingReadPreview).mockResolvedValue({
+        ok: true,
+        value: { kind: 'png', title: 'pixel.png', content, truncated: false },
+      })
+
+      await useStore.getState().selectWritingFile('repository/pixel.png')
+
+      expect(useStore.getState().writingFile).toMatchObject({
+        path: 'repository/pixel.png', kind: 'png', body: content, dirty: false,
+      })
+      expect(ipc.writingReadPreview).toHaveBeenCalledWith({ path: 'repository/pixel.png' })
+      expect(ipc.writingRead).not.toHaveBeenCalled()
     })
   })
 
