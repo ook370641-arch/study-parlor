@@ -14,7 +14,7 @@ vi.mock('../electron/lib/book-figures', async importOriginal => {
   }
 })
 
-import { importPdfBook, reparseBook } from '../electron/lib/books'
+import { importPdfBook, reparseBook, withBookWriteLock } from '../electron/lib/books'
 
 let lib: string
 beforeEach(() => { lib = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-reparse-assets-')) })
@@ -49,5 +49,12 @@ describe('reparse assets rollback and locking', () => {
     const first = reparseBook(lib, dir)
     await expect(reparseBook(lib, dir)).rejects.toThrow(/REPARSE_IN_PROGRESS/)
     await first
+  })
+
+  it('封面和全书导读与重解析共用同一把按书写入锁', async () => {
+    const dir = (await importPdfBook(lib, path.join(process.cwd(), 'tests/fixtures/sample.pdf'))).dir
+    const write = withBookWriteLock(dir, () => new Promise<void>(resolve => setTimeout(resolve, 50)))
+    await expect(reparseBook(lib, dir)).rejects.toThrow(/REPARSE_IN_PROGRESS/)
+    await write
   })
 })

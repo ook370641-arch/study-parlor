@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as electron from 'electron'
 import { createCanvas, DOMMatrix, ImageData, Path2D } from '@napi-rs/canvas'
-import { readBookJson, writeBookJson, type BookJson } from './books'
+import { readBookJson, withBookWriteLock, writeBookJson, type BookJson } from './books'
 
 const COVER_WIDTH = 360
 const COVER_FILE = 'cover.png'
@@ -143,17 +143,19 @@ export function bookCoverDataUrl(dirAbs: string, cover: BookJson['cover']): stri
 
 /** 已有 PDF 书惰性补封面；任何失败都保留书籍本身。 */
 export async function ensureBookCover<T extends BookJson & { dir: string }>(book: T): Promise<T> {
-  if (book.cover) return book
-  const pdfPath = path.join(book.dir, book.sourceFile || 'source.pdf')
-  if (!fs.existsSync(pdfPath)) return book
-  try {
-    await renderPdfCover(pdfPath, path.join(book.dir, COVER_FILE))
-    const cover = { file: COVER_FILE, sourcePage: 1 }
-    const current = readBookJson(book.dir)
-    if (!current) return book
-    writeBookJson(book.dir, { ...current, cover })
-    return { ...book, cover }
-  } catch {
-    return book
-  }
+  return withBookWriteLock(book.dir, async () => {
+    if (book.cover) return book
+    const pdfPath = path.join(book.dir, book.sourceFile || 'source.pdf')
+    if (!fs.existsSync(pdfPath)) return book
+    try {
+      await renderPdfCover(pdfPath, path.join(book.dir, COVER_FILE))
+      const cover = { file: COVER_FILE, sourcePage: 1 }
+      const current = readBookJson(book.dir)
+      if (!current) return book
+      writeBookJson(book.dir, { ...current, cover })
+      return { ...book, cover }
+    } catch {
+      return book
+    }
+  })
 }

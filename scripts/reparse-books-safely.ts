@@ -13,7 +13,7 @@ if (apply) {
   if (process.platform === 'win32') {
     const processes = execFileSync('powershell', [
       '-NoProfile', '-Command',
-      "Get-CimInstance Win32_Process -Filter \"Name='electron.exe'\" | Select-Object -ExpandProperty CommandLine",
+      "Get-CimInstance Win32_Process -Filter \"Name='electron.exe' OR Name='学者夜话.exe'\" | Select-Object -ExpandProperty CommandLine",
     ], { encoding: 'utf8' })
     running = processes.includes('study-parlor')
   } else {

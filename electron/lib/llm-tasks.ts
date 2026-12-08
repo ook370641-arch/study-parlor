@@ -7,7 +7,7 @@ import { chatNonStream } from './kimi'
 import { topicDir } from './library-layout'
 import { parseFrontmatter } from './frontmatter'
 import { getSortedSessionDirs } from '../ipc/files'
-import { readBookJson, writeBookJson } from './books'
+import { readBookJson, withBookWriteLock, writeBookJson } from './books'
 import { extractXmlTag, extractXmlTags, extractJsonObject, extractJsonArray } from './extract-json'
 import { parseNoteCoverDesigns, renderNoteCoverSvg } from './note-covers'
 import { assertInsideRoots } from './writing-tree'
@@ -448,19 +448,21 @@ function isE2EBookMock(): boolean {
 }
 
 export async function generateBookOverview(cfg: AppConfig, bookDir: string): Promise<string> {
-  const json = readBookJson(bookDir)
-  if (!json) throw new Error(`book.json missing: ${bookDir}`)
-  if (json.bookGuide) return json.bookGuide.content
+  return withBookWriteLock(bookDir, async () => {
+    const json = readBookJson(bookDir)
+    if (!json) throw new Error(`book.json missing: ${bookDir}`)
+    if (json.bookGuide) return json.bookGuide.content
 
-  const content = isE2EBookMock()
-    ? '这是一本 E2E mock 全书导读。'
-    : (await chatNonStream(cfg, {
-        messages: [{ role: 'user', content: buildBookOverviewPrompt(json.title, json.toc.map((t) => t.title)) }],
-        temperature: 0.7,
-      })).trim()
+    const content = isE2EBookMock()
+      ? '这是一本 E2E mock 全书导读。'
+      : (await chatNonStream(cfg, {
+          messages: [{ role: 'user', content: buildBookOverviewPrompt(json.title, json.toc.map((t) => t.title)) }],
+          temperature: 0.7,
+        })).trim()
 
-  // 生成期间书籍可能已被删除：不要在已删除目录上重建 book.json
-  if (!fs.existsSync(bookDir)) throw new Error(`book deleted: ${bookDir}`)
-  writeBookJson(bookDir, { ...json, bookGuide: { content, generatedAt: new Date().toISOString() } })
-  return content
+    // 生成期间书籍可能已被删除：不要在已删除目录上重建 book.json
+    if (!fs.existsSync(bookDir)) throw new Error(`book deleted: ${bookDir}`)
+    writeBookJson(bookDir, { ...json, bookGuide: { content, generatedAt: new Date().toISOString() } })
+    return content
+  })
 }

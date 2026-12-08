@@ -564,15 +564,19 @@ export async function importMarkdownBook(lib: string, sourcePaths: string[]): Pr
  */
 const reparseLocks = new Set<string>()
 
-export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson & { dir: string }> {
+export async function withBookWriteLock<T>(dirAbs: string, task: () => Promise<T>): Promise<T> {
   const key = path.resolve(dirAbs)
   if (reparseLocks.has(key)) throw new Error(`REPARSE_IN_PROGRESS: ${key}`)
   reparseLocks.add(key)
   try {
-    return await reparseBookUnlocked(lib, dirAbs)
+    return await task()
   } finally {
     reparseLocks.delete(key)
   }
+}
+
+export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson & { dir: string }> {
+  return withBookWriteLock(dirAbs, () => reparseBookUnlocked(lib, dirAbs))
 }
 
 async function reparseBookUnlocked(lib: string, dirAbs: string): Promise<BookJson & { dir: string }> {
