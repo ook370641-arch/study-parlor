@@ -109,7 +109,7 @@ export function replaceFigureTextWithImage(
 ): string {
   const block = `\n\n${caption}\n\n`
   const blockIndex = markdown.indexOf(block)
-  const captionIndex = blockIndex >= 0 ? blockIndex + 2 : markdown.indexOf(caption)
+  const captionIndex = blockIndex >= 0 ? blockIndex + 2 : markdown.startsWith(`${caption}\n\n`) ? 0 : -1
   if (captionIndex < 0) throw new Error(`Figure caption not found in markdown: ${caption}`)
   let bodyIndex = markdown.indexOf(bodyStartText, captionIndex + caption.length)
   if (bodyIndex < 0) {

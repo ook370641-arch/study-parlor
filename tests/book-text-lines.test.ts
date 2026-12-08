@@ -295,6 +295,30 @@ describe('rowsToBlocks（行距 / 字号 / 缩进判段）', () => {
     ])
   })
 
+  it('列表后的普通缩进段落有较大段间距时不吞进列表', () => {
+    const blocks = rowsToBlocks([
+      row('1. A complete list item.', 500, { x0: 147, width: 318, h: 10 }),
+      row('An ordinary new paragraph starts here.', 460, { x0: 162, width: 303, h: 10 }),
+      row('and it continues on the next line.', 448, { x0: 129, width: 359, h: 10 }),
+    ])
+    expect(blocks.map(block => block.text)).toEqual([
+      '1. A complete list item.',
+      'An ordinary new paragraph starts here. and it continues on the next line.',
+    ])
+  })
+
+  it('齐平续行在编号句未结束且下一行小写开始时也能合并', () => {
+    const blocks = rowsToBlocks([
+      row('1. determine the one key uncertainty', 500, { x0: 147, width: 318, h: 10 }),
+      row('that you would like resolved.', 488, { x0: 147, width: 318, h: 10 }),
+      row('2. ask whether there is another uncertainty.', 476, { x0: 147, width: 318, h: 10 }),
+    ])
+    expect(blocks.map(block => block.text)).toEqual([
+      '1. determine the one key uncertainty that you would like resolved.',
+      '2. ask whether there is another uncertainty.',
+    ])
+  })
+
   it('页码与页眉页脚被丢弃', () => {
     const blocks = rowsToBlocks(
       [

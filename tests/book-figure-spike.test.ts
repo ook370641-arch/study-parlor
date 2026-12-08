@@ -79,6 +79,16 @@ describe('book figure spike', () => {
     expect(result).not.toContain('AnodeAnode BidBid')
   })
 
+  it('前文引用图题但没有独立图题块时拒绝替换，避免误删正文', () => {
+    const markdown = 'See (Figure 2–1a) for the background.\n\nAnode’s bid and Positronics’ cost, there would be no remaining uncertainty.'
+    expect(() => replaceFigureTextWithImage(
+      markdown,
+      'Figure 2–1',
+      'Anode’s bid and Positronics’ cost, there would be no remaining uncertainty.',
+      '../assets/p29-figure-2-1.png',
+    )).toThrow(/caption not found/)
+  })
+
   it('裁剪后的 PNG 保留源图实际像素，不是只有宽高的透明图', async () => {
     const source = createCanvas(200, 100)
     const context = source.getContext('2d')

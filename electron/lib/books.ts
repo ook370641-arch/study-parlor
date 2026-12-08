@@ -256,7 +256,7 @@ export function stripDuplicateLeadingHeading(body: string, chapterTitle: string)
 function sameTitles(a: BookTocItem[], b: BookTocItem[]): boolean {
   return (
     a.length === b.length &&
-    a.every((t, i) => normalizeHeading(t.title) === normalizeHeading(b[i].title))
+    a.every((t, i) => t.title === b[i].title)
   )
 }
 
@@ -562,7 +562,20 @@ export async function importMarkdownBook(lib: string, sourcePaths: string[]): Pr
  *
  * 失败路径下原有 chapters/ 与 book.json 保持不变，错误原样抛出。
  */
+const reparseLocks = new Set<string>()
+
 export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson & { dir: string }> {
+  const key = path.resolve(dirAbs)
+  if (reparseLocks.has(key)) throw new Error(`REPARSE_IN_PROGRESS: ${key}`)
+  reparseLocks.add(key)
+  try {
+    return await reparseBookUnlocked(lib, dirAbs)
+  } finally {
+    reparseLocks.delete(key)
+  }
+}
+
+async function reparseBookUnlocked(lib: string, dirAbs: string): Promise<BookJson & { dir: string }> {
   assertInsideBooks(lib, dirAbs)
   if (path.dirname(path.resolve(dirAbs)) !== path.resolve(booksDirAbs(lib))) {
     throw new Error('reparseBook only accepts a direct child of books/')
@@ -587,21 +600,28 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
   const chaptersDir = path.join(dirAbs, 'chapters')
   const newChapters = path.join(tmpDir, 'chapters')
   const backupDir = path.join(dirAbs, `chapters.bak-${Date.now()}`)
+  const bookJsonPath = path.join(dirAbs, 'book.json')
+  const bookJsonBefore = fs.readFileSync(bookJsonPath, 'utf8')
+  const assetsDir = path.join(dirAbs, 'assets')
+  const assetsBackupDir = path.join(dirAbs, `assets.bak-${Date.now()}`)
   let backupMoved = false
+  let assetsBackupMoved = false
+  let assetsTouched = false
   let newChaptersInPlace = false
   let committed = false
 
   try {
+    const { hasToc, toc } = writeChaptersFromPages(tmpDir, pages, json.title, rawPages)
+    if (!sameTitles(json.toc, toc)) {
+      throw new Error(`TOC_CHANGED: ${json.title} 章节目录与旧版本不一致，已保留原书`)
+    }
     const figures = await extractBookFigures(pdfPath, pages)
     pages = figures.pages
-    const { hasToc, toc } = writeChaptersFromPages(tmpDir, pages, json.title, rawPages)
+    writeChaptersFromPages(tmpDir, pages, json.title, rawPages)
     for (const asset of figures.assets) {
       const assetPath = path.join(tmpDir, asset.file)
       fs.mkdirSync(path.dirname(assetPath), { recursive: true })
       fs.writeFileSync(assetPath, asset.data)
-    }
-    if (!sameTitles(json.toc, toc)) {
-      throw new Error(`TOC_CHANGED: ${json.title} 章节目录与旧版本不一致，已保留原书`)
     }
 
     if (fs.existsSync(chaptersDir)) {
@@ -625,7 +645,7 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
       if (!entry.isFile()) continue
       const from = path.join(entry.parentPath, entry.name)
       const relative = path.relative(backupDir, from)
-      if (json.toc.some(item => path.normalize(item.chapterFile) === relative)) continue
+      if (json.toc.some(item => path.relative('chapters', path.normalize(item.chapterFile)) === relative)) continue
       const to = path.join(chaptersDir, relative)
       if (!fs.existsSync(to)) {
         fs.mkdirSync(path.dirname(to), { recursive: true })
@@ -641,7 +661,25 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
     }
     writeBookJson(dirAbs, next)
     const stagingAssets = path.join(tmpDir, 'assets')
-    if (fs.existsSync(stagingAssets)) fs.cpSync(stagingAssets, path.join(dirAbs, 'assets'), { recursive: true })
+    if (fs.existsSync(stagingAssets)) {
+      assetsTouched = true
+      if (fs.existsSync(assetsDir)) {
+        fs.renameSync(assetsDir, assetsBackupDir)
+        assetsBackupMoved = true
+      }
+      fs.cpSync(stagingAssets, assetsDir, { recursive: true })
+      if (assetsBackupMoved) {
+        for (const entry of fs.readdirSync(assetsBackupDir, { recursive: true, withFileTypes: true })) {
+          if (!entry.isFile()) continue
+          const from = path.join(entry.parentPath, entry.name)
+          const to = path.join(assetsDir, path.relative(assetsBackupDir, from))
+          if (!fs.existsSync(to)) {
+            fs.mkdirSync(path.dirname(to), { recursive: true })
+            fs.copyFileSync(from, to)
+          }
+        }
+      }
+    }
     committed = true
 
     return { ...next, dir: dirAbs }
@@ -650,6 +688,9 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
     try {
       if (newChaptersInPlace) fs.rmSync(chaptersDir, { recursive: true, force: true })
       if (backupMoved) fs.renameSync(backupDir, chaptersDir)
+      if (assetsTouched) fs.rmSync(assetsDir, { recursive: true, force: true })
+      if (assetsBackupMoved) fs.renameSync(assetsBackupDir, assetsDir)
+      fs.writeFileSync(bookJsonPath, bookJsonBefore, 'utf8')
     } catch {
       /* 回滚失败不应掩盖原始错误；备份目录仍在磁盘上可人工恢复 */
     }
@@ -658,6 +699,7 @@ export async function reparseBook(lib: string, dirAbs: string): Promise<BookJson
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true })
       if (committed && backupMoved) fs.rmSync(backupDir, { recursive: true, force: true })
+      if (committed && assetsBackupMoved) fs.rmSync(assetsBackupDir, { recursive: true, force: true })
     } catch {
       /* 清理失败不阻塞结果 */
     }

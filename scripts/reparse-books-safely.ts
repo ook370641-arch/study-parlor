@@ -1,11 +1,31 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { reparseBook, scanBooks } from '../electron/lib/books'
 
 const [libraryPath, ...flags] = process.argv.slice(2)
 if (!libraryPath) throw new Error('Usage: reparse-books-safely <library-path> [--apply]')
 const apply = flags.includes('--apply')
+
+if (apply) {
+  let running = true
+  if (process.platform === 'win32') {
+    const processes = execFileSync('powershell', [
+      '-NoProfile', '-Command',
+      "Get-CimInstance Win32_Process -Filter \"Name='electron.exe'\" | Select-Object -ExpandProperty CommandLine",
+    ], { encoding: 'utf8' })
+    running = processes.includes('study-parlor')
+  } else {
+    try {
+      const response = await fetch('http://127.0.0.1:9222/json/list', { signal: AbortSignal.timeout(1500) })
+      running = response.ok && (await response.text()).includes('学者夜话')
+    } catch {
+      throw new Error('APP_CHECK_FAILED: 无法确认 Study Parlor 是否运行，已停止迁移')
+    }
+  }
+  if (running) throw new Error('APP_RUNNING: 请先关闭 Study Parlor，再执行书籍迁移')
+}
 
 function notesManifest(root: string) {
   const files: Record<string, { size: number; sha256: string }> = {}

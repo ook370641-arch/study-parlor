@@ -385,9 +385,14 @@ function mergeListContinuationRows(rows: TextRow[], bodyH: number): TextRow[] {
     let j = i + 1
     for (; j < rows.length; j++) {
       const next = rows[j]
+      const previous = rows[j - 1]
+      if (previous.y - next.y >= bodyH * 4) break
       if (LIST_MARKER.test(next.text)) break
       if (continuationLeft === null) {
-        if (next.x0 <= row.x0 + bodyH * 0.6) break
+        const flushLeft = Math.abs(next.x0 - row.x0) <= bodyH * 0.6
+        if (flushLeft) {
+          if (!LOWER_LETTER.test(next.text) && !HYPHEN_END.test(text)) break
+        } else if (next.x0 <= row.x0 + bodyH * 0.6) break
         continuationLeft = next.x0
       } else if (next.x0 < continuationLeft - bodyH * 0.6) {
         break

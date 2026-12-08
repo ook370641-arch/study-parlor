@@ -85,6 +85,17 @@ describe('reparseBook 成功路径', () => {
     expect(fs.readFileSync(path.join(dir, 'chapters', 'custom-user-file.txt'), 'utf8')).toBe('keep me')
     expect(fs.readFileSync(path.join(lib, 'notes', 'core-note.md'), 'utf8')).toBe('core asset')
   })
+
+  it('章节标题仅标点变化也视为目录变化，不破坏精确笔记关联', async () => {
+    const dir = (await importPdfBook(lib, fixture('sample.pdf'))).dir
+    const json = readBookJson(dir)!
+    json.toc[0].title = `${json.toc[0].title}!`
+    writeBookJson(dir, json)
+    const before = fs.readFileSync(path.join(dir, 'book.json'), 'utf8')
+
+    await expect(reparseBook(lib, dir)).rejects.toThrow(/TOC_CHANGED/)
+    expect(fs.readFileSync(path.join(dir, 'book.json'), 'utf8')).toBe(before)
+  })
 })
 
 describe('reparseBook 失败不破坏原数据', () => {
