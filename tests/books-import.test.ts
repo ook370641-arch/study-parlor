@@ -4,7 +4,7 @@ import type { PathLike } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import matter from 'gray-matter'
-import { __test__importFromPages, importMarkdownBook } from '../electron/lib/books'
+import { __test__importFromPages, importMarkdownBook, BOOK_PARSER_VERSION } from '../electron/lib/books'
 
 let lib: string
 beforeEach(() => {
@@ -22,6 +22,18 @@ Beta
 const pages = ['cover', TOC, '3\nAlpha body', 'alpha more', '5\nBeta body']
 
 describe('__test__importFromPages', () => {
+  it('把解析图片写入书目录 assets，并升级解析版本', async () => {
+    const src = path.join(lib, 'src-assets.pdf')
+    fs.writeFileSync(src, 'fake')
+    const data = Buffer.from('figure-png')
+    const book = await __test__importFromPages(lib, src, 'Assets', pages, undefined, [
+      { file: 'assets/p3-figure-1-1.png', data },
+    ])
+    expect(BOOK_PARSER_VERSION).toBe(6)
+    expect(book.parserVersion).toBe(6)
+    expect(fs.readFileSync(path.join(book.dir, 'assets/p3-figure-1-1.png'))).toEqual(data)
+  })
+
   it('切章写 md（frontmatter 含 title/chapter_index/page_range）并写 book.json', async () => {
     const src = path.join(lib, 'src.pdf')
     fs.writeFileSync(src, 'fake')

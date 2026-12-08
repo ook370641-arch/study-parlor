@@ -14,6 +14,7 @@ import { useImmersiveWidth } from '@/lib/use-immersive-width'
 import type { ArticleAnnotation, BriefingTheme } from '@shared/index'
 import { useTransientScrollbar } from '@/lib/use-transient-scrollbar'
 import { BookOriginalPageDialog } from './BookOriginalPageDialog'
+import { useBookChapterImages } from './use-book-chapter-images'
 
 /** 章节阅读器：只读 md 渲染 + 旁注 + 右侧导读/对照。
  *
@@ -37,6 +38,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const [originalOpen, setOriginalOpen] = useState(false)
   const isAcademic = theme !== 'newspaper'
+  const displayContent = useBookChapterImages(chapter)
 
   const { onScroll: onReaderScroll } = useScrollMemory({
     memKey: chapter?.path ?? null,
@@ -154,7 +156,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
               className={`book-chapter-reader prose max-w-none briefing-article-body ${isAcademic ? 'prose-invert' : ''} briefing-body-${theme}`}
             >
               <MarkdownRenderer
-                content={chapter.content}
+                content={displayContent}
                 fileName={`${chapter.meta.title}.md`}
                 briefingStyle={isAcademic ? 'academic' : 'newspaper'}
                 hideHeader

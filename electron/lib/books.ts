@@ -25,6 +25,7 @@ import {
   type ChapterSlice,
   type RawTextItem,
 } from './book-parse'
+import { extractBookFigures, type BookFigureAsset } from './book-figures'
 
 export const BOOKS_DIR = 'books'
 
@@ -34,9 +35,10 @@ export const BOOKS_DIR = 'books'
  * 3 = 再加行距/字号/缩进判段与标题层级（`##` / `###`）。
  * 4 = 左边距/栏宽估计只使用正文字号附近的行，避免脚注导致逐行拆段。
  * 5 = 支持跨页/无页码编号章节目录，并归一化标题校准页码偏移。
+ * 6 = 高置信度正文图片资产，以及标题/列表局部缩进下的连续段落。
  * 缺省视为 1，前端据此提示「可重新解析」。
  */
-export const BOOK_PARSER_VERSION = 5
+export const BOOK_PARSER_VERSION = 6
 
 export interface BookTocItem {
   title: string
@@ -275,7 +277,7 @@ function writeChaptersFromPages(
   title: string,
   /** 目录页解析用的原始视觉行（每页一个字符串）。缺省回退到 pages——
    *  pages 是段落化产物，会丢掉页码孤行，不能直接喂给 parseTocPage。 */
-  rawPages?: string[]
+  rawPages?: string[],
 ): { hasToc: boolean; toc: BookTocItem[] } {
   fs.mkdirSync(path.join(dir, 'chapters'), { recursive: true })
 
@@ -314,7 +316,8 @@ export async function __test__importFromPages(
   title: string,
   pages: string[],
   /** 目录页解析用的原始视觉行；缺省回退到 pages（测试常只给一份文本） */
-  rawPages?: string[]
+  rawPages?: string[],
+  assets: BookFigureAsset[] = [],
 ): Promise<BookJson & { dir: string }> {
   assertHasTextLayer(pages)
 
@@ -331,6 +334,11 @@ export async function __test__importFromPages(
 
     // 最终 rename 是目录级原子操作，外部永远看不到只写了一半的章节
     const { hasToc, toc } = writeChaptersFromPages(tmpDir, pages, title, rawPages)
+    for (const asset of assets) {
+      const assetPath = path.join(tmpDir, asset.file)
+      fs.mkdirSync(path.dirname(assetPath), { recursive: true })
+      fs.writeFileSync(assetPath, asset.data)
+    }
 
     const json: BookJson = {
       title,
@@ -489,7 +497,8 @@ export async function importPdfBook(lib: string, srcPdfPath: string): Promise<Bo
   } catch (err) {
     throw new BookImportError('PDF_READ_ERROR', err instanceof Error ? err.message : String(err))
   }
-  return __test__importFromPages(lib, srcPdfPath, title, pages, rawPages)
+  const figures = await extractBookFigures(srcPdfPath, pages)
+  return __test__importFromPages(lib, srcPdfPath, title, figures.pages, rawPages, figures.assets)
 }
 
 export async function importMarkdownBook(lib: string, sourcePaths: string[]): Promise<BookJson & { dir: string }> {
