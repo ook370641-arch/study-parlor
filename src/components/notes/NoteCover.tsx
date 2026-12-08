@@ -6,7 +6,8 @@ import { NOTE_COVER_COLOR, noteCoverImage } from '@/lib/note-cover'
 /** 笔记封面：anthropic 优先博客封面图，其余来源（或未命中）来源色渐变。墙/列/picker 共用。 */
 export function NoteCover({ entry, className, style }: { entry: NoteEntry; className?: string; style?: CSSProperties }) {
   const cache = useStore(s => s.anthropicBlogCache.articleMetaCache)
-  const img = noteCoverImage(entry, cache)
+  const articles = useStore(s => s.anthropicBlogCache.articles)
+  const img = noteCoverImage(entry, cache, articles)
   if (img) {
     return <img src={img} alt="" loading="lazy" decoding="async" className={className} style={{ objectFit: 'cover', ...style }} />
   }

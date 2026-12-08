@@ -45,10 +45,12 @@ describe('BlogFilterTabs', () => {
     expect(screen.queryByTestId('list-source-archived')).not.toBeInTheDocument()
   })
 
-  it('全部的类型下拉提供紧凑已归档入口', () => {
+  it('全部的类型下拉将已归档放在最后', () => {
     render(<BlogFilterTabs area="list" value={{ view: 'all', source: 'all' }} onChange={() => {}} />)
 
     expect(screen.getByTestId('list-source-archived')).toHaveTextContent('已归档')
     expect(screen.getByTestId('list-source-filter-row')).toHaveClass('flex', 'items-center')
+    const options = Array.from(screen.getByTestId('list-source-select').querySelectorAll('option'), option => option.getAttribute('value'))
+    expect(options).toEqual(['all', 'engineering', 'research', 'alignment', 'interpretability', 'product', 'archived'])
   })
 })

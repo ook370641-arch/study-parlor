@@ -169,6 +169,29 @@ describe('createNoteFile / scanNotes', () => {
     const note = scanNotes(lib).find(entry => entry.meta.url === url)
     expect(note?.sourceCoverUrl).toBeUndefined()
   })
+
+  it('博客列表已有原图时不使用正文配图代替封面', () => {
+    const url = 'https://www.anthropic.com/research/with-listed-cover'
+    const articleDir = path.join(lib, 'Anthropic博客', '2026-11')
+    const assetsDir = path.join(articleDir, '.assets')
+    fs.mkdirSync(assetsDir, { recursive: true })
+    const articlePath = path.join(articleDir, 'listed.md')
+    fs.writeFileSync(articlePath, '---\ntitle: Listed\n---\n![正文配图](./.assets/listed.png)\n', 'utf8')
+    fs.writeFileSync(path.join(assetsDir, 'listed.png'), 'local-image')
+    fs.writeFileSync(path.join(lib, 'Anthropic博客', '.collection.json'), JSON.stringify({
+      version: 1, entries: [], dismissed: [], history: [],
+      read: [{ sourceUrl: url, title: 'Listed', filePath: articlePath, readAt: '2026-12-08T00:00:00.000Z' }],
+    }), 'utf8')
+    fs.writeFileSync(path.join(lib, 'Anthropic博客', '.cache.json'), JSON.stringify({
+      articles: [{ url, title: 'Listed', summary: null, publishedAt: null, imageUrl: 'https://assets.claude.com/listed.jpg', section: 'research', isSaved: true }],
+      articleMetaCache: {},
+    }), 'utf8')
+    createNoteFile(lib, { title: 'Listed note', url, source: 'anthropic' })
+
+    const note = scanNotes(lib).find(entry => entry.meta.url === url)
+    expect(note).toBeDefined()
+    expect(note?.sourceCoverUrl).toBeUndefined()
+  })
 })
 
 describe('updateNoteMeta', () => {
