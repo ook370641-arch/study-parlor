@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { bookCoverDataUrl, ensureBookCover, renderPdfCover, renderPdfPage } from '../electron/lib/book-cover'
-import { readBookJson, writeBookJson, type BookJson } from '../electron/lib/books'
+import { readBookJson, withBookWriteLock, writeBookJson, type BookJson } from '../electron/lib/books'
 
 const fixture = path.resolve(__dirname, 'fixtures/sample.pdf')
 let dir: string
@@ -89,5 +89,19 @@ describe('PDF 原封面', () => {
 
     expect(result.cover).toBeUndefined()
     expect(readBookJson(dir)).toEqual(json)
+  })
+
+  it('其他元数据写入持锁时，封面补齐静默跳过且不阻断书籍列表', async () => {
+    const json: BookJson = {
+      title: 'Fixture', importedAt: new Date().toISOString(), sourceFile: 'source.pdf',
+      hasToc: false, toc: [{ title: 'Fixture', chapterFile: 'chapters/01.md', pageStart: 1, pageEnd: 1 }],
+    }
+    fs.copyFileSync(fixture, path.join(dir, 'source.pdf'))
+    writeBookJson(dir, json)
+    const book = { ...json, dir }
+    const write = withBookWriteLock(dir, () => new Promise<void>(resolve => setTimeout(resolve, 50)))
+
+    await expect(ensureBookCover(book)).resolves.toEqual(book)
+    await write
   })
 })

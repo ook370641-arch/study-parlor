@@ -143,8 +143,9 @@ export function bookCoverDataUrl(dirAbs: string, cover: BookJson['cover']): stri
 
 /** 已有 PDF 书惰性补封面；任何失败都保留书籍本身。 */
 export async function ensureBookCover<T extends BookJson & { dir: string }>(book: T): Promise<T> {
-  return withBookWriteLock(book.dir, async () => {
-    if (book.cover) return book
+  if (book.cover) return book
+  try {
+    return await withBookWriteLock(book.dir, async () => {
     const pdfPath = path.join(book.dir, book.sourceFile || 'source.pdf')
     if (!fs.existsSync(pdfPath)) return book
     try {
@@ -157,5 +158,9 @@ export async function ensureBookCover<T extends BookJson & { dir: string }>(book
     } catch {
       return book
     }
-  })
+    })
+  } catch {
+    // 锁竞争或封面补齐失败都只跳过封面，不阻断书籍和笔记列表。
+    return book
+  }
 }

@@ -15,7 +15,7 @@ if (apply) {
       '-NoProfile', '-Command',
       "Get-CimInstance Win32_Process -Filter \"Name='electron.exe' OR Name='学者夜话.exe'\" | Select-Object -ExpandProperty CommandLine",
     ], { encoding: 'utf8' })
-    running = processes.includes('study-parlor')
+    running = processes.includes('study-parlor') || /学者夜话\.exe/i.test(processes)
   } else {
     try {
       const response = await fetch('http://127.0.0.1:9222/json/list', { signal: AbortSignal.timeout(1500) })
