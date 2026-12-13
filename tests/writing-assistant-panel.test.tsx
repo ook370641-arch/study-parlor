@@ -5,6 +5,8 @@ const patchState = vi.fn()
 vi.mock('@/lib/ipc', () => ({
   ipc: {
     patchState: (...a: unknown[]) => patchState(...a),
+    writingRead: vi.fn(),
+    articleAssistantReadSession: vi.fn().mockResolvedValue(null),
     browserShow: vi.fn().mockResolvedValue({
       url: '', title: '', loading: false, canGoBack: false, canGoForward: false, error: null,
     }),
@@ -111,6 +113,32 @@ describe('WritingAssistantPanel', () => {
     fireEvent.click(screen.getByTestId('writing-assistant-close-btn'))
     act(() => { vi.advanceTimersByTime(250) })
     expect(useStore.getState().writingAssistantOpen).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('关闭动画期间点击写作文章也立即切主文，不再切对照', async () => {
+    vi.useFakeTimers()
+    useStore.setState({
+      writingPanelMode: 'companion',
+      writingFile: { path: 'writing/main.md', body: '# Main', kind: 'md', dirty: false, saving: 'idle' },
+      companionFile: null,
+      writingCompanionMap: {},
+    } as any)
+    vi.mocked(ipc.writingRead).mockResolvedValue({
+      ok: true,
+      value: { frontmatter: {}, body: '# Next' },
+    } as any)
+    render(<WritingAssistantPanel />)
+
+    fireEvent.click(screen.getByTestId('writing-assistant-close-btn'))
+    expect(useStore.getState().writingAssistantOpen).toBe(false)
+    await act(async () => { await useStore.getState().selectWritingFile('writing/next.md') })
+
+    expect(useStore.getState().writingFile?.path).toBe('writing/next.md')
+    expect(useStore.getState().companionFile).toBeNull()
+    expect(screen.getByTestId('writing-assistant-panel-content')).toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(250) })
+    expect(screen.queryByTestId('writing-assistant-panel-content')).not.toBeInTheDocument()
     vi.useRealTimers()
   })
 })

@@ -23,13 +23,14 @@ export function WritingAssistantPanel() {
   const requestClose = () => {
     if (closing) return
     setClosing(true)
-    closeTimer.current = window.setTimeout(() => setOpen(false), 200)
+    setOpen(false)
+    closeTimer.current = window.setTimeout(() => setClosing(false), 200)
   }
 
   return (
-    <div data-testid="writing-assistant-panel" className={`relative z-[5] flex h-full shrink-0 ${!open ? '' : (closing ? 'panel-depart' : 'panel-arise')}`}>
+    <div data-testid="writing-assistant-panel" className={`relative z-[5] flex h-full shrink-0 ${!open && !closing ? '' : (closing ? 'panel-depart' : 'panel-arise')}`}>
       <ArticleDivider
-        collapsed={!open}
+        collapsed={!open && !closing}
         onToggleCollapse={() => {
           if (open) {
             requestClose()
@@ -48,7 +49,7 @@ export function WritingAssistantPanel() {
         }}
         theme="academic"
       />
-      {open && (
+      {(open || closing) && (
         <div data-testid="writing-assistant-panel-content" className="h-full overflow-hidden" style={{ width }}>
           <div className="h-full flex flex-col min-w-0 border-l border-parchment/20 bg-[#1a1512]">
             <div className="h-9 flex items-center justify-between px-3 border-b border-parchment/10 shrink-0">
