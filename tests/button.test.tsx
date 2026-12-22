@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Button } from '@/components/Button'
 
+const gotoMock = vi.fn()
 vi.mock('@/store', () => ({
   useStore: (selector: (state: unknown) => unknown) => selector({
     profile: { name: '访客' },
-    goto: vi.fn(),
+    goto: gotoMock,
     patchProfile: vi.fn(),
     paintingDeleteEnabled: false,
   }),
@@ -33,11 +34,13 @@ describe('Button stationary pointer target', () => {
     expectStationaryHitArea(screen.getByRole('button'))
   })
 
-  it('cover buttons do not reintroduce translated hover/active overrides', () => {
+  it('点亮灯火按钮已激活并跳转到 Echo 工作台', () => {
     render(<Cover />)
     const lightButton = screen.getByTestId('cover-light-button')
     expectStationaryHitArea(lightButton)
-    expect(lightButton).toHaveAttribute('aria-disabled', 'true')
+    expect(lightButton).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(lightButton)
+    expect(gotoMock).toHaveBeenCalledWith('echo')
     expectStationaryHitArea(screen.getByTestId('cover-briefing-button'))
   })
 

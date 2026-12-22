@@ -1,0 +1,103 @@
+import type { EchoToolDescriptor } from '@shared/echo'
+
+type RawTool = Omit<EchoToolDescriptor, 'enabled'>
+
+const RAW_TOOLS: RawTool[] = [
+  {
+    name: 'get_transcript', label: '读取录音转写', risk: 'read',
+    description: '按需读取某段已转写录音的逐句原文（带时间戳）。支持按关键词定位片段或按秒数区间截取，避免整篇塞入上下文。回答录音事实前必须先读原文核对。',
+    parameters: {
+      type: 'object',
+      properties: {
+        recording_id: { type: 'string', description: '素材（录音）ID' },
+        query_hint: { type: 'string', description: '可选关键词，返回命中句及前后各2句' },
+        start_sec: { type: 'number', description: '可选起始秒' },
+        end_sec: { type: 'number', description: '可选结束秒' },
+        max_chars: { type: 'number', description: '返回字符上限，默认8000' },
+      },
+      required: ['recording_id'],
+    },
+  },
+  {
+    name: 'search_echo', label: '搜录音与事件', risk: 'read',
+    description: '搜索点亮灯火已入库的录音材料标题/概览与已生成的事件卡（只搜点亮灯火自己的目录）。开放式回忆先搜这个或学习库检索。',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' }, from_date: { type: 'string' }, to_date: { type: 'string' }, limit: { type: 'number' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'save_event_card', label: '保存事件整理卡', risk: 'write-own',
+    description: '把整理好的会议/日常话题卡、结论、待确认或灵感保存到点亮灯火专属目录 cards/。整理会议/事件卡时 quote_refs 至少给 1 条逐字原话引用，防止编造。',
+    parameters: {
+      type: 'object',
+      properties: {
+        recording_id: { type: 'string' },
+        title: { type: 'string' },
+        summary: { type: 'string' },
+        category: { type: 'string', enum: ['event', 'inspiration'] },
+        topics: { type: 'array', items: { type: 'object' } },
+        todos: { type: 'array', items: { type: 'object' } },
+        quote_refs: { type: 'array', items: { type: 'object' } },
+        ignoredSummary: { type: 'string', description: '一句话说明忽略了哪些闲聊噪音' },
+        draftMarkdown: { type: 'string', description: '可选：长文/灵感扩写草稿，会另存到 drafts/' },
+      },
+      required: ['title', 'summary', 'category'],
+    },
+  },
+  {
+    name: 'save_todos', label: '保存待办', risk: 'write-own',
+    description: '把讨论出的明确行动项保存到点亮灯火待办清单 todos.json，方便随时勾选完成。',
+    parameters: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: { type: 'object', properties: { text: { type: 'string' }, remind_at: { type: 'string' } }, required: ['text'] },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'search_parlor_context', label: '检索学习库', risk: 'read',
+    description: '跨夜航简报已有上下文检索（学习笔记与资料、苏格拉底报告、书籍笔记、写作草稿、Anthropic 博客）。只返回标题+摘要+命中片段+itemId；找到需要的条目后用 read_parlor_items 批量读正文。',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' }, domains: { type: 'array', items: { type: 'string' } }, limit: { type: 'number' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'read_parlor_items', label: '读学习库原文', risk: 'read',
+    description: '按 search_parlor_context 返回的 item_id 批量读取学习库笔记正文（一次最多 8 篇，别逐个往返调用）。只读，绝不修改原文件。',
+    parameters: {
+      type: 'object',
+      properties: { item_ids: { type: 'array', items: { type: 'string' } }, max_chars_per_item: { type: 'number' } },
+      required: ['item_ids'],
+    },
+  },
+  {
+    name: 'load_skill', label: '加载技能', risk: 'read',
+    description: '当任务匹配某个上下文技能或整理模板技能时，调用本工具按需读取该技能的完整 SKILL.md 操作说明（不要在未读技能规则时直接套用模板）。',
+    parameters: { type: 'object', properties: { skill_name: { type: 'string', description: '技能英文名（name 字段）' } }, required: ['skill_name'] },
+  },
+  {
+    name: 'web_search', label: '联网搜索', risk: 'read',
+    description: '用 Tavily 搜索外部最新信息（书讯、术语解释等）。录音原话和学习库能回答时优先用内部资料。',
+    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+]
+
+export const ECHO_TOOL_NAMES = RAW_TOOLS.map(t => t.name)
+
+export function getEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
+  return RAW_TOOLS.map(t => ({ ...t, enabled: !disabledTools.includes(t.name) }))
+}
+
+export function buildLlmToolDefs(disabledTools: string[] = []) {
+  return getEchoToolDescriptors(disabledTools)
+    .filter(t => t.enabled)
+    .map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.parameters } }))
+}

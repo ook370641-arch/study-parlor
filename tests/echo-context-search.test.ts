@@ -1,0 +1,52 @@
+import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import matter from 'gray-matter'
+import { searchParlorContext, readParlorItems } from '@electron/lib/echo/context-search'
+
+describe('夜航简报只读上下文检索', () => {
+  let lib: string
+  beforeEach(() => {
+    lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-ctx-'))
+    fs.mkdirSync(path.join(lib, 'notes'), { recursive: true })
+    fs.mkdirSync(path.join(lib, 'notes', '.trash'), { recursive: true })
+    fs.mkdirSync(path.join(lib, '苏格拉底对话', '知识杠杆', 's1'), { recursive: true })
+    fs.mkdirSync(path.join(lib, '点亮灯火', 'transcripts'), { recursive: true })
+    fs.writeFileSync(path.join(lib, 'notes', 'naval.md'), matter.stringify('本章讨论个人杠杆与财富。杠杆放大一次产出的价值。', { title: '纳瓦尔宝典 第3章', tags: ['阅读', '杠杆'] }))
+    fs.writeFileSync(path.join(lib, 'notes', 'cook.md'), '红烧肉的做法与火候，酱油少许。')
+    fs.writeFileSync(path.join(lib, 'notes', '.trash', 'deleted.md'), '纳瓦尔宝典 已删除的笔记 个人杠杆')
+    fs.writeFileSync(path.join(lib, '苏格拉底对话', '知识杠杆', 's1', '学习报告.md'), matter.stringify('讨论知识杠杆与时间的资产属性。', { title: '知识杠杆', progress_summary: '理解了个人杠杆与时间资产的关系', tags: ['个人杠杆'] }))
+    // 回声干扰源：点亮灯火自己的转写文件
+    fs.writeFileSync(path.join(lib, '点亮灯火', 'transcripts', 'decoy.md'), '纳瓦尔宝典 个人杠杆（这是刚转写的录音，不该当旧笔记搜出来）')
+  })
+  afterEach(() => { fs.rmSync(lib, { recursive: true, force: true }) })
+
+  it('按关键词命中标题/标签/摘要并返回片段与相对路径', () => {
+    const res = searchParlorContext(lib, '纳瓦尔宝典 个人杠杆')
+    expect(res.length).toBeGreaterThan(0)
+    expect(res[0].title).toContain('纳瓦尔宝典')
+    expect(res[0].relativePath.replace(/\\/g, '/')).toContain('notes/naval.md')
+    expect(res[0].snippet.length).toBeGreaterThan(0)
+  })
+
+  it('绝不返回点亮灯火目录或隐藏 .trash 里的文件', () => {
+    const res = searchParlorContext(lib, '纳瓦尔宝典')
+    for (const item of res) {
+      expect(item.relativePath).not.toContain('点亮灯火')
+      expect(item.relativePath).not.toContain('.trash')
+    }
+  })
+
+  it('尊重上下文域开关：被禁用的域不返回结果', () => {
+    const res = searchParlorContext(lib, '个人杠杆', { disabledDomains: ['notes'] })
+    expect(res.every(r => r.domain !== 'notes')).toBe(true)
+  })
+
+  it('批量读取条目原文并拒绝路径穿越', () => {
+    const items = readParlorItems(lib, ['notes/naval.md'])
+    expect(items[0].content).toContain('杠杆放大一次产出')
+    expect(() => readParlorItems(lib, ['点亮灯火/transcripts/decoy.md'])).toThrow()
+    expect(() => readParlorItems(lib, ['notes/../../package.json'])).toThrow()
+  })
+})

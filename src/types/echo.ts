@@ -1,0 +1,228 @@
+export type EchoToolCall = { id: string; name: string; arguments: string }
+
+export type AgentMessage =
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string; tool_calls?: EchoToolCall[] }
+  | { role: 'tool'; tool_call_id: string; name: string; content: string }
+
+export type MaterialStatus = 'queued' | 'transcoding' | 'transcribing' | 'summarizing' | 'ready' | 'failed' | 'canceled'
+
+export type RecordingMaterial = {
+  id: string
+  title: string
+  fileName: string
+  format: string
+  sizeBytes: number
+  durationSec: number
+  sourceType: 'drop' | 'pick' | 'mic' | 'fixture' | 'text'
+  status: MaterialStatus
+  progressText?: string
+  errorMessage?: string
+  provider: string
+  model: string
+  summary?: string
+  tags: string[]
+  linkedSessionId?: string
+  cardIds: string[]
+  createdAt: string
+}
+
+export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
+
+export type TranscriptData = {
+  recordingId: string
+  title: string
+  audioPath?: string
+  sourceType: RecordingMaterial['sourceType']
+  provider: string
+  model: string
+  durationSec: number
+  createdAt: string
+  estimatedTimestamps?: boolean
+  rawText?: string
+  segments: TranscriptSegment[]
+}
+
+export type ToolTraceItem = {
+  callId: string
+  name: string
+  label: string
+  risk: 'read' | 'write-own'
+  phase: 'running' | 'done' | 'error' | 'stopped'
+  args: Record<string, unknown>
+  startedAt: number
+  durationMs?: number
+  humanSummary?: string
+  modelText?: string
+  error?: string
+}
+
+export type TraceBlock =
+  | { kind: 'reasoning'; text: string }
+  | { kind: 'assistant_text'; text: string }
+  | { kind: 'tool_group'; id: string; items: ToolTraceItem[] }
+
+export type EchoTurn = {
+  id: string
+  userMessage: string
+  startedAt: number
+  durationMs?: number
+  status: 'running' | 'done' | 'stopped' | 'error'
+  errorMessage?: string
+  blocks: TraceBlock[]
+}
+
+export type EchoSessionMeta = { id: string; title: string; isMain?: boolean; recordingId?: string; createdAt: string; updatedAt: string }
+
+export type EchoSession = EchoSessionMeta & {
+  history: AgentMessage[]
+  turns: EchoTurn[]
+  materialIds?: string[]
+}
+
+export type EchoTopic = { title: string; conclusions?: string[]; pending?: string[]; insights?: string[] }
+
+export type EchoEventCard = {
+  id: string
+  recordingId?: string
+  title: string
+  summary: string
+  category: 'event' | 'inspiration'
+  createdAt: string
+  topics?: EchoTopic[]
+  todos?: { text: string; owner?: string; due?: string }[]
+  quoteRefs?: { startSec?: number; quote: string }[]
+  ignoredSummary?: string
+  draftMarkdown?: string
+}
+
+export type EchoTodo = { id: string; text: string; done: boolean; remind_at?: string; source_recording_id?: string; created_at: string }
+
+export type EchoSkillMeta = {
+  name: string
+  title: string
+  description: string
+  type: 'context' | 'task'
+  tools: string[]
+  enabled: boolean
+  overridden: boolean
+  callCount: number
+  content: string
+}
+
+export type EchoDomainKey = 'notes' | 'study' | 'books' | 'writing' | 'anthropic'
+
+export const ECHO_DOMAIN_OPTIONS: { key: EchoDomainKey; label: string; sublabel: string; dirs: string[] }[] = [
+  { key: 'notes', label: '学习笔记与主题资料', sublabel: 'notes / repository 目录', dirs: ['notes', 'repository'] },
+  { key: 'study', label: '苏格拉底学习报告', sublabel: '含现成 progress_summary 摘要', dirs: ['苏格拉底对话'] },
+  { key: 'books', label: '书籍导读与章节笔记', sublabel: 'books 目录', dirs: ['books'] },
+  { key: 'writing', label: '写作草稿', sublabel: 'writing 目录', dirs: ['writing'] },
+  { key: 'anthropic', label: 'Anthropic 博客', sublabel: '已缓存技术文章', dirs: ['Anthropic博客'] },
+]
+
+export type EchoSettings = {
+  followGlobalModel: boolean
+  llmConfigId?: string | null
+  model?: string | null
+  asrProvider: 'openai-compatible' | 'volcengine'
+  asrBaseUrl: string
+  asrModel: string
+  disabledTools: string[]
+  disabledDomains: string[]
+  disabledSkills: string[]
+  autoOrganizeOnReady: boolean
+}
+
+export type EchoAsrPublicSettings = {
+  provider: 'openai-compatible' | 'volcengine'
+  baseUrl: string
+  model: string
+  configured: boolean
+}
+
+export type EchoWorkspaceInfo = {
+  rootPath: string
+  counts: { materials: number; transcripts: number; cards: number }
+  sizeBytes: number
+}
+
+export type EchoPromptLayerView = {
+  key: 'base' | 'profile' | 'skillIndex' | 'safety'
+  title: string
+  content: string
+  editable: boolean
+  locked: boolean
+  sourceLabel: string
+}
+
+export type EchoPromptBundle = { layers: EchoPromptLayerView[]; fullSystem: string }
+
+export type EchoToolDescriptor = {
+  name: string
+  label: string
+  description: string
+  risk: 'read' | 'write-own'
+  parameters: Record<string, unknown>
+  enabled: boolean
+}
+
+export type EchoStreamPayload =
+  | { type: 'turn_start'; sessionId: string; turnId: string }
+  | { type: 'turn_update'; sessionId: string; turn: EchoTurn }
+  | { type: 'turn_done'; sessionId: string; turnId: string; session: EchoSession }
+  | { type: 'turn_error'; sessionId: string; turnId: string; error: string }
+
+export type EchoHealthItem = { key: string; label: string; ok: boolean; detail: string }
+
+export type EchoContextSearchItem = {
+  itemId: string
+  domain: EchoDomainKey
+  relativePath: string
+  title: string
+  summary: string
+  snippet: string
+}
+
+export interface EchoIpcMethods {
+  echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
+  echoOpenFolder: () => Promise<void>
+  echoListMaterials: () => Promise<RecordingMaterial[]>
+  echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; canceled?: boolean }>
+  echoIngestPaths: (paths: string[]) => Promise<{ materialIds: string[] }>
+  echoIngestBytes: (data: number[], ext: string, title?: string) => Promise<{ materialIds: string[] }>
+  echoImportTranscriptText: (text: string, title?: string) => Promise<RecordingMaterial>
+  echoUseFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial>
+  echoCancelIngest: (materialId: string) => Promise<void>
+  echoRetryIngest: (materialId: string) => Promise<void>
+  echoGetTranscript: (materialId: string) => Promise<TranscriptData | null>
+  echoListCards: () => Promise<EchoEventCard[]>
+  echoListTodos: () => Promise<EchoTodo[]>
+  echoToggleTodo: (id: string, done: boolean) => Promise<EchoTodo[]>
+  echoListSessions: () => Promise<EchoSessionMeta[]>
+  echoGetSession: (id: string) => Promise<EchoSession | null>
+  echoCreateSession: (a?: { title?: string; recordingId?: string; materialId?: string }) => Promise<EchoSession>
+  echoRenameSession: (id: string, title: string) => Promise<void>
+  echoDeleteSession: (id: string) => Promise<void>
+  echoSendTurn: (a: { sessionId: string; text: string; materialId?: string }) => Promise<{ turnId: string }>
+  echoStopTurn: (a: { sessionId: string }) => Promise<void>
+  echoOnStream: (cb: (p: EchoStreamPayload) => void) => () => void
+  echoOnMaterials: (cb: (m: RecordingMaterial[]) => void) => () => void
+  echoSkillsList: () => Promise<EchoSkillMeta[]>
+  echoSkillsSave: (a: { name: string; content: string }) => Promise<EchoSkillMeta>
+  echoSkillsReset: (name: string) => Promise<EchoSkillMeta>
+  echoSkillsCreate: (a: { name: string; title: string; description: string; type: 'context' | 'task' }) => Promise<EchoSkillMeta>
+  echoSkillsToggle: (name: string, enabled: boolean) => Promise<EchoSkillMeta[]>
+  echoPromptGet: () => Promise<EchoPromptBundle>
+  echoPromptSaveBase: (content: string) => Promise<EchoPromptBundle>
+  echoPromptResetBase: () => Promise<EchoPromptBundle>
+  echoPromptPreview: (sessionId?: string) => Promise<{ systemPrompt: string; messages: AgentMessage[]; estimatedTokens: number }>
+  echoToolsList: () => Promise<EchoToolDescriptor[]>
+  echoSettingsGet: () => Promise<EchoSettings>
+  echoSettingsSave: (partial: Partial<EchoSettings>) => Promise<EchoSettings>
+  echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
+  echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
+  echoAsrSettingsSave: (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; apiKey?: string }) => Promise<EchoAsrPublicSettings>
+  echoAsrTest: () => Promise<{ ok: boolean; message: string }>
+  echoHealthCheck: () => Promise<EchoHealthItem[]>
+}
