@@ -11,6 +11,15 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - **测试**: Vitest
 - **打包**: electron-builder (Windows nsis)
 
+## 未来两周核心目标：点亮灯火计划
+
+**时间范围**：2026-12-22 至 2027-01-05。第一期已完成合并并推送远程；后续按「第二期对话页 → 第三期素材页 → 第四期配置页」逐页精修。
+
+- 实时总控：`docs/点亮灯火计划/项目总控.md`（任何点亮灯火任务开始前/结束必更新里程碑、WBS 与日志）。
+- 产品/界面基准：`docs/点亮灯火计划/初期版本PRD与设计稿.md`；真实参考原图在 `docs/点亮灯火计划/ref-screenshots/`，第一期实机验收截图在 `verification-screenshots/`。
+- 代码入口：封面「点亮灯火」→ `src/pages/Echo.tsx`（3 标签 `对话/素材/配置`），状态 `src/store/echo.ts`；主进程核心在 `electron/lib/echo/` 与 `electron/ipc/echo.ts`。
+- 核心红线：学习库内只写 `<学习库>/点亮灯火/`（绝不回写 `notes/` 等原目录；ASR Key 加密存 `~/.studyparlor/asr-key.enc`）；原生 `tool_calls`+`role:'tool'` loop（主进程值常量相对路径引入，禁裸 `@shared/echo` 值导入）；澄清工具 `ask_user_question` 走 `clarify.ts` 挂起恢复；摘要复用 `.catalog.json` 与 `load_skill` 渐进披露。
+
 ## Codex 默认开发隔离流程
 
 为保护用户正在主工作区通过 `npm run dev` 使用的应用，所有代码修改默认采用独立 branch + worktree。

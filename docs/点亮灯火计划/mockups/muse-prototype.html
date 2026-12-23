@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>点亮灯火 · Muse 风清爽版设计稿</title>
+<style>
+  :root {
+    --bg: #fbfaf8;
+    --side: #f4f2ee;
+    --surface: #f3f1ed;
+    --surface-hover: #ebe8e2;
+    --white: #ffffff;
+    --text: #242321;
+    --sub: #6f6b65;
+    --muted: #a19d96;
+    --line: rgba(36, 35, 33, 0.07);
+    --accent: #d96b4a;
+    --accent-soft: rgba(217, 107, 74, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.7; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+  .app { display: flex; width: 100vw; height: 100vh; }
+
+  /* Left rail */
+  .side { width: 236px; background: var(--side); padding: 24px 14px 18px; display: flex; flex-direction: column; flex-shrink: 0; }
+  .brand { font-size: 16px; font-weight: 600; letter-spacing: 1px; padding: 0 12px; margin-bottom: 26px; display: flex; align-items: center; gap: 8px; }
+  .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .nav { display: flex; flex-direction: column; gap: 2px; margin-bottom: 30px; }
+  .nav-item { padding: 8px 12px; border-radius: 9px; font-size: 13.5px; color: var(--sub); cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+  .nav-item:hover { background: rgba(0,0,0,0.03); color: var(--text); }
+  .nav-item.active { background: var(--surface-hover); color: var(--text); font-weight: 500; }
+  .group-title { font-size: 11.5px; color: var(--muted); padding: 0 12px; margin-bottom: 8px; }
+  .sess { padding: 7px 12px; border-radius: 8px; font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; margin-bottom: 2px; }
+  .sess.active { color: var(--text); font-weight: 500; background: rgba(255,255,255,0.65); }
+  .side-bottom { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 12px; display: flex; justify-content: space-between; align-items: center; }
+
+  /* Center layout */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .top { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; flex-shrink: 0; }
+  .top-btn { font-size: 12.5px; color: var(--muted); cursor: pointer; padding: 5px 8px; border-radius: 7px; background: transparent; border: none; }
+  .top-btn:hover { color: var(--text); background: var(--surface); }
+  .top-right { display: flex; gap: 6px; align-items: center; }
+
+  /* Muse IM-style centered identity */
+  .identity { text-align: center; padding: 4px 0 8px; flex-shrink: 0; }
+  .buddy { width: 42px; height: 42px; margin: 0 auto 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f9dcc9, #ee9b78 65%, #d96b4a); position: relative; box-shadow: 0 3px 10px rgba(217,107,74,0.15); }
+  .buddy::before { content: ""; position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #3a231b; left: 13px; top: 17px; box-shadow: 12px 0 0 #3a231b; }
+  .buddy::after { content: ""; position: absolute; width: 10px; height: 5px; border-bottom: 1.6px solid #3a231b; border-radius: 0 0 10px 10px; left: 16px; top: 23px; }
+  .buddy-name { font-size: 14px; font-weight: 600; letter-spacing: .3px; }
+  .buddy-status { font-size: 12px; color: var(--muted); margin-top: 1px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .status-dot { width: 5px; height: 5px; border-radius: 50%; background: #8bb99c; }
+
+  /* Chat stream */
+  .stream-wrap { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .stream { width: 100%; max-width: 620px; margin: 0 auto; padding: 22px 0 10px; flex: 1; }
+  .user-bubble { margin-left: auto; width: fit-content; max-width: 78%; background: var(--surface); color: var(--text); padding: 11px 17px; border-radius: 20px; font-size: 14px; line-height: 1.65; margin-bottom: 30px; }
+  .assistant { color: var(--text); font-size: 15px; line-height: 1.8; letter-spacing: 0.1px; }
+  .assistant p { margin-bottom: 13px; }
+  .assistant strong { font-weight: 600; }
+  .sources { font-size: 12px; color: var(--muted); margin-top: 12px; margin-bottom: 24px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .sources span { cursor: pointer; }
+  .sources span:hover { color: var(--accent); }
+  .sources .u { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(0,0,0,0.16); }
+
+  /* Layer 1 & Layer 2 status */
+  .l1-row { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); margin: 4px 0 16px; cursor: pointer; user-select: none; width: fit-content; }
+  .l1-row:hover { color: var(--sub); }
+  .l1-caret { font-size: 11px; color: #c2beb7; }
+  .l2-steps { margin: 0 0 18px 4px; padding-left: 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .l2-item-title { font-size: 13px; color: var(--text); display: flex; align-items: center; gap: 7px; font-weight: 500; }
+  .l2-check { color: #7ca98c; font-size: 12px; }
+  .l2-item-desc { font-size: 12.5px; color: var(--sub); margin-top: 3px; line-height: 1.6; }
+  .l2-link { font-size: 12px; color: var(--muted); margin-top: 2px; cursor: pointer; width: fit-content; }
+  .l2-link:hover { color: var(--accent); }
+
+  .followup-card { background: var(--white); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); margin-top: 6px; max-width: 540px; }
+  .fc-label { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+  .fc-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .fc-sub { font-size: 12.5px; color: var(--sub); }
+
+  /* Composer */
+  .composer-zone { flex-shrink: 0; padding: 10px 0 24px; display: flex; flex-direction: column; align-items: center; }
+  .attach-note { font-size: 12px; color: var(--muted); margin-bottom: 9px; display: flex; align-items: center; gap: 10px; }
+  .attach-note b { font-weight: 400; color: var(--sub); }
+  .composer { width: 620px; background: var(--white); border: 1px solid rgba(36,35,33,0.09); border-radius: 24px; padding: 10px 12px 10px 20px; display: flex; align-items: center; gap: 12px; box-shadow: 0 4px 18px rgba(36,35,33,0.03); }
+  .composer input { flex: 1; border: none; outline: none; font-size: 14px; color: var(--text); background: transparent; }
+  .c-plus { font-size: 21px; color: var(--muted); font-weight: 300; cursor: pointer; line-height: 1; }
+  .c-send { width: 32px; height: 32px; border-radius: 50%; background: var(--text); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; cursor: pointer; }
+  .composer-hint { font-size: 11px; color: #b9b5ae; margin-top: 9px; }
+
+  /* Generic page header */
+  .page { flex: 1; padding: 10px 40px 32px; overflow: hidden; }
+  .page-inner { max-width: 1000px; margin: 0 auto; height: 100%; display: flex; flex-direction: column; }
+  .h-title { font-size: 24px; font-weight: 600; letter-spacing: 0.3px; margin-bottom: 6px; }
+  .h-sub { font-size: 13.5px; color: var(--muted); margin-bottom: 28px; }
+  .seg-row { display: flex; gap: 22px; font-size: 13px; color: var(--muted); margin-bottom: 22px; align-items: center; }
+  .seg-row span.on { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--text); padding-bottom: 6px; }
+  .seg-row span:not(.on) { padding-bottom: 6px; cursor: pointer; }
+  .spacer { margin-left: auto; }
+  .link-btn { font-size: 13px; color: var(--text); cursor: pointer; font-weight: 500; }
+  .primary-btn { background: var(--text); color: #fff; border-radius: 20px; padding: 8px 18px; font-size: 13px; cursor: pointer; border: none; }
+  .soft-btn { background: var(--surface); color: var(--sub); border-radius: 18px; padding: 6px 14px; font-size: 12.5px; cursor: pointer; border: none; }
+
+  /* Skills */
+  .skills-split { display: grid; grid-template-columns: 1fr 1.08fr; gap: 36px; flex: 1; min-height: 0; }
+  .s-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
+  .s-card { padding: 18px; border-radius: 14px; background: var(--white); border: 1px solid transparent; cursor: pointer; transition: background .15s; }
+  .s-card:hover { background: var(--surface); }
+  .s-card.on { background: var(--white); border-color: rgba(36,35,33,0.14); box-shadow: 0 4px 16px rgba(0,0,0,0.03); }
+  .s-type { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; }
+  .s-name { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .s-desc { font-size: 12.5px; color: var(--sub); line-height: 1.6; }
+  .dot-off { width: 6px; height: 6px; border-radius: 50%; background: #d5d1ca; display: inline-block; margin-top: 6px; }
+  .dot-on { width: 6px; height: 6px; border-radius: 50%; background: #7ca98c; display: inline-block; margin-top: 6px; }
+  .detail-pane { padding-top: 4px; }
+  .flow-clean { display: flex; align-items: stretch; gap: 10px; margin: 22px 0 26px; }
+  .f-box { flex: 1; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; font-size: 12.5px; color: var(--sub); }
+  .f-box b { display: block; color: var(--text); font-size: 13px; margin-bottom: 5px; font-weight: 600; }
+  .f-box.center { background: var(--accent-soft); border-color: rgba(217,107,74,0.18); }
+  .f-arrow { display: flex; align-items: center; color: var(--muted); font-size: 14px; }
+  .doc-line { padding: 9px 0; font-size: 13px; color: var(--sub); border-bottom: 1px solid var(--line); }
+  .doc-line b { color: var(--text); font-weight: 500; }
+
+  /* Trace / Agent detail */
+  .trace-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 28px; flex: 1; min-height: 0; }
+  .run-item { padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; }
+  .run-item.on { background: var(--white); border: 1px solid var(--line); }
+  .run-item .t { font-size: 13px; font-weight: 500; color: var(--text); }
+  .run-item .m { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .round-block { background: var(--white); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; padding: 14px 18px; }
+  .round-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .round-meta { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+  .kv { font-size: 12px; color: var(--sub); font-family: Consolas, monospace; background: var(--bg); border-radius: 8px; padding: 9px 12px; margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+let view = q.get('view') || 'clean';
+
+const rail = (active) => `<aside class="side">
+  <div class="brand"><span class="brand-dot"></span>点亮灯火</div>
+  <div class="nav">
+    <div class="nav-item ${active==='chat'?'active':''}" data-v="clean">对话</div>
+    <div class="nav-item ${active==='daily'?'active':''}">日常</div>
+    <div class="nav-item ${active==='skills'?'active':''}" data-v="skills">技能</div>
+    <div class="nav-item ${active==='trace'?'active':''}" data-v="trace">运行详情</div>
+  </div>
+  ${active==='chat' ? `<div class="group-title">会话</div>
+  <div class="sess active">和 Echo 聊聊</div>
+  <div class="sess">咖啡馆聊书与《纳瓦尔宝典》</div>
+  <div class="sess">周四体验会 · 排期与待办</div>
+  <div class="sess">通勤路上的灵感片段</div>` : ''}
+  <div class="side-bottom"><span>模型与语音识别</span><span>设置</span></div>
+</aside>`;
+
+const stepsExpandedHtml = `
+  <div class="l1-row" data-toggle="steps"><span class="l1-caret">▾</span><span>查阅了录音转写和 2 篇学习库笔记</span><span style="color:#c2beb7">· 用时 1.2s</span></div>
+  <div class="l2-steps">
+    <div>
+      <div class="l2-item-title"><span class="l2-check">✓</span>读取咖啡馆录音片段</div>
+      <div class="l2-item-desc">在 04:12–04:36 找到原话：“那本书叫《纳瓦尔宝典》，里面讲‘个人杠杆’…”</div>
+    </div>
+    <div>
+      <div class="l2-item-title"><span class="l2-check">✓</span>检索你的学习库</div>
+      <div class="l2-item-desc">找到《纳瓦尔宝典》第 3 章笔记，以及一篇讨论“知识杠杆”的苏格拉底学习报告。</div>
+    </div>
+    <div class="l2-link" data-go="trace">在「运行详情」查看参数、耗时与原始返回 →</div>
+  </div>`;
+
+const stepsCollapsedHtml = `
+  <div class="l1-row" data-toggle="steps"><span class="l1-caret">›</span><span>查阅了录音转写和 2 篇学习库笔记</span></div>`;
+
+function chatPage(expanded) {
+  return `<div class="app">${rail('chat')}
+    <div class="main">
+      <div class="top">
+        <button class="top-btn">‹ 返回</button>
+        <div class="top-right"><button class="top-btn" data-go="${expanded?'clean':'steps'}" style="color:var(--sub)">${expanded?'收起步骤':'展开工具详情'}</button><button class="top-btn" data-go="trace">运行记录</button></div>
+      </div>
+      <div class="identity">
+        <div class="buddy"></div>
+        <div class="buddy-name">Echo</div>
+        <div class="buddy-status"><span class="status-dot"></span>在线 · 记得你昨天聊过的选题</div>
+      </div>
+      <div class="stream-wrap">
+        <div class="stream">
+          <div class="user-bubble">阿哲那天喝咖啡给我推荐的是哪本书？我学习库里有没有相关的笔记？</div>
+          <div class="assistant">
+            ${expanded ? stepsExpandedHtml : stepsCollapsedHtml}
+            <p>那本书是<strong>《纳瓦尔宝典》</strong>。</p>
+            <p>阿哲说你最近总抱怨时间不够用，推荐你重读里面讲<strong>“个人杠杆”</strong>的那段——不用单纯靠多花时间换收入，而是让一次产出被放大很多次。</p>
+            <p>我顺手翻了你的学习库，里面有两篇正好能接上：一篇是你存的《纳瓦尔宝典》第 3 章笔记，另一篇是你之前那次关于“知识杠杆与时间资产”的苏格拉底讨论。要接着聊聊你当时卡在哪儿了吗？</p>
+            <div class="sources"><span class="u">录音 04:12 原话</span><span>《纳瓦尔宝典》笔记</span><span>苏格拉底报告 · 12月</span></div>
+          </div>
+        </div>
+        <div class="composer-zone">
+          <div class="attach-note"><span>正在聊 <b>12-20 咖啡馆录音</b></span><span>×</span></div>
+          <div class="composer">
+            <span class="c-plus">＋</span>
+            <input placeholder="继续聊，或者传一段新录音…">
+            <span class="c-plus" style="font-size:15px">⌁</span>
+            <div class="c-send">↑</div>
+          </div>
+          <div class="composer-hint">点 ＋ 上传完整录音或录一段 · 工具执行过程默认收起，想看随时展开</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function skillsPage() {
+  return `<div class="app">${rail('skills')}
+    <div class="main">
+      <div class="top"><button class="top-btn">‹ 返回</button><div><button class="soft-btn">新建技能</button></div></div>
+      <div class="page"><div class="page-inner">
+        <div class="h-title">技能</div>
+        <div class="h-sub">教 Echo 怎么读你的学习库，以及用什么方式帮你整理录音。</div>
+        <div class="seg-row"><span class="on">全部</span><span>上下文技能</span><span>整理模板</span><span class="spacer"></span><span style="color:var(--sub)">已启用 7 / 8</span></div>
+        <div class="skills-split">
+          <div class="s-grid">
+            <div class="s-card"><div class="s-type"><span>上下文技能</span><span class="dot-on"></span></div><div class="s-name">学习笔记与资料</div><div class="s-desc">教 Echo 如何在笔记和资料夹里找答案、按什么优先级引用。</div></div>
+            <div class="s-card"><div class="s-type"><span>上下文技能</span><span class="dot-on"></span></div><div class="s-name">学习报告与书籍</div><div class="s-desc">读取苏格拉底学习报告中的认知缺口和书籍章节笔记。</div></div>
+            <div class="s-card"><div class="s-type"><span>上下文技能</span><span class="dot-on"></span></div><div class="s-name">写作与博客</div><div class="s-desc">查找写作草稿与 Anthropic 技术博客，支持跨文关联。</div></div>
+            <div class="s-card on"><div class="s-type"><span>整理模板</span><span class="dot-on"></span></div><div class="s-name">录音整理成事件卡</div><div class="s-desc">把杂乱的完整录音理成结论、待办与灵感，过滤闲聊。</div></div>
+            <div class="s-card"><div class="s-type"><span>整理模板</span><span class="dot-on"></span></div><div class="s-name">灵感扩成大纲</div><div class="s-desc">顺着一条灵感结合学习库，写成一篇能继续写的提纲。</div></div>
+            <div class="s-card"><div class="s-type"><span>整理模板</span><span class="dot-off"></span></div><div class="s-name">每周回响草稿</div><div class="s-desc">把这一周聊过的事和完成项汇总成一页回顾。</div></div>
+          </div>
+          <div class="detail-pane">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px">
+              <div><div class="s-type" style="margin-bottom:4px">整理模板 · ingest-recording</div><div style="font-size:20px;font-weight:600">录音整理成事件卡</div></div>
+              <div style="display:flex;gap:8px"><button class="soft-btn">编辑</button><button class="primary-btn">试一试</button></div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:10px">它是怎么工作的</div>
+            <div class="flow-clean">
+              <div class="f-box"><b>什么时候用</b>点「整理这段录音」<br>或说“帮我理一下”</div>
+              <div class="f-arrow">→</div>
+              <div class="f-box center"><b>SKILL.md</b>整理规则与<br>原话引用铁律</div>
+              <div class="f-arrow">→</div>
+              <div class="f-box"><b>用到的能力</b>读取转写、存事件卡<br>存待办、查学习库</div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:6px">模板里写的规则</div>
+            <div class="doc-line"><b>结论、待办、待定分开</b>　没拍板的事绝不写成已定结论。</div>
+            <div class="doc-line"><b>引用必须找得到原话</b>　每条结论附上录音时间戳，方便回听核对。</div>
+            <div class="doc-line"><b>噪音不硬塞进正文</b>　寒暄和点外卖忽略掉，用一句话交代即可。</div>
+            <div style="margin-top:20px;display:flex;gap:18px;font-size:12.5px;color:var(--muted)"><span>保存后自动生效</span><span>恢复默认</span><span>在对话里查看加载记录</span></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>`;
+}
+
+function tracePage() {
+  return `<div class="app">${rail('trace')}
+    <div class="main">
+      <div class="top"><button class="top-btn">‹ 返回</button><div class="top-right"><span style="font-size:12px;color:var(--muted);margin-right:10px">模型 kimi-k3.1-pro · 切换请去「设置 → 点亮灯火」</span><button class="soft-btn">一键体检</button></div></div>
+      <div class="page"><div class="page-inner">
+        <div class="h-title">运行详情</div>
+        <div class="h-sub">给想深究的时候看：每一轮模型调用了什么工具、传了什么参数、拿回了什么。</div>
+        <div class="seg-row"><span class="on">运行 Trace</span><span>系统提示词分层</span><span>工具与参数 Schema</span></div>
+        <div class="trace-wrap">
+          <div>
+            <div class="run-item on"><div class="t">咖啡馆书名与笔记查询</div><div class="m">15:22 · 3 轮模型 · 2 次工具 · 3.8s</div></div>
+            <div class="run-item"><div class="t">整理周四体验会录音</div><div class="m">昨天 19:42 · 5 轮模型 · 4 次工具 · 11.2s</div></div>
+            <div class="run-item"><div class="t">保存待办：周五复核场地</div><div class="m">昨天 19:40 · 2 轮模型 · 1 次工具 · 2.1s</div></div>
+          </div>
+          <div>
+            <div class="round-block">
+              <div class="round-head"><span>第 1 轮模型请求</span><span class="round-meta">1,120 ms · 决定先查录音原文</span></div>
+              <div style="font-size:12.5px;color:var(--sub)">输入：系统提示词 4 层（约 1.4k tok）+ 会话历史 4 条 + 8 个工具定义。模型返回 tool_calls：get_transcript。</div>
+            </div>
+            <div class="round-block">
+              <div class="round-head"><span style="font-family:Consolas,monospace;font-size:12.5px">get_transcript</span><span class="round-meta">80 ms · 200 OK · 只读</span></div>
+              <div class="kv">入参：{ "recording_id": "rec-20261220-cafe", "query_hint": "书 / 推荐", "max_chars": 4000 }
+返回（tool_call_id: call_9f2a）：命中 2 段原话，共 486 字符，未截断。</div>
+            </div>
+            <div class="round-block">
+              <div class="round-head"><span style="font-family:Consolas,monospace;font-size:12.5px">search_parlor_context</span><span class="round-meta">210 ms · 200 OK · 只读</span></div>
+              <div class="kv">入参：{ "query": "纳瓦尔宝典 个人杠杆", "domains": ["notes","books","socratic"], "limit": 5 }
+返回（tool_call_id: call_71bc）：3 条学习库记录（已排除 点亮灯火/ 目录内文件）。</div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);padding-left:4px;margin-top:6px">第 3 轮模型生成了最终回答（1,210 ms），无更多工具调用，本轮结束。</div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  let h = view === 'skills' ? skillsPage() : view === 'trace' ? tracePage() : chatPage(view === 'steps');
+  document.getElementById('root').innerHTML = h;
+  document.querySelectorAll('[data-v]').forEach(el => el.onclick = () => { view = el.dataset.v; render(); });
+  document.querySelectorAll('[data-go]').forEach(el => el.onclick = (e) => { e.stopPropagation(); view = el.dataset.go; render(); });
+  document.querySelectorAll('[data-toggle="steps"]').forEach(el => el.onclick = () => { view = view === 'steps' ? 'clean' : 'steps'; render(); });
+}
+render();
+</script>
+</body>
+</html>
