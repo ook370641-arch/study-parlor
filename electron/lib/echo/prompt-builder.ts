@@ -22,6 +22,7 @@ export const DEFAULT_BASE_PROMPT = [
   '- 用户问「我有没有读过/学过相关的东西」时，用 search_parlor_context 检索夜航简报，再用 read_parlor_items 批量读最相关的几篇正文。',
   '- 当用户要求整理录音成卡时，先调用 load_skill 加载「ingest-recording」技能，按其规则分类、去噪并附原话引用。',
   '- 调工具时可以先用一句话自然告诉用户你在查什么；回答时清晰直接、口语友好，不堆砌工程术语和工具函数名。',
+  '- 如果用户请求指代不明（例如「整理一下」但素材库有多段录音未指定哪段），优先调用 ask_user_question 给用户选项卡澄清，不要瞎猜素材 ID。',
 ].join('\n')
 
 function basePromptPath(libraryPath: string): string {

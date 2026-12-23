@@ -4,6 +4,18 @@ type RawTool = Omit<EchoToolDescriptor, 'enabled'>
 
 const RAW_TOOLS: RawTool[] = [
   {
+    name: 'ask_user_question', label: '向你提问确认', risk: 'read',
+    description: '当用户指令缺少关键信息（如「帮我整理一下」但有多个候选录音素材）或需要在多个方向中由用户拍板时，调用本工具向用户展示可点击的选项澄清卡片并暂停等待回答。用户回答会作为工具结果返回给你再继续。能合理推断时直接回答，不要滥用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: '要问用户的简短清晰问题' },
+        options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' } }, required: ['label'] }, description: '2-4 个候选选项' },
+      },
+      required: ['question'],
+    },
+  },
+  {
     name: 'get_transcript', label: '读取录音转写', risk: 'read',
     description: '按需读取某段已转写录音的逐句原文（带时间戳）。支持按关键词定位片段或按秒数区间截取，避免整篇塞入上下文。回答录音事实前必须先读原文核对。',
     parameters: {

@@ -6,8 +6,9 @@ import { saveSession } from './session-store'
 import { readEchoSettings } from './storage'
 import { streamEchoChat, type LlmCreds } from './echo-llm'
 import { executeEchoTool, type ToolRunResult } from './tools'
+import { requestClarification, type ClarifySpec } from './clarify'
 
-type ChatFn = (opts: { messages: AgentMessage[]; tools?: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[]; signal: AbortSignal; onText: (t: string) => void; onReasoning?: (t: string) => void }) => Promise<{ content: string; reasoning: string; toolCalls: EchoToolCall[] }>
+type ChatFn = (opts: { creds?: LlmCreds; messages: AgentMessage[]; tools?: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[]; signal: AbortSignal; onText: (t: string) => void; onReasoning?: (t: string) => void }) => Promise<{ content: string; reasoning: string; toolCalls: EchoToolCall[] }>
 type ExecuteFn = (call: { id: string; name: string; args: Record<string, unknown> }, ctx: { libraryPath: string; signal?: AbortSignal }) => Promise<ToolRunResult>
 
 export function ensureToolResponsesComplete(history: AgentMessage[], fillerText: string): AgentMessage[] {
@@ -37,9 +38,10 @@ export type RunEchoTurnArgs = {
   creds: LlmCreds
   systemExtra?: string
   maxRounds?: number
+  turnId?: string
   signal: AbortSignal
   onEvent: (p: EchoStreamPayload) => void
-  deps?: { chat?: ChatFn; executeTool?: ExecuteFn; sleep?: (ms: number) => Promise<void> }
+  deps?: { chat?: ChatFn; executeTool?: ExecuteFn; sleep?: (ms: number) => Promise<void>; requestClarify?: (callId: string, spec: ClarifySpec, signal: AbortSignal) => Promise<string> }
 }
 
 const defaultSleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
@@ -63,13 +65,14 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
   const chat = args.deps?.chat ?? (streamEchoChat as unknown as ChatFn)
   const execTool = args.deps?.executeTool ?? ((call, ctx) => executeEchoTool(call, { libraryPath: ctx.libraryPath, signal: ctx.signal }))
   const sleep = args.deps?.sleep ?? defaultSleep
+  const askUser = args.deps?.requestClarify ?? requestClarification
   const maxRounds = args.maxRounds ?? 8
   const settings = readEchoSettings(args.libraryPath)
   const tools = buildLlmToolDefs(settings.disabledTools)
 
   const working: EchoSession = structuredClone(args.session)
   const now = Date.now()
-  const turn: EchoTurn = { id: crypto.randomUUID(), userMessage: args.userText, startedAt: now, status: 'running', blocks: [] }
+  const turn: EchoTurn = { id: args.turnId ?? crypto.randomUUID(), userMessage: args.userText, startedAt: now, status: 'running', blocks: [] }
   working.turns = [...working.turns, turn]
   working.history = [...working.history, { role: 'user', content: args.userText }]
 
@@ -93,7 +96,7 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
     let attempt = 0
     while (true) {
       try {
-        return await chat({ messages, ...(useTools ? { tools } : {}), signal: args.signal, onText: t => { appendTextBlock('assistant_text', t); persistAndEmit(false) }, onReasoning: r => { appendTextBlock('reasoning', r); persistAndEmit(false) } })
+        return await chat({ creds: args.creds, messages, ...(useTools ? { tools } : {}), signal: args.signal, onText: t => { appendTextBlock('assistant_text', t); persistAndEmit(false) }, onReasoning: r => { appendTextBlock('reasoning', r); persistAndEmit(false) } })
       } catch (err) {
         const code = (err as Error & { code?: string })?.code
         if ((code === 'RATE_LIMIT' || code === 'SERVER_ERROR') && attempt < 2 && !args.signal.aborted) {
@@ -123,13 +126,36 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
       }
 
       working.history.push({ role: 'assistant', content: result.content || '', tool_calls: result.toolCalls })
-      const group = { kind: 'tool_group' as const, id: `${turn.id}-g-${round}`, items: [] as Extract<TraceBlock, { kind: 'tool_group' }>['items'] }
-      turn.blocks.push(group)
-      persistAndEmit()
+      let group: Extract<TraceBlock, { kind: 'tool_group' }> | null = null
 
       for (const tc of result.toolCalls) {
         if (args.signal.aborted) throw Object.assign(new Error('用户中止'), { name: 'AbortError' })
+        if (tc.name === 'ask_user_question') {
+          let qText = '需要你确认一下'
+          let opts: { label: string; description?: string }[] = []
+          try {
+            const p = JSON.parse(tc.arguments || '{}') as { question?: string; options?: { label: string; description?: string }[] }
+            if (p.question?.trim()) qText = p.question.trim()
+            if (Array.isArray(p.options)) opts = p.options.filter(o => o && o.label).slice(0, 6).map(o => ({ label: String(o.label), ...(o.description ? { description: String(o.description) } : {}) }))
+          } catch { /* 用默认问题 */ }
+          const callId = tc.id || crypto.randomUUID()
+          const cBlock: TraceBlock = { kind: 'clarify', id: `${turn.id}-cl-${callId}`, callId, question: qText, options: opts }
+          turn.blocks.push(cBlock)
+          saveSession(args.libraryPath, working)
+          args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+          const answer = await askUser(callId, { question: qText, options: opts }, args.signal)
+          cBlock.answered = answer
+          working.history.push({ role: 'tool', tool_call_id: callId, name: 'ask_user_question', content: JSON.stringify({ user_answer: answer }) })
+          saveSession(args.libraryPath, working)
+          args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+          continue
+        }
         const meta = findLabel(tc.name)
+        if (!group) {
+          group = { kind: 'tool_group', id: `${turn.id}-g-${round}-${tc.id}`, items: [] }
+          turn.blocks.push(group)
+          persistAndEmit()
+        }
         let parsedArgs: Record<string, unknown> | null = null
         let parseErr = ''
         try {

@@ -66,3 +66,27 @@ export async function hasSearchApiKey(): Promise<boolean> {
     return false
   }
 }
+
+const ASR_KEY_FILENAME = 'asr-key.enc'
+function asrCredDir(dir?: string): string { return dir ?? path.join(os.homedir(), '.studyparlor') }
+export async function setAsrApiKey(key: string, dir?: string): Promise<void> {
+  if (!key || !key.trim()) throw new Error('ASR API Key 不能为空')
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持密钥加密存储（safeStorage 不可用）')
+  const d = asrCredDir(dir)
+  await fs.promises.mkdir(d, { recursive: true })
+  await fs.promises.writeFile(path.join(d, ASR_KEY_FILENAME), safeStorage.encryptString(key.trim()))
+}
+export async function getAsrApiKey(dir?: string): Promise<string | null> {
+  if (process.env.ASR_API_KEY?.trim()) return process.env.ASR_API_KEY.trim()
+  if (!safeStorage.isEncryptionAvailable()) return null
+  const f = path.join(asrCredDir(dir), ASR_KEY_FILENAME)
+  if (!fs.existsSync(f)) return null
+  try { return safeStorage.decryptString(fs.readFileSync(f)) } catch { return null }
+}
+export async function hasAsrApiKey(dir?: string): Promise<boolean> {
+  return Boolean(await getAsrApiKey(dir))
+}
+export async function removeAsrApiKey(dir?: string): Promise<void> {
+  const f = path.join(asrCredDir(dir), ASR_KEY_FILENAME)
+  if (fs.existsSync(f)) fs.unlinkSync(f)
+}

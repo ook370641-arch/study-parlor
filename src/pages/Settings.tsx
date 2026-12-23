@@ -5,11 +5,14 @@ import { StudyControlsGroup } from '@/components/StudyControlsGroup'
 import { GeneralSettings } from '@/components/settings/GeneralSettings'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { ExtensionSettings } from '@/components/settings/ExtensionSettings'
+import { EchoSettings } from '@/components/settings/EchoSettings'
+import { useEffect } from 'react'
 import { BriefingSourceSidebar } from '@/components/BriefingSourceSidebar'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
-type Primary = 'general' | 'profile' | 'extension'
+type Primary = 'general' | 'profile' | 'extension' | 'echo'
+type EchoSection = 'service' | 'storage'
 type GeneralSection = 'ai' | 'appearance' | 'library'
 type ExtensionSection = 'terminology' | 'paintings' | 'agent'
 
@@ -17,12 +20,18 @@ const PRIMARY_SECTIONS: { id: Primary; label: string }[] = [
   { id: 'general', label: '常规' },
   { id: 'profile', label: '卷宗' },
   { id: 'extension', label: '扩展' },
+  { id: 'echo', label: '点亮灯火' },
 ]
 
 const GENERAL_SECTIONS: { id: GeneralSection; label: string }[] = [
   { id: 'ai', label: 'AI 与搜索' },
   { id: 'appearance', label: '界面与画作' },
   { id: 'library', label: '学习库与归档' },
+]
+
+const ECHO_SECTIONS: { id: EchoSection; label: string }[] = [
+  { id: 'service', label: '模型与语音识别' },
+  { id: 'storage', label: '存储与目录' },
 ]
 
 const EXTENSION_SECTIONS: { id: ExtensionSection; label: string }[] = [
@@ -41,6 +50,15 @@ export function Settings() {
   const [primary, setPrimary] = useState<Primary>('general')
   const [generalSection, setGeneralSection] = useState<GeneralSection>('ai')
   const [extensionSection, setExtensionSection] = useState<ExtensionSection>('terminology')
+  const [echoSection, setEchoSection] = useState<EchoSection>('service')
+  const settingsTarget = useStore(s => s.settingsTarget)
+
+  useEffect(() => {
+    if (!settingsTarget) return
+    if (settingsTarget.primary) setPrimary(settingsTarget.primary)
+    if (settingsTarget.echo) setEchoSection(settingsTarget.echo)
+    useStore.setState({ settingsTarget: null } as never)
+  }, [settingsTarget])
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -93,6 +111,15 @@ export function Settings() {
                   </button>
                 ))}
 
+                {section.id === 'echo' && ECHO_SECTIONS.map(echo => (
+                  <button
+                    key={echo.id}
+                    data-testid={`settings-echo-sub-${echo.id}`}
+                    onClick={() => { setPrimary('echo'); setEchoSection(echo.id) }}
+                    className={`w-full text-left pl-6 pr-3 py-2 rounded-lg text-sm font-sans border transition-colors ${primary === 'echo' && echoSection === echo.id ? (isAcademic ? 'bg-ember/10 text-parchment border-ember/30' : 'bg-[#1a1a1a]/5 text-[#1a1a1a] border-[#1a1a1a]/15') : (isAcademic ? 'text-parchment/60 hover:bg-slate/10 hover:text-parchment border-transparent' : 'text-[#777] hover:bg-[#1a1a1a]/5 hover:text-[#1a1a1a] border-transparent')}`}
+                  >{echo.label}</button>
+                ))}
+
                 {section.id === 'extension' && EXTENSION_SECTIONS.map(extension => (
                   <button
                     key={extension.id}
@@ -131,6 +158,7 @@ export function Settings() {
               <GeneralSettings section={generalSection} isAcademic={isAcademic} showToast={showToast} onError={setError} />
             )}
             {primary === 'profile' && <ProfileSettings />}
+            {primary === 'echo' && <EchoSettings section={echoSection} />}
             {primary === 'extension' && <ExtensionSettings section={extensionSection} />}
           </div>
         </main>

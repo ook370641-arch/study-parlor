@@ -16,6 +16,7 @@ import { registerWritingIpc } from './writing'
 import { registerWritingAssistantIpc } from './writing-assistant'
 import { registerPaintingsIpc } from './paintings'
 import { registerBrowserIpc } from './browser'
+import { registerEchoIpc } from './echo'
 
 export function registerAllIpc(cfg: AppConfig, getMainWindow: () => BrowserWindow | null) {
   registerConfigIpc(cfg)
@@ -34,4 +35,5 @@ export function registerAllIpc(cfg: AppConfig, getMainWindow: () => BrowserWindo
   registerPaintingsIpc()
   registerBrowserIpc(getMainWindow)
   registerAppIpc()
+  registerEchoIpc(cfg, getMainWindow)
 }

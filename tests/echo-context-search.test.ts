@@ -49,4 +49,18 @@ describe('夜航简报只读上下文检索', () => {
     expect(() => readParlorItems(lib, ['点亮灯火/transcripts/decoy.md'])).toThrow()
     expect(() => readParlorItems(lib, ['notes/../../package.json'])).toThrow()
   })
+
+  it('直接复用夜航简报 .catalog.json 里现成的 AI 摘要（无需重算 LLM 摘要）', () => {
+    fs.mkdirSync(path.join(lib, 'writing'), { recursive: true });
+    fs.writeFileSync(path.join(lib, 'writing', '.catalog.json'), JSON.stringify({
+      version: 2,
+      entries: { 'writing/随笔.md': { title: '随笔', summary: '独一无二的AI摘要关键词量子草莓', mtimeMs: Date.now() + 100000 } },
+      groups: {}, stamped: {},
+    }));
+    fs.writeFileSync(path.join(lib, 'writing', '随笔.md'), '# 随笔\n正文里完全没有那个关键词，讲的是日常生活琐事。');
+    const res = searchParlorContext(lib, '量子草莓');
+    expect(res.some(r => r.relativePath === 'writing/随笔.md')).toBe(true);
+    expect(res.find(r => r.relativePath === 'writing/随笔.md')?.summary).toContain('量子草莓');
+  });
+
 })

@@ -1,0 +1,230 @@
+import { useState } from 'react'
+import { ipc } from '@/lib/ipc'
+import { useEchoStore } from '@/store/echo'
+import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
+import type { EchoSkillMeta, EchoToolDescriptor } from '@shared/echo'
+
+function Switch({ checked, onClick, testId }: { checked: boolean; onClick: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      data-testid={testId}
+      onClick={onClick}
+      className={`w-8 h-5 rounded-full relative transition-colors border-none cursor-pointer ${checked ? 'bg-[#86b397]' : 'bg-[#d8d4cc]'}`}
+    >
+      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${checked ? 'left-3.5' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
+function ToolRow({ t, disabled }: { t: EchoToolDescriptor; disabled: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-2.5 border-b border-black/5 last:border-b-0">
+      <div>
+        <div className="text-[13px] text-[#262421]">{t.label}</div>
+        <div className="text-[11px] font-mono text-[#a49e94]">{t.name}</div>
+      </div>
+      <Switch checked={!disabled} onClick={() => void useEchoStore.getState().toggleTool(t.name)} testId={`echo-tool-switch-${t.name}`} />
+    </div>
+  )
+}
+
+function SkillsTab() {
+  const skills = useEchoStore(s => s.skills)
+  const saveSkill = useEchoStore(s => s.saveSkill)
+  const resetSkill = useEchoStore(s => s.resetSkill)
+  const createSkillItem = useEchoStore(s => s.createSkillItem)
+  const useSkillInChat = useEchoStore(s => s.useSkillInChat)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [err, setErr] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+
+  const cur: EchoSkillMeta | undefined = skills.find(s => s.name === selected) ?? skills.find(s => s.name === 'ingest-recording') ?? skills[0]
+
+  const onSave = async () => {
+    if (!cur) return
+    setErr('')
+    try {
+      await saveSkill(cur.name, draft)
+      setEditing(false)
+    } catch (e) {
+      setErr((e as Error)?.message || '保存失败')
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-[1.1fr_1fr] gap-8">
+      <div>
+        <div className="flex justify-between items-center mb-3">
+          <span className="text-xs text-[#8b857c]">共 {skills.length} 个内置技能 · 自定义保存在专属目录</span>
+          <button type="button" onClick={() => setCreating(v => !v)} className="text-xs text-[#5f5952] bg-transparent cursor-pointer border-none">+ 新建技能</button>
+        </div>
+        {creating && (
+          <div className="mb-3 flex gap-2 bg-white/80 p-3 rounded-xl border border-black/5">
+            <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs border border-black/10 rounded px-2 py-1 bg-transparent" />
+            <button type="button" disabled={!newTitle.trim()} onClick={async () => { await createSkillItem(newTitle); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          {skills.map(s => (
+            <div
+              key={s.name}
+              data-testid={`echo-skill-card-${s.name}`}
+              onClick={() => { setSelected(s.name); setEditing(false); setErr('') }}
+              className={`rounded-xl p-3.5 cursor-pointer bg-white/85 border ${cur?.name === s.name ? 'border-black/25' : 'border-black/5'}`}
+            >
+              <div className="flex justify-between text-[11px] text-[#9a948b]">
+                <span>{s.type === 'task' ? '整理模板' : '上下文技能'}</span>
+                <span className={`w-1.5 h-1.5 rounded-full ${s.enabled ? 'bg-[#86b397]' : 'bg-[#d0ccc4]'}`} />
+              </div>
+              <div className="text-[13.5px] font-semibold text-[#262421] mt-1.5">{s.title}</div>
+              <div className="text-xs text-[#7c766d] mt-1 leading-relaxed line-clamp-2">{s.description}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {cur && (
+        <div className="rounded-xl bg-white/85 border border-black/5 p-5 self-start">
+          <div className="text-[11px] text-[#9a948b]">{cur.type === 'task' ? '整理模板' : '上下文技能'} · {cur.name}{cur.overridden ? ' · 已自定义' : ''}</div>
+          <div className="text-lg font-semibold text-[#262421] mt-1 mb-3">{cur.title}</div>
+          <div className="flex items-center gap-2 mb-4 text-xs text-[#6f6a62]">
+            <span>状态：{cur.enabled ? '已启用' : '已停用'}</span>
+            <Switch checked={cur.enabled} onClick={async () => { await ipc.echoSkillsToggle(cur.name, !cur.enabled); useEchoStore.setState({ skills: await ipc.echoSkillsList() }) }} testId={`echo-skill-toggle-${cur.name}`} />
+          </div>
+          {!editing ? (
+            <>
+              <div className="text-xs text-[#8b857c] mb-2">绑定工具：{cur.tools.join('、') || '无指定'}</div>
+              <div className="rounded-lg bg-[#f7f5f0] p-3 text-xs leading-relaxed whitespace-pre-wrap text-[#5f5952] max-h-64 overflow-auto">{cur.content}</div>
+              <div className="flex items-center gap-3 mt-4">
+                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">编辑</button>
+                {cur.overridden && <button type="button" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">恢复默认</button>}
+                <button type="button" onClick={() => void useSkillInChat(cur)} className="text-xs text-[#c96445] bg-transparent border-none cursor-pointer">去对话里试用 →</button>
+              </div>
+            </>
+          ) : (
+            <div>
+              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => setDraft(e.target.value)} rows={14} className="w-full text-xs font-mono bg-[#faf9f6] border border-black/10 rounded-lg p-3 outline-none leading-relaxed" />
+              {err && <div data-testid="echo-skill-error" className="text-xs text-[#b04a3a] mt-2">{err}</div>}
+              <div className="flex items-center gap-3 mt-3">
+                <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">保存</button>
+                <button type="button" onClick={() => setEditing(false)} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ContextTab() {
+  const promptBundle = useEchoStore(s => s.promptBundle)
+  const tools = useEchoStore(s => s.tools)
+  const settings = useEchoStore(s => s.settings)
+  const saveBasePrompt = useEchoStore(s => s.saveBasePrompt)
+  const resetBasePrompt = useEchoStore(s => s.resetBasePrompt)
+  const toggleDomain = useEchoStore(s => s.toggleDomain)
+  const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
+  const [openRow, setOpenRow] = useState<string | null>(null)
+  const [baseDraft, setBaseDraft] = useState('')
+  const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
+
+  const disabledTools = settings?.disabledTools ?? []
+  const disabledDomains = settings?.disabledDomains ?? []
+
+  return (
+    <div className="grid grid-cols-2 gap-8 items-start">
+      <div>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <span className="text-xs font-medium text-[#8b857c]">系统提示词分层</span>
+          <button
+            type="button"
+            onClick={async () => { const r = await ipc.echoPromptPreview(useEchoStore.getState().session?.id); setPreview({ systemPrompt: r.systemPrompt, estimatedTokens: r.estimatedTokens }) }}
+            className="text-xs text-[#6f6a62] bg-white/80 rounded-full px-3 py-1 border border-black/5 cursor-pointer"
+          >预览组装全文</button>
+        </div>
+        <div className="rounded-xl bg-white/85 border border-black/5 px-4">
+          {(promptBundle?.layers ?? []).map(l => (
+            <div key={l.key} className="border-b border-black/5 last:border-b-0">
+              <button
+                type="button"
+                data-testid={`echo-prompt-row-${l.key}`}
+                onClick={() => { setOpenRow(o => o === l.key ? null : l.key); if (l.key === 'base') setBaseDraft(l.content) }}
+                className="w-full flex items-center justify-between py-3 text-left bg-transparent border-none cursor-pointer"
+              >
+                <span className="text-[13px] text-[#262421] font-medium">{l.title}</span>
+                <span className="text-xs text-[#9a948b]">{l.sourceLabel} {openRow === l.key ? '▾' : '›'}</span>
+              </button>
+              {openRow === l.key && (
+                <div className="pb-3 text-xs text-[#6f6a62] leading-relaxed">
+                  {l.key === 'base' ? (
+                    <div>
+                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => setBaseDraft(e.target.value)} rows={8} className="w-full text-xs bg-[#faf9f6] rounded-lg p-2.5 border border-black/10 outline-none leading-relaxed" />
+                      <div className="flex gap-3 mt-2">
+                        <button type="button" data-testid="echo-base-prompt-save" onClick={async () => { await saveBasePrompt(baseDraft) }} className="px-3 py-1 rounded-full bg-[#262421] text-white border-none text-xs cursor-pointer">保存</button>
+                        <button type="button" onClick={async () => { await resetBasePrompt() }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="whitespace-pre-wrap">{l.content}</div>
+                  )}
+                  {l.key === 'profile' && (
+                    <button type="button" data-testid="echo-goto-profile-btn" onClick={() => void gotoSettingsSection('profile')} className="mt-2 text-xs text-[#c96445] bg-transparent border-none cursor-pointer p-0">去 设置 → 卷宗 修改 →</button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-3 px-1 flex justify-between text-xs"><span className="font-medium text-[#8b857c]">允许检索的夜航简报</span><span className="text-[#a49e94]">只读，不回写</span></div>
+        <div className="rounded-xl bg-white/85 border border-black/5 px-4 mb-6">
+          {ECHO_DOMAIN_OPTIONS.map(d => (
+            <div key={d.key} className="flex items-center justify-between py-2.5 border-b border-black/5 last:border-b-0">
+              <div><div className="text-[13px] text-[#262421]">{d.label}</div><div className="text-[11px] text-[#a49e94]">{d.sublabel}</div></div>
+              <Switch checked={!disabledDomains.includes(d.key)} onClick={() => void toggleDomain(d.key)} testId={`echo-domain-switch-${d.key}`} />
+            </div>
+          ))}
+        </div>
+
+        <div className="mb-3 px-1 text-xs font-medium text-[#8b857c]">工具开关</div>
+        <div className="rounded-xl bg-white/85 border border-black/5 px-4 grid grid-cols-2 gap-x-6">
+          {tools.map(t => <ToolRow key={t.name} t={t} disabled={disabledTools.includes(t.name)} />)}
+        </div>
+      </div>
+
+      {preview && (
+        <div className="fixed inset-0 z-50 bg-black/20 flex items-center justify-center p-8" onClick={() => setPreview(null)}>
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-auto p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-3"><b className="text-sm">实际发送的系统提示词预览（估算 {preview.estimatedTokens} tokens，未发请求）</b><button type="button" onClick={() => setPreview(null)} className="text-xs bg-transparent border-none cursor-pointer">关闭 ✕</button></div>
+            <pre className="whitespace-pre-wrap text-xs text-[#4b4741] bg-[#faf9f6] rounded-xl p-4 font-sans leading-relaxed">{preview.systemPrompt}</pre>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function EchoConfigPanel() {
+  const sub = useEchoStore(s => s.configSubTab)
+  const setSub = useEchoStore(s => s.setConfigSubTab)
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto px-10 pt-5 pb-10" data-testid="echo-config-panel">
+      <div className="max-w-[980px] mx-auto">
+        <div className="flex gap-6 text-[13px] text-[#9a948b] border-b border-black/5 mb-5">
+          <button type="button" data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent border-none cursor-pointer ${sub === 'skills' ? 'text-[#262421] font-semibold border-b-2 border-[#262421]' : 'border-none'}`}>技能</button>
+          <button type="button" data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent border-none cursor-pointer ${sub === 'context' ? 'text-[#262421] font-semibold border-b-2 border-[#262421]' : 'border-none'}`}>上下文与提示词</button>
+        </div>
+        {sub === 'skills' ? <SkillsTab /> : <ContextTab />}
+      </div>
+    </div>
+  )
+}

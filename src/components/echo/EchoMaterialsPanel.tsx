@@ -1,0 +1,173 @@
+import { useRef, useState } from 'react'
+import { useEchoStore } from '@/store/echo'
+import { ipc } from '@/lib/ipc'
+import type { RecordingMaterial, TranscriptData } from '@shared/echo'
+
+const fmtDur = (sec: number) => sec ? `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒` : ''
+
+function MaterialRow({ m }: { m: RecordingMaterial }) {
+  const openMaterialChat = useEchoStore(s => s.openMaterialChat)
+  const organizeMaterial = useEchoStore(s => s.organizeMaterial)
+  const cancelMaterial = useEchoStore(s => s.cancelMaterial)
+  const retryMaterial = useEchoStore(s => s.retryMaterial)
+  const [open, setOpen] = useState(false)
+  const [tr, setTr] = useState<TranscriptData | null>(null)
+  const isWorking = m.status === 'queued' || m.status === 'transcoding' || m.status === 'transcribing' || m.status === 'summarizing'
+
+  const toggleOpen = async () => {
+    const next = !open
+    setOpen(next)
+    if (next) {
+      const t = await ipc.echoGetTranscript(m.id)
+      setTr(t)
+    }
+  }
+
+  return (
+    <div className="border-b border-black/5 last:border-b-0" data-testid={`echo-material-row-${m.id}`}>
+      <div className="flex items-start gap-3 py-4">
+        <div className="w-8 h-8 rounded-lg bg-[#efece6] flex items-center justify-center text-[#8b857c] text-xs shrink-0 mt-0.5">♪</div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-[14px] font-semibold text-[#262421] truncate">{m.title}</div>
+            <div className="text-xs text-[#a49e94] shrink-0">{fmtDur(m.durationSec)}</div>
+          </div>
+          {isWorking ? (
+            <div className="mt-1">
+              <div className="text-xs text-[#c96445]">{m.progressText || '处理中'}</div>
+              <div className="h-[2px] bg-black/5 rounded mt-1.5 overflow-hidden"><div className="h-full bg-[#c96445] w-1/2" /></div>
+            </div>
+          ) : m.status === 'failed' ? (
+            <div className="text-xs text-[#b04a3a] mt-1">{m.errorMessage || '转写失败'}</div>
+          ) : (
+            <div className="text-xs text-[#7c766d] mt-1 leading-relaxed line-clamp-2">{m.summary || '转写已就绪，点开可查看逐句原文。'}</div>
+          )}
+          <div className="flex items-center justify-between mt-2">
+            <div className="text-[11px] text-[#b0aaa0]">
+              {m.provider === 'fixture' ? '示例转写' : m.provider} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              {isWorking ? (
+                <button type="button" onClick={() => void cancelMaterial(m.id)} className="text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
+              ) : m.status === 'failed' || m.status === 'canceled' ? (
+                <button type="button" onClick={() => void retryMaterial(m.id)} className="text-[#c96445] bg-transparent border-none cursor-pointer">重试</button>
+              ) : (
+                <>
+                  <button type="button" data-testid={`echo-material-open-${m.id}`} onClick={() => void toggleOpen()} className="text-[#8b857c] hover:text-[#262421] bg-transparent border-none cursor-pointer">{open ? '收起原文' : '看逐句转写'}</button>
+                  <button type="button" data-testid={`echo-material-organize-${m.id}`} onClick={() => void organizeMaterial(m.id)} className="text-[#6f6a62] hover:text-[#262421] bg-transparent border-none cursor-pointer">整理成卡</button>
+                  <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className="text-[#c96445] font-medium bg-transparent border-none cursor-pointer">聊聊这段 →</button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+      {open && (
+        <div className="ml-11 mb-4 rounded-xl bg-white/70 p-4 max-h-80 overflow-auto space-y-2 text-xs text-[#5f5952] leading-relaxed" data-testid={`echo-material-detail-${m.id}`}>
+          {tr ? tr.segments.map(s => (
+            <div key={s.index}><span className="font-mono text-[#a49e94] mr-2">[{Math.floor(s.startSec / 60)}:{String(Math.floor(s.startSec % 60)).padStart(2, '0')}]</span>{s.text}</div>
+          )) : <div>加载原文中…</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function EchoMaterialsPanel() {
+  const materials = useEchoStore(s => s.materials)
+  const pickAudio = useEchoStore(s => s.pickAudio)
+  const useFixture = useEchoStore(s => s.useFixture)
+  const importText = useEchoStore(s => s.importText)
+  const ingestBytes = useEchoStore(s => s.ingestBytes)
+  const [textOpen, setTextOpen] = useState(false)
+  const [txt, setTxt] = useState('')
+  const [title, setTitle] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const recRef = useRef<MediaRecorder | null>(null)
+
+  const startMic = async () => {
+    if (recording) { recRef.current?.stop(); setRecording(false); return }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = new MediaRecorder(stream)
+      const chunks: BlobPart[] = []
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop())
+        const buf = new Uint8Array(await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer())
+        await ingestBytes(Array.from(buf), '.webm', '现场录音')
+      }
+      recRef.current = rec
+      rec.start()
+      setRecording(true)
+    } catch { /* 权限失败由对话页或提示处理 */ }
+  }
+
+  const busy = materials.filter(m => ['queued', 'transcoding', 'transcribing', 'summarizing', 'failed', 'canceled'].includes(m.status))
+  const ready = materials.filter(m => m.status === 'ready')
+  const shownReady = showAll ? ready : ready.slice(0, 8)
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto px-10 pt-4 pb-10" data-testid="echo-materials-panel">
+      <div className="max-w-[820px] mx-auto">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-[#262421] m-0">素材</h2>
+            <p className="text-xs text-[#8b857c] mt-1 mb-5">把完整录音交给这里的引擎统一转写与预处理；转好后你想聊哪段就点哪段。</p>
+          </div>
+          <button type="button" onClick={() => setTextOpen(v => !v)} className="text-xs text-[#6f6a62] bg-white/70 rounded-full px-3 py-1.5 border border-black/5 cursor-pointer">导入转写文字</button>
+        </div>
+
+        <div
+          data-testid="echo-materials-dropzone"
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => { e.preventDefault(); const paths = Array.from(e.dataTransfer.files).map(f => ipc.getPathForFile(f)).filter(Boolean); if (paths.length) void useEchoStore.getState().ingestPaths(paths) }}
+          className="rounded-2xl border-[1.5px] border-dashed border-black/15 bg-white/60 py-7 text-center mb-7"
+        >
+          <div className="text-[15px] font-semibold text-[#262421]">把录音文件丢到这里</div>
+          <div className="text-xs text-[#9a948b] mt-1 mb-4">支持 mp3 / m4a / wav / webm · 可多选批量排队 · 直接拖到窗口任意位置也可以</div>
+          <div className="flex items-center justify-center gap-2">
+            <button type="button" onClick={() => void pickAudio()} className="text-xs px-4 py-2 rounded-full bg-[#262421] text-white border-none cursor-pointer">选择音频文件</button>
+            <button type="button" onClick={() => void startMic()} className={`text-xs px-4 py-2 rounded-full border-none cursor-pointer ${recording ? 'bg-[#c96445] text-white' : 'bg-[#efece6] text-[#262421]'}`}>{recording ? '■ 结束并转写' : '录一段完整的'}</button>
+            <button type="button" data-testid="echo-materials-fixture" onClick={() => void useFixture('meeting')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">载入示例会议</button>
+            <button type="button" onClick={() => void useFixture('cafe')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">示例咖啡馆</button>
+          </div>
+        </div>
+
+        {textOpen && (
+          <div className="mb-6 rounded-xl bg-white/85 p-4 border border-black/5">
+            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent" />
+            <textarea value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none" />
+            <button type="button" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40">保存为素材</button>
+          </div>
+        )}
+
+        {materials.length === 0 && (
+          <div className="py-10 text-center">
+            <div className="text-xs text-[#a49e94] mb-6">还没有录音素材。可以点上方「载入示例会议」先体验，或拖一段你自己的录音进来。</div>
+          </div>
+        )}
+
+        {busy.length > 0 && (
+          <div className="mb-6">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#c96445] mb-2 px-1"><span className="w-1.5 h-1.5 rounded-full bg-[#c96445]" />正在处理</div>
+            <div className="bg-white/50 rounded-xl px-4">{busy.map(m => <MaterialRow key={m.id} m={m} />)}</div>
+          </div>
+        )}
+
+        {ready.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 text-xs font-medium text-[#6f6a62] mb-2 px-1"><span className="w-1.5 h-1.5 rounded-full bg-[#8ab598]" />已就绪（{ready.length}）</div>
+            <div className="bg-white/50 rounded-xl px-4">
+              {shownReady.map(m => <MaterialRow key={m.id} m={m} />)}
+              {ready.length > 8 && (
+                <button type="button" onClick={() => setShowAll(v => !v)} className="w-full text-left py-3 text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">{showAll ? '收起' : `显示更多 (${ready.length - 8})`}</button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

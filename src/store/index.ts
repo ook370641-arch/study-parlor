@@ -62,7 +62,7 @@ export type AssistantSession = {
   activeChunkIndex: number | null
 }
 
-type Page = 'cover' | 'study' | 'settings' | 'briefing'
+type Page = 'cover' | 'study' | 'settings' | 'briefing' | 'echo'
 
 type Session = {
   mode: Mode
@@ -106,6 +106,7 @@ type AppStore = {
   // 临时
   session: Session | null
   currentPage: Page
+  settingsTarget?: { primary?: 'general' | 'profile' | 'extension' | 'echo'; echo?: 'service' | 'storage' } | null
   modal: 'preStudy' | null
   preStudyArgs: { mode: Mode; topic: string; dirName?: string; file_path?: string; groupId?: string } | null
   toast: { message: string; ts: number } | null
@@ -706,6 +707,7 @@ export const useStore = create<AppStore>((set, get) => ({
   archivedTopics: [],
   session: null,
   currentPage: 'cover',
+  settingsTarget: null,
   pendingReports: {},
   groupInspirations: {},
   inspirationStrategy: 'v2',

@@ -266,6 +266,54 @@ const api: IpcApi = {
 
   paintingsCanEdit: () => ipcRenderer.invoke('paintings:canEdit'),
   paintingsSetFocus: (a) => ipcRenderer.invoke('paintings:setFocus', a),
-}
+  echoWorkspaceInfo: (...args: any[]) => ipcRenderer.invoke('echo:workspace-info', ...args),
+  echoOpenFolder: (...args: any[]) => ipcRenderer.invoke('echo:open-folder', ...args),
+  echoListMaterials: (...args: any[]) => ipcRenderer.invoke('echo:list-materials', ...args),
+  echoPickAndIngestAudio: (...args: any[]) => ipcRenderer.invoke('echo:pick-and-ingest-audio', ...args),
+  echoIngestPaths: (...args: any[]) => ipcRenderer.invoke('echo:ingest-paths', ...args),
+  echoIngestBytes: (...args: any[]) => ipcRenderer.invoke('echo:ingest-bytes', ...args),
+  echoImportTranscriptText: (...args: any[]) => ipcRenderer.invoke('echo:import-transcript-text', ...args),
+  echoUseFixture: (...args: any[]) => ipcRenderer.invoke('echo:use-fixture', ...args),
+  echoCancelIngest: (...args: any[]) => ipcRenderer.invoke('echo:cancel-ingest', ...args),
+  echoRetryIngest: (...args: any[]) => ipcRenderer.invoke('echo:retry-ingest', ...args),
+  echoGetTranscript: (...args: any[]) => ipcRenderer.invoke('echo:get-transcript', ...args),
+  echoListCards: (...args: any[]) => ipcRenderer.invoke('echo:list-cards', ...args),
+  echoListTodos: (...args: any[]) => ipcRenderer.invoke('echo:list-todos', ...args),
+  echoToggleTodo: (...args: any[]) => ipcRenderer.invoke('echo:toggle-todo', ...args),
+  echoListSessions: (...args: any[]) => ipcRenderer.invoke('echo:list-sessions', ...args),
+  echoGetSession: (...args: any[]) => ipcRenderer.invoke('echo:get-session', ...args),
+  echoCreateSession: (...args: any[]) => ipcRenderer.invoke('echo:create-session', ...args),
+  echoRenameSession: (...args: any[]) => ipcRenderer.invoke('echo:rename-session', ...args),
+  echoDeleteSession: (...args: any[]) => ipcRenderer.invoke('echo:delete-session', ...args),
+  echoSendTurn: (...args: any[]) => ipcRenderer.invoke('echo:send-turn', ...args),
+  echoStopTurn: (...args: any[]) => ipcRenderer.invoke('echo:stop-turn', ...args),
+  echoAnswerClarify: (...args: any[]) => ipcRenderer.invoke('echo:answer-clarify', ...args),
+  echoOnStream: (cb) => {
+    const handler = (_: unknown, payload: unknown) => cb(payload as never)
+    ipcRenderer.on('echo:stream-event', handler)
+    return () => ipcRenderer.removeListener('echo:stream-event', handler)
+  },
+  echoOnMaterials: (cb) => {
+    const handler = (_: unknown, payload: unknown) => cb(payload as never)
+    ipcRenderer.on('echo:materials-progress', handler)
+    return () => ipcRenderer.removeListener('echo:materials-progress', handler)
+  },
+  echoSkillsList: (...args: any[]) => ipcRenderer.invoke('echo:skills-list', ...args),
+  echoSkillsSave: (...args: any[]) => ipcRenderer.invoke('echo:skills-save', ...args),
+  echoSkillsReset: (...args: any[]) => ipcRenderer.invoke('echo:skills-reset', ...args),
+  echoSkillsCreate: (...args: any[]) => ipcRenderer.invoke('echo:skills-create', ...args),
+  echoSkillsToggle: (...args: any[]) => ipcRenderer.invoke('echo:skills-toggle', ...args),
+  echoPromptGet: (...args: any[]) => ipcRenderer.invoke('echo:prompt-get', ...args),
+  echoPromptSaveBase: (...args: any[]) => ipcRenderer.invoke('echo:prompt-save-base', ...args),
+  echoPromptResetBase: (...args: any[]) => ipcRenderer.invoke('echo:prompt-reset-base', ...args),
+  echoPromptPreview: (...args: any[]) => ipcRenderer.invoke('echo:prompt-preview', ...args),
+  echoToolsList: (...args: any[]) => ipcRenderer.invoke('echo:tools-list', ...args),
+  echoSettingsGet: (...args: any[]) => ipcRenderer.invoke('echo:settings-get', ...args),
+  echoSettingsSave: (...args: any[]) => ipcRenderer.invoke('echo:settings-save', ...args),
+  echoLlmOptions: (...args: any[]) => ipcRenderer.invoke('echo:llm-options', ...args),
+  echoAsrSettingsGet: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-get', ...args),
+  echoAsrSettingsSave: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-save', ...args),
+  echoAsrTest: (...args: any[]) => ipcRenderer.invoke('echo:asr-test', ...args),
+  echoHealthCheck: (...args: any[]) => ipcRenderer.invoke('echo:health-check', ...args),}
 
 contextBridge.exposeInMainWorld('api', api)

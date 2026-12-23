@@ -21,6 +21,7 @@ const Cover    = lazy(() => import('@/pages/Cover').then(m => ({ default: m.Cove
 const Study    = lazy(() => import('@/pages/Study').then(m => ({ default: m.Study })))
 const Settings = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
 const Briefing = lazy(() => import('@/pages/Briefing').then(m => ({ default: m.Briefing })))
+const Echo      = lazy(() => import('@/pages/Echo').then(m => ({ default: m.Echo })))
 
 export function App() {
   const page = useStore(s => s.currentPage)
@@ -238,6 +239,7 @@ export function App() {
             {page === 'study' && <Study />}
             {page === 'settings' && <Settings />}
             {page === 'briefing' && <Briefing />}
+            {page === 'echo' && <Echo />}
           </Suspense>
         </ErrorBoundary>
       )}

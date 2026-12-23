@@ -289,7 +289,7 @@
         "electron/lib/book-parse.ts",
         "electron/lib/book-figures.ts",
         "electron/lib/books.ts",
-    "electron/lib/book-cover.ts",
+        "electron/lib/book-cover.ts",
         "electron/lib/book-guide.ts",
         "electron/lib/guide-v2.ts",
         "electron/lib/guide-v2-pipeline.ts",
@@ -333,6 +333,21 @@
       ],
       "specs": [
         "immersive-mode.spec.ts"
+      ]
+    },
+    "echo": {
+      "sources": [
+        "src/pages/Echo.tsx",
+        "src/components/echo/**",
+        "src/components/settings/EchoSettings.tsx",
+        "src/store/echo.ts",
+        "src/types/echo.ts",
+        "electron/lib/echo/**",
+        "electron/ipc/echo.ts",
+        "electron/ipc/index.ts"
+      ],
+      "specs": [
+        "echo-lamp.spec.ts"
       ]
     }
   }

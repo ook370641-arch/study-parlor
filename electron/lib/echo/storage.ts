@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
-import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
+import { ECHO_DOMAIN_OPTIONS } from '../../../src/types/echo'
 
 const SUBDIRS = ['audio', 'transcripts', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
 
@@ -12,6 +12,9 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   asrProvider: 'openai-compatible',
   asrBaseUrl: 'https://api.siliconflow.cn/v1',
   asrModel: 'FunAudioLLM/SenseVoiceSmall',
+  volcMode: 'ark',
+  volcResourceId: 'volc.seedasr.auc',
+  volcAppId: '',
   disabledTools: [],
   disabledDomains: [],
   disabledSkills: [],

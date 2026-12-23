@@ -62,6 +62,7 @@ export type TraceBlock =
   | { kind: 'reasoning'; text: string }
   | { kind: 'assistant_text'; text: string }
   | { kind: 'tool_group'; id: string; items: ToolTraceItem[] }
+  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string }
 
 export type EchoTurn = {
   id: string
@@ -128,6 +129,9 @@ export type EchoSettings = {
   asrProvider: 'openai-compatible' | 'volcengine'
   asrBaseUrl: string
   asrModel: string
+  volcMode: 'ark' | 'openspeech'
+  volcResourceId: string
+  volcAppId: string
   disabledTools: string[]
   disabledDomains: string[]
   disabledSkills: string[]
@@ -138,6 +142,9 @@ export type EchoAsrPublicSettings = {
   provider: 'openai-compatible' | 'volcengine'
   baseUrl: string
   model: string
+  volcMode: 'ark' | 'openspeech'
+  volcResourceId: string
+  volcAppId: string
   configured: boolean
 }
 
@@ -206,6 +213,7 @@ export interface EchoIpcMethods {
   echoDeleteSession: (id: string) => Promise<void>
   echoSendTurn: (a: { sessionId: string; text: string; materialId?: string }) => Promise<{ turnId: string }>
   echoStopTurn: (a: { sessionId: string }) => Promise<void>
+  echoAnswerClarify: (callId: string, answer: string) => Promise<{ ok: boolean }>
   echoOnStream: (cb: (p: EchoStreamPayload) => void) => () => void
   echoOnMaterials: (cb: (m: RecordingMaterial[]) => void) => () => void
   echoSkillsList: () => Promise<EchoSkillMeta[]>
@@ -222,7 +230,7 @@ export interface EchoIpcMethods {
   echoSettingsSave: (partial: Partial<EchoSettings>) => Promise<EchoSettings>
   echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
-  echoAsrSettingsSave: (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; apiKey?: string }) => Promise<EchoAsrPublicSettings>
+  echoAsrSettingsSave: (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>
   echoHealthCheck: () => Promise<EchoHealthItem[]>
 }

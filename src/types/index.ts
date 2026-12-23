@@ -799,7 +799,7 @@ export type StateJson = {
   articleCompanionScrollMemory?: ScrollMemorySlot | null
 }
 
-export type IpcApi = {
+export type IpcApi = import('./echo').EchoIpcMethods & {
   scanLibrary: () => Promise<TopicMeta[]>
   readMd: (path: string) => Promise<{ frontmatter: Frontmatter; body: string }>
   readAssetAsDataUrl: (mdFilePath: string, relativePath: string) => Promise<string>

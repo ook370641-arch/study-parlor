@@ -16,6 +16,8 @@ export type IngestDeps = {
   convert: (inputPath: string, outputPath: string, signal: AbortSignal) => Promise<string>
   summarize: (text: string) => Promise<SummaryOut>
   emit?: (materials: RecordingMaterial[]) => void
+  sizeThresholdBytes?: number
+  splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
 }
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
@@ -189,7 +191,33 @@ export class IngestEngine {
         this.patch(m.id, { status: 'transcoding', progressText: '音频转码中（16kHz 单声道）' })
         mp3Path = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${m.id}-16k.mp3`))
         const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal)
-        raw = await this.step(m.id, 'transcribing', '语音识别中（引擎处理，可离开本页）', () => this.deps.transcribe(converted || mp3Path, ctl.signal), ctl)
+        const mp3Final = converted || mp3Path
+        const threshold = this.deps.sizeThresholdBytes ?? 16 * 1024 * 1024
+        const fsize = fs.existsSync(mp3Final) ? fs.statSync(mp3Final).size : 0
+        if (fsize > threshold) {
+          this.patch(m.id, { status: 'transcribing', progressText: '正在切分长音频为多个片段…' })
+          const chunks = this.deps.splitAsr ? await this.deps.splitAsr(mp3Final, ctl.signal) : [{ path: mp3Final }]
+          const mergedSegs: TranscriptSegment[] = []
+          const textParts: string[] = []
+          let estTotal = false
+          let timeOffset = 0
+          let totalDur = 0
+          for (let ci = 0; ci < chunks.length; ci++) {
+            this.patch(m.id, { status: 'transcribing', progressText: `语音识别中（第 ${ci + 1}/${chunks.length} 段）` })
+            const r = await this.deps.transcribe(chunks[ci].path, ctl.signal)
+            const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
+            for (const sg of localSegs) {
+              mergedSegs.push({ index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10, endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text, ...(sg.speaker ? { speaker: sg.speaker } : {}) })
+            }
+            textParts.push(r.text || localSegs.map(x => x.text).join(''))
+            estTotal = estTotal || r.estimatedTimestamps
+            timeOffset += Math.max(r.durationSec || 0, localSegs.length ? localSegs[localSegs.length - 1].endSec : 0)
+            totalDur += r.durationSec || 0
+          }
+          raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal }
+        } else {
+          raw = await this.step(m.id, 'transcribing', '语音识别中（引擎处理，可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal), ctl)
+        }
         provider = raw.provider || provider
         model = raw.model || model
       } else if (job.kind === 'fixture') {
