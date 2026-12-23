@@ -41,7 +41,8 @@ export function Echo() {
   const main = sessionsMeta.find(s => s.isMain)
   const others = sessionsMeta.filter(s => !s.isMain)
   const isAcademic = briefingTheme !== 'newspaper'
-  const panelBg = isAcademic ? 'bg-[#faf8f4]/88 backdrop-blur-[3px]' : 'bg-[#f7f4ee]'
+  const panelStyle = isAcademic ? { backgroundColor: 'rgba(250,248,244,0.93)', backdropFilter: 'blur(4px)' } as React.CSSProperties : { backgroundColor: '#f7f4ee' } as React.CSSProperties
+  const sideStyle = isAcademic ? { backgroundColor: 'rgba(238,233,223,0.88)' } as React.CSSProperties : undefined
 
   const titleMap = { chat: '', materials: '录音材料库', config: 'Echo 配置' }
 
@@ -58,8 +59,11 @@ export function Echo() {
       }}
     >
       <SurfaceBackground surface="study" />
-      <div className={`relative z-[5] flex h-full ${panelBg} ${isAcademic ? 'shadow-inner' : ''}`} data-testid="echo-page">
-        <aside className={`w-60 shrink-0 flex flex-col px-3 py-5 ${isAcademic ? 'bg-[#ebe5da]/55' : 'bg-[#f0ede6]'}`}>
+      <div className="relative z-[5] flex h-full" style={panelStyle} data-testid="echo-page">
+        <style>{`.echo-ctrl-group button { color: #5b544c !important; border-color: rgba(0,0,0,0.2) !important; background-color: rgba(255,255,255,0.75) !important; }
+.echo-quote-scope [data-testid="quote-text"] { color: #2b2622 !important; text-shadow: none !important; }
+.echo-quote-scope [data-testid="quote-meta"], .echo-quote-scope [data-testid="quote-meta"] span { color: #7a7369 !important; text-shadow: none !important; }`}</style>
+        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 ${isAcademic ? '' : 'bg-[#f0ede6]'}`}>
           <div className="flex items-center gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
             <span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火
           </div>
@@ -150,7 +154,7 @@ export function Echo() {
               <button type="button" onClick={() => void goto('cover')} className="text-xs text-[#6f6a62] hover:text-[#262421] bg-transparent border-none cursor-pointer" data-testid="echo-back-cover">‹ 封面</button>
               {titleMap[tab] && <span className="text-xs text-[#a49e94]">{titleMap[tab]}</span>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="echo-ctrl-group flex items-center gap-2">
               <StudyControlsGroup surface="study" fontMode="writing" />
               <BriefingThemeToggle />
               <button

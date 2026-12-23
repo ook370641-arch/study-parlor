@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { ipc } from '@/lib/ipc'
 import { useEchoStore } from '@/store/echo'
 import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
@@ -100,7 +102,15 @@ function SkillsTab() {
           {!editing ? (
             <>
               <div className="text-xs text-[#8b857c] mb-2">绑定工具：{cur.tools.join('、') || '无指定'}</div>
-              <div className="rounded-lg bg-[#f7f5f0] p-3 text-xs leading-relaxed whitespace-pre-wrap text-[#5f5952] max-h-64 overflow-auto">{cur.content}</div>
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#f7f5f0] p-2.5 mb-3 text-xs">
+                <div className="flex-1 text-center py-1"><b className="block text-[11px] text-[#262421]">触发方式</b><span className="text-[11px] text-[#8b857c]">{cur.type === 'task' ? '说指令 / 点整理 / 手动' : '模型按需自动加载'}</span></div>
+                <span className="text-[#c96445]">→</span>
+                <div className="flex-1 text-center py-1 rounded-md bg-white/80"><b className="block text-[11px] text-[#262421]">SKILL.md</b><span className="text-[11px] text-[#8b857c]">{cur.overridden ? '自定义覆盖' : '内置规则'}</span></div>
+                <span className="text-[#c96445]">→</span>
+                <div className="flex-1 text-center py-1"><b className="block text-[11px] text-[#262421]">用到工具</b><span className="text-[11px] text-[#8b857c]">{cur.tools.length} 个工具</span></div>
+              </div>
+              <div className="text-xs text-[#8b857c] mb-2">绑定工具：{cur.tools.join('、') || '无指定'}</div>
+              <div className="rounded-lg bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#5f5952] max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2">{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
                 <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">编辑</button>
                 {cur.overridden && <button type="button" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">恢复默认</button>}

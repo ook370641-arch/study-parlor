@@ -10,12 +10,16 @@ export function TraceGroupView({ group }: { group: GroupBlock }) {
   const running = items.filter(i => i.phase === 'running')
   const anyError = items.some(i => i.phase === 'error')
 
-  const labels = [...new Set(items.map(i => i.label))]
+  const ACTION_PAST: Record<string, string> = {
+    load_skill: '加载了技能规则', get_transcript: '查阅了录音原文', search_parlor_context: '检索了学习库', read_parlor_items: '阅读了学习笔记', save_event_card: '保存了整理卡', save_todos: '记录了待办', search_echo: '搜索了历史记录', web_search: '搜索了网页资料',
+  }
+  const pastLabels = [...new Set(items.map(i => ACTION_PAST[i.name] || i.label))]
+  const labels = pastLabels
   const summary = running.length
     ? `正在${running[0].label}…`
     : items.length === 1
-      ? `${items[0].label} · ${items[0].durationMs != null ? `${(items[0].durationMs / 1000).toFixed(1)}s` : '完成'}`
-      : `查阅了 ${labels.join('、')}（共 ${items.length} 步）`
+      ? `${items[0].label} · ${items[0].durationMs != null ? (items[0].durationMs < 100 ? `${items[0].durationMs}ms` : `${(items[0].durationMs / 1000).toFixed(1)}s`) : '完成'}`
+      : labels.length === 1 ? labels[0] : labels.length === 2 ? labels.join('，') : `${labels[0]}、${labels[1]}等 ${items.length} 步操作`
 
   return (
     <div className="my-1.5" data-testid={`echo-trace-group-${group.id}`}>

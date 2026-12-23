@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
+import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
 type MenuItem = { key: string; label: string; desc: string }
 
@@ -16,6 +17,7 @@ export function EchoComposer() {
   const session = useEchoStore(s => s.session)
   const streaming = useEchoStore(s => s.streaming)
   const modelLabel = useEchoStore(s => s.modelLabel)
+  const writingUIFontSize = useStore(s => s.writingUIFontSize)
   const mountedId = useEchoStore(s => s.mountedMaterialId)
   const mountedTitle = useEchoStore(s => s.mountedMaterialTitle)
   const materials = useEchoStore(s => s.materials)
@@ -159,7 +161,8 @@ export function EchoComposer() {
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }}
           placeholder="和 Echo 聊聊…"
           rows={2}
-          className="w-full resize-none border-none outline-none bg-transparent text-[14px] leading-relaxed text-[#262421] placeholder:text-[#b8b2a8]"
+          style={{ fontSize: WRITING_UI_STYLES[writingUIFontSize] }}
+          className="w-full resize-none border-none outline-none bg-transparent leading-relaxed text-[#262421] placeholder:text-[#b8b2a8]"
         />
         <div className="flex items-center justify-between mt-1">
           <div className="flex items-center gap-2">

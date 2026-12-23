@@ -6,6 +6,8 @@ import type { EchoSession, TraceBlock } from '@shared/echo'
 import { TraceGroupView } from './TraceGroupView'
 import { EchoComposer } from './EchoComposer'
 import { Quote } from '@/components/Quote'
+import { useStore } from '@/store'
+import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
 function RunningIndicator({ startedAt }: { startedAt: number }) {
   const [sec, setSec] = useState(() => Math.max(0, Math.floor((Date.now() - startedAt) / 1000)))
@@ -66,13 +68,25 @@ function ClarifyCard({ b }: { b: Extract<TraceBlock, { kind: 'clarify' }> }) {
 
 function TurnView({ turn, materialId }: { turn: EchoSession['turns'][number]; materialId?: string }) {
   const openTranscriptSource = useEchoStore(s => s.openTranscriptSource)
+  const writingUIFontSize = useStore(s => s.writingUIFontSize)
+  const bodyFontSize = WRITING_UI_STYLES[writingUIFontSize]
   return (
     <div className="mb-8" data-testid={`echo-turn-${turn.id}`}>
       {turn.userMessage && (
         <div className="ml-auto w-fit max-w-[78%] bg-[#edeae3] rounded-[20px] px-4 py-2.5 text-[14px] leading-relaxed text-[#262421] mb-4 whitespace-pre-wrap">{turn.userMessage}</div>
       )}
-      <div className="text-[14.5px] leading-[1.8] text-[#262421] space-y-1">
-        {turn.blocks.map((b, i) => {
+      <div data-testid="echo-assistant-body" className="leading-[1.8] text-[#262421] space-y-1" style={{ fontSize: bodyFontSize }}>
+        {(() => {
+          // 把相邻连续的工具组合并为一个显示组（Codex 式默认单行汇总）
+          const merged: TraceBlock[] = []
+          for (const b of turn.blocks) {
+            const prev = merged[merged.length - 1]
+            if (b.kind === 'tool_group' && prev && prev.kind === 'tool_group') {
+              merged[merged.length - 1] = { kind: 'tool_group', id: prev.id, items: [...prev.items, ...b.items] }
+            } else merged.push(b)
+          }
+          return merged
+        })().map((b, i) => {
           if (b.kind === 'tool_group') return <TraceGroupView key={b.id} group={b} />
           if (b.kind === 'clarify') return <ClarifyCard key={b.id} b={b} />
           if (b.kind === 'reasoning') {
@@ -161,7 +175,7 @@ export function EchoChatPanel() {
                 ))}
               </div>
               <div style={{ '--briefing-quote-size': '15px' } as React.CSSProperties}>
-                <Quote surface="briefing" />
+                <div className="echo-quote-scope"><Quote surface="briefing" /></div>
               </div>
             </div>
           ) : (
