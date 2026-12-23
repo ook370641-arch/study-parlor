@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
+import { EchoModelMenu } from './EchoModelMenu'
 
 type MenuItem = { key: string; label: string; desc: string }
 
@@ -14,23 +15,22 @@ const MENU: MenuItem[] = [
 ]
 
 export function EchoComposer() {
-  const session = useEchoStore(s => s.session)
   const streaming = useEchoStore(s => s.streaming)
-  const modelLabel = useEchoStore(s => s.modelLabel)
   const writingUIFontSize = useStore(s => s.writingUIFontSize)
   const mountedId = useEchoStore(s => s.mountedMaterialId)
   const mountedTitle = useEchoStore(s => s.mountedMaterialTitle)
   const materials = useEchoStore(s => s.materials)
   const draft = useEchoStore(s => s.composerDraft)
+  const text = useEchoStore(s => s.composerText)
+  const setComposerText = useEchoStore(s => s.setComposerText)
   const sendMessage = useEchoStore(s => s.sendMessage)
   const stopTurn = useEchoStore(s => s.stopTurn)
-  const openMaterialChat = useEchoStore(s => s.openMaterialChat)
+  const mountMaterial = useEchoStore(s => s.mountMaterial)
   const pickAudio = useEchoStore(s => s.pickAudio)
   const ingestBytes = useEchoStore(s => s.ingestBytes)
   const importText = useEchoStore(s => s.importText)
   const useFixture = useEchoStore(s => s.useFixture)
 
-  const [text, setText] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [subOpen, setSubOpen] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)
@@ -40,17 +40,35 @@ export function EchoComposer() {
   const [recording, setRecording] = useState(false)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  void session
-  useEffect(() => { if (draft != null) setText(draft) }, [draft])
+  useEffect(() => { if (draft != null) setComposerText(draft) }, [draft, setComposerText])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenuOpen(false); setSubOpen(false); setFixtureOpen(false) } }
-    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) { setMenuOpen(false); setSubOpen(false); setFixtureOpen(false) } }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenuOpen(false); setSubOpen(false); setFixtureOpen(false); setPasteOpen(false) } }
+    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) { setMenuOpen(false); setSubOpen(false); setFixtureOpen(false); setPasteOpen(false) } }
     window.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onDoc)
     return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDoc) }
   }, [])
+
+  useEffect(() => () => {
+    const rec = recorderRef.current
+    if (rec) {
+      rec.ondataavailable = null
+      rec.onstop = null
+      if (rec.state !== 'inactive') rec.stop()
+      rec.stream.getTracks().forEach(t => t.stop())
+    }
+  }, [])
+
+  const uploadFromChat = () => {
+    setMenuOpen(false)
+    setPasteOpen(false)
+    void pickAudio().then(res => {
+      if (res && !res.canceled && res.materialIds?.length) setHint('录音已加入转写队列，可在「素材」页看进度；当前对话和草稿不受影响')
+    }).catch(e => setHint('上传音频失败：' + ((e as Error)?.message || '未知错误')))
+  }
 
   const startMic = async () => {
     setMenuOpen(false)
@@ -83,7 +101,7 @@ export function EchoComposer() {
   const send = async () => {
     if (!text.trim() || streaming) return
     const t = text
-    setText('')
+    setComposerText('')
     await sendMessage(t)
   }
 
@@ -94,7 +112,7 @@ export function EchoComposer() {
       {mtTitle && (
         <div className="text-[11px] text-[#8b857c] mb-1.5 px-1 flex items-center gap-2" data-testid="echo-mounted-line">
           <span>正在聊 <span className="text-[#5f5952]">{mtTitle}</span></span>
-          <span className="cursor-pointer text-[#b8b2a8] hover:text-[#5f5952]" onClick={() => useEchoStore.setState({ mountedMaterialId: null, mountedMaterialTitle: '' })}>×</span>
+          <button type="button" aria-label="取消挂载素材" data-testid="echo-unmount-material" onClick={() => useEchoStore.setState({ mountedMaterialId: null, mountedMaterialTitle: '' })} className="text-[#b8b2a8] hover:text-[#5f5952] bg-transparent border-none cursor-pointer p-0 focus:ring-0 focus:ring-offset-0">×</button>
         </div>
       )}
       {hint && <div className="text-xs text-[#8b857c] mb-2 px-1">{hint}</div>}
@@ -110,8 +128,8 @@ export function EchoComposer() {
                 data-testid={`echo-menu-${m.key}`}
                 onClick={() => {
                   if (m.key === 'pick') { setSubOpen(v => !v); setFixtureOpen(false); return }
-                  if (m.key === 'upload') { setMenuOpen(false); void pickAudio(); return }
-                  if (m.key === 'mic') { void startMic(); return }
+                  if (m.key === 'upload') { uploadFromChat(); return }
+                  if (m.key === 'mic') { setPasteOpen(false); void startMic(); return }
                   if (m.key === 'text') { setMenuOpen(false); setPasteOpen(true); return }
                   if (m.key === 'fixture') { setFixtureOpen(v => !v); setSubOpen(false); return }
                 }}
@@ -125,7 +143,7 @@ export function EchoComposer() {
                 <div className="ml-7 mr-2 border-l border-black/10 pl-3 py-1 max-h-36 overflow-auto">
                   {materials.filter(x => x.status === 'ready').length === 0 && <div className="text-xs text-[#a49e94] py-1">素材库还没有转好的录音，可先上传或载入示例</div>}
                   {materials.filter(x => x.status === 'ready').slice(0, 10).map(mat => (
-                    <button key={mat.id} type="button" data-testid={`echo-pick-material-${mat.id}`} onClick={() => { setMenuOpen(false); setSubOpen(false); void openMaterialChat(mat.id) }} className="block w-full text-left text-xs py-1.5 px-2 rounded hover:bg-[#f3f1ec] bg-transparent text-[#4b4741] truncate">
+                    <button key={mat.id} type="button" data-testid={`echo-pick-material-${mat.id}`} onClick={() => { setMenuOpen(false); setSubOpen(false); mountMaterial(mat.id); inputRef.current?.focus() }} className="block w-full text-left text-xs py-1.5 px-2 rounded hover:bg-[#f3f1ec] bg-transparent text-[#4b4741] truncate">
                       {mat.title}
                     </button>
                   ))}
@@ -133,8 +151,8 @@ export function EchoComposer() {
               )}
               {m.key === 'fixture' && fixtureOpen && (
                 <div className="ml-7 mr-2 border-l border-black/10 pl-3 py-1 flex flex-col gap-1">
-                  <button type="button" data-testid="echo-fixture-meeting" onClick={async () => { setMenuOpen(false); setFixtureOpen(false); await useFixture('meeting'); setHint('已载入示例会议转写，可在「素材」页整理或开聊') }} className="text-left text-xs text-[#5f5952] py-1 px-2 rounded hover:bg-[#f3f1ec] bg-transparent">混杂会议（47 分钟 · 三议题与改口）</button>
-                  <button type="button" data-testid="echo-fixture-cafe" onClick={async () => { setMenuOpen(false); setFixtureOpen(false); await useFixture('cafe'); setHint('已载入示例咖啡馆转写，可在「素材」页或输入框继续') }} className="text-left text-xs text-[#5f5952] py-1 px-2 rounded hover:bg-[#f3f1ec] bg-transparent">咖啡馆聊书（22 分钟 · 书单与灵感）</button>
+                  <button type="button" data-testid="echo-fixture-meeting" onClick={async () => { setMenuOpen(false); setFixtureOpen(false); const created = await useFixture('meeting'); if (created) { mountMaterial(created.id); setHint('示例录音已挂载到当前对话，可直接提问或发送整理指令') } else setHint('示例会议转写已加入素材库') }} className="text-left text-xs text-[#5f5952] py-1 px-2 rounded hover:bg-[#f3f1ec] bg-transparent">混杂会议（47 分钟 · 三议题与改口）</button>
+                  <button type="button" data-testid="echo-fixture-cafe" onClick={async () => { setMenuOpen(false); setFixtureOpen(false); const created = await useFixture('cafe'); if (created) { mountMaterial(created.id); setHint('示例录音已挂载到当前对话，可直接提问或发送整理指令') } else setHint('示例咖啡馆转写已加入素材库') }} className="text-left text-xs text-[#5f5952] py-1 px-2 rounded hover:bg-[#f3f1ec] bg-transparent">咖啡馆聊书（22 分钟 · 书单与灵感）</button>
                 </div>
               )}
             </div>
@@ -145,7 +163,7 @@ export function EchoComposer() {
       {pasteOpen && (
         <div className="absolute left-0 right-0 bottom-[76px] bg-white rounded-2xl border border-black/10 shadow-xl p-4 z-50">
           <div className="text-sm font-medium mb-2">粘贴转写文本</div>
-          <textarea data-testid="echo-paste-textarea" value={pasteVal} onChange={e => setPasteVal(e.target.value)} rows={5} placeholder="直接粘贴一段转写文字…" className="w-full text-sm border border-black/10 rounded-lg p-2 bg-[#faf9f6] outline-none" />
+          <textarea data-testid="echo-paste-textarea" value={pasteVal} onChange={e => setPasteVal(e.target.value)} rows={5} placeholder="直接粘贴一段转写文字…" className="w-full text-sm border border-black/10 rounded-lg p-2 bg-[#faf9f6] outline-none focus:ring-0 focus:ring-offset-0" />
           <div className="flex justify-end gap-2 mt-2">
             <button type="button" onClick={() => setPasteOpen(false)} className="text-xs px-3 py-1.5 rounded-full bg-[#f0ede7]">取消</button>
             <button type="button" data-testid="echo-paste-save" disabled={!pasteVal.trim()} onClick={async () => { await importText(pasteVal); setPasteVal(''); setPasteOpen(false); setHint('转写文本已存入素材库，可在「素材」页查看') }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40">存入素材库</button>
@@ -155,14 +173,15 @@ export function EchoComposer() {
 
       <div className="bg-white/95 rounded-2xl border border-black/10 shadow-[0_4px_18px_rgba(0,0,0,0.04)] px-4 pt-3 pb-2.5">
         <textarea
+          ref={inputRef}
           data-testid="echo-composer-input"
           value={text}
-          onChange={e => { setText(e.target.value); if (draft != null) useEchoStore.getState().clearDraft() }}
+          onChange={e => { setComposerText(e.target.value); if (draft != null) useEchoStore.getState().clearDraft() }}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }}
           placeholder="和 Echo 聊聊…"
           rows={2}
           style={{ fontSize: WRITING_UI_STYLES[writingUIFontSize] }}
-          className="w-full resize-none border-none outline-none bg-transparent leading-relaxed text-[#262421] placeholder:text-[#b8b2a8]"
+          className="w-full resize-none border-none outline-none bg-transparent leading-relaxed text-[#262421] placeholder:text-[#b8b2a8] focus:ring-0 focus:ring-offset-0 focus:shadow-none"
         />
         <div className="flex items-center justify-between mt-1">
           <div className="flex items-center gap-2">
@@ -178,7 +197,7 @@ export function EchoComposer() {
             )}
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-[#8b857c] cursor-pointer" title="在设置页更换模型" onClick={() => { void useStore.getState().goto('settings') }}>{modelLabel || '默认模型'}</span>
+            <EchoModelMenu />
             {streaming ? (
               <button type="button" data-testid="echo-stop-btn" aria-label="停止" onClick={() => void stopTurn()} className="w-7 h-7 rounded-full bg-[#262421] text-white flex items-center justify-center text-[10px] border-none cursor-pointer">■</button>
             ) : (

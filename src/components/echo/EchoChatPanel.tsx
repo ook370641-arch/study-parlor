@@ -5,6 +5,7 @@ import { useEchoStore } from '@/store/echo'
 import type { EchoSession, TraceBlock } from '@shared/echo'
 import { TraceGroupView } from './TraceGroupView'
 import { EchoComposer } from './EchoComposer'
+import { EchoOrganizePicker, prefillEchoIdea } from './EchoOrganizePicker'
 import { Quote } from '@/components/Quote'
 import { useStore } from '@/store'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
@@ -115,10 +116,9 @@ function TurnView({ turn, materialId }: { turn: EchoSession['turns'][number]; ma
 
 export function EchoChatPanel() {
   const session = useEchoStore(s => s.session)
-  const sendMessage = useEchoStore(s => s.sendMessage)
-  const pickAudio = useEchoStore(s => s.pickAudio)
   const error = useEchoStore(s => s.error)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [organizeOpen, setOrganizeOpen] = useState(false)
 
   useEffect(() => { if (typeof bottomRef.current?.scrollIntoView === 'function') bottomRef.current.scrollIntoView({ block: 'end' }) }, [session?.turns.length, session?.turns[session.turns.length - 1]?.blocks.length])
 
@@ -163,7 +163,7 @@ export function EchoChatPanel() {
                     key={it.title}
                     type="button"
                     data-testid={`echo-idea-${i}`}
-                    onClick={() => { if (i === 0) void pickAudio(); else void sendMessage(it.title) }}
+                    onClick={() => { if (i === 0) setOrganizeOpen(true); else prefillEchoIdea(i) }}
                     className="w-full flex items-start gap-3 text-left py-3.5 bg-transparent border-none cursor-pointer hover:bg-white/40 px-2 rounded-lg"
                   >
                     <span className="w-7 h-7 rounded-lg bg-[#f0ede7] flex items-center justify-center text-[#8b857c] text-xs shrink-0 mt-0.5">{it.icon}</span>
@@ -187,6 +187,7 @@ export function EchoChatPanel() {
       <div className="px-6">
         <EchoComposer />
       </div>
+      <EchoOrganizePicker open={organizeOpen} onClose={() => setOrganizeOpen(false)} />
     </div>
   )
 }

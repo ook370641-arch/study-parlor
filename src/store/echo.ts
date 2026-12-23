@@ -28,6 +28,7 @@ type EchoState = {
   sourceDrawer: { title: string; text: string } | null
   error: string | null
   composerDraft: string | null
+  composerText: string
 }
 
 let unsubs: (() => void)[] = []
@@ -38,6 +39,7 @@ export const useEchoStore = create<EchoState & {
   dispose: () => void
   setTab: (t: EchoTab) => void
   setConfigSubTab: (t: EchoConfigSubTab) => void
+  setComposerText: (text: string) => void
   selectSession: (id: string) => Promise<void>
   startNewChat: () => Promise<void>
   sendMessage: (text: string) => Promise<void>
@@ -46,13 +48,14 @@ export const useEchoStore = create<EchoState & {
   renameSessionAction: (id: string, title: string) => Promise<void>
   deleteSessionAction: (id: string) => Promise<void>
   ingestPaths: (paths: string[]) => Promise<void>
-  pickAudio: () => Promise<void>
+  pickAudio: () => Promise<{ materialIds: string[]; canceled?: boolean }>
   ingestBytes: (bytes: number[], ext: string, title?: string) => Promise<void>
   importText: (text: string, title?: string) => Promise<void>
-  useFixture: (kind: 'meeting' | 'cafe') => Promise<void>
+  useFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial | undefined>
   cancelMaterial: (id: string) => Promise<void>
   retryMaterial: (id: string) => Promise<void>
   openMaterialChat: (materialId: string) => Promise<void>
+  mountMaterial: (materialId: string) => void
   organizeMaterial: (materialId: string) => Promise<void>
   openTranscriptSource: (materialId: string) => Promise<void>
   closeSource: () => void
@@ -64,7 +67,7 @@ export const useEchoStore = create<EchoState & {
   refreshPrompt: () => Promise<void>
   saveSkill: (name: string, content: string) => Promise<void>
   resetSkill: (name: string) => Promise<void>
-  createSkillItem: (title: string) => Promise<void>
+  createSkillItem: (title: string) => Promise<string>
   useSkillInChat: (s: EchoSkillMeta) => Promise<void>
   gotoSettingsSection: (section: 'service' | 'storage' | 'profile') => Promise<void>
   clearDraft: () => void
@@ -86,6 +89,7 @@ export const useEchoStore = create<EchoState & {
   sourceDrawer: null,
   error: null,
   composerDraft: null,
+  composerText: '',
 
   init: async () => {
     if (get().initialized) return
@@ -121,9 +125,10 @@ export const useEchoStore = create<EchoState & {
       void ws
       if (mySeq !== initSeq) return
       set({ sessionsMeta: metas, materials, skills, tools, settings })
-      const main = metas.find(m => m.isMain) ?? metas[0]
-      if (main) {
-        const s = await ipc.echoGetSession(main.id)
+      const curId = get().session?.id
+      const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
+      if (target) {
+        const s = await ipc.echoGetSession(target.id)
         if (mySeq === initSeq) set({ session: s })
       }
       const promptBundle = await ipc.echoPromptGet()
@@ -148,16 +153,32 @@ export const useEchoStore = create<EchoState & {
 
   setTab: t => set({ tab: t }),
   setConfigSubTab: t => set({ configSubTab: t }),
+  setComposerText: text => set({ composerText: text }),
 
   selectSession: async id => {
     const s = await ipc.echoGetSession(id)
-    if (s) set({ session: s, tab: 'chat', mountedMaterialId: s.materialIds?.[0] ?? null, streaming: s.turns.some(t => t.status === 'running') })
+    if (s) {
+      const mid = s.materialIds?.[0] ?? null
+      set({
+        session: s,
+        tab: 'chat',
+        mountedMaterialId: mid,
+        mountedMaterialTitle: get().materials.find(m => m.id === mid)?.title || '',
+        streaming: s.turns.some(t => t.status === 'running'),
+        ...(get().session?.id !== id ? { composerText: '', composerDraft: null } : {}),
+      })
+    }
   },
 
   startNewChat: async () => {
+    const cur = get().session
+    if (cur && !cur.isMain && cur.turns.length === 0) {
+      set({ tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerDraft: null })
+      return
+    }
     const s = await ipc.echoCreateSession({})
     const metas = await ipc.echoListSessions()
-    set({ session: s, sessionsMeta: metas, tab: 'chat', mountedMaterialId: null })
+    set({ session: s, sessionsMeta: metas, tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerText: '', composerDraft: null })
   },
 
   sendMessage: async text => {
@@ -209,7 +230,7 @@ export const useEchoStore = create<EchoState & {
     if (cur && cur.id === id) {
       const nextMain = metas.find(m => m.isMain) ?? metas[0]
       const s = nextMain ? await ipc.echoGetSession(nextMain.id) : null
-      set({ session: s, sessionsMeta: metas, streaming: false, mountedMaterialId: null })
+      set({ session: s, sessionsMeta: metas, streaming: false, mountedMaterialId: null, mountedMaterialTitle: '' })
     } else {
       set({ sessionsMeta: metas })
     }
@@ -222,13 +243,19 @@ export const useEchoStore = create<EchoState & {
 
   ingestPaths: async paths => {
     if (!paths.length) return
-    await ipc.echoIngestPaths(paths)
-    set({ materials: await ipc.echoListMaterials() })
+    try {
+      const res = await ipc.echoIngestPaths(paths)
+      set({ materials: await ipc.echoListMaterials() })
+      useStore.getState().showToast(`已加入 ${res.materialIds?.length ?? paths.length} 段录音到转写队列，可在「素材」页查看进度`)
+    } catch (e) {
+      useStore.getState().showToast('录音加入队列失败：' + ((e as Error)?.message || '未知错误'))
+    }
   },
 
   pickAudio: async () => {
-    await ipc.echoPickAndIngestAudio()
-    set({ materials: await ipc.echoListMaterials(), tab: 'materials' })
+    const res = await ipc.echoPickAndIngestAudio()
+    set({ materials: await ipc.echoListMaterials() })
+    return res
   },
 
   ingestBytes: async (bytes, ext, title) => {
@@ -242,8 +269,9 @@ export const useEchoStore = create<EchoState & {
   },
 
   useFixture: async kind => {
-    await ipc.echoUseFixture(kind)
+    const created = await ipc.echoUseFixture(kind)
     set({ materials: await ipc.echoListMaterials() })
+    return created
   },
 
   cancelMaterial: async id => { await ipc.echoCancelIngest(id); set({ materials: await ipc.echoListMaterials() }) },
@@ -251,15 +279,31 @@ export const useEchoStore = create<EchoState & {
 
   openMaterialChat: async materialId => {
     const m = get().materials.find(x => x.id === materialId)
-    const s = await ipc.echoCreateSession({ recordingId: materialId, materialId, title: m?.title || '录音追问' })
-    const full = await ipc.echoGetSession(s.id) ?? { ...s, materialIds: [materialId] }
-    set({ session: full, mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null })
-    void ipc.echoListSessions().then(metas => set({ sessionsMeta: metas })).catch(() => {})
+    const curSession = get().session
+    const existingMeta = get().sessionsMeta.find(s => !s.isMain && s.recordingId === materialId)
+    const existingId = existingMeta?.id ?? (!curSession?.isMain && curSession?.recordingId === materialId ? curSession.id : undefined)
+    let full: EchoSession | null = existingId ? await ipc.echoGetSession(existingId) : null
+    if (!full) {
+      const s = await ipc.echoCreateSession({ recordingId: materialId, materialId, title: m?.title || '录音追问' })
+      full = await ipc.echoGetSession(s.id) ?? { ...s, materialIds: [materialId] }
+    }
+    set({
+      session: full, mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
+      streaming: (full.turns ?? []).some(t => t.status === 'running'),
+      ...(curSession?.id === full.id ? {} : { composerText: '' }),
+    })
+    if (!existingId) void ipc.echoListSessions().then(metas => set({ sessionsMeta: metas })).catch(() => {})
+  },
+
+  mountMaterial: materialId => {
+    const m = get().materials.find(x => x.id === materialId)
+    set({ mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
   },
 
   organizeMaterial: async materialId => {
     await get().openMaterialChat(materialId)
-    await get().sendMessage('请先用 load_skill 加载「ingest-recording」技能，然后用 get_transcript 分段读取这段录音原文，按技能规则分清已定结论、待办、待确认和灵感，忽略闲聊并在卡片里说明忽略了什么，调用 save_event_card 和 save_todos 保存。')
+    const title = get().materials.find(m => m.id === materialId)?.title || '这段录音'
+    await get().sendMessage(`请使用「录音整理成事件卡」（ingest-recording）技能整理《${title}》：分清已定结论、待办、待确认和灵感，忽略闲聊并说明忽略了什么，最后保存整理卡和待办。`)
   },
 
   openTranscriptSource: async materialId => {
@@ -308,6 +352,7 @@ export const useEchoStore = create<EchoState & {
     const name = 'custom-' + Math.random().toString(36).slice(2, 8)
     await ipc.echoSkillsCreate({ name, title, description: title, type: 'task' })
     set({ skills: await ipc.echoSkillsList() })
+    return name
   },
   useSkillInChat: async s => {
     await get().startNewChat()

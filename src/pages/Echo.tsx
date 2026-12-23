@@ -23,6 +23,7 @@ export function Echo() {
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [dragOver, setDragOver] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameVal, setRenameVal] = useState('')
@@ -33,10 +34,37 @@ export function Echo() {
   }, [])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && useEchoStore.getState().sourceDrawer) closeSource() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (useEchoStore.getState().sourceDrawer) closeSource()
+      setMenuFor(null); setConfirmDel(null); setRenamingId(null)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [closeSource])
+
+  useEffect(() => {
+    if (!menuFor) return
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null
+      if (!t?.closest?.('[data-echo-session-dropdown]') && !t?.closest?.('[data-testid^="echo-session-menu-"]')) {
+        setMenuFor(null); setConfirmDel(null)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [menuFor])
+
+  const toggleMenu = (id: string, el: HTMLElement) => {
+    if (menuFor === id) { setMenuFor(null); setConfirmDel(null); return }
+    const r = el.getBoundingClientRect()
+    const estH = id === (main?.id ?? 'echo-main') ? 48 : 84
+    const below = r.bottom + 4
+    const top = below + estH > window.innerHeight - 8 ? Math.max(8, r.top - estH - 4) : below
+    setMenuPos({ top, left: Math.max(8, Math.min(r.right - 176, window.innerWidth - 184)) })
+    setMenuFor(id)
+    setConfirmDel(null)
+  }
 
   const main = sessionsMeta.find(s => s.isMain)
   const others = sessionsMeta.filter(s => !s.isMain)
@@ -87,7 +115,7 @@ export function Echo() {
             <div className="px-3 text-[11px] text-[#a49e94] mb-1.5">主对话</div>
             <div className="relative group">
               {renamingId === (main?.id ?? 'echo-main') ? (
-                <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && main) { void useEchoStore.getState().renameSessionAction(main.id, renameVal); setRenamingId(null) } }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white" />
+                <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && main) { void useEchoStore.getState().renameSessionAction(main.id, renameVal); setRenamingId(null) } else if (e.key === 'Escape') setRenamingId(null) }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white focus:ring-0 focus:ring-offset-0" />
               ) : (
                 <div className="flex items-center">
                   <button
@@ -99,11 +127,11 @@ export function Echo() {
                     <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0" />
                     <span className="truncate">和 Echo 聊聊</span>
                   </button>
-                  <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={() => { setMenuFor(menuFor === (main?.id ?? 'echo-main') ? null : (main?.id ?? 'echo-main')); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer">···</button>
+                  <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={e => toggleMenu(main?.id ?? 'echo-main', e.currentTarget)} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer">···</button>
                 </div>
               )}
               {menuFor === (main?.id ?? 'echo-main') && (
-                <div className="absolute left-2 right-2 top-full bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
+                <div data-echo-session-dropdown style={{ top: menuPos.top, left: menuPos.left, width: 176 }} className="fixed bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
                   <button type="button" data-testid="echo-session-rename-echo-main" onClick={() => { setRenamingId(main?.id ?? 'echo-main'); setRenameVal(main?.title ?? '和 Echo 聊聊'); setMenuFor(null) }} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[#f3f1ec] border-none cursor-pointer">重命名</button>
                 </div>
               )}
@@ -116,7 +144,7 @@ export function Echo() {
             {others.map(s => (
               <div key={s.id} className="relative group">
                 {renamingId === s.id ? (
-                  <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { void useEchoStore.getState().renameSessionAction(s.id, renameVal); setRenamingId(null) } }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white" />
+                  <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { void useEchoStore.getState().renameSessionAction(s.id, renameVal); setRenamingId(null) } else if (e.key === 'Escape') setRenamingId(null) }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white focus:ring-0 focus:ring-offset-0" />
                 ) : (
                   <div className="flex items-center">
                     <button
@@ -126,11 +154,11 @@ export function Echo() {
                       className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId ? 'bg-white/70 text-[#262421]' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
                       title={s.title}
                     >{s.title}</button>
-                    <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={() => { setMenuFor(menuFor === s.id ? null : s.id); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer shrink-0">···</button>
+                    <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={e => toggleMenu(s.id, e.currentTarget)} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer shrink-0">···</button>
                   </div>
                 )}
                 {menuFor === s.id && (
-                  <div className="absolute left-2 right-2 top-full bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
+                  <div data-echo-session-dropdown style={{ top: menuPos.top, left: menuPos.left, width: 176 }} className="fixed bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
                     <button type="button" data-testid={`echo-session-rename-${s.id}`} onClick={() => { setRenamingId(s.id); setRenameVal(s.title); setMenuFor(null) }} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[#f3f1ec] border-none cursor-pointer">重命名</button>
                     {confirmDel !== s.id ? (
                       <button type="button" data-testid={`echo-session-delete-${s.id}`} onClick={() => setConfirmDel(s.id)} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg text-[#b04a3a] bg-transparent hover:bg-[#faf0ed] border-none cursor-pointer">删除</button>

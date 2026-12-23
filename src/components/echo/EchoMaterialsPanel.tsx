@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useEchoStore } from '@/store/echo'
 import { ipc } from '@/lib/ipc'
 import type { RecordingMaterial, TranscriptData } from '@shared/echo'
@@ -28,20 +28,22 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
       <div className="flex items-start gap-3 py-4">
         <div className="w-8 h-8 rounded-lg bg-[#efece6] flex items-center justify-center text-[#8b857c] text-xs shrink-0 mt-0.5">♪</div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="text-[14px] font-semibold text-[#262421] truncate">{m.title}</div>
-            <div className="text-xs text-[#a49e94] shrink-0">{fmtDur(m.durationSec)}</div>
-          </div>
-          {isWorking ? (
-            <div className="mt-1">
-              <div className="text-xs text-[#c96445]">{m.progressText || '处理中'}</div>
-              <div className="h-[2px] bg-black/5 rounded mt-1.5 overflow-hidden"><div className="h-full bg-[#c96445] w-1/2" /></div>
+          <button type="button" disabled={isWorking || m.status !== 'ready'} data-testid={`echo-material-body-${m.id}`} onClick={() => void toggleOpen()} className="block w-full text-left bg-transparent border-none p-0 cursor-pointer disabled:cursor-default focus:ring-0 focus:ring-offset-0">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="text-[14px] font-semibold text-[#262421] truncate">{m.title}</div>
+              <div className="text-xs text-[#a49e94] shrink-0">{fmtDur(m.durationSec)}</div>
             </div>
-          ) : m.status === 'failed' ? (
-            <div className="text-xs text-[#b04a3a] mt-1">{m.errorMessage || '转写失败'}</div>
-          ) : (
-            <div className="text-xs text-[#7c766d] mt-1 leading-relaxed line-clamp-2">{m.summary || '转写已就绪，点开可查看逐句原文。'}</div>
-          )}
+            {isWorking ? (
+              <div className="mt-1">
+                <div className="text-xs text-[#c96445]">{m.progressText || '处理中'}</div>
+                <div className="h-[2px] bg-black/5 rounded mt-1.5 overflow-hidden"><div className="h-full bg-[#c96445] w-1/2" /></div>
+              </div>
+            ) : m.status === 'failed' ? (
+              <div className="text-xs text-[#b04a3a] mt-1">{m.errorMessage || '转写失败'}</div>
+            ) : (
+              <div className="text-xs text-[#7c766d] mt-1 leading-relaxed line-clamp-2">{m.summary || '转写已就绪，点开可查看逐句原文。'}</div>
+            )}
+          </button>
           <div className="flex items-center justify-between mt-2">
             <div className="text-[11px] text-[#b0aaa0]">
               {m.provider === 'fixture' ? '示例转写' : m.provider} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
@@ -84,9 +86,11 @@ export function EchoMaterialsPanel() {
   const [title, setTitle] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [micError, setMicError] = useState('')
   const recRef = useRef<MediaRecorder | null>(null)
 
   const startMic = async () => {
+    setMicError('')
     if (recording) { recRef.current?.stop(); setRecording(false); return }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -101,8 +105,25 @@ export function EchoMaterialsPanel() {
       recRef.current = rec
       rec.start()
       setRecording(true)
-    } catch { /* 权限失败由对话页或提示处理 */ }
+      } catch { setRecording(false); setMicError('无法访问麦克风（权限被拒绝或设备占用），可改用「选择音频文件」或「导入转写文字」') }
   }
+
+  useEffect(() => () => {
+    const rec = recRef.current
+    if (rec) {
+      rec.ondataavailable = null
+      rec.onstop = null
+      if (rec.state !== 'inactive') rec.stop()
+      rec.stream.getTracks().forEach(t => t.stop())
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!textOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTextOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [textOpen])
 
   const busy = materials.filter(m => ['queued', 'transcoding', 'transcribing', 'summarizing', 'failed', 'canceled'].includes(m.status))
   const ready = materials.filter(m => m.status === 'ready')
@@ -134,12 +155,16 @@ export function EchoMaterialsPanel() {
             <button type="button" onClick={() => void useFixture('cafe')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">示例咖啡馆</button>
           </div>
         </div>
+        {micError && <div data-testid="echo-materials-mic-hint" className="text-xs text-[#b04a3a] mb-4 -mt-3">{micError}</div>}
 
         {textOpen && (
           <div className="mb-6 rounded-xl bg-white/85 p-4 border border-black/5">
-            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent" />
-            <textarea value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none" />
-            <button type="button" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40">保存为素材</button>
+            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent focus:ring-0 focus:ring-offset-0" />
+            <textarea value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none focus:ring-0 focus:ring-offset-0" />
+            <div className="flex items-center gap-3 mt-2">
+              <button type="button" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40 border-none">保存为素材</button>
+              <button type="button" onClick={() => setTextOpen(false)} className="text-xs px-2 py-1 text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
+            </div>
           </div>
         )}
 

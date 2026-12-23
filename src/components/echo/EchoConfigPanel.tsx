@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ipc } from '@/lib/ipc'
@@ -63,13 +63,13 @@ function SkillsTab() {
     <div className="grid grid-cols-[1.1fr_1fr] gap-8">
       <div>
         <div className="flex justify-between items-center mb-3">
-          <span className="text-xs text-[#8b857c]">共 {skills.length} 个内置技能 · 自定义保存在专属目录</span>
+          <span className="text-xs text-[#8b857c]">共 {skills.length} 个技能 · 自定义保存在专属目录</span>
           <button type="button" onClick={() => setCreating(v => !v)} className="text-xs text-[#5f5952] bg-transparent cursor-pointer border-none">+ 新建技能</button>
         </div>
         {creating && (
           <div className="mb-3 flex gap-2 bg-white/80 p-3 rounded-xl border border-black/5">
-            <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs border border-black/10 rounded px-2 py-1 bg-transparent" />
-            <button type="button" disabled={!newTitle.trim()} onClick={async () => { await createSkillItem(newTitle); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
+            <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs border border-black/10 rounded px-2 py-1 bg-transparent focus:ring-0 focus:ring-offset-0" />
+            <button type="button" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -97,7 +97,7 @@ function SkillsTab() {
           <div className="text-lg font-semibold text-[#262421] mt-1 mb-3">{cur.title}</div>
           <div className="flex items-center gap-2 mb-4 text-xs text-[#6f6a62]">
             <span>状态：{cur.enabled ? '已启用' : '已停用'}</span>
-            <Switch checked={cur.enabled} onClick={async () => { await ipc.echoSkillsToggle(cur.name, !cur.enabled); useEchoStore.setState({ skills: await ipc.echoSkillsList() }) }} testId={`echo-skill-toggle-${cur.name}`} />
+            <Switch checked={cur.enabled} onClick={async () => { await ipc.echoSkillsToggle(cur.name, !cur.enabled); useEchoStore.setState({ skills: await ipc.echoSkillsList(), promptBundle: await ipc.echoPromptGet() }) }} testId={`echo-skill-toggle-${cur.name}`} />
           </div>
           {!editing ? (
             <>
@@ -109,7 +109,6 @@ function SkillsTab() {
                 <span className="text-[#c96445]">→</span>
                 <div className="flex-1 text-center py-1"><b className="block text-[11px] text-[#262421]">用到工具</b><span className="text-[11px] text-[#8b857c]">{cur.tools.length} 个工具</span></div>
               </div>
-              <div className="text-xs text-[#8b857c] mb-2">绑定工具：{cur.tools.join('、') || '无指定'}</div>
               <div className="rounded-lg bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#5f5952] max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2">{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
                 <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">编辑</button>
@@ -119,7 +118,7 @@ function SkillsTab() {
             </>
           ) : (
             <div>
-              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => setDraft(e.target.value)} rows={14} className="w-full text-xs font-mono bg-[#faf9f6] border border-black/10 rounded-lg p-3 outline-none leading-relaxed" />
+              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => setDraft(e.target.value)} rows={14} className="w-full text-xs font-mono bg-[#faf9f6] border border-black/10 rounded-lg p-3 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed" />
               {err && <div data-testid="echo-skill-error" className="text-xs text-[#b04a3a] mt-2">{err}</div>}
               <div className="flex items-center gap-3 mt-3">
                 <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">保存</button>
@@ -144,6 +143,13 @@ function ContextTab() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [baseDraft, setBaseDraft] = useState('')
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
+
+  useEffect(() => {
+    if (!preview) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview])
 
   const disabledTools = settings?.disabledTools ?? []
   const disabledDomains = settings?.disabledDomains ?? []
@@ -175,10 +181,10 @@ function ContextTab() {
                 <div className="pb-3 text-xs text-[#6f6a62] leading-relaxed">
                   {l.key === 'base' ? (
                     <div>
-                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => setBaseDraft(e.target.value)} rows={8} className="w-full text-xs bg-[#faf9f6] rounded-lg p-2.5 border border-black/10 outline-none leading-relaxed" />
+                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => setBaseDraft(e.target.value)} rows={8} className="w-full text-xs bg-[#faf9f6] rounded-lg p-2.5 border border-black/10 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed" />
                       <div className="flex gap-3 mt-2">
                         <button type="button" data-testid="echo-base-prompt-save" onClick={async () => { await saveBasePrompt(baseDraft) }} className="px-3 py-1 rounded-full bg-[#262421] text-white border-none text-xs cursor-pointer">保存</button>
-                        <button type="button" onClick={async () => { await resetBasePrompt() }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
+                        <button type="button" onClick={async () => { await resetBasePrompt(); setBaseDraft(useEchoStore.getState().promptBundle?.layers.find(l => l.key === 'base')?.content ?? '') }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
                       </div>
                     </div>
                   ) : (

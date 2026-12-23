@@ -1,0 +1,232 @@
+{
+  "passed": 45,
+  "total": 45,
+  "pageErrors": [],
+  "results": [
+    {
+      "name": "输入框聚焦无粗黑外环",
+      "ok": true,
+      "detail": "boxShadow=rgb(42, 31, 26) 0px 0px 0px 0px, rgba(217, 119, 87, 0.6) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
+    },
+    {
+      "name": "模型菜单列出全部 9 个已登记模型 + 跟随全局项",
+      "ok": true,
+      "detail": "count=9"
+    },
+    {
+      "name": "选择其他服务模型后独立保存、模型标签更新、仍留在对话页",
+      "ok": true,
+      "detail": "deepseek-v4-pro\n▾"
+    },
+    {
+      "name": "切换模型时当前输入草稿未丢",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复跟随全局模型可用",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "整理弹层内上传新录音不跳素材页且保留弹层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "从整理弹层选录音后留在对话页并执行整理",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "原文出处抽屉可打开且 Esc 关闭",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "整理后从素材页再点同一段「聊聊这段」复用专题会话不重复新建",
+      "ok": true,
+      "detail": "createSession=1"
+    },
+    {
+      "name": "后两条空态建议预填输入框，不直接发模糊占位问题",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输入草稿切去素材再切回对话仍保留",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输入框「从素材库选」挂载到当前对话、不新建会话",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "挂载素材后草稿不丢且焦点回到输入框",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "挂载标签 × 可移除",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输入框上传取消文件选择后留在对话页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "粘贴转写弹层支持 Esc 关闭",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输入框载入示例录音后挂载到当前对话",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "已在空白新对话时重复点「＋」不重复创建空会话",
+      "ok": true,
+      "detail": "1 -> 1"
+    },
+    {
+      "name": "长列表底部会话菜单在视口内完整显示不被裁切",
+      "ok": true,
+      "detail": "{\"x\":52,\"y\":652.5,\"width\":176,\"height\":70}"
+    },
+    {
+      "name": "会话菜单点外部收起",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重命名按 Esc 取消且不调用保存",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "主对话按钮始终可用",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "非主会话支持二次确认删除且不影响主会话",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击素材行标题/摘要区可展开逐句转写",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击素材主体收起原文",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "麦克风拒绝权限时素材页显示明确提示",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "素材页导入转写文字后出现在列表中",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "失败素材点「重试」调用重试 IPC",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "处理中素材点「取消」调用取消 IPC",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "素材超过 8 条时「显示更多」可展开并变为「收起」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "素材行「整理成卡」留在对话页并发送含素材名的自然语言整理请求",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "基础提示词恢复默认后文本框立即显示默认内容",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "系统提示词预览弹窗支持 Esc 关闭",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "上下文检索域开关可来回切换保存",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "工具开关可来回切换保存",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换技能启停后同步刷新系统提示词索引",
+      "ok": true,
+      "detail": "1 -> 2"
+    },
+    {
+      "name": "新建技能成功后右侧详情直接选中新技能",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "技能「去对话里试用」跳对话页并预填提示词",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "预填技能提示词不自动发送",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "技能编辑点「取消」退出编辑且不保存",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "技能编辑点「保存」调用保存 IPC 并回到预览",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "去封面再回 Echo 保持刚才浏览的专题会话",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "对话页拖入文件只入队并弹 toast 提示，不打断当前页面",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "左下「设置模型与语音识别」直接落到灯火模型与语音识别分区",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "全程无未捕获 JS 页面错误",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
