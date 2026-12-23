@@ -66,6 +66,7 @@
 - current：`点亮灯火计划/research-withecho.md`（官方产品/隐私清单/开放 API 与 Skill 调研 + 本仓库代码核查）
 - current（语音侧全链路与接口契约）：`点亮灯火计划/2026-12-24-echo-audio-pipeline-design.md`（百炼说话人转写 + Qwen-Omni 声学洞察/按需复听、统一 Key 与申请弹窗、上游协议细节、供后续 Agent 挂载的 IPC 与工具契约、说话人真名待推进方案）
 - planned：`点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（POC 总体方案：Skill 双层与三级摘要索引、原生 Agent loop 与工具透出、完整录音 ASR、噪音过滤漏斗、配置页、13 天排期）
+- planned（1225 明日执行计划）：`点亮灯火计划/2026-12-25-echo-e2e-plan.md`（点亮灯火 E2E 深化与产品缺口收口：test-only 原生对话框接缝与上传按钮全链路、工具执行层停用拦截、loop 首次落盘 try 收口、配置共享实例提速试点、真 ASR 人声关键词样本）
 
 ### 6. 夜航简报框架、全局置顶与沉浸阅读
 
