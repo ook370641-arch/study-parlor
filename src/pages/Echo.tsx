@@ -14,6 +14,9 @@ export function Echo() {
   const goto = useStore(s => s.goto)
   const tab = useEchoStore(s => s.tab)
   const setTab = useEchoStore(s => s.setTab)
+  const painting = useStore(s => s.currentPaintings.briefing)
+  const paintingPlateEnabled = useStore(s => s.paintingPlateEnabled)
+  const togglePaintingPlate = useStore(s => s.togglePaintingPlate)
   const sessionsMeta = useEchoStore(s => s.sessionsMeta)
   const activeId = useEchoStore(s => s.session?.id)
   const selectSession = useEchoStore(s => s.selectSession)
@@ -41,10 +44,13 @@ export function Echo() {
   const main = sessionsMeta.find(s => s.isMain)
   const others = sessionsMeta.filter(s => !s.isMain)
   const isAcademic = briefingTheme !== 'newspaper'
-  const panelStyle = isAcademic ? { backgroundColor: 'rgba(250,248,244,0.93)', backdropFilter: 'blur(4px)' } as React.CSSProperties : { backgroundColor: '#f7f4ee' } as React.CSSProperties
-  const sideStyle = isAcademic ? { backgroundColor: 'rgba(238,233,223,0.88)' } as React.CSSProperties : undefined
+  const panelStyle = isAcademic ? undefined : { backgroundColor: '#f7f4ee' } as React.CSSProperties
+  const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,15,10,0.52)', backdropFilter: 'blur(10px)' } as React.CSSProperties : undefined
 
   const titleMap = { chat: '', materials: '录音材料库', config: 'Echo 配置' }
+  const circleBtn = `w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+    isAcademic ? 'border-parchment/25 text-parchment/60 hover:text-parchment hover:border-parchment/40' : 'border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a]'
+  }`
 
   return (
     <div
@@ -58,13 +64,12 @@ export function Echo() {
         if (paths.length) void useEchoStore.getState().ingestPaths(paths)
       }}
     >
-      <SurfaceBackground surface="study" />
-      <div className="relative z-[5] flex h-full" style={panelStyle} data-testid="echo-page">
-        <style>{`.echo-ctrl-group button { color: #5b544c !important; border-color: rgba(0,0,0,0.2) !important; background-color: rgba(255,255,255,0.75) !important; }
-.echo-quote-scope [data-testid="quote-text"] { color: #2b2622 !important; text-shadow: none !important; }
-.echo-quote-scope [data-testid="quote-meta"], .echo-quote-scope [data-testid="quote-meta"] span { color: #7a7369 !important; text-shadow: none !important; }`}</style>
-        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 ${isAcademic ? '' : 'bg-[#f0ede6]'}`}>
-          <div className="flex items-center gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
+      {isAcademic && <SurfaceBackground surface="briefing" />}
+      {isAcademic && <div className="fixed inset-0 z-[1] bg-[#0c0806]/[0.72] pointer-events-none" aria-hidden="true" data-testid="echo-dark-overlay" />}
+      <div className={`relative z-[5] flex h-full ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
+        <style>{`.echo-academic-theme [data-testid^="echo-trace-group-"] { background: rgba(250,248,244,0.92); border-radius: 12px; padding: 6px 12px; margin-bottom: 8px; }`}</style>
+        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 ${isAcademic ? 'border-r border-parchment/15' : 'bg-[#f0ede6]'}`}>
+          <div className={`flex items-center gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
             <span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火
           </div>
 
@@ -77,14 +82,15 @@ export function Echo() {
                   type="button"
                   data-testid={`echo-tab-${t}`}
                   onClick={() => setTab(t)}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t ? 'bg-white/80 font-semibold text-[#262421] shadow-sm' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t
+                    ? (isAcademic ? 'bg-ember/15 font-semibold text-ember' : 'bg-white/80 font-semibold text-[#262421] shadow-sm')
+                    : (isAcademic ? 'bg-transparent text-parchment/70 hover:bg-white/5' : 'bg-transparent text-[#6f6a62] hover:bg-white/40')}`}
                 >{label}</button>
               )
             })}
           </div>
 
           <div className="mt-6 flex-1 min-h-0 overflow-y-auto">
-            <div className="px-3 text-[11px] text-[#a49e94] mb-1.5">主对话</div>
             <div className="relative group">
               {renamingId === (main?.id ?? 'echo-main') ? (
                 <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && main) { void useEchoStore.getState().renameSessionAction(main.id, renameVal); setRenamingId(null) } }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white" />
@@ -94,12 +100,14 @@ export function Echo() {
                     type="button"
                     data-testid="echo-main-session"
                     onClick={() => main ? void selectSession(main.id) : void useEchoStore.getState().init()}
-                    className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-left border-none cursor-pointer ${tab === 'chat' && (activeId === main?.id) ? 'bg-white/70 font-medium text-[#262421]' : 'bg-transparent text-[#6f6a62]'}`}
+                    className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-left border-none cursor-pointer ${tab === 'chat' && (activeId === main?.id)
+                      ? (isAcademic ? 'bg-white/10 font-medium text-parchment' : 'bg-white/70 font-medium text-[#262421]')
+                      : (isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/5' : 'bg-transparent text-[#6f6a62]')}`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0" />
                     <span className="truncate">和 Echo 聊聊</span>
                   </button>
-                  <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={() => { setMenuFor(menuFor === (main?.id ?? 'echo-main') ? null : (main?.id ?? 'echo-main')); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer">···</button>
+                  <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={() => { setMenuFor(menuFor === (main?.id ?? 'echo-main') ? null : (main?.id ?? 'echo-main')); setConfirmDel(null) }} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
                 </div>
               )}
               {menuFor === (main?.id ?? 'echo-main') && (
@@ -109,9 +117,9 @@ export function Echo() {
               )}
             </div>
 
-            <div className="px-3 text-[11px] text-[#a49e94] mt-4 mb-1.5 flex items-center justify-between">
+            <div className={`px-3 text-[11px] mt-4 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>
               <span>对话列表</span>
-              <button type="button" onClick={() => void startNewChat()} className="text-[#8b857c] bg-transparent border-none cursor-pointer" data-testid="echo-new-session">＋</button>
+              <button type="button" onClick={() => void startNewChat()} className={`${isAcademic ? 'text-parchment/55' : 'text-[#8b857c]'} bg-transparent border-none cursor-pointer`} data-testid="echo-new-session">＋</button>
             </div>
             {others.map(s => (
               <div key={s.id} className="relative group">
@@ -123,10 +131,12 @@ export function Echo() {
                       type="button"
                       data-testid={`echo-session-${s.id}`}
                       onClick={() => { setMenuFor(null); void selectSession(s.id) }}
-                      className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId ? 'bg-white/70 text-[#262421]' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
+                      className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId
+                        ? (isAcademic ? 'bg-white/10 text-parchment' : 'bg-white/70 text-[#262421]')
+                        : (isAcademic ? 'bg-transparent text-parchment/70 hover:bg-white/5' : 'bg-transparent text-[#6f6a62] hover:bg-white/40')}`}
                       title={s.title}
                     >{s.title}</button>
-                    <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={() => { setMenuFor(menuFor === s.id ? null : s.id); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer shrink-0">···</button>
+                    <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={() => { setMenuFor(menuFor === s.id ? null : s.id); setConfirmDel(null) }} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
                   </div>
                 )}
                 {menuFor === s.id && (
@@ -143,33 +153,59 @@ export function Echo() {
             ))}
           </div>
 
-          <div className="border-t border-black/5 pt-3 px-3 flex justify-between items-center text-[11px] text-[#8b857c]">
-            <button type="button" onClick={() => void gotoSettingsSection('service')} className="bg-transparent border-none text-[11px] text-[#8b857c] cursor-pointer hover:text-[#262421] p-0">设置模型与语音识别</button>
+          <div data-testid="echo-rail-controls" className={`flex flex-col items-center gap-2 py-2 border-t ${isAcademic ? 'border-parchment/15' : 'border-black/10'}`}>
+            <button type="button" data-testid="echo-top-settings-btn" aria-label="设置"
+              onClick={() => void gotoSettingsSection('service')}
+              className={circleBtn}
+              title="设置（模型与语音识别）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+            </button>
+
+            {isAcademic && painting && (
+              <button type="button" data-testid="painting-plate-toggle" aria-pressed={paintingPlateEnabled}
+                onClick={() => void togglePaintingPlate()}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                  paintingPlateEnabled
+                    ? 'border-ember/60 text-ember bg-ember/10'
+                    : 'border-parchment/25 text-parchment/50 hover:text-parchment'
+                }`}
+                title="展品展示（并置画框）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                  <rect x="3" y="5" width="18" height="14" rx="1"/><rect x="6.5" y="8" width="11" height="8"/>
+                </svg>
+              </button>
+            )}
+
+            <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面"
+              onClick={() => void goto('cover')}
+              className={circleBtn}
+              title="返回封面">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                <polyline points="9 22 9 12 15 12 15 22"/>
+              </svg>
+            </button>
+
+            <BriefingThemeToggle />
           </div>
         </aside>
 
         <div className="flex-1 min-w-0 flex flex-col">
           <div className="h-14 px-6 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
-              <button type="button" onClick={() => void goto('cover')} className="text-xs text-[#6f6a62] hover:text-[#262421] bg-transparent border-none cursor-pointer" data-testid="echo-back-cover">‹ 封面</button>
-              {titleMap[tab] && <span className="text-xs text-[#a49e94]">{titleMap[tab]}</span>}
+              <button type="button" onClick={() => void goto('cover')} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/60 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`} data-testid="echo-back-cover">‹ 封面</button>
+              {titleMap[tab] && <span className={`text-xs ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>{titleMap[tab]}</span>}
             </div>
             <div className="echo-ctrl-group flex items-center gap-2">
-              <StudyControlsGroup surface="study" fontMode="writing" />
-              <BriefingThemeToggle />
-              <button
-                type="button"
-                data-testid="echo-top-settings-btn"
-                aria-label="设置"
-                onClick={() => void goto('settings')}
-                className="w-8 h-8 rounded-full border border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a] bg-white/30 flex items-center justify-center cursor-pointer text-xs"
-              >⚙</button>
+              <StudyControlsGroup surface="briefing" fontMode="writing" />
             </div>
           </div>
 
+          <div className={isAcademic ? 'flex-1 min-h-0 flex flex-col echo-academic-theme' : 'flex-1 min-h-0 flex flex-col'}>
           {tab === 'chat' && <EchoChatPanel />}
           {tab === 'materials' && <EchoMaterialsPanel />}
           {tab === 'config' && <EchoConfigPanel />}
+          </div>
         </div>
       </div>
 
