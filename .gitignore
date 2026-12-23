@@ -1,5 +1,6 @@
 node_modules/
 out/
+.e2e-out/
 dist/
 release/
 release-smoke/

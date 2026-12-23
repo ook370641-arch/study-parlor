@@ -106,7 +106,7 @@ export async function startEchoLlmMock(
       path: /\/models$/,
       handler: async (_req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-echo-model', object: 'model' }] }))
+        res.end(JSON.stringify({ object: 'list', data: ['k3.1-pro', 'k3.2-flash', 'mock-echo-model', 'model-alpha', 'model-beta'].map(id => ({ id, object: 'model', type: 'model' })) }))
       },
     },
     {

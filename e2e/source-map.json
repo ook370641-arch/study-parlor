@@ -346,7 +346,7 @@
         "electron/ipc/echo.ts",
         "electron/ipc/index.ts",
         "src/lib/echo-context.ts",
-        "src/lib/echo-model.ts"
+        "src/lib/echo-model-capabilities.ts"
       ],
       "specs": [
         "echo-lamp.spec.ts",

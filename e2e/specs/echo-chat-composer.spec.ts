@@ -183,7 +183,7 @@ test.describe('Echo 对话页与输入框细粒度链路（按代码 EchoChatPan
   test('工具连续失败自纠：未找到转写与学习库越界读取均报错可见，默认不暴露 JSON，参数详情两级展开', async ({ window }) => {
     const mock = await startEchoLlmMock(({ user, tools }) => {
       if (user.includes('工具失败自纠链路')) {
-        if (tools.length === 0) return { kind: 'tools', calls: [{ id: 'fail-get-tr', name: 'get_transcript', args: { recording_id: 'missing_rec_99' } }] }
+        if (tools.length === 0) return { kind: 'tools', calls: [{ id: 'fail-get-tr', name: 'get_transcript', args: { recording_id: 'missing-rec-99-0000' } }] }
         if (tools.length === 1) return { kind: 'tools', calls: [{ id: 'fail-read-item', name: 'read_parlor_items', args: { item_ids: ['../outside-secret.txt'] } }] }
         return { kind: 'text', text: '两处读取都失败，已如实向你说明失败原因。' }
       }
@@ -206,7 +206,7 @@ test.describe('Echo 对话页与输入框细粒度链路（按代码 EchoChatPan
       await paramBtn.click()
       const detail = window.locator(`[data-testid="echo-worked-detail-${turnId}"] pre[data-testid^="echo-trace-detail-"]`).first()
       await expect(detail).toBeVisible()
-      await expect(detail).toContainText('missing_rec_99')
+      await expect(detail).toContainText('missing-rec-99-0000')
       await paramBtn.click()
       await expect(detail).toHaveCount(0)
     } finally {
@@ -319,18 +319,24 @@ test.describe('Echo 对话页与输入框细粒度链路（按代码 EchoChatPan
       await window.getByTestId('echo-model-btn').click()
       await window.getByTestId('echo-model-open-list').click()
       await expect(window.getByTestId('echo-model-back')).toBeVisible()
-      await expect(window.getByTestId('echo-model-choice-0')).toContainText('K3.2 Flash')
-      await window.getByTestId('echo-model-choice-0').click()
+      const k32Btn = window.locator('[data-testid^="echo-model-item-"][data-model-id="k3.2-flash"]').first()
+      await expect(k32Btn).toBeVisible()
+      await k32Btn.click()
       await expect(window.getByTestId('echo-model-menu')).toHaveCount(0)
       await expect(window.getByTestId('echo-model-btn')).toContainText('K3.2 Flash')
 
       await sendChat(window, '测试切换模型请求')
       await expect.poll(() => chatRequestsOf(mock).slice(-1)[0]?.model).toBe('k3.2-flash')
 
-      await window.getByTestId('echo-model-btn').click()
-      await window.getByTestId('echo-model-open-list').click()
-      await window.getByTestId('echo-model-follow-global').click()
+      await window.getByTestId('echo-bottom-settings-btn').click()
+      await expect(window.getByTestId('settings-echo-service')).toBeVisible()
+      const followBox = window.getByTestId('echo-follow-global')
+      if (!(await followBox.isChecked())) await followBox.click()
+      await window.getByTestId('echo-model-save-btn').click()
+      await expect(window.getByTestId('settings-echo-service')).toContainText('模型选择已保存')
       await expect.poll(async () => (await window.evaluate(async () => (window as any).api.echoSettingsGet())).followGlobalModel).toBe(true)
+      await window.getByTestId('echo-tab-chat').click()
+      await expect(window.getByTestId('echo-composer-input')).toBeVisible()
     } finally {
       await mock.close()
     }

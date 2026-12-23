@@ -114,7 +114,8 @@ async function startSessionFlowMock(): Promise<MockServer> {
         }
 
         if (lastUserText === '队列测试一') {
-          await streamChunks(res, textPayloads('队列测试一完成', 2), { initialDelayMs: 1100, chunkDelayMs: 30 })
+          // 首 token 延迟放宽到 6s：保证高负载机器上也有充足窗口完成「删除一条排队消息」再自动 drain（原来 1.1s 截图后即 drain 导致 remove 按钮消失空等）
+          await streamChunks(res, textPayloads('队列测试一完成', 2), { initialDelayMs: 6000, chunkDelayMs: 30 })
           return
         }
         if (lastUserText === '排队追加') {

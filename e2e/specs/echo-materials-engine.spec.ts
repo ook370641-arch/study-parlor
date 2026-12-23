@@ -54,7 +54,7 @@ test.describe('Echo 素材页与独立录音引擎链路（按代码 ingest.ts /
       await window.getByTestId('echo-tab-materials').click()
       await expect(window.getByTestId('echo-materials-panel')).toBeVisible()
       await expect(window.getByTestId(`echo-material-row-${m.id}`)).toContainText('周日下午体验会排期概览')
-      await expect(window.getByTestId(`echo-material-row-${m.id}`)).toContainText('会议 · 排期')
+      await expect(window.getByTestId(`echo-material-row-${m.id}`)).toContainText('体验会 · 预算')
 
       await window.getByTestId(`echo-material-open-${m.id}`).click()
       await expect(window.getByTestId(`echo-material-detail-${m.id}`)).toBeVisible()

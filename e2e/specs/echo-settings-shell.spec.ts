@@ -52,14 +52,18 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       await window.getByTestId('echo-composer-input').fill('测试独立模型B发消息')
       await window.getByTestId('echo-composer-input').press('Enter')
       await expect(window.getByText('模型B的回答。')).toBeVisible({ timeout: 20000 })
-      expect(serverB.requests.some(r => JSON.parse(r.body).model === 'model-beta')).toBe(true)
+      expect(serverB.requests.some(r => r.method === 'POST' && r.body && JSON.parse(r.body).model === 'model-beta')).toBe(true)
       expect(serverA.requests.filter(r => r.body.includes('"stream":true')).length).toBe(0)
 
-      // 恢复跟随全局
-      await window.getByTestId('echo-model-btn').click()
-      await window.getByTestId('echo-model-open-list').click()
-      await window.getByTestId('echo-model-follow-global').click()
+      // 恢复跟随全局（最新模型菜单已移除菜单内跟随项，跟随开关在全局设置页）
+      await window.getByTestId('echo-bottom-settings-btn').click()
+      await expect(window.getByTestId('settings-echo-service')).toBeVisible()
+      const followRestore = window.getByTestId('echo-follow-global')
+      if (!(await followRestore.isChecked())) await followRestore.click()
+      await window.getByTestId('echo-model-save-btn').click()
       await expect.poll(async () => (await window.evaluate(async () => (window as any).api.echoSettingsGet())).followGlobalModel).toBe(true)
+      await window.getByTestId('echo-tab-chat').click()
+      await expect(window.getByTestId('echo-composer-input')).toBeVisible()
       await window.getByTestId('echo-composer-input').fill('恢复跟随全局后发消息')
       await window.getByTestId('echo-composer-input').press('Enter')
       await expect(window.getByText('模型A的回答。')).toBeVisible({ timeout: 20000 })

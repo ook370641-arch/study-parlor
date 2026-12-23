@@ -291,7 +291,7 @@ test.describe('Echo 工具循环与上下文检索边界（按代码 loop.ts / t
       await expect(window.getByText('已按你的自定义方案继续完成整理。')).toBeVisible({ timeout: 20000 })
 
       await sendChat(window, '触发澄清挂起停止测试')
-      await expect(window.getByTestId('echo-clarify-card')).toBeVisible({ timeout: 20000 })
+      await expect(window.getByTestId('echo-clarify-card').last()).toBeVisible({ timeout: 20000 })
       await expect(window.getByTestId('echo-stop-btn')).toBeVisible()
       await window.getByTestId('echo-stop-btn').click()
       await expect(window.getByTestId('echo-clarify-canceled')).toBeVisible({ timeout: 15000 })
