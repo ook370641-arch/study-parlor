@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { useEchoStore } from '@/store/echo'
+import type { EchoModelGroup } from '@shared/echo'
 import {
-  ECHO_EFFORT_LEVELS, supportsEchoEffort, normalizeReasoningEffort, canonicalModelId,
-  modelDisplayName, effortTitle, formatModelButtonLabel, buildCuratedModelChoices, type EchoModelOption,
-} from '@/lib/echo-model'
-import type { EchoReasoningEffort } from '@shared/echo'
+  staticCapabilityForModel, normalizeEffortForCapability, formatModelButtonLabel,
+  effortTitle, findCapabilityInGroups,
+} from '@/lib/echo-model-capabilities'
 
 export function EchoModelMenu() {
   const settings = useEchoStore(s => s.settings)
@@ -13,26 +13,48 @@ export function EchoModelMenu() {
   const saveSettings = useEchoStore(s => s.saveSettings)
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'effort' | 'models'>('effort')
-  const [options, setOptions] = useState<EchoModelOption[]>([])
+  const [groups, setGroups] = useState<EchoModelGroup[]>([])
   const [activeId, setActiveId] = useState('')
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
 
+  const loadCatalog = async (refresh: boolean) => {
+    if (loadingCatalog) return
+    setLoadingCatalog(true)
+    try {
+      if (typeof ipc.echoModelCatalog === 'function') {
+        const res = await ipc.echoModelCatalog({ refresh })
+        if (res?.groups) {
+          setGroups(res.groups)
+          setActiveId(res.activeConfigId)
+          return
+        }
+      }
+      if (typeof ipc.echoLlmOptions === 'function') {
+        const optRes = await ipc.echoLlmOptions()
+        if (optRes?.options) {
+          setActiveId(optRes.activeId)
+          setGroups(optRes.options.map(o => {
+            const ids = Array.from(new Set([o.model, ...(o.models ?? [])].filter(Boolean)))
+            return { configId: o.id, label: o.label, models: ids.map(staticCapabilityForModel), source: 'fallback' as const }
+          }))
+        }
+      }
+    } catch { /* 拉取失败时保留现有列表 */ } finally {
+      setLoadingCatalog(false)
+    }
+  }
+
+  useEffect(() => { void loadCatalog(false) }, [])
+
   useEffect(() => {
+    if (typeof ipc.echoSettingsGet !== 'function') return
     let alive = true
-    if (typeof ipc.echoLlmOptions === 'function') {
-      void Promise.resolve(ipc.echoLlmOptions()).then(res => {
-        if (!alive || !res?.options) return
-        setOptions(res.options)
-        setActiveId(res.activeId)
-      }).catch(() => {})
-    }
-    if (typeof ipc.echoSettingsGet === 'function') {
-      void Promise.resolve(ipc.echoSettingsGet()).then(s => {
-        if (alive && s) useEchoStore.setState({ settings: s })
-      }).catch(() => {})
-    }
+    void Promise.resolve(ipc.echoSettingsGet()).then(s => {
+      if (alive && s) useEchoStore.setState({ settings: s })
+    }).catch(() => {})
     return () => { alive = false }
   }, [open])
 
@@ -46,18 +68,18 @@ export function EchoModelMenu() {
   }, [open])
 
   const followGlobal = settings?.followGlobalModel !== false
-  const globalModel = options.find(o => o.id === activeId)?.model || modelLabel || 'k3.1-pro'
-  const effectiveCfgId = settings?.llmConfigId || activeId
-  const effectiveCfg = options.find(o => o.id === effectiveCfgId)
-  const currentModel = followGlobal ? globalModel : (settings?.model || effectiveCfg?.model || modelLabel || 'k3.1-pro')
-  const currentConfigId = followGlobal ? activeId : effectiveCfgId
-  const canEffort = supportsEchoEffort(currentModel)
-  const effort = normalizeReasoningEffort(settings?.reasoningEffort, currentModel)
-  const effortIdx = ECHO_EFFORT_LEVELS.indexOf(effort)
-  const label = formatModelButtonLabel(currentModel, settings?.reasoningEffort)
-  const choices = buildCuratedModelChoices(options, activeId, currentModel, currentConfigId)
+  const effectiveCfgId = followGlobal ? activeId : (settings?.llmConfigId || activeId)
+  const currentModelId = followGlobal ? (modelLabel || groups[0]?.models[0]?.id || 'k3.1-pro') : (settings?.model || modelLabel || 'k3.1-pro')
+  const activeGroup = groups.find(g => g.configId === effectiveCfgId)
+  const groupCap = activeGroup ? findCapabilityInGroups(currentModelId, [activeGroup]) : null
+  const cap = groupCap ?? findCapabilityInGroups(currentModelId, groups) ?? staticCapabilityForModel(currentModelId)
+  const currentEffort = normalizeEffortForCapability(settings?.reasoningEffort, cap)
+  const efforts = cap.efforts
+  const effortIdx = currentEffort ? Math.max(0, efforts.indexOf(currentEffort)) : 0
+  const label = formatModelButtonLabel(cap.id, settings?.reasoningEffort, cap)
+  const hasFallbackGroup = groups.some(g => g.source === 'fallback')
 
-  const runSave = async (patch: { followGlobalModel?: boolean; llmConfigId?: string | null; model?: string | null; reasoningEffort?: EchoReasoningEffort }, closeAfter: boolean) => {
+  const runSave = async (patch: Parameters<typeof saveSettings>[0], closeAfter: boolean) => {
     if (saving) return
     setSaving(true)
     setErr('')
@@ -71,45 +93,45 @@ export function EchoModelMenu() {
     }
   }
 
-  const chooseEffort = (next: EchoReasoningEffort) => {
-    if (!canEffort) return
-    void runSave({ reasoningEffort: next }, false)
-  }
-
   return (
     <div ref={rootRef} className="relative">
       {open && (
-        <div role="dialog" aria-label="模型与思考强度" data-testid="echo-model-menu" className="absolute right-0 bottom-full mb-2 w-64 bg-white rounded-2xl border border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.14)] p-3 z-50 text-left text-[#262421]">
+        <div role="dialog" aria-label="模型与思考强度" data-testid="echo-model-menu" className="absolute right-0 bottom-full mb-2 w-72 max-w-[92vw] bg-white rounded-2xl border border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.14)] p-3 z-50 text-left text-[#262421]">
           {view === 'effort' ? (
             <>
               <div className="text-center pt-1">
-                <div data-testid="echo-effort-label" className="text-xs font-medium text-[#262421]">{canEffort ? effortTitle(effort) : '默认思考'}</div>
+                <div data-testid="echo-effort-label" className="text-xs font-medium text-[#262421]">{currentEffort ? effortTitle(currentEffort) : '固定思考'}</div>
                 <input
                   type="range"
                   min={0}
-                  max={2}
+                  max={Math.max(0, efforts.length - 1)}
                   step={1}
                   value={effortIdx}
-                  disabled={!canEffort || saving}
+                  disabled={!efforts.length || saving}
                   data-testid="echo-effort-slider"
                   aria-label="思考强度"
-                  onChange={e => chooseEffort(ECHO_EFFORT_LEVELS[Number(e.target.value)])}
+                  onChange={e => {
+                    const next = efforts[Number(e.target.value)]
+                    if (next) void runSave({ reasoningEffort: next }, false)
+                  }}
                   className="w-full mt-2.5 accent-[#c96445] cursor-pointer disabled:cursor-not-allowed"
                 />
-                <div className="flex items-center justify-between mt-1">
-                  {ECHO_EFFORT_LEVELS.map(lv => (
-                    <button
-                      key={lv}
-                      type="button"
-                      disabled={!canEffort || saving}
-                      data-testid={`echo-effort-option-${lv}`}
-                      aria-pressed={canEffort && effort === lv}
-                      onClick={() => chooseEffort(lv)}
-                      className={`text-[11px] bg-transparent border-none py-1 px-1 cursor-pointer disabled:cursor-not-allowed ${canEffort && effort === lv ? 'font-semibold text-[#262421]' : 'text-[#a49e94]'}`}
-                    >{effortTitle(lv)}</button>
-                  ))}
-                </div>
-                {!canEffort && <div data-testid="echo-effort-unsupported" className="text-[10px] text-[#a49e94] mt-1.5">当前模型不支持三档思考强度</div>}
+                {efforts.length > 0 && (
+                  <div className={`flex items-center mt-1 ${efforts.length === 1 ? 'justify-center' : 'justify-between'}`}>
+                    {efforts.map(lv => (
+                      <button
+                        key={lv}
+                        type="button"
+                        disabled={saving}
+                        data-testid={`echo-effort-option-${lv}`}
+                        aria-pressed={currentEffort === lv}
+                        onClick={() => void runSave({ reasoningEffort: lv }, false)}
+                        className={`text-[11px] bg-transparent border-none py-1 px-1 cursor-pointer ${currentEffort === lv ? 'font-semibold text-[#262421]' : 'text-[#a49e94]'}`}
+                      >{effortTitle(lv)}</button>
+                    ))}
+                  </div>
+                )}
+                {!efforts.length && <div data-testid="echo-effort-unsupported" className="text-[10px] text-[#a49e94] mt-1.5">当前模型固定思考，不支持调整档位</div>}
               </div>
               <button
                 type="button"
@@ -117,52 +139,61 @@ export function EchoModelMenu() {
                 onClick={() => setView('models')}
                 className="mt-2 w-full flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-xs text-[#5f5952] hover:bg-[#f3f1ec] bg-transparent border-none cursor-pointer"
               >
-                <span>{modelDisplayName(currentModel)}</span><span className="text-[#a49e94]">›</span>
+                <span>{cap.label}</span><span className="text-[#a49e94]">›</span>
               </button>
               <div className="px-1.5 pt-1 text-[10px] text-[#b0aaa0] leading-relaxed">切换模型或思考强度会使上下文缓存失效</div>
             </>
           ) : (
             <>
-              <div className="flex items-center gap-1.5 px-1 pb-1.5 mb-1 border-b border-black/5">
-                <button type="button" data-testid="echo-model-back" aria-label="返回思考强度" onClick={() => setView('effort')} className="text-xs text-[#8b857c] hover:text-[#262421] bg-transparent border-none cursor-pointer p-1">‹</button>
-                <span className="text-xs font-medium text-[#262421]">选择模型</span>
-              </div>
-              <div className="space-y-0.5">
-                {choices.map((c, i) => {
-                  const selected = !followGlobal && canonicalModelId(settings?.model || '') === canonicalModelId(c.model) && (settings?.llmConfigId || activeId) === c.configId
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      data-testid={`echo-model-choice-${i}`}
-                      disabled={saving}
-                      onClick={() => void runSave({ followGlobalModel: false, llmConfigId: c.configId, model: c.model }, true)}
-                      className={`w-full flex items-center justify-between gap-2 text-left px-3 py-2 rounded-xl border-none cursor-pointer ${selected ? 'bg-[#f3f1ec]' : 'bg-transparent hover:bg-[#f3f1ec]'}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-xs font-medium text-[#262421]">{c.label}</span>
-                        {c.sublabel && choices.length > 2 && i >= 2 ? <span className="block text-[10px] text-[#a49e94]">{c.sublabel}</span> : null}
-                      </span>
-                      {selected && <span className="text-xs text-[#262421]">✓</span>}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="mt-1 pt-1 border-t border-black/5">
+              <div className="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-black/5">
+                <div className="flex items-center gap-1.5">
+                  <button type="button" data-testid="echo-model-back" aria-label="返回思考强度" onClick={() => setView('effort')} className="text-xs text-[#8b857c] hover:text-[#262421] bg-transparent border-none cursor-pointer p-1">‹</button>
+                  <span className="text-xs font-medium text-[#262421]">选择模型</span>
+                </div>
                 <button
                   type="button"
-                  data-testid="echo-model-follow-global"
-                  disabled={saving}
-                  onClick={() => void runSave({ followGlobalModel: true, llmConfigId: null, model: null }, true)}
-                  className={`w-full flex items-center justify-between gap-2 text-left px-3 py-1.5 rounded-xl border-none cursor-pointer ${followGlobal ? 'bg-[#f3f1ec]' : 'bg-transparent hover:bg-[#f3f1ec]'}`}
-                >
-                  <span>
-                    <span className="block text-xs text-[#5f5952]">跟随全局模型</span>
-                    <span className="block text-[10px] text-[#a49e94]">{modelDisplayName(globalModel)}</span>
-                  </span>
-                  {followGlobal && <span className="text-xs text-[#262421]">✓</span>}
-                </button>
+                  data-testid="echo-model-refresh"
+                  title="从 API 重新获取可用模型"
+                  aria-label="刷新模型列表"
+                  disabled={loadingCatalog}
+                  onClick={() => void loadCatalog(true)}
+                  className="text-xs text-[#8b857c] hover:text-[#262421] bg-transparent border-none cursor-pointer px-1.5 py-0.5 disabled:opacity-40"
+                >{loadingCatalog ? '…' : '↻'}</button>
               </div>
+              <div className="max-h-80 overflow-y-auto pr-0.5">
+                {groups.map(g => (
+                  <div key={g.configId} className="mb-1">
+                    {groups.length > 1 && <div className="px-2 pt-1.5 pb-0.5 text-[10px] font-medium text-[#a49e94]">{g.label}</div>}
+                    {g.models.map(m => {
+                      const selected = m.id.toLowerCase() === currentModelId.toLowerCase() && (followGlobal || g.configId === effectiveCfgId)
+                      return (
+                        <button
+                          key={`${g.configId}:${m.id}`}
+                          type="button"
+                          data-testid={`echo-model-item-${g.configId}-${m.id}`}
+                          data-model-id={m.id}
+                          disabled={saving}
+                          onClick={() => void runSave({
+                            followGlobalModel: false,
+                            llmConfigId: g.configId,
+                            model: m.id,
+                            reasoningEffort: normalizeEffortForCapability(settings?.reasoningEffort, m),
+                          }, true)}
+                          className={`w-full flex items-center justify-between gap-2 text-left px-2.5 py-1.5 rounded-xl border-none cursor-pointer ${selected ? 'bg-[#f3f1ec]' : 'bg-transparent hover:bg-[#f3f1ec]'}`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-xs font-medium text-[#262421] truncate">{m.label}</span>
+                            <span className="block text-[10px] text-[#a49e94]">{m.efforts.length ? `思考档位：${m.efforts.map(effortTitle).join(' / ')}` : '固定思考，不支持调档'}</span>
+                          </span>
+                          {selected && <span className="text-xs text-[#c96445] shrink-0">✓</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
+                {loadingCatalog && <div className="px-3 py-2 text-[11px] text-[#a49e94]">正在从 API 获取可用模型…</div>}
+              </div>
+              {hasFallbackGroup && !loadingCatalog && <div className="px-2 pt-1 text-[10px] text-[#a49e94]">部分服务未能在线刷新，展示本地缓存或预置规则</div>}
             </>
           )}
           {err && <div className="px-2 pt-1.5 text-[11px] text-[#b04a3a]">{err}</div>}

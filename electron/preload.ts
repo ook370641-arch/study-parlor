@@ -312,6 +312,7 @@ const api: IpcApi = {
   echoSettingsGet: (...args: any[]) => ipcRenderer.invoke('echo:settings-get', ...args),
   echoSettingsSave: (...args: any[]) => ipcRenderer.invoke('echo:settings-save', ...args),
   echoLlmOptions: (...args: any[]) => ipcRenderer.invoke('echo:llm-options', ...args),
+  echoModelCatalog: (...args: any[]) => ipcRenderer.invoke('echo:model-catalog', ...args),
   echoAsrSettingsGet: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-get', ...args),
   echoAsrSettingsSave: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-save', ...args),
   echoAsrTest: (...args: any[]) => ipcRenderer.invoke('echo:asr-test', ...args),

@@ -1,8 +1,16 @@
 import type { AgentMessage, EchoToolCall } from '@shared/echo'
 import type { EchoReasoningEffort } from '@shared/echo'
-import { isKimiK3Family, normalizeReasoningEffort } from '../../../src/lib/echo-model'
+import {
+  buildReasoningParams,
+  type EffortWireStyle,
+} from '../../../src/lib/echo-model-capabilities'
 
-export type LlmCreds = { apiKey: string; baseUrl: string; model: string; reasoningEffort?: EchoReasoningEffort | null }
+export type LlmCreds = {
+  apiKey: string; baseUrl: string; model: string
+  reasoningEffort?: EchoReasoningEffort | null
+  supportedEfforts?: EchoReasoningEffort[]
+  effortStyle?: EffortWireStyle
+}
 type ToolSpec = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
 
 export function serializeMessagesForWire(messages: AgentMessage[]): Record<string, unknown>[] {
@@ -32,22 +40,7 @@ export function buildEchoChatBody(creds: LlmCreds, messages: AgentMessage[], too
   const body: Record<string, unknown> = {
     model: creds.model, stream: true, messages: serializeMessagesForWire(messages),
   }
-  const m = creds.model.toLowerCase()
-  if (isKimiK3Family(m)) {
-    body.temperature = 1
-    body.reasoning_effort = normalizeReasoningEffort(creds.reasoningEffort, creds.model)
-  } else if (m === 'kimi-for-coding') {
-    body.temperature = 1
-    body.reasoning_effort = normalizeReasoningEffort(creds.reasoningEffort, creds.model)
-  } else if (m === 'kimi-for-coding-highspeed') {
-    body.temperature = 1
-    body.thinking = { type: 'enabled' }
-  } else if (m.startsWith('kimi-')) {
-    body.temperature = 0.6
-    body.thinking = { type: 'disabled' }
-  } else if (m.startsWith('deepseek-')) {
-    body.temperature = 0.3
-  }
+  Object.assign(body, buildReasoningParams(creds.model, creds.reasoningEffort, creds.supportedEfforts, creds.effortStyle))
   if (tools && tools.length) {
     body.tools = tools
     body.parallel_tool_calls = false

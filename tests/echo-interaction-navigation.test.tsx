@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
-import type { EchoSession, EchoSettings, RecordingMaterial } from '@shared/echo'
+import type { EchoSession, EchoSettings, RecordingMaterial, EchoModelGroup } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -16,7 +16,7 @@ vi.mock('@/lib/ipc', () => ({
     echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
     echoSkillsList: vi.fn(), echoSkillsSave: vi.fn(), echoSkillsReset: vi.fn(), echoSkillsCreate: vi.fn(), echoSkillsToggle: vi.fn(),
     echoPromptGet: vi.fn(), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
-    echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
+    echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(), echoModelCatalog: vi.fn(),
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(), echoHealthCheck: vi.fn(),
     llmConfigList: vi.fn(), getPathForFile: vi.fn(() => '/tmp/mock-audio.mp3'),
   },
@@ -80,6 +80,30 @@ function setupMocks(opts: { main?: EchoSession; materials?: RecordingMaterial[] 
       { id: 'c2', label: 'DeepSeek', model: 'deepseek-flash', models: ['deepseek-v4-pro'] },
     ],
   })
+  const kcap = (id: string, label: string, efforts: EchoModelGroup['models'][number]['efforts'], defaultEffort: EchoModelGroup['models'][number]['defaultEffort']) => ({
+    id, label, efforts, defaultEffort, thinkingOnly: true, style: 'kimi-effort' as const,
+  })
+  vi.mocked(ipc.echoModelCatalog).mockResolvedValue({
+    activeConfigId: 'c1', updatedAt: '2026-12-23T00:00:00Z',
+    groups: [
+      {
+        configId: 'c1', label: 'Kimi', source: 'api',
+        models: [
+          kcap('k3.2-flash', 'K3.2 Flash', ['low', 'high', 'max'], 'high'),
+          kcap('k3.1-pro', 'K3.1 Pro', ['low', 'high', 'max'], 'high'),
+          kcap('k3.1-pro-highspeed', 'K3.1 Pro Highspeed', ['low', 'high', 'max'], 'high'),
+          kcap('k3', 'K3', ['low', 'high', 'max'], 'high'),
+          kcap('k3-256k', 'K3-256K', ['low', 'high', 'max'], 'high'),
+          kcap('kimi-for-coding', 'K2.8 Preview', ['low', 'high', 'max'], 'high'),
+          kcap('kimi-for-coding-highspeed', 'K2.7 Code Highspeed', [], null),
+        ],
+      },
+      {
+        configId: 'c2', label: 'DeepSeek', source: 'api',
+        models: [{ ...kcap('deepseek-flash', 'DeepSeek-V4.1-Flash', ['low', 'high', 'max'], 'high'), style: 'deepseek-effort' as const }],
+      },
+    ],
+  })
   vi.mocked(ipc.llmConfigList).mockResolvedValue({ activeId: 'c1', configs: [{ id: 'c1', apiKey: 'k', baseUrl: 'https://api.kimi.com/coding/v1', model: 'kimi-k3.1-pro', models: ['k3'] }] })
   vi.mocked(ipc.echoPickAndIngestAudio).mockResolvedValue({ materialIds: [], canceled: true })
   vi.mocked(ipc.echoSendTurn).mockResolvedValue({ turnId: 'turn-new' })
@@ -106,7 +130,7 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
   })
   afterEach(() => { cleanup(); useEchoStore.setState({ initialized: false, session: null }) })
 
-  it('模型入口是 Codex 式思考强度滑杆 + 精简模型列表，切换后独立保存且不离开对话页', async () => {
+  it('模型列表展示 API 全部可调用模型且无「跟随全局模型」，切换后独立保存且不离开对话页', async () => {
     await renderEcho()
     await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.1 Pro High'))
     fireEvent.click(screen.getByTestId('echo-model-btn'))
@@ -121,35 +145,43 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
     expect(screen.getByTestId('echo-chat-panel')).toBeVisible()
 
     fireEvent.click(screen.getByTestId('echo-model-open-list'))
-    const modelItems = await screen.findAllByTestId(/^echo-model-choice-/)
-    expect(modelItems).toHaveLength(3)
-    expect(screen.getByTestId('echo-model-choice-0')).toHaveTextContent('K3.2 Flash')
-    expect(screen.getByTestId('echo-model-choice-1')).toHaveTextContent('K3.1 Pro')
-    expect(screen.getByTestId('echo-model-choice-2')).toHaveTextContent('deepseek-flash')
-    expect(screen.queryByTestId('echo-model-follow-global')).toBeVisible()
-    fireEvent.click(screen.getByTestId('echo-model-choice-0'))
-    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ followGlobalModel: false, llmConfigId: 'c1', model: 'k3.2-flash' }))
+    const modelItems = screen.getAllByTestId(/^echo-model-item-/)
+    expect(modelItems).toHaveLength(8) // 7 个 Kimi + 1 个 DeepSeek，API 返回的全部保留
+    expect(document.querySelector('[data-model-id="k3.2-flash"]')).not.toBeNull()
+    expect(document.querySelector('[data-model-id="k3-256k"]')).not.toBeNull()
+    expect(screen.queryByTestId('echo-model-follow-global')).toBeNull()
+    expect(screen.getAllByText('思考档位：Low / High / Max').length).toBeGreaterThan(0)
+
+    fireEvent.click(document.querySelector('[data-model-id="k3.2-flash"]')!)
+    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ followGlobalModel: false, llmConfigId: 'c1', model: 'k3.2-flash', reasoningEffort: 'low' }))
     await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.2 Flash Low'))
     expect(screen.queryByTestId('echo-model-menu')).toBeNull()
-
-    fireEvent.click(screen.getByTestId('echo-model-btn'))
-    fireEvent.click(await screen.findByTestId('echo-model-open-list'))
-    fireEvent.click(await screen.findByTestId('echo-model-follow-global'))
-    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ followGlobalModel: true, llmConfigId: null, model: null }))
-    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.1 Pro Low'))
   })
 
-  it('不支持三档思考强度的模型禁用滑杆并说明原因', async () => {
+  it('不同模型有不同档位集合：固定思考禁用滑杆，两档模型只显示对应两个档位', async () => {
+    const mockRes = await vi.mocked(ipc.echoModelCatalog)({ refresh: false })
+    mockRes.groups[0].models.push({ id: 'custom-two-tier', label: 'Two Tier Model', efforts: ['high', 'max'], defaultEffort: 'high', thinkingOnly: true, style: 'kimi-effort' })
+    vi.mocked(ipc.echoModelCatalog).mockResolvedValue(mockRes)
     await renderEcho()
     fireEvent.click(screen.getByTestId('echo-model-btn'))
     await screen.findByTestId('echo-model-menu')
     fireEvent.click(screen.getByTestId('echo-model-open-list'))
-    fireEvent.click(screen.getByTestId('echo-model-choice-2'))
-    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('deepseek-flash'))
+    fireEvent.click(document.querySelector('[data-model-id="kimi-for-coding-highspeed"]')!)
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K2.7 Code Highspeed'))
     fireEvent.click(screen.getByTestId('echo-model-btn'))
     await screen.findByTestId('echo-model-menu')
     expect(screen.getByTestId('echo-effort-slider')).toBeDisabled()
-    expect(screen.getByTestId('echo-effort-unsupported')).toHaveTextContent('不支持三档思考强度')
+    expect(screen.getByTestId('echo-effort-unsupported')).toHaveTextContent('不支持调整档位')
+
+    fireEvent.click(screen.getByTestId('echo-model-open-list'))
+    fireEvent.click(document.querySelector('[data-model-id="custom-two-tier"]')!)
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('Two Tier Model High'))
+    fireEvent.click(screen.getByTestId('echo-model-btn'))
+    await screen.findByTestId('echo-model-menu')
+    expect(screen.getByTestId('echo-effort-slider')).toHaveAttribute('max', '1')
+    expect(screen.queryByTestId('echo-effort-option-low')).toBeNull()
+    expect(screen.getByTestId('echo-effort-option-high')).toBeVisible()
+    expect(screen.getByTestId('echo-effort-option-max')).toBeVisible()
   })
 
   it('输入框覆盖全局 focus ring，不再出现粗黑外框', async () => {

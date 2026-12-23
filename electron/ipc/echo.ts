@@ -18,6 +18,8 @@ import { answerClarification } from '../lib/echo/clarify'
 import { sanitizeAgentHistory } from '../../src/lib/echo-context'
 import { streamEchoChat } from '../lib/echo/echo-llm'
 import { resolveEchoCreds, makeTestWavBuffer } from '../lib/echo/creds'
+import { getEchoModelCatalog, lookupModelCapability } from '../lib/echo/model-catalog'
+import { createLlmConfigActions } from '../lib/llm-configs'
 import { getPromptBundle, saveBasePrompt, resetBasePrompt, buildTurnMessages } from '../lib/echo/prompt-builder'
 import { getEchoToolDescriptors } from '../lib/echo/tool-defs'
 import {
@@ -25,7 +27,7 @@ import {
 } from '../lib/echo/session-store'
 import { listSkills, saveSkillContent, resetSkillOverride, createSkill, toggleSkill } from '../lib/echo/skills'
 import { setAsrApiKey, getAsrApiKey, hasAsrApiKey } from '../lib/credentials'
-import { getCurrentState } from './state'
+import { getCurrentState, patchState } from './state'
 import { chatNonStream } from '../lib/kimi'
 import { llmConfigLabel } from '../../src/lib/llm-configs'
 function parseSummaryJson(raw: string): { title: string; summary: string; tags: string[] } {
@@ -69,8 +71,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           return transcribeWithProvider({ filePath, baseUrl: s.asrBaseUrl, model: s.asrModel, apiKey: key, signal })
         },
         summarize: async (text) => {
-          const state = getCurrentState()
-          const creds = resolveEchoCreds(state.llmConfigs ?? [], state.activeLlmConfigId, readEchoSettings(lib))
+          const creds = credsForLibrary(lib, readEchoSettings(lib))
           const raw = await chatNonStream({ ...creds, libraryPath: lib }, {
             messages: [
               { role: 'system', content: '你是简洁的录音概览助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（不超过16字的标题）、summary（不超过80字的核心概览，突出人名、决定、书单或灵感）、tags（2到4个简短中文标签的数组）。' },
@@ -118,6 +119,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       if (m) lines.push(`- 素材ID（recording_id）：${m.id}｜标题：${m.title}｜时长：${m.durationSec}秒｜概览：${m.summary || '（暂无概览）'}`)
     }
     return lines.join('\n')
+  }
+
+  const credsForLibrary = (lib: string, settings: EchoSettings) => {
+    const st = getCurrentState()
+    return resolveEchoCreds(st.llmConfigs ?? [], st.activeLlmConfigId, settings, m => lookupModelCapability(lib, m))
   }
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
@@ -184,9 +190,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         const mids = Array.from(new Set([...(session.materialIds ?? []), a.materialId]))
         session = saveSession(lib, { ...session, materialIds: mids, ...(session.recordingId ? {} : { recordingId: a.materialId }) })
       }
-      const settings = readEchoSettings(lib)
-      const state = getCurrentState()
-      const creds = resolveEchoCreds(state.llmConfigs ?? [], state.activeLlmConfigId, settings)
+      const creds = credsForLibrary(lib, readEchoSettings(lib))
       const extra = buildMaterialExtra(lib, session)
       const prev = activeTurns.get(session.id)
       if (prev) prev.abort()
@@ -208,9 +212,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const session = getSession(lib, a.sessionId)
       if (!session) return { ok: false, session: null, error: '会话不存在' }
       if (activeTurns.get(session.id)) return { ok: false, session, error: '当前正在生成，结束后再压缩上下文' }
-      const settings = readEchoSettings(lib)
-      const state = getCurrentState()
-      const creds = resolveEchoCreds(state.llmConfigs ?? [], state.activeLlmConfigId, settings)
+      const creds = credsForLibrary(lib, readEchoSettings(lib))
       const res = await compactEchoSessionHistory({
         session,
         creds,
@@ -247,6 +249,19 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const state = getCurrentState()
       const configs = state.llmConfigs ?? []
       return { activeId: state.activeLlmConfigId ?? configs[0]?.id ?? '', options: configs.map(c => ({ id: c.id, label: llmConfigLabel(c, configs), model: c.model, models: c.models ?? [] })) }
+    },
+    echoModelCatalog: async (opts?: { refresh?: boolean }) => {
+      const state = getCurrentState()
+      const configs = state.llmConfigs ?? []
+      const actions = createLlmConfigActions(cfg, { getState: getCurrentState, patch: patchState })
+      return getEchoModelCatalog({
+        libraryPath: cfg.libraryPath,
+        configs,
+        activeConfigId: state.activeLlmConfigId ?? configs[0]?.id ?? '',
+        labelOf: c => llmConfigLabel(c, configs),
+        refresh: Boolean(opts?.refresh),
+        onModelsDiscovered: (id, ids) => { actions.saveModels(id, ids) },
+      })
     },
     echoAsrSettingsGet: async () => {
       const s = readEchoSettings(cfg.libraryPath)
@@ -315,8 +330,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const asrKey = await hasAsrApiKey()
       items.push({ key: 'asr', label: 'ASR 密钥配置', ok: asrKey, detail: asrKey ? '已配置加密 Key' : '未配置 Key（可先用示例录音包体验）' })
       try {
-        const state = getCurrentState()
-        const creds = resolveEchoCreds(state.llmConfigs ?? [], state.activeLlmConfigId, readEchoSettings(lib))
+        const creds = credsForLibrary(lib, readEchoSettings(lib))
         const ctl = new AbortController()
         const timer = setTimeout(() => ctl.abort(), 30_000)
         const res = await streamEchoChat({

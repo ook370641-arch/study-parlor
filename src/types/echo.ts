@@ -1,3 +1,5 @@
+import type { EchoModelCapability } from '../lib/echo-model-capabilities'
+
 export type EchoToolCall = { id: string; name: string; arguments: string }
 
 export type AgentMessage =
@@ -132,6 +134,19 @@ export const ECHO_DOMAIN_OPTIONS: { key: EchoDomainKey; label: string; sublabel:
 
 export type EchoReasoningEffort = 'low' | 'high' | 'max'
 
+export type EchoModelGroup = {
+  configId: string
+  label: string
+  models: EchoModelCapability[]
+  source: 'api' | 'fallback'
+}
+
+export type EchoModelCatalogResult = {
+  groups: EchoModelGroup[]
+  activeConfigId: string
+  updatedAt: string
+}
+
 export type EchoSettings = {
   followGlobalModel: boolean
   llmConfigId?: string | null
@@ -242,6 +257,7 @@ export interface EchoIpcMethods {
   echoSettingsGet: () => Promise<EchoSettings>
   echoSettingsSave: (partial: Partial<EchoSettings>) => Promise<EchoSettings>
   echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
+  echoModelCatalog: (opts?: { refresh?: boolean }) => Promise<EchoModelCatalogResult>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
   echoAsrSettingsSave: (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>

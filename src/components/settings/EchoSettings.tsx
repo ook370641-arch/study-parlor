@@ -93,7 +93,7 @@ export function EchoSettings({ section }: Props) {
             </div>
             <label className="flex items-center gap-2 text-xs mb-3 cursor-pointer">
               <input type="checkbox" data-testid="echo-follow-global" checked={follow} onChange={e => setFollow(e.target.checked)} />
-              跟随全局激活配置（当前默认模型，推荐）
+              使用夜航简报的全局模型（当前默认模型）
             </label>
             {!follow && (
               <div className="grid grid-cols-2 gap-3 mb-3">
