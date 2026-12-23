@@ -122,10 +122,13 @@ export const ECHO_DOMAIN_OPTIONS: { key: EchoDomainKey; label: string; sublabel:
   { key: 'anthropic', label: 'Anthropic 博客', sublabel: '已缓存技术文章', dirs: ['Anthropic博客'] },
 ]
 
+export type EchoReasoningEffort = 'low' | 'high' | 'max'
+
 export type EchoSettings = {
   followGlobalModel: boolean
   llmConfigId?: string | null
   model?: string | null
+  reasoningEffort?: EchoReasoningEffort | null
   asrProvider: 'openai-compatible' | 'volcengine'
   asrBaseUrl: string
   asrModel: string

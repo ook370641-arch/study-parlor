@@ -9,6 +9,7 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   followGlobalModel: true,
   llmConfigId: null,
   model: null,
+  reasoningEffort: null,
   asrProvider: 'openai-compatible',
   asrBaseUrl: 'https://api.siliconflow.cn/v1',
   asrModel: 'FunAudioLLM/SenseVoiceSmall',

@@ -163,7 +163,10 @@ export function EchoChatPanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [pickerOpen])
 
-  useEffect(() => { if (typeof bottomRef.current?.scrollIntoView === 'function') bottomRef.current.scrollIntoView({ block: 'end' }) }, [session?.turns.length, session?.turns[session.turns.length - 1]?.blocks.length])
+  useEffect(() => {
+    if (!session?.turns.length) return
+    if (typeof bottomRef.current?.scrollIntoView === 'function') bottomRef.current.scrollIntoView({ block: 'end' })
+  }, [session?.turns.length, session?.turns[session.turns.length - 1]?.blocks.length])
 
   const isEmpty = !session || session.turns.length === 0
   const matId = session?.materialIds?.[0] ?? session?.recordingId

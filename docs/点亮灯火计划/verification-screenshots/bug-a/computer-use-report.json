@@ -1,6 +1,6 @@
 {
-  "passed": 45,
-  "total": 45,
+  "passed": 48,
+  "total": 48,
   "pageErrors": [],
   "results": [
     {
@@ -9,14 +9,29 @@
       "detail": "boxShadow=rgb(42, 31, 26) 0px 0px 0px 0px, rgba(217, 119, 87, 0.6) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
     },
     {
-      "name": "模型菜单列出全部 9 个已登记模型 + 跟随全局项",
+      "name": "模型标签显示 Codex 式「模型名 + 档位」",
       "ok": true,
-      "detail": "count=9"
+      "detail": ""
     },
     {
-      "name": "选择其他服务模型后独立保存、模型标签更新、仍留在对话页",
+      "name": "拖动/键盘调节滑杆到 Low 生效且留在当前对话",
       "ok": true,
-      "detail": "deepseek-v4-pro\n▾"
+      "detail": ""
+    },
+    {
+      "name": "点击 Max 档位按钮生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "精简模型列表只含 3 个主力/服务默认模型（不展开 9 个型号）",
+      "ok": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "选择 K3.2 Flash 后独立保存官方模型 ID、标签更新、仍留在对话页",
+      "ok": true,
+      "detail": "K3.2 Flash Max"
     },
     {
       "name": "切换模型时当前输入草稿未丢",
@@ -96,7 +111,7 @@
     {
       "name": "长列表底部会话菜单在视口内完整显示不被裁切",
       "ok": true,
-      "detail": "{\"x\":52,\"y\":652.5,\"width\":176,\"height\":70}"
+      "detail": "{\"x\":51,\"y\":631,\"width\":176,\"height\":70}"
     },
     {
       "name": "会话菜单点外部收起",
@@ -219,7 +234,7 @@
       "detail": ""
     },
     {
-      "name": "左下「设置模型与语音识别」直接落到灯火模型与语音识别分区",
+      "name": "左下设置圆钮直接落到灯火内嵌模型与语音识别设置（Echo 侧导不变）",
       "ok": true,
       "detail": ""
     },

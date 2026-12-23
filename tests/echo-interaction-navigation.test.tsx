@@ -106,25 +106,50 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
   })
   afterEach(() => { cleanup(); useEchoStore.setState({ initialized: false, session: null }) })
 
-  it('模型名是模型切换入口：列出所有已登记模型，选择后独立保存且不离开对话页', async () => {
+  it('模型入口是 Codex 式思考强度滑杆 + 精简模型列表，切换后独立保存且不离开对话页', async () => {
     await renderEcho()
-    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('kimi-k3.1-pro'))
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.1 Pro High'))
     fireEvent.click(screen.getByTestId('echo-model-btn'))
-    const menu = await screen.findByTestId('echo-model-menu')
-    expect(within(menu).getByText('跟随全局模型')).toBeVisible()
-    expect(within(menu).getAllByTestId(/^echo-model-option-/)).toHaveLength(5)
+    await screen.findByTestId('echo-model-menu')
+    expect(screen.getByTestId('echo-effort-label')).toHaveTextContent('High')
+    expect(screen.getByTestId('echo-effort-slider')).not.toBeDisabled()
 
-    fireEvent.click(screen.getByTestId('echo-model-option-c2-1'))
-    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith({ followGlobalModel: false, llmConfigId: 'c2', model: 'deepseek-v4-pro' }))
-    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('deepseek-v4-pro'))
+    fireEvent.click(screen.getByTestId('echo-effort-option-low'))
+    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ reasoningEffort: 'low' }))
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.1 Pro Low'))
     expect(useStore.getState().currentPage).toBe('echo')
     expect(screen.getByTestId('echo-chat-panel')).toBeVisible()
+
+    fireEvent.click(screen.getByTestId('echo-model-open-list'))
+    const modelItems = await screen.findAllByTestId(/^echo-model-choice-/)
+    expect(modelItems).toHaveLength(3)
+    expect(screen.getByTestId('echo-model-choice-0')).toHaveTextContent('K3.2 Flash')
+    expect(screen.getByTestId('echo-model-choice-1')).toHaveTextContent('K3.1 Pro')
+    expect(screen.getByTestId('echo-model-choice-2')).toHaveTextContent('deepseek-flash')
+    expect(screen.queryByTestId('echo-model-follow-global')).toBeVisible()
+    fireEvent.click(screen.getByTestId('echo-model-choice-0'))
+    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ followGlobalModel: false, llmConfigId: 'c1', model: 'k3.2-flash' }))
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.2 Flash Low'))
     expect(screen.queryByTestId('echo-model-menu')).toBeNull()
 
     fireEvent.click(screen.getByTestId('echo-model-btn'))
+    fireEvent.click(await screen.findByTestId('echo-model-open-list'))
     fireEvent.click(await screen.findByTestId('echo-model-follow-global'))
     await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenLastCalledWith({ followGlobalModel: true, llmConfigId: null, model: null }))
-    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('kimi-k3.1-pro'))
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('K3.1 Pro Low'))
+  })
+
+  it('不支持三档思考强度的模型禁用滑杆并说明原因', async () => {
+    await renderEcho()
+    fireEvent.click(screen.getByTestId('echo-model-btn'))
+    await screen.findByTestId('echo-model-menu')
+    fireEvent.click(screen.getByTestId('echo-model-open-list'))
+    fireEvent.click(screen.getByTestId('echo-model-choice-2'))
+    await waitFor(() => expect(screen.getByTestId('echo-model-btn')).toHaveTextContent('deepseek-flash'))
+    fireEvent.click(screen.getByTestId('echo-model-btn'))
+    await screen.findByTestId('echo-model-menu')
+    expect(screen.getByTestId('echo-effort-slider')).toBeDisabled()
+    expect(screen.getByTestId('echo-effort-unsupported')).toHaveTextContent('不支持三档思考强度')
   })
 
   it('输入框覆盖全局 focus ring，不再出现粗黑外框', async () => {
@@ -173,6 +198,19 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
     fireEvent.click(screen.getByTestId('echo-idea-2'))
     expect(ipc.echoSendTurn).not.toHaveBeenCalled()
     expect((screen.getByTestId('echo-composer-input') as HTMLTextAreaElement).value.length).toBeGreaterThan(8)
+  })
+
+  it('空会话初次打开不自动滚到底部，避免裁掉语录问候与首行建议', async () => {
+    const prev = Element.prototype.scrollIntoView
+    const spy = vi.fn()
+    Element.prototype.scrollIntoView = spy
+    try {
+      await renderEcho()
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      if (prev) Element.prototype.scrollIntoView = prev
+      else delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   it('输入框「从素材库选」只挂载到当前对话，不新建会话、不丢草稿；「上传」取消或成功都不跳页', async () => {

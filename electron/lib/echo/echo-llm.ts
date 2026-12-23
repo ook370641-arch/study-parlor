@@ -1,6 +1,8 @@
 import type { AgentMessage, EchoToolCall } from '@shared/echo'
+import type { EchoReasoningEffort } from '@shared/echo'
+import { isKimiK3Family, normalizeReasoningEffort } from '../../../src/lib/echo-model'
 
-export type LlmCreds = { apiKey: string; baseUrl: string; model: string }
+export type LlmCreds = { apiKey: string; baseUrl: string; model: string; reasoningEffort?: EchoReasoningEffort | null }
 type ToolSpec = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
 
 export function serializeMessagesForWire(messages: AgentMessage[]): Record<string, unknown>[] {
@@ -31,9 +33,15 @@ export function buildEchoChatBody(creds: LlmCreds, messages: AgentMessage[], too
     model: creds.model, stream: true, messages: serializeMessagesForWire(messages),
   }
   const m = creds.model.toLowerCase()
-  if (m.startsWith('kimi-k3')) {
+  if (isKimiK3Family(m)) {
     body.temperature = 1
-    body.reasoning_effort = 'low'
+    body.reasoning_effort = normalizeReasoningEffort(creds.reasoningEffort, creds.model)
+  } else if (m === 'kimi-for-coding') {
+    body.temperature = 1
+    body.reasoning_effort = normalizeReasoningEffort(creds.reasoningEffort, creds.model)
+  } else if (m === 'kimi-for-coding-highspeed') {
+    body.temperature = 1
+    body.thinking = { type: 'enabled' }
   } else if (m.startsWith('kimi-')) {
     body.temperature = 0.6
     body.thinking = { type: 'disabled' }

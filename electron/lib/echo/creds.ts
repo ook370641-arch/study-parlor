@@ -1,18 +1,18 @@
 import type { LlmConfig } from '@shared/index'
-import type { EchoSettings } from '@shared/echo'
+import type { EchoSettings, EchoReasoningEffort } from '@shared/echo'
 
 export function resolveEchoCreds(
   configs: LlmConfig[],
   activeId: string | null | undefined,
   settings: EchoSettings,
-): { apiKey: string; baseUrl: string; model: string } {
+): { apiKey: string; baseUrl: string; model: string; reasoningEffort: EchoReasoningEffort | null } {
   if (!configs.length) throw new Error('未找到模型服务配置，请到 设置 → AI 与搜索 添加模型配置')
   const follow = settings.followGlobalModel !== false
   const targetId = follow ? activeId : (settings.llmConfigId || activeId)
   const found = configs.find(c => c.id === targetId) ?? configs.find(c => c.id === activeId) ?? configs[0]
   if (!found) throw new Error('未找到可用的模型配置')
   const model = !follow && settings.model && settings.model.trim() ? settings.model.trim() : found.model
-  return { apiKey: found.apiKey, baseUrl: found.baseUrl, model }
+  return { apiKey: found.apiKey, baseUrl: found.baseUrl, model, reasoningEffort: settings.reasoningEffort ?? null }
 }
 
 export function makeTestWavBuffer(durationSec = 1.2, freq = 440): Buffer {
