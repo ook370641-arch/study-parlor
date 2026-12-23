@@ -215,11 +215,11 @@ function TurnView({ turn, materialId }: { turn: EchoSession['turns'][number]; ma
         <BlocksView blocks={conclusion} prefix={`${turn.id}-final`} />
         {turn.status === 'running' && <RunningIndicator startedAt={turn.startedAt} label={waitingClarify ? '等待你的回答' : '正在工作中'} />}
         {turn.status === 'error' && <div data-testid={`echo-turn-error-${turn.id}`} className="text-xs text-[#e07a5f] my-1">本轮出错：{turn.errorMessage || '执行失败'}</div>}
-        {turn.status === 'stopped' && <div className={`text-xs ${isAcademic ? 'text-parchment/55' : 'text-[#a49e94]'}`}>已停止本轮回答</div>}
+        {turn.status === 'stopped' && <div data-testid={`echo-turn-stopped-${turn.id}`} className={`text-xs ${isAcademic ? 'text-parchment/55' : 'text-[#a49e94]'}`}>已停止本轮回答</div>}
         {turn.status !== 'running' && allAnswerText && (
           <div className={`pt-1 flex items-center gap-4 text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#a49e94]'}`}>
             <button type="button" data-testid={`echo-copy-turn-${turn.id}`} onClick={() => void copyAnswer()} className={`bg-transparent border-none text-xs cursor-pointer p-0 ${isAcademic ? 'text-parchment/50 hover:text-parchment' : 'text-[#a49e94] hover:text-[#5f5952]'}`}>{copied ? '已复制' : '复制'}</button>
-            {materialId && <span className="underline decoration-current/20 underline-offset-4 cursor-pointer" onClick={() => void openTranscriptSource(materialId)}>录音原文出处</span>}
+            {materialId && <span data-testid={`echo-source-open-${turn.id}`} className="underline decoration-current/20 underline-offset-4 cursor-pointer" onClick={() => void openTranscriptSource(materialId)}>录音原文出处</span>}
           </div>
         )}
       </div>

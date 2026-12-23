@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -51,6 +51,45 @@ describe('Echo 专属目录隔离存储', () => {
     writeJsonAtomic(p, [{ id: 'm1' }])
     expect(readJsonSafe(p, [])).toEqual([{ id: 'm1' }])
     expect(fs.existsSync(p + '.tmp')).toBe(false)
+  })
+
+  it('writeJsonAtomic 使用独立临时文件并对瞬时 EPERM/EBUSY rename 失败重试', () => {
+    ensureEchoWorkspace(lib)
+    const p = path.join(getEchoDir(lib), 'sessions', 'echo-main.json')
+    writeJsonAtomic(p, { turn: 0 })
+    const origRename = fs.renameSync.bind(fs)
+    const tmpNames: string[] = []
+    let epermCount = 0
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((src, dest) => {
+      tmpNames.push(String(src))
+      if (epermCount < 3) {
+        epermCount++
+        throw Object.assign(new Error('EPERM mock'), { code: 'EPERM' })
+      }
+      return origRename(src, dest)
+    })
+    try {
+      writeJsonAtomic(p, { turn: 1 })
+      writeJsonAtomic(p, { turn: 2 })
+    } finally { spy.mockRestore() }
+    expect(epermCount).toBe(3)
+    expect(tmpNames.length).toBe(5)
+    expect(new Set(tmpNames.slice(0, 4)).size).toBe(1) // 同一次写入的重试复用同一临时文件
+    expect(tmpNames[4]).not.toBe(tmpNames[0]) // 两次独立写入临时名不同，杜绝并发互撞
+    expect(readJsonSafe(p, null)).toEqual({ turn: 2 })
+    expect(fs.readdirSync(path.dirname(p)).filter(f => f.endsWith('.tmp'))).toHaveLength(0)
+  })
+
+  it('writeJsonAtomic 持续 EPERM 超过重试上限后抛错并清理临时文件、不破坏旧文件', () => {
+    ensureEchoWorkspace(lib)
+    const p = path.join(getEchoDir(lib), 'sessions', 'echo-main.json')
+    writeJsonAtomic(p, { keep: true })
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('locked'), { code: 'EPERM' }) })
+    try {
+      expect(() => writeJsonAtomic(p, { keep: false })).toThrow()
+    } finally { spy.mockRestore() }
+    expect(readJsonSafe(p, null)).toEqual({ keep: true })
+    expect(fs.readdirSync(path.dirname(p)).filter(f => f.endsWith('.tmp'))).toHaveLength(0)
   })
 
   it('默认 Echo 设置跟随全局模型且不自动整理，可被局部覆盖保存', () => {

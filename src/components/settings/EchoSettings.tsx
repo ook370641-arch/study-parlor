@@ -154,8 +154,8 @@ export function EchoSettings({ section }: Props) {
                 </select>
               </div>
               <div className="flex items-end gap-2">
-                <button type="button" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.siliconflow.cn/v1'); setAsrModel('FunAudioLLM/SenseVoiceSmall') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">硅基流动默认</button>
-                <button type="button" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.groq.com/openai/v1'); setAsrModel('whisper-large-v3-turbo') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">Groq 默认</button>
+                <button type="button" data-testid="echo-asr-preset-siliconflow" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.siliconflow.cn/v1'); setAsrModel('FunAudioLLM/SenseVoiceSmall') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">硅基流动默认</button>
+                <button type="button" data-testid="echo-asr-preset-groq" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.groq.com/openai/v1'); setAsrModel('whisper-large-v3-turbo') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">Groq 默认</button>
               </div>
             </div>
 
@@ -242,7 +242,7 @@ export function EchoSettings({ section }: Props) {
               </div>
               <div className="flex gap-2">
                 <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已配置，输入新 key 可覆盖' : '输入 API Key…'} className="flex-1 text-xs border border-black/15 rounded-md px-3 py-2" />
-                <button type="button" onClick={() => setShowKey(v => !v)} className="text-xs px-3 rounded-md border border-black/15 bg-white cursor-pointer">{showKey ? '隐藏' : '显示'}</button>
+                <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className="text-xs px-3 rounded-md border border-black/15 bg-white cursor-pointer">{showKey ? '隐藏' : '显示'}</button>
               </div>
             </div>
             <div className="flex items-center justify-between">
@@ -259,9 +259,9 @@ export function EchoSettings({ section }: Props) {
           <div className="flex justify-between items-center"><h3 className="font-semibold text-sm m-0">点亮灯火专属数据目录</h3><span className="text-[11px] text-[#6d9c7e]">强制隔离</span></div>
           <div className="text-xs text-[#6f6a62] leading-relaxed">所有录音、转写 Markdown/JSON、整理卡片与技能配置统一存放在以下独立目录，绝不写入夜航简报的 notes / writing 等原有目录。</div>
           <div className="font-mono text-xs bg-[#f3f1ec] rounded-md px-3 py-2">{ws?.rootPath ?? '读取中…'}</div>
-          {ws && <div className="text-xs text-[#8b857c]">素材 {ws.counts.materials} 段 · 转写文件 {ws.counts.transcripts} 份 · 整理卡 {ws.counts.cards} 张 · 占用 {(ws.sizeBytes / 1024 / 1024).toFixed(2)} MB</div>}
+          {ws && <div data-testid="echo-ws-stats" className="text-xs text-[#8b857c]">素材 {ws.counts.materials} 段 · 转写文件 {ws.counts.transcripts} 份 · 整理卡 {ws.counts.cards} 张 · 占用 {(ws.sizeBytes / 1024 / 1024).toFixed(2)} MB</div>}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => void refreshWs()} className="text-xs px-3 py-1.5 rounded-full bg-[#f0ede7] border-none cursor-pointer">刷新统计</button>
+            <button type="button" data-testid="echo-ws-refresh-btn" onClick={() => void refreshWs()} className="text-xs px-3 py-1.5 rounded-full bg-[#f0ede7] border-none cursor-pointer">刷新统计</button>
             <Button data-testid="echo-open-folder-btn" onClick={() => void ipc.echoOpenFolder()}>在文件夹中打开</Button>
           </div>
         </div>
