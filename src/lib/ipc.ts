@@ -212,6 +212,7 @@ export const ipc = {
   get echoSettingsGet() { return ensure().echoSettingsGet },
   get echoSettingsSave() { return ensure().echoSettingsSave },
   get echoLlmOptions() { return ensure().echoLlmOptions },
+  get echoModelCatalog() { return ensure().echoModelCatalog },
   get echoAsrSettingsGet() { return ensure().echoAsrSettingsGet },
   get echoAsrSettingsSave() { return ensure().echoAsrSettingsSave },
   get echoAsrTest() { return ensure().echoAsrTest },
