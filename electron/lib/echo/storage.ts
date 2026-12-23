@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import type { EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
 import { ECHO_DOMAIN_OPTIONS } from '../../../src/types/echo'
 
@@ -50,11 +51,28 @@ export function assertAllowedLibraryRead(libraryPath: string, relativePath: stri
   return resolved
 }
 
+const RENAME_RETRY_MS = [10, 20, 30, 50, 80, 120, 150]
+const RENAME_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4))
+
 export function writeJsonAtomic(filePath: string, value: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
-  const tmp = filePath + '.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8')
-  fs.renameSync(tmp, filePath)
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8')
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(tmp, filePath)
+        return
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException)?.code
+        const retryable = code === 'EPERM' || code === 'EBUSY' || code === 'EEXIST' || code === 'ENOTEMPTY'
+        if (!retryable || attempt >= RENAME_RETRY_MS.length) throw e
+        Atomics.wait(RENAME_SLEEP_BUF, 0, 0, RENAME_RETRY_MS[attempt])
+      }
+    }
+  } finally {
+    try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true }) } catch { /* 清理失败不覆盖原始错误 */ }
+  }
 }
 
 export function readJsonSafe<T>(filePath: string, fallback: T): T {

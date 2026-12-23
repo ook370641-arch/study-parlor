@@ -1,0 +1,61 @@
+{
+  "passed": 6,
+  "total": 6,
+  "catalog": [
+    {
+      "label": "Kimi",
+      "count": 7,
+      "source": "api",
+      "models": [
+        "k3.2-flash:low/high/max",
+        "k3.1-pro:low/high/max",
+        "k3.1-pro-highspeed:low/high/max",
+        "k3:low/high/max",
+        "k3-256k:low/high/max",
+        "kimi-for-coding:low/high/max",
+        "kimi-for-coding-highspeed:fixed"
+      ]
+    },
+    {
+      "label": "DeepSeek",
+      "count": 2,
+      "source": "api",
+      "models": [
+        "deepseek-flash:low/high/max",
+        "deepseek-v4-pro:low/high/max"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "name": "运行实例模型按钮带思考档位后缀",
+      "ok": true,
+      "detail": "K3.1 Pro High"
+    },
+    {
+      "name": "点档位后标签与设置持久化生效",
+      "ok": true,
+      "detail": "K3.1 Pro Low"
+    },
+    {
+      "name": "模型列表包含 API 返回的全部可调用模型",
+      "ok": true,
+      "detail": "ui=9, api=9"
+    },
+    {
+      "name": "模型列表不再显示「跟随全局模型」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换到 K3.2 Flash 后标签更新且留在当前页",
+      "ok": true,
+      "detail": "K3.2 Flash Low"
+    },
+    {
+      "name": "固定思考模型滑杆禁用并说明原因",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
