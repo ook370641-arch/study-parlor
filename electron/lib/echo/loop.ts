@@ -7,6 +7,8 @@ import { readEchoSettings } from './storage'
 import { streamEchoChat, type LlmCreds } from './echo-llm'
 import { executeEchoTool, type ToolRunResult } from './tools'
 import { requestClarification, type ClarifySpec } from './clarify'
+import { compactEchoSessionHistory, getAutoCompactThreshold } from './compaction'
+import { estimateMessagesTokens, parseEchoPlanArgs, sanitizeAgentHistory } from '../../../src/lib/echo-context'
 
 type ChatFn = (opts: { creds?: LlmCreds; messages: AgentMessage[]; tools?: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[]; signal: AbortSignal; onText: (t: string) => void; onReasoning?: (t: string) => void }) => Promise<{ content: string; reasoning: string; toolCalls: EchoToolCall[] }>
 type ExecuteFn = (call: { id: string; name: string; args: Record<string, unknown> }, ctx: { libraryPath: string; signal?: AbortSignal }) => Promise<ToolRunResult>
@@ -76,13 +78,39 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
   working.turns = [...working.turns, turn]
   working.history = [...working.history, { role: 'user', content: args.userText }]
 
+  const emitTurnNow = () => {
+    saveSession(args.libraryPath, working)
+    args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn), plan: working.plan ? structuredClone(working.plan) : null })
+  }
+
   let lastEmit = 0
   const persistAndEmit = (force = true) => {
     const tNow = Date.now()
     if (!force && tNow - lastEmit < 60) return
     lastEmit = tNow
-    saveSession(args.libraryPath, working)
-    args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+    emitTurnNow()
+  }
+
+  const maybeAutoCompact = async () => {
+    const beforeTokens = estimateMessagesTokens(working.history)
+    if (beforeTokens < getAutoCompactThreshold()) return
+    args.onEvent({ type: 'context_compaction', sessionId: working.id, phase: 'start', beforeTokens })
+    const res = await compactEchoSessionHistory({
+      session: working,
+      creds: args.creds,
+      signal: args.signal,
+      afterTurnIndex: working.turns.length - 2,
+      chat,
+    })
+    if (res.compacted) {
+      working.history = res.session.history
+      working.contextSummary = res.session.contextSummary
+      working.compactions = res.session.compactions
+      saveSession(args.libraryPath, working)
+      args.onEvent({ type: 'context_compaction', sessionId: working.id, phase: 'done', beforeTokens: res.beforeTokens, afterTokens: res.afterTokens, session: structuredClone(working) })
+    } else {
+      args.onEvent({ type: 'context_compaction', sessionId: working.id, phase: 'error', beforeTokens, message: res.error || '上下文压缩未完成' })
+    }
   }
 
   const appendTextBlock = (kind: 'assistant_text' | 'reasoning', text: string) => {
@@ -109,12 +137,15 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
     }
   }
 
-  args.onEvent({ type: 'turn_start', sessionId: working.id, turnId: turn.id })
+  // 先落盘再推 turn_start：慢首字窗口内用户切会话/重进页面也能从磁盘读到这条 running 用户轮。
+  saveSession(args.libraryPath, working)
+  args.onEvent({ type: 'turn_start', sessionId: working.id, turnId: turn.id, turn: structuredClone(turn) })
 
   try {
     let forceNoTools = false
     for (let round = 0; round < maxRounds; round++) {
       if (args.signal.aborted) throw Object.assign(new Error('用户中止'), { name: 'AbortError' })
+      await maybeAutoCompact()
       const result = await callLlm(!forceNoTools)
       if (result.toolCalls.length === 0) {
         if (result.content.trim()) working.history.push({ role: 'assistant', content: result.content })
@@ -141,13 +172,11 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
           const callId = tc.id || crypto.randomUUID()
           const cBlock: TraceBlock = { kind: 'clarify', id: `${turn.id}-cl-${callId}`, callId, question: qText, options: opts }
           turn.blocks.push(cBlock)
-          saveSession(args.libraryPath, working)
-          args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+          emitTurnNow()
           const answer = await askUser(callId, { question: qText, options: opts }, args.signal)
           cBlock.answered = answer
           working.history.push({ role: 'tool', tool_call_id: callId, name: 'ask_user_question', content: JSON.stringify({ user_answer: answer }) })
-          saveSession(args.libraryPath, working)
-          args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+          emitTurnNow()
           continue
         }
         const meta = findLabel(tc.name)
@@ -189,9 +218,12 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
         item.humanSummary = runResult.humanSummary
         item.modelText = runResult.modelText
         if (runResult.isError) item.error = runResult.modelText.slice(0, 120)
+        if (tc.name === 'update_plan' && !runResult.isError && parsedArgs) {
+          const nextPlan = parseEchoPlanArgs(parsedArgs)
+          if (nextPlan) working.plan = nextPlan
+        }
         working.history.push({ role: 'tool', tool_call_id: item.callId, name: tc.name, content: runResult.modelText.slice(0, 12000) })
-        saveSession(args.libraryPath, working)
-        args.onEvent({ type: 'turn_update', sessionId: working.id, turn: structuredClone(turn) })
+        emitTurnNow()
 
         // 防死循环：检查最近连续 3 次同名同参工具
         const recentCalls = working.history.filter(m => m.role === 'assistant' && m.tool_calls?.length).flatMap(m => (m as { tool_calls?: EchoToolCall[] }).tool_calls ?? []).slice(-3)
@@ -209,14 +241,15 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
   } catch (err) {
     const aborted = args.signal.aborted || (err as Error)?.name === 'AbortError'
     for (const b of turn.blocks) {
+      if (b.kind === 'clarify' && b.answered === undefined) b.canceled = true
       if (b.kind === 'tool_group') for (const item of b.items) if (item.phase === 'running') { item.phase = 'stopped'; item.humanSummary = '已中止' }
     }
-    working.history = ensureToolResponsesComplete(working.history, aborted ? '用户中止了本次工具调用。' : '本轮执行出错中断。')
+    working.history = sanitizeAgentHistory(ensureToolResponsesComplete(working.history, aborted ? '用户中止了本次工具调用。' : '本轮执行出错中断。'))
     turn.status = aborted ? 'stopped' : 'error'
     turn.durationMs = Date.now() - turn.startedAt
     if (!aborted) turn.errorMessage = (err as Error)?.message || '本轮执行失败'
     saveSession(args.libraryPath, working)
     if (aborted) args.onEvent({ type: 'turn_done', sessionId: working.id, turnId: turn.id, session: structuredClone(working) })
-    else args.onEvent({ type: 'turn_error', sessionId: working.id, turnId: turn.id, error: turn.errorMessage || '本轮执行失败' })
+    else args.onEvent({ type: 'turn_error', sessionId: working.id, turnId: turn.id, error: turn.errorMessage || '本轮执行失败', session: structuredClone(working) })
   }
 }

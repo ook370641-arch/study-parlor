@@ -73,6 +73,29 @@ const RAW_TOOLS: RawTool[] = [
     },
   },
   {
+    name: 'update_plan', label: '更新任务清单', risk: 'read',
+    description: '当任务需要 3 步及以上推进（例如检索多份资料再综合成稿）时，建立或更新当前会话的执行计划清单，实时显示在输入框上方。开始某步时标 in_progress，做完立即改 completed；简单一问一答不要调用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        explanation: { type: 'string', description: '可选：计划调整原因一句话' },
+        plan: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              step: { type: 'string', description: '简短可执行的步骤' },
+              status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] },
+            },
+            required: ['step', 'status'],
+          },
+          description: '完整最新步骤列表（每次全量替换）',
+        },
+      },
+      required: ['plan'],
+    },
+  },
+  {
     name: 'search_parlor_context', label: '检索学习库', risk: 'read',
     description: '跨夜航简报已有上下文检索（学习笔记与资料、苏格拉底报告、书籍笔记、写作草稿、Anthropic 博客）。只返回标题+摘要+命中片段+itemId；找到需要的条目后用 read_parlor_items 批量读正文。',
     parameters: {

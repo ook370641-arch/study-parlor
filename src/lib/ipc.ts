@@ -195,6 +195,7 @@ export const ipc = {
   get echoDeleteSession() { return ensure().echoDeleteSession },
   get echoSendTurn() { return ensure().echoSendTurn },
   get echoStopTurn() { return ensure().echoStopTurn },
+  get echoCompactSession() { return ensure().echoCompactSession },
   get echoAnswerClarify() { return ensure().echoAnswerClarify },
   get echoOnStream() { return ensure().echoOnStream },
   get echoOnMaterials() { return ensure().echoOnMaterials },

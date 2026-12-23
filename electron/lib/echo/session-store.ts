@@ -6,6 +6,7 @@ import { assertInsideEchoDir, ensureEchoWorkspace, getEchoDir, readJsonSafe, wri
 
 const MAIN_ID = 'echo-main'
 const SAFE_ID = /^[a-zA-Z0-9-]{4,64}$/
+const deletedSessionIds = new Set<string>()
 
 function sessionPath(libraryPath: string, id: string): string {
   if (!SAFE_ID.test(id)) throw new Error(`非法会话 ID：${id}`)
@@ -46,6 +47,8 @@ export function getSession(libraryPath: string, id: string): EchoSession | null 
 }
 
 export function saveSession(libraryPath: string, session: EchoSession): EchoSession {
+  // 会话被删除后，后台中止收尾不得把文件重新写回来。
+  if (deletedSessionIds.has(session.id)) return session
   const p = sessionPath(libraryPath, session.id)
   let title = session.title
   if (!session.isMain && (!title || title === '新对话') && session.history.some(m => m.role === 'user')) {
@@ -79,6 +82,7 @@ export function deleteSession(libraryPath: string, id: string): void {
   const s = getSession(libraryPath, id)
   if (!s) return
   if (s.isMain) throw new Error('主会话不可删除')
+  deletedSessionIds.add(id)
   const p = sessionPath(libraryPath, id)
   if (fs.existsSync(p)) fs.unlinkSync(p)
 }

@@ -154,7 +154,10 @@ test.describe('点亮灯火 Echo E2E（封面入口、录音、原生工具轨�
     await window.getByTestId('echo-send-btn').click()
     await expect(window.getByText('体验会整理完成，已保存事件卡到点亮灯火目录。')).toBeVisible({ timeout: 45000 })
 
-    // 工具轨迹默认收起原始 JSON，点击后逐层展开可见 skill 触发与工具参数
+    // 工具轨迹在输出结论后自动折叠为「已工作」摘要行，点击展开后再逐层看步骤与参数
+    const workedSummary = window.locator('[data-testid^="echo-worked-summary-"]').first()
+    await expect(workedSummary).toBeVisible()
+    await workedSummary.click()
     const statusBtns = window.locator('[data-testid^="echo-trace-status-"]')
     await expect(statusBtns.first()).toBeVisible()
     const detailBlocks = window.locator('[data-testid^="echo-trace-detail-"]')

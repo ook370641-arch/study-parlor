@@ -100,7 +100,7 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
     useEchoStore.setState({
       initialized: false, tab: 'chat', session: null, sessionsMeta: [], materials: [],
       settings: null, modelLabel: '', streaming: false, mountedMaterialId: null,
-      mountedMaterialTitle: '', composerDraft: null, composerText: '', error: null, promptBundle: null, configSubTab: 'context',
+      mountedMaterialTitle: '', composerDraft: null, draftsBySession: {}, error: null, promptBundle: null, configSubTab: 'context',
     } as never)
     setupMocks()
   })

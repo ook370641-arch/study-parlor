@@ -22,6 +22,7 @@ export function Echo() {
   const togglePaintingPlate = useStore(s => s.togglePaintingPlate)
   const sessionsMeta = useEchoStore(s => s.sessionsMeta)
   const activeId = useEchoStore(s => s.session?.id)
+  const activeTurnBySession = useEchoStore(s => s.activeTurnBySession)
   const selectSession = useEchoStore(s => s.selectSession)
   const startNewChat = useEchoStore(s => s.startNewChat)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
@@ -141,7 +142,7 @@ export function Echo() {
                       ? (isAcademic ? 'bg-white/10 font-medium text-parchment' : 'bg-white/70 font-medium text-[#262421]')
                       : (isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/5' : 'bg-transparent text-[#6f6a62]')}`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0" />
+                    <span data-testid={`echo-session-running-${main?.id ?? 'echo-main'}`} className={`w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0 ${activeTurnBySession[main?.id ?? 'echo-main'] ? 'animate-pulse' : 'opacity-60'}`} />
                     <span className="truncate">和 Echo 聊聊</span>
                   </button>
                   <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={e => toggleMenu(main?.id ?? 'echo-main', e.currentTarget)} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
@@ -172,7 +173,12 @@ export function Echo() {
                         ? (isAcademic ? 'bg-white/10 text-parchment' : 'bg-white/70 text-[#262421]')
                         : (isAcademic ? 'bg-transparent text-parchment/70 hover:bg-white/5' : 'bg-transparent text-[#6f6a62] hover:bg-white/40')}`}
                       title={s.title}
-                    >{s.title}</button>
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {activeTurnBySession[s.id] && <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] animate-pulse shrink-0" />}
+                        <span className="truncate">{s.title}</span>
+                      </span>
+                    </button>
                     <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={e => toggleMenu(s.id, e.currentTarget)} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
                   </div>
                 )}

@@ -9,7 +9,8 @@ const PREFILL_PROMPTS: Record<number, string> = {
 export function prefillEchoIdea(index: number) {
   const prompt = PREFILL_PROMPTS[index]
   if (!prompt) return
-  useEchoStore.setState({ composerDraft: prompt, composerText: prompt })
+  const s = useEchoStore.getState()
+  s.setDraft(s.session?.id ?? '__new__', prompt)
   document.querySelector<HTMLTextAreaElement>('[data-testid="echo-composer-input"]')?.focus()
 }
 

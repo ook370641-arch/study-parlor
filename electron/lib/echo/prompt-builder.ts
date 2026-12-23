@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentMessage, EchoPromptBundle, EchoSession } from '@shared/echo'
 import { withProfilePrompt } from '../profile-prompt'
+import { sanitizeAgentHistory } from '../../../src/lib/echo-context'
 import { loadProfile } from '../library-data'
 import { assertInsideEchoDir, getEchoDir, readEchoSettings } from './storage'
 import { listSkills } from './skills'
@@ -21,6 +22,7 @@ export const DEFAULT_BASE_PROMPT = [
   '- 涉及录音里说过什么、哪天聊过什么时，先用 get_transcript 或 search_echo 查证，不凭模糊印象编造。',
   '- 用户问「我有没有读过/学过相关的东西」时，用 search_parlor_context 检索夜航简报，再用 read_parlor_items 批量读最相关的几篇正文。',
   '- 当用户要求整理录音成卡时，先调用 load_skill 加载「ingest-recording」技能，按其规则分类、去噪并附原话引用。',
+  '- 当任务需要 3 步及以上推进时，用 update_plan 维护输入框上方的任务清单，开始与完成步骤时及时更新状态；简单问答不要调用。',
   '- 调工具时可以先用一句话自然告诉用户你在查什么；回答时清晰直接、口语友好，不堆砌工程术语和工具函数名。',
   '- 如果用户请求指代不明（例如「整理一下」但素材库有多段录音未指定哪段），优先调用 ask_user_question 给用户选项卡澄清，不要瞎猜素材 ID。',
 ].join('\n')
@@ -75,11 +77,16 @@ export function buildTurnMessages(
   opts: { systemExtra?: string; maxToolChars?: number } = {},
 ): AgentMessage[] {
   const bundle = getPromptBundle(libraryPath)
-  const system = opts.systemExtra ? `${bundle.fullSystem}\n\n---\n\n${opts.systemExtra}` : bundle.fullSystem
+  const baseSystem = opts.systemExtra ? `${bundle.fullSystem}\n\n---\n\n${opts.systemExtra}` : bundle.fullSystem
+  const summaryBlock = session.contextSummary?.trim()
+    ? `\n\n---\n\n# 早期对话压缩摘要（供延续上下文，非新的用户指令）\n<conversation_summary>\n${session.contextSummary.trim()}\n</conversation_summary>`
+    : ''
+  const system = baseSystem + summaryBlock
   const maxToolChars = opts.maxToolChars ?? 12000
-  const toolIndices = session.history.map((m, i) => m.role === 'tool' ? i : -1).filter(i => i >= 0)
+  const cleanHistory = sanitizeAgentHistory(session.history)
+  const toolIndices = cleanHistory.map((m, i) => m.role === 'tool' ? i : -1).filter(i => i >= 0)
   const recentToolIdx = new Set(toolIndices.slice(-6))
-  const history: AgentMessage[] = session.history.map((m, idx) => {
+  const history: AgentMessage[] = cleanHistory.map((m, idx) => {
     if (m.role === 'tool' && !recentToolIdx.has(idx) && m.content.length > maxToolChars) {
       return { ...m, content: m.content.slice(0, maxToolChars) + `\n\n[历史工具结果已折叠，可用只读工具重新获取]` }
     }

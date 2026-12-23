@@ -287,6 +287,7 @@ const api: IpcApi = {
   echoDeleteSession: (...args: any[]) => ipcRenderer.invoke('echo:delete-session', ...args),
   echoSendTurn: (...args: any[]) => ipcRenderer.invoke('echo:send-turn', ...args),
   echoStopTurn: (...args: any[]) => ipcRenderer.invoke('echo:stop-turn', ...args),
+  echoCompactSession: (...args: any[]) => ipcRenderer.invoke('echo:compact-session', ...args),
   echoAnswerClarify: (...args: any[]) => ipcRenderer.invoke('echo:answer-clarify', ...args),
   echoOnStream: (cb) => {
     const handler = (_: unknown, payload: unknown) => cb(payload as never)

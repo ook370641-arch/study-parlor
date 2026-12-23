@@ -6,9 +6,11 @@ import type {
   EchoPromptBundle, EchoSettings, EchoStreamPayload,
 } from '@shared/echo'
 import type { EchoDomainKey } from '@shared/echo'
+import { upsertTurn } from '@/lib/echo-context'
 
 export type EchoTab = 'chat' | 'materials' | 'config'
 export type EchoConfigSubTab = 'context' | 'skills'
+export type EchoQueuedMessage = { id: string; text: string; createdAt: number }
 
 type EchoState = {
   initialized: boolean
@@ -28,23 +30,135 @@ type EchoState = {
   sourceDrawer: { title: string; text: string } | null
   error: string | null
   composerDraft: string | null
-  composerText: string
+  activeTurnBySession: Record<string, string>
+  sessionCache: Record<string, EchoSession>
+  queuedBySession: Record<string, EchoQueuedMessage[]>
+  draftsBySession: Record<string, string>
+  compactingSessionIds: string[]
 }
 
 let unsubs: (() => void)[] = []
 let initSeq = 0
+let selectSeq = 0
+const turnEventSeq: Record<string, number> = {}
+type EchoSet = (partial: Partial<EchoState>) => void
+type EchoGet = () => EchoState
+
+function newId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `t-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function putCache(cache: Record<string, EchoSession>, session: EchoSession): Record<string, EchoSession> {
+  const next = { ...cache, [session.id]: session }
+  const keys = Object.keys(next)
+  for (let i = 0; keys.length - 1 > 24 && i < keys.length; i++) {
+    if (keys[i] !== session.id) { delete next[keys[i]]; keys.splice(i, 1); i-- }
+  }
+  return next
+}
+
+function mergeWithCache(disk: EchoSession, cache: Record<string, EchoSession>, activeMap: Record<string, string>): EchoSession {
+  const live = cache[disk.id]
+  let out = disk
+  if (live) {
+    out = {
+      ...disk,
+      plan: live.plan ?? disk.plan,
+      contextSummary: live.contextSummary ?? disk.contextSummary,
+      compactions: live.compactions ?? disk.compactions,
+    }
+    for (const t of live.turns) out = upsertTurn(out, t)
+  }
+  if (!activeMap[disk.id]) {
+    const running = [...out.turns].reverse().find(t => t.status === 'running')
+    if (running) activeMap[disk.id] = running.id
+  }
+  return out
+}
+
+function applyTurnEvent(set: EchoSet, get: EchoGet, sid: string, turn: EchoSession['turns'][number], plan?: EchoSession['plan'] | null) {
+  const state = get()
+  const active = { ...state.activeTurnBySession }
+  if (turn.status === 'running') active[sid] = turn.id
+  else if (active[sid] === turn.id) delete active[sid]
+  let cached = state.sessionCache[sid]
+  if (cached) {
+    let next = upsertTurn(cached, turn)
+    if (plan !== undefined) next = { ...next, plan: plan ?? undefined }
+    cached = next
+  }
+  let session = state.session
+  if (session && session.id === sid) {
+    session = upsertTurn(session, turn)
+    if (plan !== undefined) session = { ...session, plan: plan ?? undefined }
+  }
+  set({
+    activeTurnBySession: active,
+    ...(cached ? { sessionCache: putCache(state.sessionCache, cached) } : {}),
+    ...(session !== state.session ? { session } : {}),
+    streaming: session ? Boolean(active[session.id]) : state.streaming,
+  })
+}
+
+function dispatchToSession(set: EchoSet, get: EchoGet, sid: string, text: string): Promise<void> {
+  const state = get()
+  const base = state.sessionCache[sid] ?? (state.session?.id === sid ? state.session : undefined)
+  if (!base) {
+    return ipc.echoGetSession(sid).then(s => { if (s) return dispatchToSession(set, get, sid, text) }).then(() => undefined)
+  }
+  const turnId = newId()
+  const optimistic = { id: turnId, userMessage: text, startedAt: Date.now(), status: 'running' as const, blocks: [] }
+  const optimisticSession = upsertTurn(base, optimistic)
+  const active = { ...get().activeTurnBySession, [sid]: turnId }
+  const materialId = sid === get().session?.id ? (get().mountedMaterialId ?? undefined) : base.materialIds?.[0]
+  set({
+    sessionCache: putCache(get().sessionCache, optimisticSession),
+    ...(get().session?.id === sid ? { session: optimisticSession } : {}),
+    activeTurnBySession: active,
+    streaming: Boolean(active[get().session?.id ?? sid]),
+    ...(get().session?.id === sid ? { error: null } : {}),
+  })
+  return Promise.resolve(ipc.echoSendTurn({ sessionId: sid, text, turnId, ...(materialId ? { materialId } : {}) }))
+    .then(() => undefined)
+    .catch(e => {
+      const cur = get()
+      if (cur.activeTurnBySession[sid] !== turnId) return
+      const nextActive = { ...cur.activeTurnBySession }
+      delete nextActive[sid]
+      const failed = { ...optimistic, status: 'error' as const, errorMessage: (e as Error)?.message || '发送失败' }
+      const nextSessionCache = putCache(cur.sessionCache, upsertTurn(cur.sessionCache[sid] ?? base, failed))
+      const curDraft = cur.draftsBySession[sid] ?? ''
+      set({
+        activeTurnBySession: nextActive,
+        sessionCache: nextSessionCache,
+        ...(cur.session?.id === sid ? { session: upsertTurn(cur.session, failed), streaming: Boolean(nextActive[sid]), error: (e as Error)?.message || '发送失败' } : {}),
+        draftsBySession: curDraft.trim() ? cur.draftsBySession : { ...cur.draftsBySession, [sid]: text },
+      })
+    })
+}
+
+function drainNext(set: EchoSet, get: EchoGet, sid: string) {
+  const q = get().queuedBySession[sid] ?? []
+  if (!q.length || get().activeTurnBySession[sid]) return
+  const [first, ...rest] = q
+  set({ queuedBySession: { ...get().queuedBySession, [sid]: rest } })
+  void dispatchToSession(set, get, sid, first.text)
+}
 
 export const useEchoStore = create<EchoState & {
   init: () => Promise<void>
   dispose: () => void
   setTab: (t: EchoTab) => void
   setConfigSubTab: (t: EchoConfigSubTab) => void
-  setComposerText: (text: string) => void
   selectSession: (id: string) => Promise<void>
   startNewChat: () => Promise<void>
   sendMessage: (text: string) => Promise<void>
   stopTurn: () => Promise<void>
-  answerClarify: (callId: string, answer: string) => Promise<void>
+  answerClarify: (callId: string, answer: string) => Promise<boolean>
+  compactSession: () => Promise<boolean>
+  removeQueuedMessage: (sessionId: string, queueId: string) => void
+  setDraft: (sessionId: string, text: string) => void
+  dismissError: () => void
   renameSessionAction: (id: string, title: string) => Promise<void>
   deleteSessionAction: (id: string) => Promise<void>
   ingestPaths: (paths: string[]) => Promise<void>
@@ -89,30 +203,76 @@ export const useEchoStore = create<EchoState & {
   sourceDrawer: null,
   error: null,
   composerDraft: null,
-  composerText: '',
+  activeTurnBySession: {},
+  sessionCache: {},
+  queuedBySession: {},
+  draftsBySession: {},
+  compactingSessionIds: [],
 
   init: async () => {
     if (get().initialized) return
     const mySeq = ++initSeq
     set({ initialized: true })
     const onStream = (p: EchoStreamPayload) => {
+      turnEventSeq[p.sessionId] = (turnEventSeq[p.sessionId] ?? 0) + 1
       const cur = get().session
       if (p.type === 'turn_start') {
-        set({ streaming: true })
-        if (cur && cur.id === p.sessionId && !cur.turns.some(t => t.id === p.turnId)) {
-          set({ session: { ...cur, turns: [...cur.turns, { id: p.turnId, userMessage: '', startedAt: Date.now(), status: 'running', blocks: [] }] } })
+        const st = get()
+        const active = { ...st.activeTurnBySession, [p.sessionId]: p.turnId }
+        if (p.turn) applyTurnEvent(set, get, p.sessionId, p.turn)
+        else {
+          const existing = st.sessionCache[p.sessionId]?.turns.find(t => t.id === p.turnId) ?? (cur?.id === p.sessionId ? cur.turns.find(t => t.id === p.turnId) : undefined)
+          applyTurnEvent(set, get, p.sessionId, existing ?? { id: p.turnId, userMessage: '', startedAt: Date.now(), status: 'running', blocks: [] })
         }
+        set({ activeTurnBySession: active, streaming: Boolean(active[cur?.id ?? p.sessionId]) })
       } else if (p.type === 'turn_update') {
-        if (cur && cur.id === p.sessionId) {
-          const idx = cur.turns.findIndex(t => t.id === p.turn.id)
-          const turns = idx >= 0 ? cur.turns.map((t, i) => i === idx ? p.turn : t) : [...cur.turns, p.turn]
-          set({ session: { ...cur, turns }, streaming: p.turn.status === 'running' })
-        }
+        applyTurnEvent(set, get, p.sessionId, p.turn, p.plan)
       } else if (p.type === 'turn_done') {
-        if (cur && cur.id === p.sessionId) set({ session: p.session, streaming: false })
+        const st = get()
+        const active = { ...st.activeTurnBySession }
+        if (active[p.sessionId] === p.turnId || active[p.sessionId]) delete active[p.sessionId]
+        const cached = st.sessionCache[p.sessionId]
+        const mergedDone: EchoSession = cached
+          ? { ...p.session, plan: cached.plan ?? p.session.plan }
+          : p.session
+        const nextSession = cur?.id === p.sessionId ? mergedDone : cur
+        set({
+          activeTurnBySession: active,
+          sessionCache: putCache(st.sessionCache, mergedDone),
+          ...(nextSession !== cur ? { session: nextSession } : {}),
+          streaming: nextSession ? Boolean(active[nextSession.id]) : st.streaming,
+        })
         void ipc.echoListSessions().then(m => set({ sessionsMeta: m })).catch(() => {})
+        const finished = p.session.turns.find(t => t.id === p.turnId) ?? [...p.session.turns].pop()
+        if (finished?.status === 'done') drainNext(set, get, p.sessionId)
       } else if (p.type === 'turn_error') {
-        set({ streaming: false, error: p.error })
+        const st = get()
+        const active = { ...st.activeTurnBySession }
+        if (active[p.sessionId]) delete active[p.sessionId]
+        const isCurrent = cur?.id === p.sessionId
+        set({
+          activeTurnBySession: active,
+          ...(p.session ? { sessionCache: putCache(st.sessionCache, p.session) } : {}),
+          ...(isCurrent ? { session: p.session ?? cur, streaming: Boolean(active[p.sessionId]), ...(p.session ? {} : { error: p.error }) } : {}),
+        })
+      } else if (p.type === 'context_compaction') {
+        const st = get()
+        if (p.phase === 'start') {
+          set({ compactingSessionIds: Array.from(new Set([...st.compactingSessionIds, p.sessionId])) })
+        } else {
+          const ids = st.compactingSessionIds.filter(id => id !== p.sessionId)
+          if (p.phase === 'done' && p.session) {
+            const patch = (s: EchoSession): EchoSession => ({ ...s, contextSummary: p.session!.contextSummary, compactions: p.session!.compactions })
+            const cached = st.sessionCache[p.sessionId]
+            set({
+              compactingSessionIds: ids,
+              ...(cached ? { sessionCache: putCache(st.sessionCache, patch(cached)) } : {}),
+              ...(cur?.id === p.sessionId ? { session: patch(cur) } : {}),
+            })
+          } else {
+            set({ compactingSessionIds: ids, ...(cur?.id === p.sessionId && p.message ? { error: p.message } : {}) })
+          }
+        }
       }
     }
     unsubs.forEach(u => { try { u() } catch { /* ignore */ } })
@@ -128,8 +288,20 @@ export const useEchoStore = create<EchoState & {
       const curId = get().session?.id
       const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
       if (target) {
+        const fetchEventSeq = turnEventSeq[target.id] ?? 0
         const s = await ipc.echoGetSession(target.id)
-        if (mySeq === initSeq) set({ session: s })
+        if (mySeq === initSeq && s) {
+          const st = get()
+          const active = { ...st.activeTurnBySession }
+          if ((turnEventSeq[s.id] ?? 0) === fetchEventSeq) {
+            delete active[s.id]
+            for (const t of s.turns) if (t.status === 'running') active[s.id] = t.id
+            set({ session: s, sessionCache: putCache(st.sessionCache, s), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab })
+          } else {
+            const merged = mergeWithCache(s, st.sessionCache, active)
+            set({ session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab })
+          }
+        }
       }
       const promptBundle = await ipc.echoPromptGet()
       if (mySeq !== initSeq) return
@@ -148,72 +320,131 @@ export const useEchoStore = create<EchoState & {
     initSeq++
     unsubs.forEach(u => { try { u() } catch { /* ignore */ } })
     unsubs = []
-    set({ initialized: false })
+    set({ initialized: false, activeTurnBySession: {}, streaming: false })
   },
 
   setTab: t => set({ tab: t }),
   setConfigSubTab: t => set({ configSubTab: t }),
-  setComposerText: text => set({ composerText: text }),
 
   selectSession: async id => {
+    const seq = ++selectSeq
+    const fetchEventSeq = turnEventSeq[id] ?? 0
     const s = await ipc.echoGetSession(id)
-    if (s) {
-      const mid = s.materialIds?.[0] ?? null
-      set({
-        session: s,
-        tab: 'chat',
-        mountedMaterialId: mid,
-        mountedMaterialTitle: get().materials.find(m => m.id === mid)?.title || '',
-        streaming: s.turns.some(t => t.status === 'running'),
-        ...(get().session?.id !== id ? { composerText: '', composerDraft: null } : {}),
-      })
+    if (!s || seq !== selectSeq) return
+    const st = get()
+    const active = { ...st.activeTurnBySession }
+    let merged = s
+    if ((turnEventSeq[id] ?? 0) !== fetchEventSeq) merged = mergeWithCache(s, st.sessionCache, active)
+    else {
+      delete active[id]
+      for (const t of s.turns) if (t.status === 'running') active[id] = t.id
     }
+    const mid = s.materialIds?.[0] ?? null
+    set({
+      session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active,
+      tab: 'chat', mountedMaterialId: mid, mountedMaterialTitle: get().materials.find(m => m.id === mid)?.title || '',
+      streaming: Boolean(active[s.id]), error: null,
+    })
   },
 
   startNewChat: async () => {
     const cur = get().session
     if (cur && !cur.isMain && cur.turns.length === 0) {
-      set({ tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerDraft: null })
+      set({ tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerDraft: null, streaming: Boolean(get().activeTurnBySession[cur.id]), error: null })
       return
     }
+    selectSeq++
     const s = await ipc.echoCreateSession({})
     const metas = await ipc.echoListSessions()
-    set({ session: s, sessionsMeta: metas, tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerText: '', composerDraft: null })
+    set({ session: s, sessionCache: putCache(get().sessionCache, s), sessionsMeta: metas, tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerDraft: null, streaming: Boolean(get().activeTurnBySession[s.id]), error: null })
   },
 
   sendMessage: async text => {
     const clean = text.trim()
-    if (!clean || get().streaming) return
+    if (!clean) return
     let session = get().session
     if (!session) {
       session = await ipc.echoCreateSession({})
-      set({ session })
+      set({ session, sessionCache: putCache(get().sessionCache, session) })
     }
-    set({ streaming: true, error: null, composerDraft: null })
+    const sid = session.id
+    if (clean === '/compact') {
+      set({ draftsBySession: { ...get().draftsBySession, [sid]: '' }, composerDraft: null })
+      await get().compactSession()
+      return
+    }
+    if (get().activeTurnBySession[sid]) {
+      const item: EchoQueuedMessage = { id: newId(), text: clean, createdAt: Date.now() }
+      set({
+        queuedBySession: { ...get().queuedBySession, [sid]: [...(get().queuedBySession[sid] ?? []), item] },
+        draftsBySession: { ...get().draftsBySession, [sid]: '' },
+        composerDraft: null,
+      })
+      return
+    }
+    set({ draftsBySession: { ...get().draftsBySession, [sid]: '' }, composerDraft: null })
+    await dispatchToSession(set, get, sid, clean)
+  },
+
+  compactSession: async () => {
+    const sid = get().session?.id
+    if (!sid) return false
+    if (get().activeTurnBySession[sid]) { set({ error: '当前正在生成，结束后再压缩上下文' }); return false }
+    set({ error: null, compactingSessionIds: Array.from(new Set([...get().compactingSessionIds, sid])) })
     try {
-      const materialId = get().mountedMaterialId ?? undefined
-      await ipc.echoSendTurn({ sessionId: session.id, text: clean, ...(materialId ? { materialId } : {}) })
-      // 若后端事件尚未返回 turn，乐观添加用户行让发送立即可见
-      const latest = get().session
-      if (latest && latest.id === session.id && !latest.turns.some(t => t.status === 'running')) {
-        set({ session: { ...latest, turns: [...latest.turns, { id: `local-${Date.now()}`, userMessage: clean, startedAt: Date.now(), status: 'running', blocks: [] }] } })
+      const res = await ipc.echoCompactSession({ sessionId: sid })
+      const st = get()
+      const ids = st.compactingSessionIds.filter(id => id !== sid)
+      if (!res.ok || !res.session) {
+        set({ compactingSessionIds: ids, error: res.error || '当前对话较短，无需压缩' })
+        return false
       }
+      const next = mergeWithCache(res.session, {}, st.activeTurnBySession)
+      set({
+        compactingSessionIds: ids,
+        session: st.session?.id === sid ? next : st.session,
+        sessionCache: putCache(st.sessionCache, next),
+      })
+      return true
     } catch (e) {
-      set({ streaming: false, error: (e as Error)?.message || '发送失败' })
+      set({ compactingSessionIds: get().compactingSessionIds.filter(id => id !== sid), error: (e as Error)?.message || '上下文压缩失败' })
+      return false
     }
   },
 
   answerClarify: async (callId, answer) => {
-    const cur = get().session
-    if (cur) {
-      const turns = cur.turns.map(t => ({
-        ...t,
-        blocks: t.blocks.map(b => b.kind === 'clarify' && b.callId === callId ? { ...b, answered: answer } : b),
-      }))
-      set({ session: { ...cur, turns } })
+    if (!answer.trim()) return false
+    try {
+      const res = await ipc.echoAnswerClarify(callId, answer.trim())
+      if (!res.ok) return false
+      const patch = (s: EchoSession): EchoSession => ({
+        ...s,
+        turns: s.turns.map(t => ({ ...t, blocks: t.blocks.map(b => b.kind === 'clarify' && b.callId === callId ? { ...b, answered: answer.trim() } : b) })),
+      })
+      const st = get()
+      const cur = st.session
+      const cached = st.sessionCache[cur?.id ?? '']
+      if (cur) {
+        const nextCur = patch(cur)
+        const nextCache = cached ? patch(cached) : nextCur
+        set({ session: nextCur, sessionCache: putCache(st.sessionCache, nextCache) })
+      }
+      return true
+    } catch {
+      return false
     }
-    await ipc.echoAnswerClarify(callId, answer)
   },
+
+  removeQueuedMessage: (sessionId, queueId) => {
+    const q = get().queuedBySession[sessionId] ?? []
+    set({ queuedBySession: { ...get().queuedBySession, [sessionId]: q.filter(i => i.id !== queueId) } })
+  },
+
+  setDraft: (sessionId, text) => {
+    set({ draftsBySession: { ...get().draftsBySession, [sessionId]: text } })
+  },
+
+  dismissError: () => set({ error: null }),
 
   renameSessionAction: async (id, title) => {
     if (!title.trim()) return
@@ -224,15 +455,20 @@ export const useEchoStore = create<EchoState & {
   },
 
   deleteSessionAction: async id => {
+    selectSeq++
     await ipc.echoDeleteSession(id)
     const metas = await ipc.echoListSessions()
+    const active = { ...get().activeTurnBySession }
+    delete active[id]
+    const nextCache = { ...get().sessionCache }
+    delete nextCache[id]
     const cur = get().session
     if (cur && cur.id === id) {
       const nextMain = metas.find(m => m.isMain) ?? metas[0]
       const s = nextMain ? await ipc.echoGetSession(nextMain.id) : null
-      set({ session: s, sessionsMeta: metas, streaming: false, mountedMaterialId: null, mountedMaterialTitle: '' })
+      set({ session: s, sessionCache: s ? putCache(nextCache, s) : nextCache, activeTurnBySession: active, sessionsMeta: metas, streaming: s ? Boolean(active[s.id]) : false, mountedMaterialId: null, mountedMaterialTitle: '' })
     } else {
-      set({ sessionsMeta: metas })
+      set({ sessionsMeta: metas, sessionCache: nextCache, activeTurnBySession: active, streaming: cur ? Boolean(active[cur.id]) : false })
     }
   },
 
@@ -278,6 +514,7 @@ export const useEchoStore = create<EchoState & {
   retryMaterial: async id => { await ipc.echoRetryIngest(id); set({ materials: await ipc.echoListMaterials() }) },
 
   openMaterialChat: async materialId => {
+    selectSeq++
     const m = get().materials.find(x => x.id === materialId)
     const curSession = get().session
     const existingMeta = get().sessionsMeta.find(s => !s.isMain && s.recordingId === materialId)
@@ -288,9 +525,8 @@ export const useEchoStore = create<EchoState & {
       full = await ipc.echoGetSession(s.id) ?? { ...s, materialIds: [materialId] }
     }
     set({
-      session: full, mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
-      streaming: (full.turns ?? []).some(t => t.status === 'running'),
-      ...(curSession?.id === full.id ? {} : { composerText: '' }),
+      session: full, sessionCache: putCache(get().sessionCache, full), mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
+      streaming: Boolean(get().activeTurnBySession[full.id]),
     })
     if (!existingId) void ipc.echoListSessions().then(metas => set({ sessionsMeta: metas })).catch(() => {})
   },

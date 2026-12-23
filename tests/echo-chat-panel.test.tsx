@@ -13,7 +13,7 @@ vi.mock('@/lib/ipc', () => ({
     echoCancelIngest: vi.fn(), echoRetryIngest: vi.fn(), echoGetTranscript: vi.fn(), echoListCards: vi.fn(),
     echoListTodos: vi.fn(), echoToggleTodo: vi.fn(), echoListSessions: vi.fn(), echoGetSession: vi.fn(),
     echoCreateSession: vi.fn(), echoRenameSession: vi.fn(), echoDeleteSession: vi.fn(), echoSendTurn: vi.fn(), echoAnswerClarify: vi.fn().mockResolvedValue({ ok: true }),
-    echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
+    echoStopTurn: vi.fn(), echoCompactSession: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
     echoSkillsList: vi.fn(), echoSkillsSave: vi.fn(), echoSkillsReset: vi.fn(), echoSkillsCreate: vi.fn(), echoSkillsToggle: vi.fn(),
     echoPromptGet: vi.fn(), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
     echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
@@ -57,7 +57,7 @@ describe('Echo 对话页（Codex 式折叠工具行 + 画作/版式/语录兼容
     cleanup()
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'academic' } as never)
-    useEchoStore.setState({ tab: 'chat', configSubTab: 'context', mountedMaterialId: null, streaming: false } as never)
+    useEchoStore.setState({ tab: 'chat', configSubTab: 'context', mountedMaterialId: null, streaming: false, initialized: false, session: null, sessionCache: {}, activeTurnBySession: {}, queuedBySession: {}, draftsBySession: {}, compactingSessionIds: [], error: null } as never)
     setupMocks()
   })
   afterEach(() => { cleanup(); useEchoStore.setState({ session: null }) })
@@ -66,6 +66,10 @@ describe('Echo 对话页（Codex 式折叠工具行 + 画作/版式/语录兼容
     render(<Echo />)
     await waitFor(() => expect(screen.getByText('那本书是《纳瓦尔宝典》。')).toBeVisible())
     expect(screen.queryByTestId('echo-trace-detail-c1')).toBeNull()
+    expect(screen.queryByTestId('echo-trace-status-g1')).toBeNull()
+    const worked = screen.getByTestId('echo-worked-summary-turn-1')
+    expect(worked).toBeVisible()
+    fireEvent.click(worked)
     expect(screen.getByTestId('echo-trace-status-g1')).toBeVisible()
 
     fireEvent.click(screen.getByTestId('echo-trace-status-g1'))

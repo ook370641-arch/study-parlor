@@ -21,14 +21,18 @@ export function EchoModelMenu() {
 
   useEffect(() => {
     let alive = true
-    void Promise.resolve(ipc.echoLlmOptions()).then(res => {
-      if (!alive || !res?.options) return
-      setOptions(res.options)
-      setActiveId(res.activeId)
-    }).catch(() => {})
-    void Promise.resolve(ipc.echoSettingsGet()).then(s => {
-      if (alive && s) useEchoStore.setState({ settings: s })
-    }).catch(() => {})
+    if (typeof ipc.echoLlmOptions === 'function') {
+      void Promise.resolve(ipc.echoLlmOptions()).then(res => {
+        if (!alive || !res?.options) return
+        setOptions(res.options)
+        setActiveId(res.activeId)
+      }).catch(() => {})
+    }
+    if (typeof ipc.echoSettingsGet === 'function') {
+      void Promise.resolve(ipc.echoSettingsGet()).then(s => {
+        if (alive && s) useEchoStore.setState({ settings: s })
+      }).catch(() => {})
+    }
     return () => { alive = false }
   }, [open])
 

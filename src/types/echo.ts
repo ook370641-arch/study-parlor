@@ -58,11 +58,16 @@ export type ToolTraceItem = {
   error?: string
 }
 
+export type EchoPlanItemStatus = 'pending' | 'in_progress' | 'completed'
+export type EchoPlanItem = { id: string; text: string; status: EchoPlanItemStatus }
+export type EchoSessionPlan = { explanation?: string; items: EchoPlanItem[]; updatedAt: number }
+export type EchoCompactionRecord = { id: string; at: string; afterTurnIndex: number; beforeTokens: number; afterTokens: number }
+
 export type TraceBlock =
   | { kind: 'reasoning'; text: string }
   | { kind: 'assistant_text'; text: string }
   | { kind: 'tool_group'; id: string; items: ToolTraceItem[] }
-  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string }
+  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string; canceled?: boolean }
 
 export type EchoTurn = {
   id: string
@@ -80,6 +85,9 @@ export type EchoSession = EchoSessionMeta & {
   history: AgentMessage[]
   turns: EchoTurn[]
   materialIds?: string[]
+  plan?: EchoSessionPlan
+  contextSummary?: string
+  compactions?: EchoCompactionRecord[]
 }
 
 export type EchoTopic = { title: string; conclusions?: string[]; pending?: string[]; insights?: string[] }
@@ -178,10 +186,11 @@ export type EchoToolDescriptor = {
 }
 
 export type EchoStreamPayload =
-  | { type: 'turn_start'; sessionId: string; turnId: string }
-  | { type: 'turn_update'; sessionId: string; turn: EchoTurn }
+  | { type: 'turn_start'; sessionId: string; turnId: string; turn?: EchoTurn }
+  | { type: 'turn_update'; sessionId: string; turn: EchoTurn; plan?: EchoSessionPlan | null }
   | { type: 'turn_done'; sessionId: string; turnId: string; session: EchoSession }
-  | { type: 'turn_error'; sessionId: string; turnId: string; error: string }
+  | { type: 'turn_error'; sessionId: string; turnId: string; error: string; session?: EchoSession }
+  | { type: 'context_compaction'; sessionId: string; phase: 'start' | 'done' | 'error'; beforeTokens?: number; afterTokens?: number; session?: EchoSession; message?: string }
 
 export type EchoHealthItem = { key: string; label: string; ok: boolean; detail: string }
 
@@ -214,8 +223,9 @@ export interface EchoIpcMethods {
   echoCreateSession: (a?: { title?: string; recordingId?: string; materialId?: string }) => Promise<EchoSession>
   echoRenameSession: (id: string, title: string) => Promise<void>
   echoDeleteSession: (id: string) => Promise<void>
-  echoSendTurn: (a: { sessionId: string; text: string; materialId?: string }) => Promise<{ turnId: string }>
+  echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; turnId?: string }) => Promise<{ turnId: string }>
   echoStopTurn: (a: { sessionId: string }) => Promise<void>
+  echoCompactSession: (a: { sessionId: string }) => Promise<{ ok: boolean; session: EchoSession | null; error?: string }>
   echoAnswerClarify: (callId: string, answer: string) => Promise<{ ok: boolean }>
   echoOnStream: (cb: (p: EchoStreamPayload) => void) => () => void
   echoOnMaterials: (cb: (m: RecordingMaterial[]) => void) => () => void

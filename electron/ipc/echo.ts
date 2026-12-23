@@ -12,8 +12,10 @@ import {
 import { IngestEngine } from '../lib/echo/ingest'
 import { transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-volc'
-import { runEchoTurn } from '../lib/echo/loop'
+import { runEchoTurn, ensureToolResponsesComplete } from '../lib/echo/loop'
+import { compactEchoSessionHistory } from '../lib/echo/compaction'
 import { answerClarification } from '../lib/echo/clarify'
+import { sanitizeAgentHistory } from '../../src/lib/echo-context'
 import { streamEchoChat } from '../lib/echo/echo-llm'
 import { resolveEchoCreds, makeTestWavBuffer } from '../lib/echo/creds'
 import { getPromptBundle, saveBasePrompt, resetBasePrompt, buildTurnMessages } from '../lib/echo/prompt-builder'
@@ -86,6 +88,26 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   }
 
   const activeTurns = new Map<string, AbortController>()
+  const deletedIds = new Set<string>()
+
+  const recoverStaleSession = (id: string): EchoSession | null => {
+    const lib = cfg.libraryPath
+    const s = getSession(lib, id)
+    if (!s) return null
+    if (activeTurns.has(id) || !s.turns.some(t => t.status === 'running')) return s
+    const fixed: EchoSession = structuredClone(s)
+    for (const t of fixed.turns) {
+      if (t.status !== 'running') continue
+      t.status = 'stopped'
+      t.durationMs = t.durationMs ?? (Date.now() - t.startedAt)
+      for (const b of t.blocks) {
+        if (b.kind === 'clarify' && b.answered === undefined) b.canceled = true
+        if (b.kind === 'tool_group') for (const item of b.items) if (item.phase === 'running') { item.phase = 'stopped'; item.humanSummary = '已中止' }
+      }
+    }
+    fixed.history = sanitizeAgentHistory(ensureToolResponsesComplete(fixed.history, '会话中断，工具未返回结果。'))
+    return saveSession(lib, fixed)
+  }
 
   const buildMaterialExtra = (lib: string, session: EchoSession | undefined): string | undefined => {
     const ids = session?.materialIds ?? (session?.recordingId ? [session.recordingId] : [])
@@ -145,14 +167,19 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       return next
     },
     echoListSessions: () => { ensureMainSession(cfg.libraryPath); return listSessionMetas(cfg.libraryPath) },
-    echoGetSession: (id: string) => getSession(cfg.libraryPath, id),
+    echoGetSession: (id: string) => recoverStaleSession(id),
     echoCreateSession: (a?: { title?: string; recordingId?: string; materialId?: string }) => createSession(cfg.libraryPath, a ?? {}),
     echoRenameSession: (id: string, title: string) => { renameSession(cfg.libraryPath, id, title) },
-    echoDeleteSession: (id: string) => { deleteSession(cfg.libraryPath, id) },
-    echoSendTurn: (a: { sessionId: string; text: string; materialId?: string }) => {
+    echoDeleteSession: (id: string) => {
+      deletedIds.add(id)
+      activeTurns.get(id)?.abort()
+      deleteSession(cfg.libraryPath, id)
+    },
+    echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; turnId?: string }) => {
       const lib = cfg.libraryPath
       if (!a.text?.trim()) throw new Error('消息内容不能为空')
       let session = getSession(lib, a.sessionId) ?? ensureMainSession(lib)
+      if (activeTurns.get(session.id)) throw new Error('当前会话正在生成中，请稍候或先停止本轮')
       if (a.materialId) {
         const mids = Array.from(new Set([...(session.materialIds ?? []), a.materialId]))
         session = saveSession(lib, { ...session, materialIds: mids, ...(session.recordingId ? {} : { recordingId: a.materialId }) })
@@ -165,16 +192,37 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       if (prev) prev.abort()
       const ctl = new AbortController()
       activeTurns.set(session.id, ctl)
-      const turnId = crypto.randomUUID()
+      deletedIds.delete(session.id)
+      const turnId = a.turnId?.trim() || crypto.randomUUID()
       void runEchoTurn({
         libraryPath: lib, session, userText: a.text, creds, ...(extra ? { systemExtra: extra } : {}),
-        signal: ctl.signal, turnId, onEvent: p => send('echo:stream-event', p),
+        signal: ctl.signal, turnId, onEvent: p => { if (!deletedIds.has(session.id)) send('echo:stream-event', p) },
       }).finally(() => {
         if (activeTurns.get(session.id) === ctl) activeTurns.delete(session.id)
       })
       return { turnId }
     },
     echoStopTurn: (a: { sessionId: string }) => { activeTurns.get(a.sessionId)?.abort() },
+    echoCompactSession: async (a: { sessionId: string }) => {
+      const lib = cfg.libraryPath
+      const session = getSession(lib, a.sessionId)
+      if (!session) return { ok: false, session: null, error: '会话不存在' }
+      if (activeTurns.get(session.id)) return { ok: false, session, error: '当前正在生成，结束后再压缩上下文' }
+      const settings = readEchoSettings(lib)
+      const state = getCurrentState()
+      const creds = resolveEchoCreds(state.llmConfigs ?? [], state.activeLlmConfigId, settings)
+      const res = await compactEchoSessionHistory({
+        session,
+        creds,
+        signal: new AbortController().signal,
+        afterTurnIndex: Math.max(0, session.turns.length - 1),
+        chat: opts => streamEchoChat({ creds: opts.creds ?? creds, messages: opts.messages, signal: opts.signal, onText: opts.onText }),
+      })
+      if (!res.compacted) return { ok: false, session, error: res.error || '当前对话较短，无需压缩' }
+      const saved = saveSession(lib, res.session)
+      send('echo:stream-event', { type: 'context_compaction', sessionId: saved.id, phase: 'done', beforeTokens: res.beforeTokens, afterTokens: res.afterTokens, session: saved })
+      return { ok: true, session: saved }
+    },
     echoAnswerClarify: (callId: string, answer: string) => ({ ok: answerClarification(callId, answer) }),
     echoSkillsList: () => listSkills(cfg.libraryPath),
     echoSkillsSave: (a: { name: string; content: string }) => saveSkillContent(cfg.libraryPath, a.name, a.content),
