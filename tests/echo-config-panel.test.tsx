@@ -61,14 +61,12 @@ describe('Echo 配置页（技能 + 上下文与提示词合并在一个标签�
     await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ disabledTools: ['get_transcript'] })))
   })
 
-  it('提示词 4 层行可展开查看卷宗原文，去卷宗修改跳转全局设置卷宗页', async () => {
+  it('提示词 4 层行可展开查看卷宗原文，不再提供额外跳设置入口', async () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-tab-config'))
     fireEvent.click(screen.getByTestId('echo-prompt-row-profile'))
     await waitFor(() => expect(screen.getByText(/喜欢海德格尔/)).toBeVisible())
-    fireEvent.click(screen.getByTestId('echo-goto-profile-btn'))
-    expect(useStore.getState().currentPage).toBe('settings')
-    expect(useStore.getState().settingsTarget?.primary).toBe('profile')
+    expect(screen.queryByTestId('echo-goto-profile-btn')).not.toBeInTheDocument()
   })
 
   it('技能编辑保存校验失败时显示错误提示而不崩溃', async () => {

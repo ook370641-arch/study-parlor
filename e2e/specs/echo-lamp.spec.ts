@@ -229,10 +229,14 @@ test.describe('点亮灯火 Echo E2E（封面入口、录音、原生工具轨�
     await window.getByTestId('echo-skill-card-ingest-recording').click()
     await expect(window.getByTestId('echo-skill-edit-btn')).toBeVisible()
 
-    // 回到对话再进全局设置切换火山 ASR
+    // 回到对话，从左下角唯一设置入口进 Echo 专属设置外壳并切换火山 ASR
     await window.getByTestId('echo-tab-chat').click()
-    await window.getByTestId('echo-top-settings-btn').click()
+    await expect(window.getByTestId('echo-top-settings-btn')).toHaveCount(0)
+    await window.getByTestId('echo-bottom-settings-btn').click()
     await expect(window.getByTestId('settings-page')).toBeVisible({ timeout: 10000 })
+    await expect(window.getByTestId('briefing-source-sidebar')).toHaveCount(0)
+    await expect(window.getByTestId('echo-tab-chat')).toBeVisible()
+    await expect(window.getByTestId('settings-echo-service')).toBeVisible()
     await window.getByTestId('settings-primary-echo').click()
     await expect(window.getByTestId('echo-asr-provider-select')).toBeVisible()
     await window.getByTestId('echo-asr-provider-select').selectOption('volcengine')
@@ -240,5 +244,8 @@ test.describe('点亮灯火 Echo E2E（封面入口、录音、原生工具轨�
     await expect(window.getByTestId('echo-volc-mode-select')).toHaveValue('ark')
     await window.getByTestId('echo-volc-mode-select').selectOption('openspeech')
     await expect(window.getByTestId('echo-volc-resource-input')).toBeVisible()
+    await window.getByTestId('settings-back-button').click()
+    await expect(window.getByTestId('settings-page')).toHaveCount(0)
+    await expect(window.getByTestId('echo-chat-panel')).toBeVisible()
   })
 })

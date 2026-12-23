@@ -2,7 +2,7 @@ import { useStore } from '@/store'
 import { SwapPaintingButton } from './SwapPaintingButton'
 
 interface Props {
-  surface: 'home' | 'study'
+  surface: 'home' | 'study' | 'briefing'
   className?: string
   fontMode?: 'theme' | 'writing' | 'study'
 }

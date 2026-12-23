@@ -33,7 +33,7 @@ export function TraceGroupView({ group }: { group: GroupBlock }) {
           {running.length ? '…' : anyError ? '!' : '⌘'}
         </span>
         <span>{summary}</span>
-        <span className="text-[#c5c0b8]">{expanded ? '▾' : '›'}</span>
+        <span className="text-[#8b857c]">{expanded ? '▾' : '›'}</span>
       </button>
 
       {expanded && (

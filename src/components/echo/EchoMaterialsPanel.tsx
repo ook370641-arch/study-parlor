@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useEchoStore } from '@/store/echo'
+import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import type { RecordingMaterial, TranscriptData } from '@shared/echo'
 
@@ -63,7 +64,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
         </div>
       </div>
       {open && (
-        <div className="ml-11 mb-4 rounded-xl bg-white/70 p-4 max-h-80 overflow-auto space-y-2 text-xs text-[#5f5952] leading-relaxed" data-testid={`echo-material-detail-${m.id}`}>
+        <div className="ml-11 mb-4 rounded-xl bg-[#f1eee8] p-4 max-h-80 overflow-auto space-y-2 text-xs text-[#5f5952] leading-relaxed" data-testid={`echo-material-detail-${m.id}`}>
           {tr ? tr.segments.map(s => (
             <div key={s.index}><span className="font-mono text-[#a49e94] mr-2">[{Math.floor(s.startSec / 60)}:{String(Math.floor(s.startSec % 60)).padStart(2, '0')}]</span>{s.text}</div>
           )) : <div>加载原文中…</div>}
@@ -75,6 +76,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
 
 export function EchoMaterialsPanel() {
   const materials = useEchoStore(s => s.materials)
+  const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
   const pickAudio = useEchoStore(s => s.pickAudio)
   const useFixture = useEchoStore(s => s.useFixture)
   const importText = useEchoStore(s => s.importText)
@@ -113,17 +115,17 @@ export function EchoMaterialsPanel() {
       <div className="max-w-[820px] mx-auto">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-[#262421] m-0">素材</h2>
-            <p className="text-xs text-[#8b857c] mt-1 mb-5">把完整录音交给这里的引擎统一转写与预处理；转好后你想聊哪段就点哪段。</p>
+            <h2 className={`text-xl font-semibold m-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>素材</h2>
+            <p className={`text-xs mt-1 mb-5 ${isAcademic ? 'text-parchment/65' : 'text-[#8b857c]'}`}>把完整录音交给这里的引擎统一转写与预处理；转好后你想聊哪段就点哪段。</p>
           </div>
-          <button type="button" onClick={() => setTextOpen(v => !v)} className="text-xs text-[#6f6a62] bg-white/70 rounded-full px-3 py-1.5 border border-black/5 cursor-pointer">导入转写文字</button>
+          <button type="button" onClick={() => setTextOpen(v => !v)} className="text-xs text-[#5f5952] bg-[#faf8f4] rounded-full px-3 py-1.5 border border-black/10 cursor-pointer">导入转写文字</button>
         </div>
 
         <div
           data-testid="echo-materials-dropzone"
           onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const paths = Array.from(e.dataTransfer.files).map(f => ipc.getPathForFile(f)).filter(Boolean); if (paths.length) void useEchoStore.getState().ingestPaths(paths) }}
-          className="rounded-2xl border-[1.5px] border-dashed border-black/15 bg-white/60 py-7 text-center mb-7"
+          className="rounded-2xl border-[1.5px] border-dashed border-black/15 bg-[#faf8f4] py-7 text-center mb-7"
         >
           <div className="text-[15px] font-semibold text-[#262421]">把录音文件丢到这里</div>
           <div className="text-xs text-[#9a948b] mt-1 mb-4">支持 mp3 / m4a / wav / webm · 可多选批量排队 · 直接拖到窗口任意位置也可以</div>
@@ -136,7 +138,7 @@ export function EchoMaterialsPanel() {
         </div>
 
         {textOpen && (
-          <div className="mb-6 rounded-xl bg-white/85 p-4 border border-black/5">
+          <div className="mb-6 rounded-xl bg-[#faf8f4] p-4 border border-black/5">
             <input value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent" />
             <textarea value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none" />
             <button type="button" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40">保存为素材</button>
@@ -145,21 +147,21 @@ export function EchoMaterialsPanel() {
 
         {materials.length === 0 && (
           <div className="py-10 text-center">
-            <div className="text-xs text-[#a49e94] mb-6">还没有录音素材。可以点上方「载入示例会议」先体验，或拖一段你自己的录音进来。</div>
+            <div className={`text-xs mb-6 ${isAcademic ? 'text-parchment/60' : 'text-[#a49e94]'}`}>还没有录音素材。可以点上方「载入示例会议」先体验，或拖一段你自己的录音进来。</div>
           </div>
         )}
 
         {busy.length > 0 && (
           <div className="mb-6">
             <div className="flex items-center gap-2 text-xs font-medium text-[#c96445] mb-2 px-1"><span className="w-1.5 h-1.5 rounded-full bg-[#c96445]" />正在处理</div>
-            <div className="bg-white/50 rounded-xl px-4">{busy.map(m => <MaterialRow key={m.id} m={m} />)}</div>
+            <div className="bg-[#faf8f4] rounded-xl px-4 shadow-sm">{busy.map(m => <MaterialRow key={m.id} m={m} />)}</div>
           </div>
         )}
 
         {ready.length > 0 && (
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#6f6a62] mb-2 px-1"><span className="w-1.5 h-1.5 rounded-full bg-[#8ab598]" />已就绪（{ready.length}）</div>
-            <div className="bg-white/50 rounded-xl px-4">
+            <div className={`flex items-center gap-2 text-xs font-medium mb-2 px-1 ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}><span className="w-1.5 h-1.5 rounded-full bg-[#8ab598]" />已就绪（{ready.length}）</div>
+            <div className="bg-[#faf8f4] rounded-xl px-4 shadow-sm">
               {shownReady.map(m => <MaterialRow key={m.id} m={m} />)}
               {ready.length > 8 && (
                 <button type="button" onClick={() => setShowAll(v => !v)} className="w-full text-left py-3 text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">{showAll ? '收起' : `显示更多 (${ready.length - 8})`}</button>
