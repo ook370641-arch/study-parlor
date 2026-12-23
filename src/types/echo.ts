@@ -28,6 +28,8 @@ export type RecordingMaterial = {
   linkedSessionId?: string
   cardIds: string[]
   createdAt: string
+  audioInsightsStatus?: 'pending' | 'ready' | 'failed'
+  audioInsightsError?: string
 }
 
 export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
@@ -44,6 +46,49 @@ export type TranscriptData = {
   estimatedTimestamps?: boolean
   rawText?: string
   segments: TranscriptSegment[]
+}
+
+export type EchoAsrProvider = 'openai-compatible' | 'volcengine' | 'dashscope'
+
+export const DASHSCOPE_DEFAULT_ASR_MODEL = 'qwen-audio-3.1-asr-flash-filetrans'
+export const DASHSCOPE_DEFAULT_AUDIO_MODEL = 'qwen3.8-omni-flash'
+export const DASHSCOPE_DEFAULT_API_BASE = 'https://dashscope.aliyuncs.com/api/v1'
+export const DASHSCOPE_DEFAULT_COMPAT_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+
+export type AudioInsightKind = 'emotion' | 'hesitation' | 'laugh' | 'pause' | 'ambient' | 'speaker' | 'other'
+
+export type AudioInsightEvent = {
+  startSec: number
+  endSec: number
+  kind: AudioInsightKind
+  detail: string
+}
+
+export type AudioInsightReport = {
+  recordingId: string
+  model: string
+  generatedAt: string
+  overview: string
+  speakers: { label: string; traits: string }[]
+  events: AudioInsightEvent[]
+}
+
+export type EchoListenAudioSegmentArgs = {
+  materialId: string
+  startSec: number
+  endSec: number
+  question?: string
+}
+
+export type EchoListenAudioSegmentResult = {
+  materialId: string
+  startSec: number
+  endSec: number
+  durationSec: number
+  question: string
+  answer: string
+  model: string
+  transcriptExcerpt: string
 }
 
 export type ToolTraceItem = {
@@ -152,12 +197,15 @@ export type EchoSettings = {
   llmConfigId?: string | null
   model?: string | null
   reasoningEffort?: EchoReasoningEffort | null
-  asrProvider: 'openai-compatible' | 'volcengine'
+  asrProvider: EchoAsrProvider
   asrBaseUrl: string
   asrModel: string
   volcMode: 'ark' | 'openspeech'
   volcResourceId: string
   volcAppId: string
+  dashscopeWorkspaceId?: string
+  audioModel?: string
+  audioInsightEnabled?: boolean
   disabledTools: string[]
   disabledDomains: string[]
   disabledSkills: string[]
@@ -165,12 +213,15 @@ export type EchoSettings = {
 }
 
 export type EchoAsrPublicSettings = {
-  provider: 'openai-compatible' | 'volcengine'
+  provider: EchoAsrProvider
   baseUrl: string
   model: string
   volcMode: 'ark' | 'openspeech'
   volcResourceId: string
   volcAppId: string
+  dashscopeWorkspaceId: string
+  audioModel: string
+  audioInsightEnabled: boolean
   configured: boolean
 }
 
@@ -259,7 +310,10 @@ export interface EchoIpcMethods {
   echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
   echoModelCatalog: (opts?: { refresh?: boolean }) => Promise<EchoModelCatalogResult>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
-  echoAsrSettingsSave: (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string }) => Promise<EchoAsrPublicSettings>
+  echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>
+  echoGetAudioInsights: (materialId: string) => Promise<AudioInsightReport | null>
+  echoGenerateAudioInsights: (materialId: string) => Promise<AudioInsightReport>
+  echoListenAudioSegment: (a: EchoListenAudioSegmentArgs) => Promise<EchoListenAudioSegmentResult>
   echoHealthCheck: () => Promise<EchoHealthItem[]>
 }

@@ -18,6 +18,8 @@ export type IngestDeps = {
   emit?: (materials: RecordingMaterial[]) => void
   sizeThresholdBytes?: number
   splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
+  audioLimits?: () => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
+  afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
 }
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
@@ -71,6 +73,10 @@ export class IngestEngine {
     return next
   }
 
+  updateMaterialMeta(id: string, partial: Partial<RecordingMaterial>): RecordingMaterial | null {
+    return this.patch(id, partial)
+  }
+
   enqueuePaths(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick'): RecordingMaterial[] {
     const out: RecordingMaterial[] = []
     for (const src of paths) {
@@ -78,7 +84,8 @@ export class IngestEngine {
       const ext = path.extname(src).toLowerCase()
       if (!ALLOWED_AUDIO_EXTS.has(ext)) throw new Error(`不支持的音频格式 ${ext}（支持 mp3 / m4a / wav / webm / ogg 等）`)
       const size = fs.statSync(src).size
-      if (size > 60 * 1024 * 1024) throw new Error(`文件超过 60MB（${(size / 1024 / 1024).toFixed(1)}MB），建议先切分成较短片段再导入`)
+      const maxBytes = this.deps.audioLimits?.().maxInputBytes ?? 60 * 1024 * 1024
+      if (size > maxBytes) throw new Error(`文件超过 ${Math.round(maxBytes / 1024 / 1024)}MB 上限（当前文件 ${(size / 1024 / 1024).toFixed(1)}MB），建议先切分成较短片段再导入`)
       const id = crypto.randomUUID()
       const fileName = path.basename(src)
       const dst = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${id}${ext}`))
@@ -181,6 +188,7 @@ export class IngestEngine {
     const ctl = new AbortController()
     this.activeCtl = ctl
     try {
+      const limits = this.deps.audioLimits?.() ?? {}
       const m = this.listMaterials().find(x => x.id === job.materialId)
       if (!m) throw new Error('素材记录不存在')
       let raw: RawAsrResult
@@ -194,7 +202,7 @@ export class IngestEngine {
         const mp3Final = converted || mp3Path
         const threshold = this.deps.sizeThresholdBytes ?? 16 * 1024 * 1024
         const fsize = fs.existsSync(mp3Final) ? fs.statSync(mp3Final).size : 0
-        if (fsize > threshold) {
+        if ((limits.splitLongAudio ?? true) && fsize > threshold) {
           this.patch(m.id, { status: 'transcribing', progressText: '正在切分长音频为多个片段…' })
           const chunks = this.deps.splitAsr ? await this.deps.splitAsr(mp3Final, ctl.signal) : [{ path: mp3Final }]
           const mergedSegs: TranscriptSegment[] = []
@@ -216,7 +224,7 @@ export class IngestEngine {
           }
           raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal }
         } else {
-          raw = await this.step(m.id, 'transcribing', '语音识别中（引擎处理，可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal), ctl)
+          raw = await this.step(m.id, 'transcribing', '语音识别中（说话人分离与逐字转写，可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal), ctl, limits.stepTimeoutMs)
         }
         provider = raw.provider || provider
         model = raw.model || model
@@ -253,6 +261,10 @@ export class IngestEngine {
         // 降级保留默认概览，不阻塞 ready
       }
       this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined })
+      if (job.kind === 'audio' && this.deps.afterTranscript) {
+        const current = this.listMaterials().find(x => x.id === m.id) || m
+        try { await this.deps.afterTranscript(current, transcript, ctl.signal) } catch { /* 声学洞察失败不影响已完成的转写 */ }
+      }
     } catch (err) {
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'
       this.patch(job.materialId, {
@@ -268,10 +280,11 @@ export class IngestEngine {
     }
   }
 
-  private async step<T>(_id: string, status: RecordingMaterial['status'], progressText: string, fn: () => Promise<T>, ctl: AbortController): Promise<T> {
+  private async step<T>(_id: string, status: RecordingMaterial['status'], progressText: string, fn: () => Promise<T>, ctl: AbortController, timeoutMs?: number): Promise<T> {
     this.patch(_id, { status, progressText })
-    const timer = setTimeout(() => ctl.abort(), 180_000)
-    try { return await fn() } finally { clearTimeout(timer) }
+    const ms = timeoutMs ?? 180_000
+    const timer = ms > 0 ? setTimeout(() => ctl.abort(), ms) : null
+    try { return await fn() } finally { if (timer) clearTimeout(timer) }
   }
 
   private writeTranscript(t: TranscriptData): void {

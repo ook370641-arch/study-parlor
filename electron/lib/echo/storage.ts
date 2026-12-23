@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
-import { ECHO_DOMAIN_OPTIONS } from '../../../src/types/echo'
+import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 
-const SUBDIRS = ['audio', 'transcripts', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
+const SUBDIRS = ['audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
 
 export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   followGlobalModel: true,
@@ -16,6 +16,9 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   volcMode: 'ark',
   volcResourceId: 'volc.seedasr.auc',
   volcAppId: '',
+  dashscopeWorkspaceId: '',
+  audioModel: DASHSCOPE_DEFAULT_AUDIO_MODEL,
+  audioInsightEnabled: true,
   disabledTools: [],
   disabledDomains: [],
   disabledSkills: [],

@@ -6,12 +6,15 @@ import type { BrowserWindow } from 'electron'
 import type { AppConfig } from '../env'
 import { ipcMain } from 'electron'
 import type { EchoSession, EchoSettings, EchoEventCard, EchoTodo } from '@shared/echo'
+import { DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL, type EchoAsrProvider, type EchoListenAudioSegmentArgs } from '../../src/types/echo'
 import {
   ensureEchoWorkspace, getEchoDir, readEchoSettings, saveEchoSettings, assertInsideEchoDir, readJsonSafe,
 } from '../lib/echo/storage'
 import { IngestEngine } from '../lib/echo/ingest'
 import { transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-volc'
+import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
+import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
 import { runEchoTurn, ensureToolResponsesComplete } from '../lib/echo/loop'
 import { compactEchoSessionHistory } from '../lib/echo/compaction'
 import { answerClarification } from '../lib/echo/clarify'
@@ -59,6 +62,14 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         convert: (src, dst, signal) => convertAudioToMp3(src, dst, signal),
         transcribe: async (filePath, signal) => {
           const s = readEchoSettings(lib)
+          if (s.asrProvider === 'dashscope') {
+            const dKey = await getAsrApiKey()
+            if (!dKey) throw new Error('未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写百炼 API Key 并保存')
+            return transcribeDashScopeFile({
+              filePath, apiKey: dKey, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
+              baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal,
+            })
+          }
           if (s.asrProvider === 'volcengine') {
             const vKey = await getAsrApiKey()
             if (!vKey) throw new Error('未配置火山 API Key：请到 设置 → 点亮灯火 → 模型与语音识别 填写方舟 API Key 或新版 APP Key 并保存，或先用「载入示例录音」')
@@ -69,6 +80,31 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           const key = await getAsrApiKey()
           if (!key) throw new Error('未配置 ASR API Key：请到 设置 → 点亮灯火 → 模型与语音识别 填写 Key 并保存，或先使用「载入示例录音」')
           return transcribeWithProvider({ filePath, baseUrl: s.asrBaseUrl, model: s.asrModel, apiKey: key, signal })
+        },
+        audioLimits: () => {
+          const s = readEchoSettings(lib)
+          if (s.asrProvider === 'dashscope') {
+            return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
+          }
+          return {}
+        },
+        afterTranscript: async (material, transcript, signal) => {
+          const s = readEchoSettings(lib)
+          if (s.asrProvider !== 'dashscope' || s.audioInsightEnabled === false) return
+          const key = await getAsrApiKey()
+          if (!key) return
+          const e = getEngine()
+          e.updateMaterialMeta(material.id, { audioInsightsStatus: 'pending', audioInsightsError: undefined })
+          try {
+            await generateAndStoreAudioInsights({
+              libraryPath: lib, material, transcript, apiKey: key,
+              model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+              baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal,
+            })
+            e.updateMaterialMeta(material.id, { audioInsightsStatus: 'ready', audioInsightsError: undefined })
+          } catch (err) {
+            e.updateMaterialMeta(material.id, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '声学洞察报告生成失败' })
+          }
         },
         summarize: async (text) => {
           const creds = credsForLibrary(lib, readEchoSettings(lib))
@@ -265,9 +301,14 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     },
     echoAsrSettingsGet: async () => {
       const s = readEchoSettings(cfg.libraryPath)
-      return { provider: s.asrProvider, baseUrl: s.asrBaseUrl, model: s.asrModel, volcMode: s.volcMode || 'ark', volcResourceId: s.volcResourceId || 'volc.seedasr.auc', volcAppId: s.volcAppId || '', configured: await hasAsrApiKey() }
+      return {
+        provider: s.asrProvider, baseUrl: s.asrBaseUrl, model: s.asrModel,
+        volcMode: s.volcMode || 'ark', volcResourceId: s.volcResourceId || 'volc.seedasr.auc', volcAppId: s.volcAppId || '',
+        dashscopeWorkspaceId: s.dashscopeWorkspaceId || '', audioModel: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+        audioInsightEnabled: s.audioInsightEnabled !== false, configured: await hasAsrApiKey(),
+      }
     },
-    echoAsrSettingsSave: async (a: { provider?: 'openai-compatible' | 'volcengine'; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string }) => {
+    echoAsrSettingsSave: async (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => {
       if (a.apiKey && a.apiKey.trim()) await setAsrApiKey(a.apiKey.trim())
       saveEchoSettings(cfg.libraryPath, {
         ...(a.provider ? { asrProvider: a.provider } : {}),
@@ -276,6 +317,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         ...(a.volcMode ? { volcMode: a.volcMode } : {}),
         ...(typeof a.volcResourceId === 'string' && a.volcResourceId.trim() ? { volcResourceId: a.volcResourceId.trim() } : {}),
         ...(typeof a.volcAppId === 'string' ? { volcAppId: a.volcAppId.trim() } : {}),
+        ...(typeof a.dashscopeWorkspaceId === 'string' ? { dashscopeWorkspaceId: a.dashscopeWorkspaceId.trim() } : {}),
+        ...(typeof a.audioModel === 'string' && a.audioModel.trim() ? { audioModel: a.audioModel.trim() } : {}),
+        ...(typeof a.audioInsightEnabled === 'boolean' ? { audioInsightEnabled: a.audioInsightEnabled } : {}),
       })
       return handlers.echoAsrSettingsGet()
     },
@@ -283,6 +327,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const lib = cfg.libraryPath
       ensureEchoWorkspace(lib)
       const s = readEchoSettings(lib)
+      if (s.asrProvider === 'dashscope') {
+        const key = await getAsrApiKey()
+        if (!key) return { ok: false, message: '请先输入并保存阿里云百炼 API Key' }
+        return probeDashScopeApiKey({ apiKey: key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL })
+      }
       if (s.asrProvider === 'volcengine') {
         if (s.volcMode === 'openspeech') {
           if (s.volcAppId) {
@@ -314,6 +363,49 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       } finally {
         try { if (fs.existsSync(wavPath)) fs.unlinkSync(wavPath) } catch { /* ignore */ }
       }
+    },
+    echoGetAudioInsights: (materialId: string) => readAudioInsights(cfg.libraryPath, materialId),
+    echoGenerateAudioInsights: async (materialId: string) => {
+      const lib = cfg.libraryPath
+      ensureEchoWorkspace(lib)
+      const s = readEchoSettings(lib)
+      if (s.asrProvider !== 'dashscope') throw new Error('请先切换到「阿里云百炼」语音通道并保存百炼 API Key')
+      const key = await getAsrApiKey()
+      if (!key) throw new Error('未配置阿里云百炼 API Key')
+      const e = getEngine()
+      const material = e.listMaterials().find(m => m.id === materialId)
+      if (!material) throw new Error(`素材不存在：${materialId}`)
+      const transcript = e.getTranscript(materialId)
+      e.updateMaterialMeta(materialId, { audioInsightsStatus: 'pending', audioInsightsError: undefined })
+      try {
+        const report = await generateAndStoreAudioInsights({
+          libraryPath: lib, material, transcript, apiKey: key,
+          model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+          baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined,
+        })
+        e.updateMaterialMeta(materialId, { audioInsightsStatus: 'ready', audioInsightsError: undefined })
+        return report
+      } catch (err) {
+        e.updateMaterialMeta(materialId, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '生成失败' })
+        throw err
+      }
+    },
+    echoListenAudioSegment: async (a: EchoListenAudioSegmentArgs) => {
+      const lib = cfg.libraryPath
+      ensureEchoWorkspace(lib)
+      const s = readEchoSettings(lib)
+      if (s.asrProvider !== 'dashscope') throw new Error('按需复听当前走百炼语音理解模型，请先将语音识别切换为「阿里云百炼」并保存 Key')
+      const key = await getAsrApiKey()
+      if (!key) throw new Error('未配置阿里云百炼 API Key')
+      const e = getEngine()
+      const material = e.listMaterials().find(m => m.id === a?.materialId)
+      if (!material) throw new Error(`素材不存在：${a?.materialId}`)
+      return runListenOnMaterial({
+        libraryPath: lib, material, transcript: e.getTranscript(material.id),
+        startSec: Number(a?.startSec), endSec: Number(a?.endSec), question: a?.question,
+        apiKey: key, model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+        baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined,
+      })
     },
     echoHealthCheck: async () => {
       const lib = cfg.libraryPath

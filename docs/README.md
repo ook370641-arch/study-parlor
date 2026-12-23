@@ -64,6 +64,7 @@
 - current（V1 产品与界面基准）：`点亮灯火计划/初期版本PRD与设计稿.md`（第一期正式 PRD：分期路线、Muse/Codex 真实截图借鉴与三页基准规范、兼容契约、目录隔离与原生工具 loop）
 - current（会话流组件与交互基准）：`点亮灯火计划/会话流组件盘点与交互设计.md`（Codex/Claude Code/Hermes/OpenClaw 源码级 6 层 28 组件清单、会话状态机、自动压缩、Todo 悬挂、结论自动折叠与排队交互契约）
 - current：`点亮灯火计划/research-withecho.md`（官方产品/隐私清单/开放 API 与 Skill 调研 + 本仓库代码核查）
+- current（语音侧全链路与接口契约）：`点亮灯火计划/2026-12-24-echo-audio-pipeline-design.md`（百炼说话人转写 + Qwen-Omni 声学洞察/按需复听、统一 Key 与申请弹窗、上游协议细节、供后续 Agent 挂载的 IPC 与工具契约、说话人真名待推进方案）
 - planned：`点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（POC 总体方案：Skill 双层与三级摘要索引、原生 Agent loop 与工具透出、完整录音 ASR、噪音过滤漏斗、配置页、13 天排期）
 
 ### 6. 夜航简报框架、全局置顶与沉浸阅读
