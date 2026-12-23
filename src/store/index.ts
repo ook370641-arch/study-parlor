@@ -106,6 +106,7 @@ type AppStore = {
   // 临时
   session: Session | null
   currentPage: Page
+  settingsReturnTo: Page | null
   settingsTarget?: { primary?: 'general' | 'profile' | 'extension' | 'echo'; echo?: 'service' | 'storage' } | null
   modal: 'preStudy' | null
   preStudyArgs: { mode: Mode; topic: string; dirName?: string; file_path?: string; groupId?: string } | null
@@ -707,6 +708,7 @@ export const useStore = create<AppStore>((set, get) => ({
   archivedTopics: [],
   session: null,
   currentPage: 'cover',
+  settingsReturnTo: null,
   settingsTarget: null,
   pendingReports: {},
   groupInspirations: {},
@@ -1164,7 +1166,12 @@ export const useStore = create<AppStore>((set, get) => ({
     // HTML 删除模式有未写回删除时先 flush（离开页面=自动写回）；失败中止导航
     const htmlFlush = get().htmlDeleteFlush
     if (htmlFlush && !(await htmlFlush())) return
-    set({ currentPage: p })
+    set(s => ({
+      currentPage: p,
+      settingsReturnTo: p === 'settings'
+        ? (s.currentPage === 'settings' ? s.settingsReturnTo : s.currentPage)
+        : s.settingsReturnTo,
+    }))
   },
   openPreStudy: (a) => set({ modal: 'preStudy', preStudyArgs: a }),
   closePreStudy: () => set({ modal: null, preStudyArgs: null }),

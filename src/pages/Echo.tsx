@@ -8,10 +8,13 @@ import { BriefingThemeToggle } from '@/components/briefing/BriefingThemeToggle'
 import { EchoChatPanel } from '@/components/echo/EchoChatPanel'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
+import { Settings } from '@/pages/Settings'
 
 export function Echo() {
   const briefingTheme = useStore(s => s.briefingTheme)
   const goto = useStore(s => s.goto)
+  const currentPage = useStore(s => s.currentPage)
+  const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
   const setTab = useEchoStore(s => s.setTab)
   const sessionsMeta = useEchoStore(s => s.sessionsMeta)
@@ -76,7 +79,10 @@ export function Echo() {
                   key={t}
                   type="button"
                   data-testid={`echo-tab-${t}`}
-                  onClick={() => setTab(t)}
+                  onClick={() => {
+                    setTab(t)
+                    if (isSettingsOpen) void goto('echo')
+                  }}
                   className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t ? 'bg-white/80 font-semibold text-[#262421] shadow-sm' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
                 >{label}</button>
               )
@@ -93,7 +99,10 @@ export function Echo() {
                   <button
                     type="button"
                     data-testid="echo-main-session"
-                    onClick={() => main ? void selectSession(main.id) : void useEchoStore.getState().init()}
+                    onClick={() => {
+                      if (isSettingsOpen) void goto('echo')
+                      main ? void selectSession(main.id) : void useEchoStore.getState().init()
+                    }}
                     className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-left border-none cursor-pointer ${tab === 'chat' && (activeId === main?.id) ? 'bg-white/70 font-medium text-[#262421]' : 'bg-transparent text-[#6f6a62]'}`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0" />
@@ -111,7 +120,7 @@ export function Echo() {
 
             <div className="px-3 text-[11px] text-[#a49e94] mt-4 mb-1.5 flex items-center justify-between">
               <span>对话列表</span>
-              <button type="button" onClick={() => void startNewChat()} className="text-[#8b857c] bg-transparent border-none cursor-pointer" data-testid="echo-new-session">＋</button>
+              <button type="button" onClick={() => { void startNewChat(); if (isSettingsOpen) void goto('echo') }} className="text-[#8b857c] bg-transparent border-none cursor-pointer" data-testid="echo-new-session">＋</button>
             </div>
             {others.map(s => (
               <div key={s.id} className="relative group">
@@ -122,7 +131,7 @@ export function Echo() {
                     <button
                       type="button"
                       data-testid={`echo-session-${s.id}`}
-                      onClick={() => { setMenuFor(null); void selectSession(s.id) }}
+                      onClick={() => { setMenuFor(null); void selectSession(s.id); if (isSettingsOpen) void goto('echo') }}
                       className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId ? 'bg-white/70 text-[#262421]' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
                       title={s.title}
                     >{s.title}</button>
@@ -144,7 +153,7 @@ export function Echo() {
           </div>
 
           <div className="border-t border-black/5 pt-3 px-3 flex justify-between items-center text-[11px] text-[#8b857c]">
-            <button type="button" onClick={() => void gotoSettingsSection('service')} className="bg-transparent border-none text-[11px] text-[#8b857c] cursor-pointer hover:text-[#262421] p-0">设置模型与语音识别</button>
+            <button type="button" data-testid="echo-bottom-settings-btn" onClick={() => void gotoSettingsSection('service')} className="bg-transparent border-none text-[11px] text-[#8b857c] cursor-pointer hover:text-[#262421] p-0">设置模型与语音识别</button>
           </div>
         </aside>
 
@@ -152,24 +161,21 @@ export function Echo() {
           <div className="h-14 px-6 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
               <button type="button" onClick={() => void goto('cover')} className="text-xs text-[#6f6a62] hover:text-[#262421] bg-transparent border-none cursor-pointer" data-testid="echo-back-cover">‹ 封面</button>
-              {titleMap[tab] && <span className="text-xs text-[#a49e94]">{titleMap[tab]}</span>}
+              {(isSettingsOpen || titleMap[tab]) && <span className="text-xs text-[#a49e94]">{isSettingsOpen ? '设置' : titleMap[tab]}</span>}
             </div>
             <div className="echo-ctrl-group flex items-center gap-2">
               <StudyControlsGroup surface="study" fontMode="writing" />
               <BriefingThemeToggle />
-              <button
-                type="button"
-                data-testid="echo-top-settings-btn"
-                aria-label="设置"
-                onClick={() => void goto('settings')}
-                className="w-8 h-8 rounded-full border border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a] bg-white/30 flex items-center justify-center cursor-pointer text-xs"
-              >⚙</button>
             </div>
           </div>
 
-          {tab === 'chat' && <EchoChatPanel />}
-          {tab === 'materials' && <EchoMaterialsPanel />}
-          {tab === 'config' && <EchoConfigPanel />}
+          {isSettingsOpen ? <Settings embedded /> : (
+            <>
+              {tab === 'chat' && <EchoChatPanel />}
+              {tab === 'materials' && <EchoMaterialsPanel />}
+              {tab === 'config' && <EchoConfigPanel />}
+            </>
+          )}
         </div>
       </div>
 

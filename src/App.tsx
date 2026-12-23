@@ -25,6 +25,8 @@ const Echo      = lazy(() => import('@/pages/Echo').then(m => ({ default: m.Echo
 
 export function App() {
   const page = useStore(s => s.currentPage)
+  const settingsReturnTo = useStore(s => s.settingsReturnTo)
+  const echoSettingsPage = page === 'settings' && settingsReturnTo === 'echo'
   const modal = useStore(s => s.modal)
   const init = useStore(s => s.init)
   const [fatal, setFatal] = useState<string | null>(null)
@@ -237,9 +239,9 @@ export function App() {
           <Suspense fallback={null}>
             {page === 'cover' && <Cover />}
             {page === 'study' && <Study />}
-            {page === 'settings' && <Settings />}
+            {page === 'settings' && !echoSettingsPage && <Settings />}
             {page === 'briefing' && <Briefing />}
-            {page === 'echo' && <Echo />}
+            {(page === 'echo' || echoSettingsPage) && <Echo />}
           </Suspense>
         </ErrorBoundary>
       )}

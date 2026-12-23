@@ -140,7 +140,6 @@ function ContextTab() {
   const saveBasePrompt = useEchoStore(s => s.saveBasePrompt)
   const resetBasePrompt = useEchoStore(s => s.resetBasePrompt)
   const toggleDomain = useEchoStore(s => s.toggleDomain)
-  const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [baseDraft, setBaseDraft] = useState('')
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
@@ -183,9 +182,6 @@ function ContextTab() {
                     </div>
                   ) : (
                     <div className="whitespace-pre-wrap">{l.content}</div>
-                  )}
-                  {l.key === 'profile' && (
-                    <button type="button" data-testid="echo-goto-profile-btn" onClick={() => void gotoSettingsSection('profile')} className="mt-2 text-xs text-[#c96445] bg-transparent border-none cursor-pointer p-0">去 设置 → 卷宗 修改 →</button>
                   )}
                 </div>
               )}
