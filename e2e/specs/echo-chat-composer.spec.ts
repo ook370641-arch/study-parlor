@@ -366,4 +366,111 @@ test.describe('Echo 对话页与输入框细粒度链路（按代码 EchoChatPan
       await mock.close()
     }
   })
+
+  test('模型目录展示 mock GET /models 全量模型并回写 config.models，跨配置切模型与调档更新 Echo settings 且全局 activeId 不变', async ({ window }) => {
+    const catalogA = [
+      { id: 'k3.2-flash', type: 'model', think_efforts: { support: true, valid_efforts: ['low', 'high', 'max'], default_effort: 'high' } },
+      { id: 'k3.1-pro', type: 'model', think_efforts: { support: true, valid_efforts: ['low', 'high', 'max'], default_effort: 'high' } },
+      { id: 'alpha-only-model', type: 'model' },
+    ]
+    const catalogB = [
+      { id: 'deepseek-v4-pro', type: 'model', effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' } },
+      { id: 'beta-only-model', type: 'model' },
+    ]
+    const mockA = await startEchoLlmMock(() => ({ kind: 'text', text: 'A模型回复收到。' }), { catalogModels: catalogA })
+    const mockB = await startEchoLlmMock(() => ({ kind: 'text', text: 'B模型DeepSeek回复收到。' }), { catalogModels: catalogB })
+    try {
+      await enterEchoWithMock(window, mockA.url, { model: 'k3.1-pro' })
+      const cfgAId = await window.evaluate(async () => (window as any).api.llmConfigList().then((r: any) => r.activeId))
+      const cfgBRes = await window.evaluate(async (baseUrl) => (await (window as any).api.llmConfigSave(null, { apiKey: 'mock-b-key', baseUrl, model: 'deepseek-v4-pro', models: ['deepseek-v4-pro'] })), `${mockB.url}/v1`)
+      const cfgBId = cfgBRes.id as string
+      expect(cfgBId).toBeTruthy()
+      expect(cfgBId).not.toBe(cfgAId)
+
+      // 环境里 .env 预置的默认 Kimi 配置也统一指向本地 mock A，避免测试向外网发 /models 请求且分组结果确定
+      await window.evaluate(async ({ exceptIds, localBase }) => {
+        const api = (window as any).api
+        const list = await api.llmConfigList()
+        for (const c of list.configs) {
+          if (!exceptIds.includes(c.id)) await api.llmConfigSave(c.id, { apiKey: 'mock', baseUrl: localBase, model: c.model })
+        }
+      }, { exceptIds: [cfgAId, cfgBId], localBase: `${mockA.url}/v1` })
+
+      const allCfgCount = await window.evaluate(async () => (await (window as any).api.llmConfigList()).configs.length)
+      // 非 B 的每个配置组都命中 mock A 的 3 个模型，B 组命中 mock B 的 2 个模型
+      const expectedItemTotal = (allCfgCount - 1) * 3 + 2
+
+      await window.getByTestId('echo-model-btn').click()
+      await expect(window.getByTestId('echo-model-menu')).toBeVisible()
+      await window.getByTestId('echo-model-open-list').click()
+      await expect(window.getByTestId('echo-model-refresh')).toBeVisible()
+
+      // 目录在组件挂载时拉取过一次，新增/改指配置后点右上刷新拉取最新全量模型列表
+      await window.getByTestId('echo-model-refresh').click()
+      await expect(window.locator('[data-testid^="echo-model-item-"]')).toHaveCount(expectedItemTotal, { timeout: 15000 })
+      for (const m of catalogA) {
+        const item = window.getByTestId(`echo-model-item-${cfgAId}-${m.id}`)
+        await expect(item).toBeVisible()
+        await expect(item).toHaveAttribute('data-model-id', m.id)
+      }
+      for (const m of catalogB) {
+        const item = window.getByTestId(`echo-model-item-${cfgBId}-${m.id}`)
+        await expect(item).toBeVisible()
+        await expect(item).toHaveAttribute('data-model-id', m.id)
+      }
+
+      // /models 拉取后自动回写 config.models（只回写模型 ID，不动 apiKey/baseUrl/activeId）
+      await expect.poll(async () => {
+        const list = await window.evaluate(async () => (window as any).api.llmConfigList())
+        return { a: list.configs.find((c: any) => c.id === cfgAId)?.models ?? [], b: list.configs.find((c: any) => c.id === cfgBId)?.models ?? [], active: list.activeId }
+      }, { timeout: 10000 }).toEqual({
+        a: expect.arrayContaining(['k3.2-flash', 'k3.1-pro', 'alpha-only-model']),
+        b: expect.arrayContaining(['deepseek-v4-pro', 'beta-only-model']),
+        active: cfgAId,
+      })
+
+      // 右上刷新按钮重新拉 /models 后列表仍完整
+      await window.getByTestId('echo-model-refresh').click()
+      await expect(window.locator('[data-testid^="echo-model-item-"]')).toHaveCount(expectedItemTotal, { timeout: 15000 })
+
+      // 选另一配置 B 下的 deepseek-v4-pro（带 DeepSeek 元数据）：保存独立 Echo 模型设置，不改全局 activeId
+      await window.getByTestId(`echo-model-item-${cfgBId}-deepseek-v4-pro`).click()
+      await expect(window.getByTestId('echo-model-menu')).toHaveCount(0)
+      await expect.poll(async () => window.evaluate(async () => (window as any).api.echoSettingsGet())).toMatchObject({
+        followGlobalModel: false,
+        llmConfigId: cfgBId,
+        model: 'deepseek-v4-pro',
+        reasoningEffort: 'high',
+      })
+      expect(await window.evaluate(async () => (window as any).api.llmConfigList())).toMatchObject({ activeId: cfgAId })
+
+      // 调档到 Max 后 settings.reasoningEffort 更新，下一轮请求真实打到 B 服务并带 deepseek 格式 effort 参数
+      await window.getByTestId('echo-model-btn').click()
+      await window.getByTestId('echo-effort-option-max').click()
+      await expect(window.getByTestId('echo-effort-label')).toHaveText('Max')
+      await window.keyboard.press('Escape')
+      await expect.poll(async () => (await window.evaluate(async () => (window as any).api.echoSettingsGet())).reasoningEffort).toBe('max')
+
+      await sendChat(window, '跨配置模型与Max档位验证')
+      await expect(window.getByText('B模型DeepSeek回复收到。')).toBeVisible({ timeout: 20000 })
+      const bChats = chatRequestsOf(mockB)
+      expect(bChats.length).toBe(1)
+      expect(bChats[0].model).toBe('deepseek-v4-pro')
+      expect(bChats[0].reasoning_effort).toBe('max')
+      expect(chatRequestsOf(mockA).length).toBe(0)
+      expect(await window.evaluate(async () => (window as any).api.llmConfigList())).toMatchObject({ activeId: cfgAId })
+
+      // 切到固定思考模型后滑杆禁用提示出现，全局激活模型仍不变
+      await window.getByTestId('echo-model-btn').click()
+      await window.getByTestId('echo-model-open-list').click()
+      await window.getByTestId(`echo-model-item-${cfgBId}-beta-only-model`).click()
+      await window.getByTestId('echo-model-btn').click()
+      await expect(window.getByTestId('echo-effort-unsupported')).toBeVisible()
+      await expect(window.getByTestId('echo-effort-slider')).toBeDisabled()
+      expect(await window.evaluate(async () => (window as any).api.llmConfigList())).toMatchObject({ activeId: cfgAId })
+    } finally {
+      await mockA.close()
+      await mockB.close()
+    }
+  })
 })

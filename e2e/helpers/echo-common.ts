@@ -97,7 +97,7 @@ export type EchoMockReply =
 /** 通用 Echo LLM 本地 mock：自动处理非流式概览摘要与上下文压缩摘要，其余交给业务分支。 */
 export async function startEchoLlmMock(
   handler: (ctx: EchoMockCtx) => Promise<EchoMockReply> | EchoMockReply,
-  opts: { summary?: { title: string; summary: string; tags: string[] } } = {},
+  opts: { summary?: { title: string; summary: string; tags: string[] }; catalogModels?: Record<string, unknown>[] } = {},
 ): Promise<MockServer> {
   const summary = opts.summary ?? { title: '体验会概览（mock）', summary: '定了周日下午召开体验会，预算五万元。', tags: ['会议', '排期'] }
   return createMockServer([
@@ -106,7 +106,13 @@ export async function startEchoLlmMock(
       path: /\/models$/,
       handler: async (_req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ object: 'list', data: ['k3.1-pro', 'k3.2-flash', 'mock-echo-model', 'model-alpha', 'model-beta'].map(id => ({ id, object: 'model', type: 'model' })) }))
+        const defaultModels = [
+          { id: 'k3.2-flash', type: 'model', think_efforts: { support: true, valid_efforts: ['low', 'high', 'max'], default_effort: 'high' } },
+          { id: 'k3.1-pro', type: 'model', think_efforts: { support: true, valid_efforts: ['low', 'high', 'max'], default_effort: 'high' } },
+          { id: 'kimi-for-coding-highspeed', type: 'model', reasoning: { type: 'only' } },
+          ...['mock-echo-model', 'model-alpha', 'model-beta'].map(id => ({ id, object: 'model', type: 'model' })),
+        ]
+        res.end(JSON.stringify({ object: 'list', data: opts.catalogModels ?? defaultModels }))
       },
     },
     {
