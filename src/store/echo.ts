@@ -367,6 +367,10 @@ export const useEchoStore = create<EchoState & {
 }))
 
 function useStoreGoSettings(target: { primary: 'profile' | 'echo'; echo?: 'service' | 'storage' }) {
-  useStore.setState({ settingsTarget: target, currentPage: 'settings' } as never)
+  useStore.setState(s => ({
+    settingsTarget: target,
+    settingsReturnTo: s.currentPage === 'settings' ? s.settingsReturnTo : s.currentPage,
+    currentPage: 'settings',
+  }))
 }
 

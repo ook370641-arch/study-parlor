@@ -40,18 +40,18 @@ const EXTENSION_SECTIONS: { id: ExtensionSection; label: string }[] = [
   { id: 'agent', label: '本地 Agent 打通' },
 ]
 
-export function Settings() {
+export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
   const goto = useStore(s => s.goto)
   const showToast = useStore(s => s.showToast)
   const theme = useStore((s) => s.briefingTheme)
   const writingUIFontSize = useStore((s) => s.writingUIFontSize)
   const isAcademic = theme !== 'newspaper'
   const uiSize = WRITING_UI_STYLES[writingUIFontSize]
-  const [primary, setPrimary] = useState<Primary>('general')
+  const settingsTarget = useStore(s => s.settingsTarget)
+  const [primary, setPrimary] = useState<Primary>(() => settingsTarget?.primary ?? 'general')
   const [generalSection, setGeneralSection] = useState<GeneralSection>('ai')
   const [extensionSection, setExtensionSection] = useState<ExtensionSection>('terminology')
-  const [echoSection, setEchoSection] = useState<EchoSection>('service')
-  const settingsTarget = useStore(s => s.settingsTarget)
+  const [echoSection, setEchoSection] = useState<EchoSection>(() => settingsTarget?.echo ?? 'service')
 
   useEffect(() => {
     if (!settingsTarget) return
@@ -65,18 +65,22 @@ export function Settings() {
   return (
     <div
       data-testid="settings-page"
-      className={`settings-ui-font relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-[#f5f2ed]'}`}
+      className={embedded
+        ? 'settings-ui-font relative flex-1 flex min-w-0 min-h-0 overflow-hidden'
+        : `settings-ui-font relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-[#f5f2ed]'}`}
       style={{ fontSize: uiSize, '--settings-ui-scale': Number.parseInt(uiSize, 10) / 12 } as React.CSSProperties}
     >
-      <SurfaceBackground surface="home" />
-      <BriefingSourceSidebar
-        theme={theme}
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
-        onSourceSelect={() => void goto('briefing')}
-      />
+      {!embedded && <SurfaceBackground surface="home" />}
+      {!embedded && (
+        <BriefingSourceSidebar
+          theme={theme}
+          collapsed={sidebarCollapsed}
+          onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          onSourceSelect={() => void goto('briefing')}
+        />
+      )}
 
-      <div data-testid="settings-layout" className="relative z-[5] flex-1 flex min-w-0 min-h-0">
+      <div data-testid="settings-layout" className={`relative z-[5] flex-1 flex min-w-0 min-h-0 ${embedded ? 'gap-2' : ''}`}>
         <BriefingListColumn collapsed={false} theme={theme} width={64} title="设置">
           <nav className="p-3 space-y-4">
             {PRIMARY_SECTIONS.map(section => (
@@ -144,7 +148,17 @@ export function Settings() {
 
         <main className={`flex-1 min-w-0 min-h-0 flex flex-col ${isAcademic ? 'bg-ink/72 border-parchment/15' : 'bg-white border-[#1a1a1a]/10'} backdrop-blur-md border rounded-xl overflow-hidden`}>
           <div className={`flex justify-between items-center px-6 pt-5 pb-3 border-b ${isAcademic ? 'border-slate/25' : 'border-[#1a1a1a]/10'} shrink-0`}>
-            <h2 className="text-2xl font-serif font-semibold">设置 · 仪器调校</h2>
+            <div className="flex items-center gap-3">
+              {embedded && (
+                <button
+                  type="button"
+                  data-testid="settings-back-button"
+                  onClick={() => void goto('echo')}
+                  className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#555] hover:text-[#1a1a1a]'}`}
+                >‹ 返回</button>
+              )}
+              <h2 className="text-2xl font-serif font-semibold m-0">设置 · 仪器调校</h2>
+            </div>
             <StudyControlsGroup surface="home" fontMode="writing" />
           </div>
 
