@@ -319,6 +319,6 @@ verified: 2026-12-24
   - `tests/echo-audio-understanding.test.ts`（6 例：Omni 关思考请求体、文本解析与 401、多片偏移合并与 Markdown、JSON 清洗、复听时间夹紧与临时目录清理、存储隔离与路径穿越拦截）
   - `tests/echo-ingest-dashscope.test.ts`（3 例：关闭本地切片保全局 speaker、afterTranscript 失败不影响 ready、自定义体积上限）
   - `tests/echo-bailian-settings.test.tsx`（2 例：统一 Key 与默认参数保存、申请引导弹窗打开/外链/关闭）
-- 定向回归：**17 个测试文件 / 60 条用例全部通过**（含既有 ASR、长音频切片、ingest、存储、设置页、桥接契约、素材页、导航测试）。
+- 定向回归：整合最新 main（含 E2E 线程与原子写修复）后，**20 个测试文件 / 74 条用例全部通过**（含既有 ASR、长音频切片、ingest、存储与 EPERM 重试、会话存储与 loop、设置页、桥接契约、素材页、导航测试）。
 - 门禁：`npx electron-vite build` 与 `npm run docs:check` 通过。仓库 `tsc --noEmit -p tsconfig.node.json` 存在 5 个与本任务无关的既有类型错误（`files.ts` / `books.ts` / `book-figures.ts` / `notepad-claims`），本次新增与修改文件无新增 TS 错误。
 - **未做真实联网冒烟（如实声明）**：开发环境没有用户的真实百炼 API Key，上游链路全部用精确模拟上游协议的 Mock `fetch` 验证。**用户合并后在设置页填入自己的百炼 Key，请点「测试连接」，再导入一段双人对话录音做一次真机验证**（重点看逐字稿是否出现 `说话人1：`、`说话人2：` 和真实时间戳，以及 `点亮灯火/audio-insights/` 下是否生成声学报告）。
