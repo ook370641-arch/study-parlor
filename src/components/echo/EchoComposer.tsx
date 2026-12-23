@@ -145,7 +145,7 @@ export function EchoComposer() {
           <button type="button" aria-label="取消挂载素材" data-testid="echo-unmount-material" onClick={() => useEchoStore.setState({ mountedMaterialId: null, mountedMaterialTitle: '' })} className="text-[#b8b2a8] hover:text-[#5f5952] bg-transparent border-none cursor-pointer p-0 focus:ring-0 focus:ring-offset-0">×</button>
         </div>
       )}
-      {hint && <div className="text-xs text-[#8b857c] mb-2 px-1">{hint}</div>}
+      {hint && <div data-testid="echo-composer-hint" className="text-xs text-[#8b857c] mb-2 px-1">{hint}</div>}
       {compacting && <div data-testid="echo-compacting-indicator" className="text-xs text-[#8b857c] mb-2 px-1">正在压缩上下文，保留近期原文…</div>}
 
       <EchoPlanPanel plan={session?.plan} running={streaming} />

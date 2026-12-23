@@ -66,12 +66,12 @@ function SkillsTab() {
       <div>
         <div className="flex justify-between items-center mb-3">
           <span className={`text-xs ${isAcademic ? 'text-parchment/65' : 'text-[#8b857c]'}`}>共 {skills.length} 个技能 · 自定义保存在专属目录</span>
-          <button type="button" onClick={() => setCreating(v => !v)} className={`text-xs bg-transparent cursor-pointer border-none ${isAcademic ? 'text-parchment/85 hover:text-ember' : 'text-[#5f5952]'}`}>+ 新建技能</button>
+          <button type="button" data-testid="echo-skill-create-toggle" onClick={() => setCreating(v => !v)} className={`text-xs bg-transparent cursor-pointer border-none ${isAcademic ? 'text-parchment/85 hover:text-ember' : 'text-[#5f5952]'}`}>+ 新建技能</button>
         </div>
         {creating && (
           <div className="mb-3 flex gap-2 bg-[#faf8f4] p-3 rounded-xl border border-black/5">
-            <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs border border-black/10 rounded px-2 py-1 bg-transparent focus:ring-0 focus:ring-offset-0" />
-            <button type="button" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
+            <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs border border-black/10 rounded px-2 py-1 bg-transparent focus:ring-0 focus:ring-offset-0" />
+            <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -114,8 +114,8 @@ function SkillsTab() {
               <div className="rounded-lg bg-[#f0ece4] p-3 text-xs leading-relaxed text-[#5f5952] max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2">{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
                 <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">编辑</button>
-                {cur.overridden && <button type="button" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">恢复默认</button>}
-                <button type="button" onClick={() => void useSkillInChat(cur)} className="text-xs text-[#c96445] bg-transparent border-none cursor-pointer">去对话里试用 →</button>
+                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">恢复默认</button>}
+                <button type="button" data-testid="echo-skill-try-btn" onClick={() => void useSkillInChat(cur)} className="text-xs text-[#c96445] bg-transparent border-none cursor-pointer">去对话里试用 →</button>
               </div>
             </>
           ) : (
@@ -124,7 +124,7 @@ function SkillsTab() {
               {err && <div data-testid="echo-skill-error" className="text-xs text-[#b04a3a] mt-2">{err}</div>}
               <div className="flex items-center gap-3 mt-3">
                 <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">保存</button>
-                <button type="button" onClick={() => setEditing(false)} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
+                <button type="button" data-testid="echo-skill-cancel-btn" onClick={() => setEditing(false)} className="text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
               </div>
             </div>
           )}
@@ -163,6 +163,7 @@ function ContextTab() {
           <span className={`text-xs font-medium ${isAcademic ? 'text-parchment/75' : 'text-[#8b857c]'}`}>系统提示词分层</span>
           <button
             type="button"
+            data-testid="echo-prompt-preview-btn"
             onClick={async () => { const r = await ipc.echoPromptPreview(useEchoStore.getState().session?.id); setPreview({ systemPrompt: r.systemPrompt, estimatedTokens: r.estimatedTokens }) }}
             className="text-xs text-[#6f6a62] bg-white/80 rounded-full px-3 py-1 border border-black/5 cursor-pointer"
           >预览组装全文</button>
@@ -186,7 +187,7 @@ function ContextTab() {
                       <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => setBaseDraft(e.target.value)} rows={8} className="w-full text-xs bg-[#faf9f6] rounded-lg p-2.5 border border-black/10 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed" />
                       <div className="flex gap-3 mt-2">
                         <button type="button" data-testid="echo-base-prompt-save" onClick={async () => { await saveBasePrompt(baseDraft) }} className="px-3 py-1 rounded-full bg-[#262421] text-white border-none text-xs cursor-pointer">保存</button>
-                        <button type="button" onClick={async () => { await resetBasePrompt(); setBaseDraft(useEchoStore.getState().promptBundle?.layers.find(l => l.key === 'base')?.content ?? '') }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
+                        <button type="button" data-testid="echo-base-prompt-reset" onClick={async () => { await resetBasePrompt(); setBaseDraft(useEchoStore.getState().promptBundle?.layers.find(l => l.key === 'base')?.content ?? '') }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
                       </div>
                     </div>
                   ) : (
@@ -217,9 +218,9 @@ function ContextTab() {
       </div>
 
       {preview && (
-        <div className="fixed inset-0 z-50 bg-black/20 flex items-center justify-center p-8" onClick={() => setPreview(null)}>
+        <div data-testid="echo-prompt-preview-modal" className="fixed inset-0 z-50 bg-black/20 flex items-center justify-center p-8" onClick={() => setPreview(null)}>
           <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-auto p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-3"><b className="text-sm">实际发送的系统提示词预览（估算 {preview.estimatedTokens} tokens，未发请求）</b><button type="button" onClick={() => setPreview(null)} className="text-xs bg-transparent border-none cursor-pointer">关闭 ✕</button></div>
+            <div className="flex justify-between items-center mb-3"><b className="text-sm">实际发送的系统提示词预览（估算 {preview.estimatedTokens} tokens，未发请求）</b><button type="button" data-testid="echo-prompt-preview-close" onClick={() => setPreview(null)} className="text-xs bg-transparent border-none cursor-pointer">关闭 ✕</button></div>
             <pre className="whitespace-pre-wrap text-xs text-[#4b4741] bg-[#faf9f6] rounded-xl p-4 font-sans leading-relaxed">{preview.systemPrompt}</pre>
           </div>
         </div>

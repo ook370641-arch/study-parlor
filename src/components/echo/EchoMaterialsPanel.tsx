@@ -51,9 +51,9 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
             </div>
             <div className="flex items-center gap-4 text-xs">
               {isWorking ? (
-                <button type="button" onClick={() => void cancelMaterial(m.id)} className="text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
+                <button type="button" data-testid={`echo-material-cancel-${m.id}`} onClick={() => void cancelMaterial(m.id)} className="text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
               ) : m.status === 'failed' || m.status === 'canceled' ? (
-                <button type="button" onClick={() => void retryMaterial(m.id)} className="text-[#c96445] bg-transparent border-none cursor-pointer">重试</button>
+                <button type="button" data-testid={`echo-material-retry-${m.id}`} onClick={() => void retryMaterial(m.id)} className="text-[#c96445] bg-transparent border-none cursor-pointer">重试</button>
               ) : (
                 <>
                   <button type="button" data-testid={`echo-material-open-${m.id}`} onClick={() => void toggleOpen()} className="text-[#8b857c] hover:text-[#262421] bg-transparent border-none cursor-pointer">{open ? '收起原文' : '看逐句转写'}</button>
@@ -139,7 +139,7 @@ export function EchoMaterialsPanel() {
             <h2 className={`text-xl font-semibold m-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>素材</h2>
             <p className={`text-xs mt-1 mb-5 ${isAcademic ? 'text-parchment/65' : 'text-[#8b857c]'}`}>把完整录音交给这里的引擎统一转写与预处理；转好后你想聊哪段就点哪段。</p>
           </div>
-          <button type="button" onClick={() => setTextOpen(v => !v)} className="text-xs text-[#5f5952] bg-[#faf8f4] rounded-full px-3 py-1.5 border border-black/10 cursor-pointer">导入转写文字</button>
+          <button type="button" data-testid="echo-materials-import-text-btn" onClick={() => setTextOpen(v => !v)} className="text-xs text-[#5f5952] bg-[#faf8f4] rounded-full px-3 py-1.5 border border-black/10 cursor-pointer">导入转写文字</button>
         </div>
 
         <div
@@ -151,20 +151,20 @@ export function EchoMaterialsPanel() {
           <div className="text-[15px] font-semibold text-[#262421]">把录音文件丢到这里</div>
           <div className="text-xs text-[#9a948b] mt-1 mb-4">支持 mp3 / m4a / wav / webm · 可多选批量排队 · 直接拖到窗口任意位置也可以</div>
           <div className="flex items-center justify-center gap-2">
-            <button type="button" onClick={() => void pickAudio()} className="text-xs px-4 py-2 rounded-full bg-[#262421] text-white border-none cursor-pointer">选择音频文件</button>
-            <button type="button" onClick={() => void startMic()} className={`text-xs px-4 py-2 rounded-full border-none cursor-pointer ${recording ? 'bg-[#c96445] text-white' : 'bg-[#efece6] text-[#262421]'}`}>{recording ? '■ 结束并转写' : '录一段完整的'}</button>
+            <button type="button" data-testid="echo-materials-pick-audio" onClick={() => void pickAudio()} className="text-xs px-4 py-2 rounded-full bg-[#262421] text-white border-none cursor-pointer">选择音频文件</button>
+            <button type="button" data-testid="echo-materials-mic-btn" onClick={() => void startMic()} className={`text-xs px-4 py-2 rounded-full border-none cursor-pointer ${recording ? 'bg-[#c96445] text-white' : 'bg-[#efece6] text-[#262421]'}`}>{recording ? '■ 结束并转写' : '录一段完整的'}</button>
             <button type="button" data-testid="echo-materials-fixture" onClick={() => void useFixture('meeting')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">载入示例会议</button>
-            <button type="button" onClick={() => void useFixture('cafe')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">示例咖啡馆</button>
+            <button type="button" data-testid="echo-materials-fixture-cafe" onClick={() => void useFixture('cafe')} className="text-xs px-4 py-2 rounded-full bg-[#efece6] text-[#262421] border-none cursor-pointer">示例咖啡馆</button>
           </div>
         </div>
         {micError && <div data-testid="echo-materials-mic-hint" className="text-xs text-[#b04a3a] mb-4 -mt-3">{micError}</div>}
 
         {textOpen && (
           <div className="mb-6 rounded-xl bg-[#faf8f4] p-4 border border-black/5">
-            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent focus:ring-0 focus:ring-offset-0" />
-            <textarea value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none focus:ring-0 focus:ring-offset-0" />
+            <input data-testid="echo-materials-import-title" value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className="w-full text-sm border-b border-black/10 pb-2 mb-2 outline-none bg-transparent focus:ring-0 focus:ring-offset-0" />
+            <textarea data-testid="echo-materials-import-textarea" value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className="w-full text-sm bg-[#faf9f6] rounded-lg p-2 outline-none focus:ring-0 focus:ring-offset-0" />
             <div className="flex items-center gap-3 mt-2">
-              <button type="button" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40 border-none">保存为素材</button>
+              <button type="button" data-testid="echo-materials-import-save" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white disabled:opacity-40 border-none">保存为素材</button>
               <button type="button" onClick={() => setTextOpen(false)} className="text-xs px-2 py-1 text-[#8b857c] bg-transparent border-none cursor-pointer">取消</button>
             </div>
           </div>
@@ -189,7 +189,7 @@ export function EchoMaterialsPanel() {
             <div className="bg-[#faf8f4] rounded-xl px-4 shadow-sm">
               {shownReady.map(m => <MaterialRow key={m.id} m={m} />)}
               {ready.length > 8 && (
-                <button type="button" onClick={() => setShowAll(v => !v)} className="w-full text-left py-3 text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">{showAll ? '收起' : `显示更多 (${ready.length - 8})`}</button>
+                <button type="button" data-testid="echo-materials-show-more" onClick={() => setShowAll(v => !v)} className="w-full text-left py-3 text-xs text-[#8b857c] bg-transparent border-none cursor-pointer">{showAll ? '收起' : `显示更多 (${ready.length - 8})`}</button>
               )}
             </div>
           </div>

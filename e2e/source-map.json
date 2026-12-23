@@ -345,11 +345,17 @@
         "electron/lib/echo/**",
         "electron/ipc/echo.ts",
         "electron/ipc/index.ts",
-        "src/lib/echo-context.ts"
+        "src/lib/echo-context.ts",
+        "src/lib/echo-model.ts"
       ],
       "specs": [
         "echo-lamp.spec.ts",
-        "echo-session-flow.spec.ts"
+        "echo-session-flow.spec.ts",
+        "echo-chat-composer.spec.ts",
+        "echo-materials-engine.spec.ts",
+        "echo-tools-context.spec.ts",
+        "echo-config-skills.spec.ts",
+        "echo-settings-shell.spec.ts"
       ]
     }
   }
