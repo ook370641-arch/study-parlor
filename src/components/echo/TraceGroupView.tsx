@@ -11,7 +11,7 @@ export function TraceGroupView({ group }: { group: GroupBlock }) {
   const anyError = items.some(i => i.phase === 'error')
 
   const ACTION_PAST: Record<string, string> = {
-    load_skill: '加载了技能规则', get_transcript: '查阅了录音原文', search_parlor_context: '检索了学习库', read_parlor_items: '阅读了学习笔记', save_event_card: '保存了整理卡', save_todos: '记录了待办', search_echo: '搜索了历史记录', web_search: '搜索了网页资料',
+    load_skill: '加载了技能规则', get_transcript: '查阅了录音原文', search_parlor_context: '检索了学习库', read_parlor_items: '阅读了学习笔记', save_event_card: '保存了整理卡', save_todos: '记录了待办', search_echo: '搜索了历史记录', web_search: '搜索了网页资料', update_plan: '更新了任务清单',
   }
   const pastLabels = [...new Set(items.map(i => ACTION_PAST[i.name] || i.label))]
   const labels = pastLabels

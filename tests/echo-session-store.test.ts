@@ -24,4 +24,14 @@ describe('Echo 会话持久化', () => {
     expect(getSession(lib, s.id)).toBeNull()
     expect(() => getSession(lib, '../../secret')).toThrow()
   })
+
+  it('删除会话后，后台中止收尾调用 saveSession 不会把已删会话文件复活', () => {
+    createSession(lib, { title: '待删会话' })
+    const s = listSessionMetas(lib).find(m => !m.isMain)!
+    const full = getSession(lib, s.id)!
+    deleteSession(lib, s.id)
+    saveSession(lib, { ...full, title: '僵尸写回' })
+    expect(getSession(lib, s.id)).toBeNull()
+    expect(listSessionMetas(lib).some(m => m.id === s.id)).toBe(false)
+  })
 })

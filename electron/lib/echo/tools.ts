@@ -7,6 +7,7 @@ import { searchParlorContext, readParlorItems } from './context-search'
 import { getSkillContent } from './skills'
 import { getSearchApiKey } from '../credentials'
 import { searchWeb } from '../search'
+import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
 export type ToolExecContext = { libraryPath: string; signal?: AbortSignal; disabledDomains?: string[] }
@@ -121,6 +122,13 @@ export async function executeEchoTool(
         const added: EchoTodo[] = texts.map(text => ({ id: crypto.randomUUID(), text, done: false, created_at: new Date().toISOString(), ...(args.source_recording_id ? { source_recording_id: String(args.source_recording_id) } : {}) }))
         writeJsonAtomic(p, [...list, ...added])
         return { modelText: JSON.stringify({ ok: true, added: added.map(a => a.text) }), humanSummary: `新增了 ${added.length} 条待办（${added.map(a => a.text).slice(0, 2).join('、')}）`, isError: false, structured: added }
+      }
+      case 'update_plan': {
+        const plan = parseEchoPlanArgs(args)
+        if (!plan || !plan.items.length) return { modelText: '更新任务清单失败：plan 至少需要 1 条有效步骤。', humanSummary: '计划为空', isError: true }
+        const done = plan.items.filter(i => i.status === 'completed').length
+        const current = plan.items.find(i => i.status === 'in_progress')?.text
+        return { modelText: JSON.stringify({ ok: true, completed: done, total: plan.items.length }), humanSummary: `已更新任务清单（${done}/${plan.items.length}）${current ? `，当前：${current}` : ''}`, isError: false, structured: plan }
       }
       case 'search_parlor_context': {
         const settings = readEchoSettings(lib)

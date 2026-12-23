@@ -344,10 +344,12 @@
         "src/types/echo.ts",
         "electron/lib/echo/**",
         "electron/ipc/echo.ts",
-        "electron/ipc/index.ts"
+        "electron/ipc/index.ts",
+        "src/lib/echo-context.ts"
       ],
       "specs": [
-        "echo-lamp.spec.ts"
+        "echo-lamp.spec.ts",
+        "echo-session-flow.spec.ts"
       ]
     }
   }

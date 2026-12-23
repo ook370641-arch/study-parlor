@@ -16,6 +16,7 @@ export function Echo() {
   const setTab = useEchoStore(s => s.setTab)
   const sessionsMeta = useEchoStore(s => s.sessionsMeta)
   const activeId = useEchoStore(s => s.session?.id)
+  const activeTurnBySession = useEchoStore(s => s.activeTurnBySession)
   const selectSession = useEchoStore(s => s.selectSession)
   const startNewChat = useEchoStore(s => s.startNewChat)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
@@ -96,7 +97,7 @@ export function Echo() {
                     onClick={() => main ? void selectSession(main.id) : void useEchoStore.getState().init()}
                     className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-left border-none cursor-pointer ${tab === 'chat' && (activeId === main?.id) ? 'bg-white/70 font-medium text-[#262421]' : 'bg-transparent text-[#6f6a62]'}`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0" />
+                    <span data-testid={`echo-session-running-${main?.id ?? 'echo-main'}`} className={`w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0 ${activeTurnBySession[main?.id ?? 'echo-main'] ? 'animate-pulse' : 'opacity-60'}`} />
                     <span className="truncate">和 Echo 聊聊</span>
                   </button>
                   <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={() => { setMenuFor(menuFor === (main?.id ?? 'echo-main') ? null : (main?.id ?? 'echo-main')); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer">···</button>
@@ -125,7 +126,12 @@ export function Echo() {
                       onClick={() => { setMenuFor(null); void selectSession(s.id) }}
                       className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId ? 'bg-white/70 text-[#262421]' : 'bg-transparent text-[#6f6a62] hover:bg-white/40'}`}
                       title={s.title}
-                    >{s.title}</button>
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {activeTurnBySession[s.id] && <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] animate-pulse shrink-0" />}
+                        <span className="truncate">{s.title}</span>
+                      </span>
+                    </button>
                     <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={() => { setMenuFor(menuFor === s.id ? null : s.id); setConfirmDel(null) }} className="w-6 h-6 text-xs text-[#a49e94] bg-transparent border-none cursor-pointer shrink-0">···</button>
                   </div>
                 )}

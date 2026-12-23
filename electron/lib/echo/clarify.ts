@@ -37,3 +37,7 @@ export function answerClarification(callId: string, answer: string): boolean {
 export function pendingClarifyCount(): number {
   return pending.size
 }
+
+export function isClarificationPending(callId: string): boolean {
+  return pending.has(callId)
+}
