@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { EchoTeamEngine } from '@electron/lib/echo/team/team-engine'
 import { toolsForRole } from '@electron/lib/echo/team/mcp/tools-defs'
 import { listRoomItems } from '@electron/lib/echo/team/team-storage'
+import { saveEchoSettings } from '@electron/lib/echo/storage'
 import { getAgentPaths } from '@electron/lib/echo/team/paths'
 import type { EchoTeamStreamEvent } from '@shared/echo'
 
@@ -186,4 +187,40 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
       return items.some(i => i.kind === 'agent' && i.status === 'done' && i.text?.includes('审批结果：accept'))
     }, 20_000, '审批后 turn 完成')
   }, 40_000)
+})
+
+
+describe('codexStatus 初始化顺序与错误透传回归', () => {
+  it('首次未建 CODEX_HOME 时先初始化再探测；无效命令路径快速返回具体 error', async () => {
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-test-'))
+    const srcHome = path.join(h, 'src-codex')
+    fs.mkdirSync(srcHome, { recursive: true })
+    fs.writeFileSync(path.join(srcHome, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'k' }))
+    fs.writeFileSync(path.join(srcHome, 'config.toml'), 'model = "m"\n')
+    const freshHome = path.join(h, 'echo-codex-home-not-yet-exists')
+    const prevSrc = process.env.ECHO_SOURCE_CODEX_HOME
+    process.env.ECHO_SOURCE_CODEX_HOME = srcHome
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-lib-'))
+    try {
+      const engine = new EchoTeamEngine({ libraryPath: lib, codexHomeOverride: freshHome, emit: () => {} })
+      try {
+        expect(fs.existsSync(freshHome)).toBe(false)
+        const st = await engine.codexStatus()
+        expect(st.installed).toBe(true)
+        expect(st.authPresent).toBe(true)
+        expect(fs.existsSync(path.join(freshHome, 'auth.json'))).toBe(true)
+
+        saveEchoSettings(lib, { teamCodexCommand: path.join(h, 'definitely-not-codex-xyz') })
+        const st2 = await engine.codexStatus()
+        expect(st2.installed).toBe(false)
+        expect(typeof st2.error).toBe('string')
+        expect((st2.error || '').length).toBeGreaterThan(0)
+      } finally { await engine.close() }
+    } finally {
+      if (prevSrc === undefined) delete process.env.ECHO_SOURCE_CODEX_HOME
+      else process.env.ECHO_SOURCE_CODEX_HOME = prevSrc
+      fs.rmSync(h, { recursive: true, force: true })
+      fs.rmSync(lib, { recursive: true, force: true })
+    }
+  }, 20_000)
 })

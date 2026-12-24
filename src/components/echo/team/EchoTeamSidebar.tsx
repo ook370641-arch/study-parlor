@@ -16,12 +16,13 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const setLocalSearchOpen = useEchoTeamStore(s => s.setLocalSearchOpen)
   const init = useEchoTeamStore(s => s.init)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const currentTab = useEchoStore(s => s.tab)
   const [codexOk, setCodexOk] = useState<boolean | null>(null)
 
   useEffect(() => {
     void init()
     if (typeof ipc.echoTeamCodexStatus === 'function') void ipc.echoTeamCodexStatus().then(r => setCodexOk(r.installed)).catch(() => setCodexOk(false))
-  }, [init])
+  }, [init, currentTab])
 
   const mainAgent = agents.find(a => a.isMain) || agents[0]
   const members = agents.filter(a => a.id !== mainAgent?.id)

@@ -8,7 +8,7 @@ import type {
 import { readEchoSettings, readJsonSafe, assertInsideEchoDir, getEchoDir } from '../storage'
 import { executeEchoTool } from '../tools'
 import { listSkills } from '../skills'
-import { resolveCodexCommand } from './codex-command'
+import { resolveCodexCommand, getHydratedPathEnv } from './codex-command'
 import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
 import { prepareEchoCodexHome, getEchoCodexHomeStatus } from './codex-home'
 import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
@@ -103,6 +103,7 @@ export class EchoTeamEngine {
 
   async getSnapshot(): Promise<EchoTeamSnapshot> {
     const lib = this.opts.libraryPath
+    prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
     const agents = listAgents(lib)
     const items = listRoomItems(lib)
     this.roomMaxSeqCache = items.reduce((m, i) => Math.max(m, i.seq || 0), this.roomMaxSeqCache)
@@ -257,7 +258,7 @@ export class EchoTeamEngine {
         cwd,
         env: {
           CODEX_HOME: home.codexHome,
-          PATH: process.env.PATH || '',
+          PATH: getHydratedPathEnv(),
           ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
         },
       })
@@ -849,23 +850,27 @@ export class EchoTeamEngine {
     }
   }
 
-  async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean }> {
-    const home = getEchoCodexHomeStatus(this.opts.codexHomeOverride)
+  async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }> {
+    const lib = this.opts.libraryPath
+    let homePath = getEchoCodexHomeStatus(this.opts.codexHomeOverride).codexHome
     try {
-      const settings = readEchoSettings(this.opts.libraryPath)
+      const prepared = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      homePath = prepared.codexHome
+      const settings = readEchoSettings(lib)
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
       const client = await spawnCodexAppServer({
         command: resolved.program,
         prefixArgs: resolved.prefixArgs,
         args: ['app-server', '--listen', 'stdio://'],
-        env: { CODEX_HOME: home.codexHome },
+        env: { CODEX_HOME: prepared.codexHome, PATH: getHydratedPathEnv() },
       })
       try {
         await client.request('model/list', { limit: 1 }, 5_000).catch(() => null)
       } finally { client.close() }
-      return { installed: true, resolvedCommand: resolved.program, codexHome: home.codexHome, authPresent: home.authPresent }
-    } catch {
-      return { installed: false, codexHome: home.codexHome, authPresent: home.authPresent }
+      return { installed: true, resolvedCommand: resolved.program, codexHome: prepared.codexHome, authPresent: prepared.authPresent }
+    } catch (err) {
+      const st = getEchoCodexHomeStatus(homePath)
+      return { installed: false, codexHome: homePath, authPresent: st.authPresent, error: (err as Error)?.message || String(err) }
     }
   }
 

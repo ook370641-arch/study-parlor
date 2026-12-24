@@ -46,6 +46,8 @@ export function parseCommandLine(raw: string): { program: string; prefixArgs: st
   return { program: tokens[0], prefixArgs: tokens.slice(1) }
 }
 
+export function getHydratedPathEnv(): string { return hydratedPathEnv() }
+
 let cachedAuto: ResolvedCommand | null = null
 export function clearCodexCommandCache(): void { cachedAuto = null; shellPathCache = null }
 

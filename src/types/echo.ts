@@ -436,7 +436,7 @@ export interface EchoIpcMethods {
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
   echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => Promise<{ content: string }>
   echoTeamOpenDir: (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => Promise<void>
-  echoTeamCodexStatus: () => Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean }>
+  echoTeamCodexStatus: () => Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }>
   echoTeamModels: () => Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }>
   echoOnTeamEvent: (cb: (e: EchoTeamStreamEvent) => void) => () => void
   echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => Promise<EchoLocalSearchResponse>

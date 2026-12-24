@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { getHydratedPathEnv } from './codex-command'
 
 export class CodexRpcError extends Error {
   code: number
@@ -48,7 +49,7 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
     : (basePrefix.includes('app-server') ? basePrefix : [...basePrefix, 'app-server', '--listen', 'stdio://'])
   const child: ChildProcess = spawn(command, args, {
     cwd: opts.cwd,
-    env: { ...process.env, ...(opts.env || {}) },
+    env: { ...process.env, PATH: opts.env?.PATH || getHydratedPathEnv(), ...(opts.env || {}), ...(opts.env?.PATH ? { PATH: opts.env.PATH } : {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   })
@@ -150,7 +151,9 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
   })
 
   child.on('error', (err: Error) => {
-    stderrLines.push(`spawn error: ${err.message}`)
+    stderrLines.push(`spawn error: ${(err as NodeJS.ErrnoException).code || ''} ${err.message}`.trim())
+    // spawn 失败（ENOENT 等）不一定会触发 exit，立即关闭并拒绝 pending initialize，避免空等超时
+    closeInternal()
   })
   child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
     resolveExit?.({ code, signal })

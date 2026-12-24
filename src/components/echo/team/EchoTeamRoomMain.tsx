@@ -33,6 +33,7 @@ export function EchoTeamRoomMain() {
   const setTab = useEchoStore(s => s.setTab)
   const setConfigSubTab = useEchoStore(s => s.setConfigSubTab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const currentTab = useEchoStore(s => s.tab)
   const writingUIFontSize = useStore(s => s.writingUIFontSize)
 
   const [roomTab, setRoomTab] = useState<'chat' | 'artifacts' | 'memory'>('chat')
@@ -41,7 +42,8 @@ export function EchoTeamRoomMain() {
   useEffect(() => { setRoomTab('chat') }, [activeTarget])
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
-  const [codexMissing, setCodexMissing] = useState(false)
+  const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(null)
+  const codexMissing = codexInfo ? !codexInfo.installed : false
   const streamRef = useRef<HTMLDivElement | null>(null)
 
   const isRoom = activeTarget === 'room'
@@ -51,9 +53,14 @@ export function EchoTeamRoomMain() {
   const mentionIds = mentionsByTarget[activeTarget] ?? []
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
 
+  const refreshCodexStatus = () => {
+    if (typeof ipc.echoTeamCodexStatus !== 'function') return
+    void ipc.echoTeamCodexStatus().then(r => setCodexInfo({ installed: r.installed, authPresent: r.authPresent, ...(r.error ? { error: r.error } : {}) })).catch((e) => setCodexInfo({ installed: false, error: (e as Error)?.message || String(e) }))
+  }
+
   useEffect(() => {
-    if (typeof ipc.echoTeamCodexStatus === 'function') void ipc.echoTeamCodexStatus().then(r => setCodexMissing(!r.installed)).catch(() => {})
-  }, [])
+    if (currentTab === 'chat') refreshCodexStatus()
+  }, [currentTab])
 
   useEffect(() => {
     const el = streamRef.current
@@ -118,7 +125,7 @@ export function EchoTeamRoomMain() {
       <div className="pt-0.5"><EchoAvatar id={item.authorAvatarId || currentAgent?.avatarId} size={32} /></div>
       <div className="flex-1 min-w-0 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[13px] font-semibold text-[#262421]">{item.authorName}</span>
+          <span className="text-[12.5px] font-semibold text-[#262421] px-2 py-0.5 rounded-full" style={isAcademic ? { backgroundColor: 'rgba(255,252,247,0.88)' } : undefined}>{item.authorName}</span>
           {item.authorId === 'main-assistant' && <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[#fbece5] text-[#b44e2d] font-medium">主助理 · 掌管群聊</span>}
           {item.status === 'running' && <span className="text-[11px] text-[#c96445] animate-pulse">正在回复…</span>}
         </div>
@@ -244,7 +251,10 @@ export function EchoTeamRoomMain() {
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden" data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       {/* Header */}
-      <div className={`px-6 py-3.5 border-b flex items-center justify-between gap-3 ${isAcademic ? 'border-parchment/15 bg-[#faf8f4]/95 text-[#262421]' : 'border-black/8 bg-white/80 text-[#262421]'}`}>
+      <div
+        style={isAcademic ? { backgroundColor: 'rgba(250,248,244,0.84)', backdropFilter: 'blur(12px)' } : undefined}
+        className={`px-6 py-3.5 border-b flex items-center justify-between gap-3 ${isAcademic ? 'border-parchment/15 text-[#262421]' : 'border-black/8 bg-white/80 text-[#262421]'}`}
+      >
         {isRoom ? (
           <div>
             <div className="flex items-center gap-2">
@@ -277,7 +287,7 @@ export function EchoTeamRoomMain() {
 
       {/* Private window tabs */}
       {!isRoom && (
-        <div className="px-6 bg-[#faf8f4] border-b border-black/8 flex gap-6 text-xs">
+        <div style={isAcademic ? { backgroundColor: 'rgba(250,248,244,0.76)', backdropFilter: 'blur(10px)' } : undefined} className={`px-6 border-b border-black/8 flex gap-6 text-xs ${isAcademic ? '' : 'bg-[#faf8f4]'}`}>
           {([['chat', '私聊'], ['work', '工作记录'], ['artifacts', `产物 (${(artifacts[activeTarget]?.length || 0)})`], ['memory', '记忆']] as [TeamPrivateTab, string][]).map(([id, label]) => (
             <button key={id} type="button" data-testid={`echo-team-subtab-${id}`} onClick={() => useEchoTeamStore.getState().setPrivateTab(id)} className={`py-2.5 bg-transparent border-none cursor-pointer border-b-2 text-xs ${privateTab === id ? 'font-semibold text-[#262421] border-b-[#c96445]' : 'text-[#8b857c] border-b-transparent'}`}>{label}</button>
           ))}
@@ -285,7 +295,7 @@ export function EchoTeamRoomMain() {
       )}
 
       {isRoom && (
-        <div className="px-6 bg-[#faf8f4] border-b border-black/8 flex gap-6 text-xs">
+        <div style={isAcademic ? { backgroundColor: 'rgba(250,248,244,0.76)', backdropFilter: 'blur(10px)' } : undefined} className={`px-6 border-b border-black/8 flex gap-6 text-xs ${isAcademic ? '' : 'bg-[#faf8f4]'}`}>
           {([['chat', '群聊消息'], ['artifacts', `主助理产物 (${(currentAgent ? artifacts[currentAgent.id]?.length || 0 : 0)})`], ['memory', '主助理记忆']] as const).map(([id, label]) => (
             <button key={id} type="button" data-testid={`echo-room-tab-${id}`} onClick={() => setRoomTab(id)} className={`py-2.5 bg-transparent border-none cursor-pointer border-b-2 text-xs ${roomTab === id ? 'font-semibold text-[#262421] border-b-[#c96445]' : 'text-[#8b857c] border-b-transparent'}`}>{label}</button>
           ))}
@@ -293,14 +303,25 @@ export function EchoTeamRoomMain() {
       )}
 
       {codexMissing && (
-        <div className="mx-6 mt-3 rounded-xl bg-[#fff6e8] border border-[#e5b96e]/50 px-4 py-2.5 text-xs text-[#8a6224] flex items-center justify-between">
-          <span>尚未检测到可用的 Codex CLI（或握手失败）。Echo Agent Team 由本机 Codex app-server 驱动，请先安装并登录 Codex，或检查命令路径。</span>
-          <button type="button" onClick={() => { setConfigSubTab('team'); setTab('config') }} className="text-[#b44e2d] font-medium bg-transparent border-none cursor-pointer ml-3 shrink-0">去配置 Codex 命令 ›</button>
+        <div data-testid="echo-team-codex-warning" style={isAcademic ? { backgroundColor: 'rgba(255,246,232,0.92)', backdropFilter: 'blur(8px)' } : undefined} className="mx-6 mt-3 rounded-xl bg-[#fff6e8] border border-[#e5b96e]/50 px-4 py-2.5 text-xs text-[#8a6224]">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <span>尚未检测到可用的 Codex CLI（或握手失败）。Echo Agent Team 由本机 Codex app-server 驱动，请先安装并登录 Codex，或检查命令路径。</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" data-testid="echo-team-recheck-codex" onClick={refreshCodexStatus} className="px-2.5 py-1 rounded-lg bg-white/80 border border-[#e5b96e]/60 text-[#8a6224] cursor-pointer">重新检测</button>
+              <button type="button" onClick={() => { setConfigSubTab('team'); setTab('config') }} className="text-[#b44e2d] font-medium bg-transparent border-none cursor-pointer">去配置 Codex 命令 ›</button>
+            </div>
+          </div>
+          {(codexInfo?.error || codexInfo?.authPresent === false) && (
+            <details className="mt-1.5 text-[11px] text-[#8b6d4a]">
+              <summary className="cursor-pointer">查看具体原因</summary>
+              <div className="mt-1 whitespace-pre-wrap break-all font-mono">{codexInfo?.error || '未找到 Echo 专属 CODEX_HOME 下的 auth.json 登录凭证（可在配置页或终端同步 Codex 登录）'}</div>
+            </details>
+          )}
         </div>
       )}
 
       {/* Stream */}
-      <div ref={streamRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-5 bg-[#faf8f4]" data-testid="echo-team-stream">
+      <div ref={streamRef} style={isAcademic ? { backgroundColor: 'rgba(250,248,244,0.24)', backdropFilter: 'blur(2px)' } : { backgroundColor: '#faf8f4' }} className="flex-1 min-h-0 overflow-y-auto px-6 py-5" data-testid="echo-team-stream">
         {isRoom ? (
           <div className="max-w-[880px] mx-auto space-y-5">
             {roomItems.length === 0 && (
@@ -336,7 +357,7 @@ export function EchoTeamRoomMain() {
       )}
 
       {/* Composer */}
-      <div className="px-6 pt-2 pb-4 bg-[#faf8f4] relative">
+      <div style={isAcademic ? { backgroundColor: 'rgba(250,248,244,0.68)', backdropFilter: 'blur(10px)' } : { backgroundColor: '#faf8f4' }} className="px-6 pt-2 pb-4 relative">
         {error && (
           <div data-testid="echo-team-error" className="max-w-[880px] mx-auto mb-2 rounded-lg bg-[#faf0ed] text-[#b04a3a] text-xs px-3 py-2 flex justify-between">
             <span>{error}</span>

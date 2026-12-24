@@ -5,6 +5,7 @@ import type { EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, TeamRoomI
 let teamEventCb: ((e: EchoTeamStreamEvent) => void) | null = null
 const sendMock = vi.fn(async () => ({ ok: true }))
 const openArtifactMock = vi.fn(async () => ({ content: '# 测试产物正文' }))
+let mockBriefingTheme = 'newspaper'
 
 const mainAgent: EchoAgentProfile = {
   id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹群聊', isMain: true,
@@ -30,10 +31,11 @@ function snapshot(): EchoTeamSnapshot {
 }
 
 vi.mock('@/store', () => ({
-  useStore: (sel: (s: Record<string, unknown>) => unknown) => sel({ briefingTheme: 'newspaper', goto: vi.fn() }),
+  useStore: (sel: (s: Record<string, unknown>) => unknown) => sel({ briefingTheme: mockBriefingTheme, goto: vi.fn() }),
 }))
 vi.mock('@/store/echo', () => ({
   useEchoStore: Object.assign((sel: (s: Record<string, unknown>) => unknown) => sel({
+    tab: 'chat',
     skills: [{ name: 'parlor-notes', title: '学习笔记', description: 'd', enabled: true, overridden: false, type: 'context', tools: [], callCount: 0, content: '' }],
     materials: [],
     settings: { teamCodexCommand: '', teamMaxDelegationsPerTurn: 6 },
@@ -62,6 +64,7 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 
+import { ipc } from '@/lib/ipc'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { MentionText } from '@/components/echo/team/MentionText'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
@@ -78,6 +81,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
       draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false,
     })
     sendMock.mockClear()
+    mockBriefingTheme = 'newspaper'
     await useEchoTeamStore.getState().init()
   })
 
@@ -156,5 +160,30 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     await act(async () => { fireEvent.click(screen.getByTestId('echo-agent-save')) })
     const agents = useEchoTeamStore.getState().agents
     expect(agents.some(a => a.name === '代码专家')).toBe(true)
+  })
+})
+
+
+describe('画作透出与 CLI 重新检测', () => {
+  it('学术版式下消息流/页签/输入栏使用半透明磨砂背景而非不透明色块', () => {
+    mockBriefingTheme = 'academic'
+    render(<EchoTeamRoomMain />)
+    const stream = screen.getByTestId('echo-team-stream')
+    expect(stream.style.backgroundColor.replace(/\s+/g, '')).toContain('rgba(250,248,244,0.24)')
+    expect(stream.className).not.toContain('bg-[#faf8f4]')
+    cleanup()
+    mockBriefingTheme = 'newspaper'
+  })
+
+  it('警告横幅点击「重新检测」后按最新状态收起', async () => {
+    const mockStatus = vi.mocked(ipc.echoTeamCodexStatus)
+    mockStatus.mockResolvedValueOnce({ installed: false, codexHome: '/tmp', authPresent: false, error: '测试握手错误' } as never)
+    render(<EchoTeamRoomMain />)
+    const banner = await screen.findByTestId('echo-team-codex-warning')
+    expect(banner).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-team-recheck-codex'))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(screen.queryByTestId('echo-team-codex-warning')).toBeNull()
+    mockStatus.mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true } as never)
   })
 })
