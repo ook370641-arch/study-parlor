@@ -106,4 +106,38 @@ describe('Echo 原生工具 Loop 与中止恢复', () => {
     expect(ensureMainSession(lib).id).toBe(main.id)
     writeJsonAtomic(path.join(getEchoDir(lib), 'todos.json'), [])
   })
+
+  it('W2b 首次落盘持续失败时不产生未处理拒绝，而是发出 turn_error 且不再调用 LLM', async () => {
+    const session = createSession(lib, { title: '落盘失败测试' })
+    const jsonPath = path.join(getEchoDir(lib), 'sessions', `${session.id}.json`)
+    fs.rmSync(jsonPath, { force: true })
+    // 用同名目录占位让 writeJsonAtomic 的 renameSync 必然失败（模拟持续写盘异常）
+    fs.mkdirSync(jsonPath)
+
+    const chat = vi.fn(async () => ({ content: '不应被调用', reasoning: '', toolCalls: [] }))
+    const unhandled: unknown[] = []
+    const onUnhandled = (e: unknown) => { unhandled.push(e) }
+    process.on('unhandledRejection', onUnhandled)
+    const events: EchoStreamPayload[] = []
+    try {
+      await expect(runEchoTurn({
+        libraryPath: lib, session, userText: '磁盘满了测试',
+        creds: { apiKey: 'k', baseUrl: 'https://api.test/v1', model: 'm' },
+        signal: new AbortController().signal,
+        onEvent: e => events.push(e),
+        deps: { chat: chat as never },
+      })).resolves.toBeUndefined()
+      await new Promise(r => setTimeout(r, 20))
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+    expect(unhandled).toEqual([])
+    expect(chat).not.toHaveBeenCalled()
+    const errEvent = events.find(e => e.type === 'turn_error')
+    expect(errEvent).toBeTruthy()
+    if (errEvent?.type === 'turn_error') {
+      expect(errEvent.session?.turns.at(-1)?.status).toBe('error')
+    }
+    fs.rmdirSync(jsonPath)
+  })
 })

@@ -163,6 +163,13 @@ export async function enterEchoWithMock(window: Page, mockUrl: string, opts: { m
     const api = (window as any).api
     const res = await api.llmConfigSave(null, { apiKey: 'mock-e2e-key', baseUrl, model, models: [model, 'k3.1-pro', 'k3.2-flash'] })
     if (res?.ok && res.id) await api.llmConfigSetActive(res.id)
+    // 把测试配置目录里从 .env 迁移来的预置模型配置也全部改指到本地 mock：
+    // 防止模型列表里的同名模型属于预置外部配置，导致测试误点 .first() 时把请求打到真实外网。
+    const list = await api.llmConfigList()
+    for (const c of list.configs) {
+      if (String(c.baseUrl || '').replace(/\/+$/, '') === baseUrl) continue
+      await api.llmConfigSave(c.id, { apiKey: 'mock-e2e-key', baseUrl, model: c.model || model })
+    }
   }, { baseUrl: `${mockUrl}/v1`, model })
 
   await window.waitForLoadState('domcontentloaded')

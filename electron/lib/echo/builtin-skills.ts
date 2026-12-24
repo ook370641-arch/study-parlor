@@ -55,7 +55,7 @@ export const BUILTIN_SKILL_FILES: { name: string; content: string }[] = [
     name: 'ingest-recording',
     content: [
       '---', 'name: ingest-recording', 'title: 录音整理成事件卡', 'description: 把完整录音按话题整理为结论/待办/待确认与灵感，过滤闲聊并附原话引用', 'type: task',
-      'tools: [get_transcript, search_parlor_context, save_event_card, save_todos]', '---',
+      'tools: [get_transcript, get_audio_insights, search_parlor_context, save_event_card, save_todos]', '---',
       '# 录音整理成事件卡规则',
       '1. **先读原文再下结论**：先用 `get_transcript` 分段拉取原文（每次按时间或关键词取一段），不要只看首尾几行就总结全场。',
       '2. **分类纪律**：把「已定结论」「待办（谁/做什么/何时前）」「待确认（提了没拍板）」严格分开；后面拍板的结论覆盖前面临时提议（改口），但可备注变更。',
@@ -69,7 +69,7 @@ export const BUILTIN_SKILL_FILES: { name: string; content: string }[] = [
     name: 'expand-inspiration',
     content: [
       '---', 'name: expand-inspiration', 'title: 灵感扩成文章大纲', 'description: 顺着一条灵感结合学习库笔记扩写成可继续写的文章大纲（存草稿目录）', 'type: task',
-      'tools: [get_transcript, search_parlor_context, save_event_card]', '---',
+      'tools: [get_transcript, get_audio_insights, search_parlor_context, save_event_card]', '---',
       '# 灵感扩成文章大纲规则',
       '- 先通过 `get_transcript` 拿到灵感原始口语，保留用户原本的切入点和语气线索，不要一上来改成官腔。',
       '- 调 `search_parlor_context` 找 1–3 篇相关学习笔记作为理论支撑，标明出处。',

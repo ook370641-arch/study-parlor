@@ -191,6 +191,7 @@ export const ipc = {
   get echoListSessions() { return ensure().echoListSessions },
   get echoGetSession() { return ensure().echoGetSession },
   get echoCreateSession() { return ensure().echoCreateSession },
+  get echoSetSessionMaterials() { return ensure().echoSetSessionMaterials },
   get echoRenameSession() { return ensure().echoRenameSession },
   get echoDeleteSession() { return ensure().echoDeleteSession },
   get echoSendTurn() { return ensure().echoSendTurn },

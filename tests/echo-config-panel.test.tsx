@@ -31,9 +31,11 @@ describe('Echo 配置页（技能 + 上下文与提示词合并在一个标签�
   beforeEach(() => {
     cleanup()
     vi.clearAllMocks()
-    useStore.setState({ briefingTheme: 'newspaper' } as never)
+    useStore.setState({ briefingTheme: 'newspaper', currentPage: 'echo', settingsTarget: null } as never)
     vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: 'C:/lib/点亮灯火', counts: { materials: 0, transcripts: 0, cards: 0 }, sizeBytes: 0 })
     vi.mocked(ipc.echoListMaterials).mockResolvedValue([])
+    vi.mocked(ipc.echoListCards).mockResolvedValue([])
+    vi.mocked(ipc.echoListTodos).mockResolvedValue([])
     vi.mocked(ipc.echoListSessions).mockResolvedValue([])
     vi.mocked(ipc.echoSkillsList).mockResolvedValue([skill])
     vi.mocked(ipc.echoPromptGet).mockResolvedValue({
@@ -61,12 +63,22 @@ describe('Echo 配置页（技能 + 上下文与提示词合并在一个标签�
     await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ disabledTools: ['get_transcript'] })))
   })
 
-  it('提示词 4 层行可展开查看卷宗原文，不再提供额外跳设置入口', async () => {
+  it('提示词 4 层行可展开查看卷宗原文，并通过行内链接跳转全局设置卷宗页、再返回 Echo', async () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-tab-config'))
     fireEvent.click(screen.getByTestId('echo-prompt-row-profile'))
     await waitFor(() => expect(screen.getByText(/喜欢海德格尔/)).toBeVisible())
     expect(screen.queryByTestId('echo-goto-profile-btn')).not.toBeInTheDocument()
+    const btn = screen.getByTestId('echo-profile-goto-btn')
+    expect(btn).toHaveTextContent('去 设置 → 卷宗 修改')
+    fireEvent.click(btn)
+    await waitFor(() => expect(useStore.getState().currentPage).toBe('settings'))
+    await waitFor(() => expect(screen.getByTestId('profile-page')).toBeVisible())
+    expect(useStore.getState().settingsTarget).toBeNull()
+
+    fireEvent.click(screen.getByTestId('settings-back-button'))
+    await waitFor(() => expect(useStore.getState().currentPage).toBe('echo'))
+    await waitFor(() => expect(screen.getByTestId('echo-config-panel')).toBeVisible())
   })
 
   it('技能编辑保存校验失败时显示错误提示而不崩溃', async () => {

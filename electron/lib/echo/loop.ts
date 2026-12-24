@@ -11,7 +11,7 @@ import { compactEchoSessionHistory, getAutoCompactThreshold } from './compaction
 import { estimateMessagesTokens, parseEchoPlanArgs, sanitizeAgentHistory } from '../../../src/lib/echo-context'
 
 type ChatFn = (opts: { creds?: LlmCreds; messages: AgentMessage[]; tools?: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[]; signal: AbortSignal; onText: (t: string) => void; onReasoning?: (t: string) => void }) => Promise<{ content: string; reasoning: string; toolCalls: EchoToolCall[] }>
-type ExecuteFn = (call: { id: string; name: string; args: Record<string, unknown> }, ctx: { libraryPath: string; signal?: AbortSignal }) => Promise<ToolRunResult>
+type ExecuteFn = (call: { id: string; name: string; args: Record<string, unknown> }, ctx: { libraryPath: string; signal?: AbortSignal; disabledTools?: string[]; disabledDomains?: string[] }) => Promise<ToolRunResult>
 
 export function ensureToolResponsesComplete(history: AgentMessage[], fillerText: string): AgentMessage[] {
   const out: AgentMessage[] = []
@@ -65,7 +65,12 @@ function findLabel(name: string): { label: string; risk: 'read' | 'write-own' } 
 
 export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
   const chat = args.deps?.chat ?? (streamEchoChat as unknown as ChatFn)
-  const execTool = args.deps?.executeTool ?? ((call, ctx) => executeEchoTool(call, { libraryPath: ctx.libraryPath, signal: ctx.signal }))
+  const execTool = args.deps?.executeTool ?? ((call, ctx) => executeEchoTool(call, {
+    libraryPath: ctx.libraryPath,
+    signal: ctx.signal,
+    ...(ctx.disabledTools ? { disabledTools: ctx.disabledTools } : {}),
+    ...(ctx.disabledDomains ? { disabledDomains: ctx.disabledDomains } : {}),
+  }))
   const sleep = args.deps?.sleep ?? defaultSleep
   const askUser = args.deps?.requestClarify ?? requestClarification
   const maxRounds = args.maxRounds ?? 8
@@ -137,11 +142,10 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
     }
   }
 
-  // 先落盘再推 turn_start：慢首字窗口内用户切会话/重进页面也能从磁盘读到这条 running 用户轮。
-  saveSession(args.libraryPath, working)
-  args.onEvent({ type: 'turn_start', sessionId: working.id, turnId: turn.id, turn: structuredClone(turn) })
-
   try {
+    // 先落盘再推 turn_start：慢首字窗口内用户切会话/重进页面也能从磁盘读到这条 running 用户轮。
+    saveSession(args.libraryPath, working)
+    args.onEvent({ type: 'turn_start', sessionId: working.id, turnId: turn.id, turn: structuredClone(turn) })
     let forceNoTools = false
     for (let round = 0; round < maxRounds; round++) {
       if (args.signal.aborted) throw Object.assign(new Error('用户中止'), { name: 'AbortError' })
@@ -206,7 +210,7 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
           runResult = { modelText: `工具 ${tc.name} 调用失败：${parseErr}，原始参数为 ${tc.arguments}。请修正为合法 JSON 对象参数重新调用，或直接回答用户。`, humanSummary: '参数格式有误，已让模型自纠', isError: true }
         } else {
           try {
-            runResult = await withTimeout(Promise.resolve(execTool({ id: item.callId, name: tc.name, args: parsedArgs }, { libraryPath: args.libraryPath, signal: args.signal })), 20_000, args.signal)
+            runResult = await withTimeout(Promise.resolve(execTool({ id: item.callId, name: tc.name, args: parsedArgs }, { libraryPath: args.libraryPath, signal: args.signal, disabledTools: settings.disabledTools, disabledDomains: settings.disabledDomains })), 20_000, args.signal)
           } catch (err) {
             if (args.signal.aborted || (err as Error)?.name === 'AbortError') throw Object.assign(new Error('用户中止'), { name: 'AbortError' })
             const msg = (err as Error)?.message || '工具异常'
@@ -236,7 +240,9 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
     if (final.content.trim()) working.history.push({ role: 'assistant', content: final.content })
     turn.status = 'done'
     turn.durationMs = Date.now() - turn.startedAt
-    saveSession(args.libraryPath, working)
+    try {
+      saveSession(args.libraryPath, working)
+    } catch { /* 保底：二次落盘失败也必须把结束事件发给前端，避免界面永久卡在运行中 */ }
     args.onEvent({ type: 'turn_done', sessionId: working.id, turnId: turn.id, session: structuredClone(working) })
   } catch (err) {
     const aborted = args.signal.aborted || (err as Error)?.name === 'AbortError'
@@ -248,7 +254,9 @@ export async function runEchoTurn(args: RunEchoTurnArgs): Promise<void> {
     turn.status = aborted ? 'stopped' : 'error'
     turn.durationMs = Date.now() - turn.startedAt
     if (!aborted) turn.errorMessage = (err as Error)?.message || '本轮执行失败'
-    saveSession(args.libraryPath, working)
+    try {
+      saveSession(args.libraryPath, working)
+    } catch { /* 保底：二次落盘失败也必须发出 turn_error / turn_done */ }
     if (aborted) args.onEvent({ type: 'turn_done', sessionId: working.id, turnId: turn.id, session: structuredClone(working) })
     else args.onEvent({ type: 'turn_error', sessionId: working.id, turnId: turn.id, error: turn.errorMessage || '本轮执行失败', session: structuredClone(working) })
   }

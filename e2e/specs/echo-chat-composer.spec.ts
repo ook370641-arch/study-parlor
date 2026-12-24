@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/electron'
 import type { Page } from '@playwright/test'
-import { enterEchoWithMock, startEchoLlmMock, sendChat, chatRequestsOf, type EchoMockReply } from '../helpers/echo-common'
+import { enterEchoWithMock, startEchoLlmMock, sendChat, chatRequestsOf, allMaterials, type EchoMockReply } from '../helpers/echo-common'
 
 function respondWithFinal(replyText: string): EchoMockReply {
   return { kind: 'text', text: replyText }
@@ -471,6 +471,86 @@ test.describe('Echo 对话页与输入框细粒度链路（按代码 EchoChatPan
     } finally {
       await mockA.close()
       await mockB.close()
+    }
+  })
+
+test('引用一致性：挂载替换不累加、点 × 真正解除主进程会话引用、切会话不复活、提示词预览同步', async ({ window }) => {
+    const seenSystems: string[] = []
+    const mock = await startEchoLlmMock(({ user, systemText }) => {
+      seenSystems.push(systemText)
+      return { kind: 'text', text: `已回答：${user}` }
+    })
+    try {
+      await enterEchoWithMock(window, mock.url)
+      await window.evaluate(async () => {
+        await (window as any).api.echoUseFixture('cafe')
+        await (window as any).api.echoUseFixture('meeting')
+      })
+      await expect.poll(async () => (await allMaterials(window)).filter(m => m.status === 'ready').length, { timeout: 30000 }).toBe(2)
+      const mats = await allMaterials(window)
+      const idA = mats.find(m => m.sourceType === 'fixture' && m.title.includes('会议'))?.id || mats[0].id
+      const idB = mats.find(m => m.id !== idA)!.id
+
+      // 挂载 A 再挂载 B：界面仍只有 1 个挂载行，且主进程 materialIds 同步为 [B] 而不是累积 [A, B]
+      await window.getByTestId('echo-plus-btn').click()
+      await window.getByTestId('echo-menu-pick').click()
+      await window.getByTestId(`echo-pick-material-${idA}`).click()
+      await expect(window.getByTestId('echo-mounted-line')).toBeVisible()
+      await window.getByTestId('echo-plus-btn').click()
+      await window.getByTestId('echo-menu-pick').click()
+      await window.getByTestId(`echo-pick-material-${idB}`).click()
+      await expect(window.getByTestId('echo-mounted-line')).toHaveCount(1)
+      await expect.poll(async () => {
+        const metas = await window.evaluate(async () => (window as any).api.echoListSessions())
+        const main = await window.evaluate(async (id) => (window as any).api.echoGetSession(id), metas.find((s: any) => s.isMain).id)
+        return main.materialIds
+      }).toEqual([idB])
+
+      await sendChat(window, '第一轮只带 B')
+      await expect(window.getByText('已回答：第一轮只带 B')).toBeVisible({ timeout: 20000 })
+      expect(seenSystems[0]).toContain('当前会话挂载的录音素材')
+      expect(seenSystems[0]).toContain(idB)
+      expect(seenSystems[0]).not.toContain(`recording_id）：${idA}`)
+
+      // 点 × 取消挂载：后端会话 materialIds 清空，下一轮 system 不再注入素材
+      await window.getByTestId('echo-unmount-material').click()
+      await expect(window.getByTestId('echo-mounted-line')).toHaveCount(0)
+      await expect.poll(async () => {
+        const metas = await window.evaluate(async () => (window as any).api.echoListSessions())
+        const main = await window.evaluate(async (id) => (window as any).api.echoGetSession(id), metas.find((s: any) => s.isMain).id)
+        return main.materialIds
+      }).toEqual([])
+
+      await sendChat(window, '第二轮不带素材')
+      await expect(window.getByText('已回答：第二轮不带素材')).toBeVisible({ timeout: 20000 })
+      expect(seenSystems[1]).not.toContain('当前会话挂载的录音素材')
+      expect(seenSystems[1]).not.toContain(idB)
+
+      // 重新挂载 A 后切到新会话（无挂载），切回主会话应有 A；在主会话取消后再往返切换不应复活
+      await window.getByTestId('echo-plus-btn').click()
+      await window.getByTestId('echo-menu-pick').click()
+      await window.getByTestId(`echo-pick-material-${idA}`).click()
+      await expect(window.getByTestId('echo-mounted-line')).toBeVisible()
+      await window.getByTestId('echo-new-session').click()
+      await expect(window.getByTestId('echo-mounted-line')).toHaveCount(0)
+      await window.getByTestId('echo-main-session').click()
+      await expect(window.getByTestId('echo-mounted-line')).toBeVisible()
+
+      await window.getByTestId('echo-unmount-material').click()
+      await expect(window.getByTestId('echo-mounted-line')).toHaveCount(0)
+      await window.getByTestId('echo-new-session').click()
+      await window.getByTestId('echo-main-session').click()
+      await expect(window.getByTestId('echo-mounted-line')).toHaveCount(0)
+
+      const previewHasA = await window.evaluate(async () => {
+        const metas = await (window as any).api.echoListSessions()
+        const mainMeta = metas.find((s: any) => s.isMain)
+        const p = await (window as any).api.echoPromptPreview(mainMeta.id)
+        return p.systemPrompt.includes('当前会话挂载的录音素材')
+      })
+      expect(previewHasA).toBe(false)
+    } finally {
+      await mock.close()
     }
   })
 })
