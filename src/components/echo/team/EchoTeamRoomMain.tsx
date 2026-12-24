@@ -325,10 +325,12 @@ export function EchoTeamRoomMain() {
         {isRoom ? (
           <div className="max-w-[880px] mx-auto space-y-5">
             {roomItems.length === 0 && (
-              <div className="text-center py-10 text-xs text-[#8b857c] space-y-2">
-                <div className="text-2xl">🔥</div>
-                <div className="text-sm font-semibold text-[#4b4741]">欢迎来到主群聊</div>
-                <div>直接和主助理说话（它会按需艾特其他成员），或用输入框上方 <code>@名字</code> 直接点名一位专家。</div>
+              <div className="flex justify-center py-4">
+                <div style={isAcademic ? { backgroundColor: 'rgba(255,252,247,0.88)', backdropFilter: 'blur(8px)' } : undefined} className="rounded-2xl px-6 py-4 text-xs text-[#5f5a52] space-y-1.5 shadow-sm border border-black/5 bg-white/85">
+                  <div className="text-2xl">🔥</div>
+                  <div className="text-sm font-semibold text-[#262421]">欢迎来到主群聊</div>
+                  <div>直接和主助理说话（它会按需艾特其他成员），或用输入框上方 <code className="text-[#b44e2d] font-semibold">@名字</code> 直接点名一位专家。</div>
+                </div>
               </div>
             )}
             {roomTab !== 'chat' && currentAgent ? renderArtifactsOrMemory(roomTab, currentAgent.id) : (<>
