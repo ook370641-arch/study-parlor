@@ -4,7 +4,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import {
   enterEchoWithMock, startEchoLlmMock, startMockAsrServer, createMockAsrState, configureMockAsr,
-  makeTempHome, makeWavBuffer, waitMaterialStatus, allMaterials, dispatchDropOverlay,
+  makeTempHome, makeWavBuffer, waitMaterialStatus, allMaterials, dispatchDropOverlay, sendChat, chatRequestsOf,
 } from '../helpers/echo-common'
 
 const tempHome = makeTempHome()
@@ -384,10 +384,10 @@ test.describe('Echo 素材页与独立录音引擎链路（按代码 ingest.ts /
   // 真 ASR 切换入口：默认跳过。运行方式：
   //   $env:ECHO_E2E_REAL_ASR='1'; $env:ASR_API_KEY='<你的Key>'   （可选 ECHO_E2E_REAL_ASR_BASE_URL / MODEL / AUDIO_PATH）
   // 不传 ASR_API_KEY 时，会把当前 Windows 用户已保存的 ~/.studyparlor/asr-key.enc 密文复制到隔离 HOME（同机 DPAPI 可直接解密，绝不打印明文）。
-  test('真 ASR 服务验收（opt-in，默认跳过，标记待真实 Key 启用） @real-asr', async ({ window, testLibraryPath }) => {
+  test('真 ASR 服务验收（opt-in，默认跳过，标记待真实 Key 启用） @real-asr', async ({ window, testLibraryPath, testConfigDir }) => {
     test.skip(process.env.ECHO_E2E_REAL_ASR !== '1', '默认走本地 mock ASR；设置 ECHO_E2E_REAL_ASR=1 后单独运行真 ASR 验收')
     const realCredDir = path.join(os.homedir(), '.studyparlor')
-    const tempCredDir = path.join(tempHome.homeDir, '.studyparlor')
+    const tempCredDir = path.join(testConfigDir, 'e2e-home', '.studyparlor')
     fs.mkdirSync(tempCredDir, { recursive: true })
     if (!process.env.ASR_API_KEY && fs.existsSync(path.join(realCredDir, 'asr-key.enc'))) {
       fs.copyFileSync(path.join(realCredDir, 'asr-key.enc'), path.join(tempCredDir, 'asr-key.enc'))
@@ -416,5 +416,215 @@ test.describe('Echo 素材页与独立录音引擎链路（按代码 ingest.ts /
     } finally {
       await mock.close()
     }
+  })
+
+  test('整理卡片与录音待办 UI 出口：落盘后素材页可见、展开详情、勾选持久化并在页面刷新后保持', async ({ window, testLibraryPath }) => {
+    let cardId = ''
+    const mock = await startEchoLlmMock(({ user, tools }) => {
+      if (user.includes('整理出卡片和待办')) {
+        if (tools.length === 0) {
+          return {
+            kind: 'tools',
+            calls: [
+              {
+                id: 'w2c-save-card', name: 'save_event_card',
+                args: {
+                  title: '体验会排期结论卡', summary: '确定周日下午两点开体验会，预算五万元。', category: 'event',
+                  quote_refs: [{ quote: '就定周日下午两点，预算五万。', startSec: 62 }],
+                  topics: [{ title: '排期与预算', conclusions: ['周日下午两点开场', '总预算五万元'], pending: ['场地投影待确认'] }],
+                  ignoredSummary: '忽略了点外卖闲聊。',
+                },
+              },
+              { id: 'w2c-save-todos', name: 'save_todos', args: { items: ['准备体验会投影设备', '复核五万元预算表'] } },
+            ],
+          }
+        }
+        for (const t of tools) {
+          try {
+            const j = JSON.parse(t.content)
+            if (j?.card_id) cardId = j.card_id
+          } catch { /* ignore */ }
+        }
+        return { kind: 'text', text: '卡片和待办都整理好了。' }
+      }
+      return { kind: 'text', text: 'ok' }
+    })
+    try {
+      await enterEchoWithMock(window, mock.url)
+      await window.evaluate(async () => { await (window as any).api.echoUseFixture('cafe') })
+      const matId = (await allMaterials(window))[0].id as string
+      await waitMaterialStatus(window, matId, 'ready')
+
+      await sendChat(window, '请帮我整理出卡片和待办')
+      await expect(window.getByText('卡片和待办都整理好了。')).toBeVisible({ timeout: 30000 })
+
+      const savedTodos = await window.evaluate(async () => (window as any).api.echoListTodos())
+      expect(savedTodos.length).toBe(2)
+      const firstId = savedTodos[0].id as string
+      const cardsDir = path.join(testLibraryPath, '点亮灯火', 'cards')
+      expect(fs.readdirSync(cardsDir).filter(f => f.endsWith('.json')).length).toBe(1)
+
+      await window.getByTestId('echo-tab-materials').click()
+      await expect(window.getByTestId('echo-organized-section')).toBeVisible()
+      await expect(window.getByTestId('echo-todos-group')).toContainText('剩余 2 条')
+      await expect(window.getByText('准备体验会投影设备')).toBeVisible()
+      await expect(window.getByText('复核五万元预算表')).toBeVisible()
+
+      await expect(cardId).not.toBe('')
+      await window.getByTestId(`echo-card-open-${cardId}`).click()
+      const detail = window.getByTestId(`echo-card-detail-${cardId}`)
+      await expect(detail).toBeVisible()
+      await expect(detail).toContainText('周日下午两点开场')
+      await expect(detail).toContainText('场地投影待确认')
+      await expect(detail).toContainText('就定周日下午两点，预算五万。')
+
+      await window.getByTestId(`echo-todo-toggle-${firstId}`).click()
+      await expect(window.getByTestId('echo-todos-group')).toContainText('剩余 1 条')
+      await expect.poll(async () => {
+        const list = JSON.parse(fs.readFileSync(path.join(testLibraryPath, '点亮灯火', 'todos.json'), 'utf8'))
+        return list.find((t: any) => t.id === firstId)?.done
+      }).toBe(true)
+
+      await window.reload()
+      await window.waitForLoadState('domcontentloaded')
+      const lightBtn = window.getByTestId('cover-light-button')
+      await lightBtn.waitFor({ state: 'visible', timeout: 30000 })
+      await lightBtn.click()
+      await expect(window.getByTestId('echo-page')).toBeVisible({ timeout: 15000 })
+      await window.getByTestId('echo-tab-materials').click()
+      await expect(window.getByTestId(`echo-todo-toggle-${firstId}`)).toBeChecked({ timeout: 15000 })
+      await expect(window.getByTestId('echo-todos-group')).toContainText('剩余 1 条')
+    } finally {
+      await mock.close()
+    }
+  })
+})
+
+test.describe('W1 真实上传与打开目录按钮（E2E 门控模拟系统文件框，绝不弹原生窗口）', () => {
+  const dialogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-w1-dialog-'))
+  const dialogWav = path.join(dialogDir, '对话框上传体验会.wav')
+  fs.writeFileSync(dialogWav, makeWavBuffer(2))
+
+  test.afterAll(() => {
+    try { fs.rmSync(dialogDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  })
+
+  test.describe('E2E_OPEN_DIALOG_PATHS 指向本地测试 WAV', () => {
+    test.use({ extraEnv: { ...tempHome.env, E2E_OPEN_DIALOG_PATHS: JSON.stringify([dialogWav]) } })
+
+    test('Composer + → 上传按钮：不跳页不丢草稿、入队转写 ready、不触发 stream 自动整理', async ({ window }) => {
+      const asrState = createMockAsrState()
+      const asr = await startMockAsrServer(asrState)
+      const mock = await startEchoLlmMock(() => ({ kind: 'text', text: '不应自动整理' }), {
+        summary: { title: '按钮上传概览', summary: '通过上传按钮完成转写与概览。', tags: ['上传'] },
+      })
+      try {
+        await enterEchoWithMock(window, mock.url)
+        await configureMockAsr(window, asr.url)
+        await window.getByTestId('echo-composer-input').fill('按钮上传未发送草稿')
+
+        await window.getByTestId('echo-plus-btn').click()
+        await window.getByTestId('echo-menu-upload').click()
+
+        await expect(window.getByTestId('echo-chat-panel')).toBeVisible()
+        await expect(window.getByTestId('echo-composer-input')).toHaveValue('按钮上传未发送草稿')
+        await expect(window.getByTestId('echo-composer-hint')).toContainText('已加入转写队列')
+
+        await expect.poll(async () => (await allMaterials(window))[0]?.status, { timeout: 45000 }).toBe('ready')
+        const mats = await allMaterials(window)
+        expect(mats.length).toBe(1)
+        expect(asrState.calls.length).toBeGreaterThanOrEqual(1)
+        expect(mats[0].summary).toContain('通过上传按钮')
+        expect(chatRequestsOf(mock).filter(r => r.stream === true).length).toBe(0)
+      } finally {
+        await mock.close()
+        await asr.close()
+      }
+    })
+
+    test('素材页「选择音频文件」按钮：真实点击后素材入队转好并出现在列表', async ({ window }) => {
+      const asrState = createMockAsrState()
+      const asr = await startMockAsrServer(asrState)
+      const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }), {
+        summary: { title: '素材页选音频概览', summary: '素材页按钮上传转写完成。', tags: ['上传'] },
+      })
+      try {
+        await enterEchoWithMock(window, mock.url)
+        await configureMockAsr(window, asr.url)
+        await window.getByTestId('echo-tab-materials').click()
+
+        await window.getByTestId('echo-materials-pick-audio').click()
+        await expect.poll(async () => (await allMaterials(window)).length).toBe(1)
+        const matId = (await allMaterials(window))[0].id
+        await waitMaterialStatus(window, matId, 'ready')
+        await expect(window.getByTestId(`echo-material-row-${matId}`)).toBeVisible()
+        await expect(window.getByTestId(`echo-material-row-${matId}`)).toContainText('素材页选音频概览')
+      } finally {
+        await mock.close()
+        await asr.close()
+      }
+    })
+
+    test('空态 echo-idea-0 → 整理弹窗「上传新录音」：notice 出现、弹窗不崩、素材转好后出现在弹窗列表', async ({ window }) => {
+      const asrState = createMockAsrState()
+      const asr = await startMockAsrServer(asrState)
+      const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
+      try {
+        await enterEchoWithMock(window, mock.url)
+        await configureMockAsr(window, asr.url)
+
+        await window.getByTestId('echo-idea-0').click()
+        await expect(window.getByTestId('echo-organize-picker')).toBeVisible()
+        await window.getByTestId('echo-organize-upload').click()
+
+        await expect(window.getByTestId('echo-organize-notice')).toContainText('录音已加入转写队列')
+        await expect(window.getByTestId('echo-organize-picker')).toBeVisible()
+        await expect.poll(async () => (await allMaterials(window))[0]?.status, { timeout: 45000 }).toBe('ready')
+        const matId = (await allMaterials(window))[0].id
+        await expect(window.getByTestId(`echo-organize-material-${matId}`)).toBeVisible({ timeout: 15000 })
+      } finally {
+        await mock.close()
+        await asr.close()
+      }
+    })
+
+    test('存储页「在文件夹中打开」按钮：真实点击安全返回且不弹系统资源管理器/Finder', async ({ window, testLibraryPath }) => {
+      const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
+      try {
+        await enterEchoWithMock(window, mock.url)
+        await window.getByTestId('echo-bottom-settings-btn').click()
+        await window.getByTestId('settings-echo-sub-storage').click()
+        await expect(window.getByTestId('settings-echo-storage')).toBeVisible()
+
+        await window.getByTestId('echo-open-folder-btn').click()
+        await expect(window.getByTestId('settings-echo-storage')).toBeVisible()
+        const marker = path.join(testLibraryPath, '.e2e-open-folder-called')
+        await expect.poll(() => fs.existsSync(marker)).toBe(true)
+        expect(fs.readFileSync(marker, 'utf8')).toContain('点亮灯火')
+      } finally {
+        await mock.close()
+      }
+    })
+  })
+
+  test.describe('E2E_OPEN_DIALOG_CANCEL 模拟取消选择', () => {
+    test.use({ extraEnv: { ...tempHome.env, E2E_OPEN_DIALOG_PATHS: JSON.stringify([dialogWav]), E2E_OPEN_DIALOG_CANCEL: '1' } })
+
+    test('点击「选择音频文件」取消分支：IPC 返回 canceled:true 且素材列表数量不变', async ({ window }) => {
+      const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
+      try {
+        await enterEchoWithMock(window, mock.url)
+        await window.getByTestId('echo-tab-materials').click()
+        const direct = await window.evaluate(async () => (window as any).api.echoPickAndIngestAudio())
+        expect(direct).toMatchObject({ canceled: true, materialIds: [] })
+
+        await window.getByTestId('echo-materials-pick-audio').click()
+        await window.getByTestId('echo-materials-import-text-btn').click()
+        await expect(window.getByTestId('echo-materials-import-title')).toBeVisible()
+        expect((await allMaterials(window)).length).toBe(0)
+      } finally {
+        await mock.close()
+      }
+    })
   })
 })

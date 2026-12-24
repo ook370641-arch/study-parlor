@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import type {
-  EchoSession, EchoSessionMeta, RecordingMaterial, EchoSkillMeta, EchoToolDescriptor,
+  EchoSession, EchoSessionMeta, RecordingMaterial, EchoSkillMeta, EchoToolDescriptor, EchoEventCard, EchoTodo,
   EchoPromptBundle, EchoSettings, EchoStreamPayload,
 } from '@shared/echo'
 import type { EchoDomainKey } from '@shared/echo'
@@ -19,6 +19,8 @@ type EchoState = {
   sessionsMeta: EchoSessionMeta[]
   session: EchoSession | null
   materials: RecordingMaterial[]
+  cards: EchoEventCard[]
+  todos: EchoTodo[]
   skills: EchoSkillMeta[]
   tools: EchoToolDescriptor[]
   promptBundle: EchoPromptBundle | null
@@ -40,6 +42,7 @@ type EchoState = {
 let unsubs: (() => void)[] = []
 let initSeq = 0
 let selectSeq = 0
+let materialSyncSeq = 0
 const turnEventSeq: Record<string, number> = {}
 type EchoSet = (partial: Partial<EchoState>) => void
 type EchoGet = () => EchoState
@@ -55,6 +58,27 @@ function putCache(cache: Record<string, EchoSession>, session: EchoSession): Rec
     if (keys[i] !== session.id) { delete next[keys[i]]; keys.splice(i, 1); i-- }
   }
   return next
+}
+
+function withSessionMaterialIds(get: EchoGet, set: EchoSet, sessionId: string, materialIds: string[]): void {
+  const cur = get()
+  const patch = (s: EchoSession): EchoSession => ({ ...s, materialIds })
+  const cached = cur.sessionCache[sessionId]
+  set({
+    ...(cached ? { sessionCache: putCache(cur.sessionCache, patch(cached)) } : {}),
+    ...(cur.session?.id === sessionId ? { session: patch(cur.session) } : {}),
+  })
+}
+
+function persistSessionMaterials(get: EchoGet, set: EchoSet, sessionId: string, materialIds: string[]): void {
+  const seq = ++materialSyncSeq
+  void Promise.resolve()
+    .then(() => ipc.echoSetSessionMaterials({ sessionId, materialIds }))
+    .then(saved => {
+      if (!saved || seq !== materialSyncSeq) return
+      withSessionMaterialIds(get, set, sessionId, saved.materialIds ?? materialIds)
+    })
+    .catch(() => { /* 落盘失败时下次发送仍会以界面当前挂载状态同步给主进程 */ })
 }
 
 function mergeWithCache(disk: EchoSession, cache: Record<string, EchoSession>, activeMap: Record<string, string>): EchoSession {
@@ -110,15 +134,18 @@ function dispatchToSession(set: EchoSet, get: EchoGet, sid: string, text: string
   const optimistic = { id: turnId, userMessage: text, startedAt: Date.now(), status: 'running' as const, blocks: [] }
   const optimisticSession = upsertTurn(base, optimistic)
   const active = { ...get().activeTurnBySession, [sid]: turnId }
-  const materialId = sid === get().session?.id ? (get().mountedMaterialId ?? undefined) : base.materialIds?.[0]
+  const isCurrentSession = sid === get().session?.id
+  const mid = isCurrentSession ? get().mountedMaterialId : (base.materialIds?.[0] ?? null)
+  const nextMaterialIds = isCurrentSession ? (mid ? [mid] : []) : (base.materialIds ?? [])
+  const optimisticWithMount = { ...optimisticSession, materialIds: nextMaterialIds }
   set({
-    sessionCache: putCache(get().sessionCache, optimisticSession),
-    ...(get().session?.id === sid ? { session: optimisticSession } : {}),
+    sessionCache: putCache(get().sessionCache, optimisticWithMount),
+    ...(isCurrentSession ? { session: optimisticWithMount } : {}),
     activeTurnBySession: active,
     streaming: Boolean(active[get().session?.id ?? sid]),
     ...(get().session?.id === sid ? { error: null } : {}),
   })
-  return Promise.resolve(ipc.echoSendTurn({ sessionId: sid, text, turnId, ...(materialId ? { materialId } : {}) }))
+  return Promise.resolve(ipc.echoSendTurn({ sessionId: sid, text, turnId, ...(isCurrentSession ? { materialIds: nextMaterialIds } : (mid ? { materialId: mid } : {})) }))
     .then(() => undefined)
     .catch(e => {
       const cur = get()
@@ -170,6 +197,9 @@ export const useEchoStore = create<EchoState & {
   retryMaterial: (id: string) => Promise<void>
   openMaterialChat: (materialId: string) => Promise<void>
   mountMaterial: (materialId: string) => void
+  unmountMaterial: () => void
+  refreshOrganized: () => Promise<void>
+  toggleTodo: (id: string, done: boolean) => Promise<void>
   organizeMaterial: (materialId: string) => Promise<void>
   openTranscriptSource: (materialId: string) => Promise<void>
   closeSource: () => void
@@ -192,6 +222,8 @@ export const useEchoStore = create<EchoState & {
   sessionsMeta: [],
   session: null,
   materials: [],
+  cards: [],
+  todos: [],
   skills: [],
   tools: [],
   promptBundle: null,
@@ -243,6 +275,7 @@ export const useEchoStore = create<EchoState & {
           streaming: nextSession ? Boolean(active[nextSession.id]) : st.streaming,
         })
         void ipc.echoListSessions().then(m => set({ sessionsMeta: m })).catch(() => {})
+        void get().refreshOrganized()
         const finished = p.session.turns.find(t => t.id === p.turnId) ?? [...p.session.turns].pop()
         if (finished?.status === 'done') drainNext(set, get, p.sessionId)
       } else if (p.type === 'turn_error') {
@@ -285,6 +318,7 @@ export const useEchoStore = create<EchoState & {
       void ws
       if (mySeq !== initSeq) return
       set({ sessionsMeta: metas, materials, skills, tools, settings })
+      void get().refreshOrganized()
       const curId = get().session?.id
       const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
       if (target) {
@@ -293,13 +327,15 @@ export const useEchoStore = create<EchoState & {
         if (mySeq === initSeq && s) {
           const st = get()
           const active = { ...st.activeTurnBySession }
+          const mid = s.materialIds?.[0] ?? null
+          const mountPatch = { mountedMaterialId: mid, mountedMaterialTitle: mid ? (st.materials.find(m => m.id === mid)?.title || '') : '' }
           if ((turnEventSeq[s.id] ?? 0) === fetchEventSeq) {
             delete active[s.id]
             for (const t of s.turns) if (t.status === 'running') active[s.id] = t.id
-            set({ session: s, sessionCache: putCache(st.sessionCache, s), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab })
+            set({ session: s, sessionCache: putCache(st.sessionCache, s), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
           } else {
             const merged = mergeWithCache(s, st.sessionCache, active)
-            set({ session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab })
+            set({ session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
           }
         }
       }
@@ -323,7 +359,10 @@ export const useEchoStore = create<EchoState & {
     set({ initialized: false, activeTurnBySession: {}, streaming: false })
   },
 
-  setTab: t => set({ tab: t }),
+  setTab: t => {
+    set({ tab: t })
+    if (t === 'materials') void get().refreshOrganized()
+  },
   setConfigSubTab: t => set({ configSubTab: t }),
 
   selectSession: async id => {
@@ -350,6 +389,8 @@ export const useEchoStore = create<EchoState & {
   startNewChat: async () => {
     const cur = get().session
     if (cur && !cur.isMain && cur.turns.length === 0) {
+      withSessionMaterialIds(get, set, cur.id, [])
+      if (cur.materialIds?.length) persistSessionMaterials(get, set, cur.id, [])
       set({ tab: 'chat', mountedMaterialId: null, mountedMaterialTitle: '', composerDraft: null, streaming: Boolean(get().activeTurnBySession[cur.id]), error: null })
       return
     }
@@ -466,7 +507,8 @@ export const useEchoStore = create<EchoState & {
     if (cur && cur.id === id) {
       const nextMain = metas.find(m => m.isMain) ?? metas[0]
       const s = nextMain ? await ipc.echoGetSession(nextMain.id) : null
-      set({ session: s, sessionCache: s ? putCache(nextCache, s) : nextCache, activeTurnBySession: active, sessionsMeta: metas, streaming: s ? Boolean(active[s.id]) : false, mountedMaterialId: null, mountedMaterialTitle: '' })
+      const mid = s?.materialIds?.[0] ?? null
+      set({ session: s, sessionCache: s ? putCache(nextCache, s) : nextCache, activeTurnBySession: active, sessionsMeta: metas, streaming: s ? Boolean(active[s.id]) : false, mountedMaterialId: mid, mountedMaterialTitle: mid ? (get().materials.find(m => m.id === mid)?.title || '') : '' })
     } else {
       set({ sessionsMeta: metas, sessionCache: nextCache, activeTurnBySession: active, streaming: cur ? Boolean(active[cur.id]) : false })
     }
@@ -524,8 +566,13 @@ export const useEchoStore = create<EchoState & {
       const s = await ipc.echoCreateSession({ recordingId: materialId, materialId, title: m?.title || '录音追问' })
       full = await ipc.echoGetSession(s.id) ?? { ...s, materialIds: [materialId] }
     }
+    const materialIds = [materialId]
+    withSessionMaterialIds(get, set, full.id, materialIds)
+    if (!full.materialIds || JSON.stringify(full.materialIds) !== JSON.stringify(materialIds)) {
+      persistSessionMaterials(get, set, full.id, materialIds)
+    }
     set({
-      session: full, sessionCache: putCache(get().sessionCache, full), mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
+      session: { ...full, materialIds }, sessionCache: putCache(get().sessionCache, { ...full, materialIds }), mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
       streaming: Boolean(get().activeTurnBySession[full.id]),
     })
     if (!existingId) void ipc.echoListSessions().then(metas => set({ sessionsMeta: metas })).catch(() => {})
@@ -533,7 +580,36 @@ export const useEchoStore = create<EchoState & {
 
   mountMaterial: materialId => {
     const m = get().materials.find(x => x.id === materialId)
+    const cur = get().session
+    const materialIds = [materialId]
+    if (cur) withSessionMaterialIds(get, set, cur.id, materialIds)
     set({ mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
+    if (cur) persistSessionMaterials(get, set, cur.id, materialIds)
+  },
+
+  unmountMaterial: () => {
+    const cur = get().session
+    if (cur) withSessionMaterialIds(get, set, cur.id, [])
+    set({ mountedMaterialId: null, mountedMaterialTitle: '' })
+    if (cur) persistSessionMaterials(get, set, cur.id, [])
+  },
+
+  refreshOrganized: async () => {
+    try {
+      const [cards, todos] = await Promise.all([ipc.echoListCards(), ipc.echoListTodos()])
+      set({ cards: Array.isArray(cards) ? cards : [], todos: Array.isArray(todos) ? todos : [] })
+    } catch { /* 后台刷新失败不打断当前操作 */ }
+  },
+
+  toggleTodo: async (id, done) => {
+    const prev = get().todos
+    set({ todos: prev.map(t => t.id === id ? { ...t, done } : t) })
+    try {
+      const next = await ipc.echoToggleTodo(id, done)
+      set({ todos: next })
+    } catch (e) {
+      set({ todos: prev, error: (e as Error)?.message || '更新待办失败' })
+    }
   },
 
   organizeMaterial: async materialId => {

@@ -13,6 +13,7 @@ vi.mock('@/lib/ipc', () => ({
     echoCancelIngest: vi.fn(), echoRetryIngest: vi.fn(), echoGetTranscript: vi.fn(), echoListCards: vi.fn(),
     echoListTodos: vi.fn(), echoToggleTodo: vi.fn(), echoListSessions: vi.fn(), echoGetSession: vi.fn(),
     echoCreateSession: vi.fn(), echoRenameSession: vi.fn(), echoDeleteSession: vi.fn(), echoSendTurn: vi.fn(), echoAnswerClarify: vi.fn().mockResolvedValue({ ok: true }),
+    echoSetSessionMaterials: vi.fn(),
     echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
     echoSkillsList: vi.fn(), echoSkillsSave: vi.fn(), echoSkillsReset: vi.fn(), echoSkillsCreate: vi.fn(), echoSkillsToggle: vi.fn(),
     echoPromptGet: vi.fn(), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
@@ -108,6 +109,15 @@ function setupMocks(opts: { main?: EchoSession; materials?: RecordingMaterial[] 
   vi.mocked(ipc.echoPickAndIngestAudio).mockResolvedValue({ materialIds: [], canceled: true })
   vi.mocked(ipc.echoSendTurn).mockResolvedValue({ turnId: 'turn-new' })
   vi.mocked(ipc.echoGetTranscript).mockResolvedValue(null)
+  vi.mocked(ipc.echoListCards).mockResolvedValue([])
+  vi.mocked(ipc.echoListTodos).mockResolvedValue([])
+  vi.mocked(ipc.echoSetSessionMaterials).mockImplementation(async ({ sessionId, materialIds }) => {
+    const cur = sessions[sessionId]
+    if (!cur) return null
+    const next = { ...cur, materialIds }
+    sessions[sessionId] = next
+    return next
+  })
 }
 
 async function renderEcho(expectedId = 'echo-main') {
@@ -122,7 +132,7 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'academic', currentPage: 'echo' } as never)
     useEchoStore.setState({
-      initialized: false, tab: 'chat', session: null, sessionsMeta: [], materials: [],
+      initialized: false, tab: 'chat', session: null, sessionsMeta: [], materials: [], cards: [], todos: [],
       settings: null, modelLabel: '', streaming: false, mountedMaterialId: null,
       mountedMaterialTitle: '', composerDraft: null, draftsBySession: {}, error: null, promptBundle: null, configSubTab: 'context',
     } as never)
@@ -391,5 +401,56 @@ describe('记事板 A：点亮灯火按钮交互与跳转', () => {
     expect(screen.getByTestId('echo-mounted-line')).toHaveTextContent('示例会议')
     expect(ipc.echoCreateSession).not.toHaveBeenCalled()
     expect(useEchoStore.getState().tab).toBe('chat')
+  })
+
+  it('取消挂载真正从会话 materialIds 移除：切走再切回不复活、不再传给后端', async () => {
+    setupMocks({ materials: [matA, matB] })
+    await renderEcho()
+    await useEchoStore.getState().selectSession('sess-a')
+    await waitFor(() => expect(screen.getByTestId('echo-mounted-line')).toHaveTextContent('晚间访谈'))
+
+    fireEvent.click(screen.getByTestId('echo-unmount-material'))
+    expect(screen.queryByTestId('echo-mounted-line')).toBeNull()
+    await waitFor(() => expect(ipc.echoSetSessionMaterials).toHaveBeenCalledWith({ sessionId: 'sess-a', materialIds: [] }))
+    expect(sessions['sess-a'].materialIds).toEqual([])
+
+    await useEchoStore.getState().selectSession('echo-main')
+    await useEchoStore.getState().selectSession('sess-a')
+    expect(useEchoStore.getState().mountedMaterialId).toBeNull()
+    expect(screen.queryByTestId('echo-mounted-line')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('echo-composer-input'), { target: { value: '现在不挂任何素材' } })
+    fireEvent.click(screen.getByTestId('echo-send-btn'))
+    await waitFor(() => expect(ipc.echoSendTurn).toHaveBeenCalled())
+    const sentArg = vi.mocked(ipc.echoSendTurn).mock.calls.at(-1)![0]
+    expect(sentArg.materialIds).toEqual([])
+  })
+
+  it('连续挂载不同素材以最新挂载为准（替换而非累加），发送时同步精确 materialIds', async () => {
+    setupMocks({ materials: [matA, matB] })
+    await renderEcho()
+    useEchoStore.getState().mountMaterial('m-a')
+    await waitFor(() => expect(sessions['echo-main'].materialIds).toEqual(['m-a']))
+    useEchoStore.getState().mountMaterial('m-b')
+    expect(useEchoStore.getState().mountedMaterialId).toBe('m-b')
+    expect(useEchoStore.getState().session?.materialIds).toEqual(['m-b'])
+
+    await useEchoStore.getState().sendMessage('只针对 B 提问')
+    expect(vi.mocked(ipc.echoSendTurn).mock.calls.at(-1)![0]).toMatchObject({ sessionId: 'echo-main', materialIds: ['m-b'] })
+  })
+
+  it('空新会话里挂载素材后点「新建对话」，复用空会话也会同步清掉挂载', async () => {
+    setupMocks({ materials: [matA] })
+    await renderEcho()
+    await useEchoStore.getState().startNewChat()
+    const newId = useEchoStore.getState().session!.id
+    useEchoStore.getState().mountMaterial('m-a')
+    await waitFor(() => expect(sessions[newId].materialIds).toEqual(['m-a']))
+
+    await useEchoStore.getState().startNewChat()
+    expect(useEchoStore.getState().session?.id).toBe(newId)
+    expect(useEchoStore.getState().mountedMaterialId).toBeNull()
+    expect(useEchoStore.getState().session?.materialIds).toEqual([])
+    await waitFor(() => expect(sessions[newId].materialIds).toEqual([]))
   })
 })

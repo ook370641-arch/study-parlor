@@ -31,38 +31,37 @@ const RAW_TOOLS: RawTool[] = [
     },
   },
   {
+    name: 'get_audio_insights', label: '读取声学洞察报告', risk: 'read',
+    description: '读取指定录音素材已生成的「声学洞察报告」（语气、情绪变化、犹豫停顿、笑声掌声、说话人声线特征与背景环境音），纯本地读取、毫秒级返回且无额外模型费用。当用户询问录音中的语气、情绪、现场氛围、说话状态或潜台词时先调用此工具；若报告尚未生成，不要编造，改用 listen_audio_segment 切听目标时间段。',
+    parameters: {
+      type: 'object',
+      required: ['material_id'],
+      properties: {
+        material_id: { type: 'string', description: '素材 recording_id' },
+      },
+    },
+  },
+  {
+    name: 'listen_audio_segment', label: '复听原声片段', risk: 'read',
+    description: '直接聆听录音素材在指定秒数区间内的原始音频，由语音理解模型回答关于语气、情绪、犹豫、停顿、笑声或环境声的具体问题。用于验证逐字稿无法体现的细节（如「他这段是不是在讽刺」「12分半那段为什么突然沉默」）。单次最多处理 600 秒，为保证响应速度建议每次切 30–180 秒的重点片段。',
+    parameters: {
+      type: 'object',
+      required: ['material_id', 'start_sec', 'end_sec'],
+      properties: {
+        material_id: { type: 'string', description: '素材 recording_id' },
+        start_sec: { type: 'number', description: '开始秒数，≥0' },
+        end_sec: { type: 'number', description: '结束秒数，需大于 start_sec；单次最多 600 秒' },
+        question: { type: 'string', description: '希望语音模型重点听出什么的问题；留空则做通用声学分析' },
+      },
+    },
+  },
+  {
     name: 'search_echo', label: '搜录音与事件', risk: 'read',
     description: '搜索点亮灯火已入库的录音材料标题/概览与已生成的事件卡（只搜点亮灯火自己的目录）。开放式回忆先搜这个或学习库检索。',
     parameters: {
       type: 'object',
       properties: { query: { type: 'string' }, from_date: { type: 'string' }, to_date: { type: 'string' }, limit: { type: 'number' } },
       required: ['query'],
-    },
-  },
-  {
-    name: 'get_audio_insights', label: '读取听感报告', risk: 'read',
-    description: '读取指定录音素材的「听感报告」（声学洞察：语气、情绪变化、犹豫停顿、笑声掌声、说话人声线特征与背景环境音）。当用户询问录音中的语气、情绪、现场氛围、说话状态，或需要理解对话潜台词时，先调用此工具；若尚未生成，再考虑用 listen_audio_segment 切片段直接听原声，或传 generate=true 现场生成。',
-    parameters: {
-      type: 'object',
-      required: ['material_id'],
-      properties: {
-        material_id: { type: 'string', description: '素材 recording_id（素材ID）' },
-        generate: { type: 'boolean', description: '可选：若听感报告尚未生成，是否现场调用模型生成并落盘后返回（默认 false，优先建议用 listen_audio_segment 更快）' },
-      },
-    },
-  },
-  {
-    name: 'listen_audio_segment', label: '复听原声片段', risk: 'read',
-    description: '直接聆听录音素材在指定秒数区间内的原始音频，回答关于语气、情绪、犹豫、停顿、笑声或环境声的具体问题。用于验证逐字稿无法体现的细节（如「他这段是不是在讽刺」「12分半那段为什么突然沉默」）。每次最多处理 10 分钟，建议每次切 1~5 分钟。',
-    parameters: {
-      type: 'object',
-      required: ['material_id', 'start_sec', 'end_sec'],
-      properties: {
-        material_id: { type: 'string', description: '素材 recording_id（素材ID）' },
-        start_sec: { type: 'number', description: '开始秒数，≥0' },
-        end_sec: { type: 'number', description: '结束秒数，需大于 start_sec；单次最多 600 秒' },
-        question: { type: 'string', description: '希望语音大模型重点听出什么的问题；留空则做通用声学分析' },
-      },
     },
   },
   {

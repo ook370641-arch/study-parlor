@@ -46,6 +46,8 @@ function parseSummaryJson(raw: string): { title: string; summary: string; tags: 
   }
 }
 
+const isE2E = () => process.env.NODE_ENV === 'test' && Boolean(process.env.E2E_CONFIG_DIR)
+
 export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWindow | null): void {
   const send = (channel: string, payload: unknown) => {
     const win = getMainWindow()
@@ -149,13 +151,25 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const buildMaterialExtra = (lib: string, session: EchoSession | undefined): string | undefined => {
     const ids = session?.materialIds ?? (session?.recordingId ? [session.recordingId] : [])
     if (!ids.length) return undefined
-    const lines = ['# 当前会话挂载的录音素材', '用户可能围绕以下素材提问；回答具体原话与细节前请调用 get_transcript（recording_id 用下面给出的 ID）查询原文，不要只凭概览编造：']
+    const lines = [
+      '# 当前会话挂载的录音素材',
+      '用户可能围绕以下素材提问：回答具体原话与事实细节前请调用 get_transcript（recording_id 用下面给出的 ID）查询原文，不要只凭概览编造；涉及语气、情绪、停顿、现场氛围等非文字信息时，若声学报告已生成可调用 get_audio_insights 读取，或用 listen_audio_segment 切听目标秒数区间。',
+    ]
     for (const id of ids.slice(0, 4)) {
       const m = getEngine().listMaterials().find(x => x.id === id)
-      if (m) lines.push(`- 素材ID（recording_id）：${m.id}｜标题：${m.title}｜时长：${m.durationSec}秒｜概览：${m.summary || '（暂无概览）'}`)
+      if (!m) continue
+      const ready = m.status === 'ready'
+      const statusText = ready ? '转写已就绪' : `转写处理中（${m.progressText || m.status}），暂不要反复调用 get_transcript`
+      const insText = m.audioInsightsStatus === 'ready'
+        ? '声学报告已生成，可用 get_audio_insights 读取'
+        : m.audioInsightsStatus === 'pending'
+          ? '声学报告正在后台生成中'
+          : m.audioInsightsStatus === 'failed'
+            ? `声学报告生成失败${m.audioInsightsError ? `（${m.audioInsightsError}）` : ''}，可改用 listen_audio_segment`
+            : '声学报告未生成，如需听感细节可用 listen_audio_segment 切片段复听'
+      lines.push(`- 素材ID（recording_id）：${m.id}｜标题：${m.title}｜时长：${m.durationSec}秒｜状态：${statusText}｜${insText}｜概览：${m.summary || '（暂无概览）'}`)
     }
-    lines.push('本素材若已生成声学洞察（听感）报告，可调用 get_audio_insights 获取语气情绪等非文字信息；需要直接听原声时用 listen_audio_segment 切指定秒数片段。')
-    return lines.join('\n')
+    return lines.length > 2 ? lines.join('\n') : undefined
   }
 
   const credsForLibrary = (lib: string, settings: EchoSettings) => {
@@ -166,16 +180,35 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: () => ensureEchoWorkspace(cfg.libraryPath),
     echoOpenFolder: async () => {
-      ensureEchoWorkspace(cfg.libraryPath)
+      const info = ensureEchoWorkspace(cfg.libraryPath)
+      if (isE2E()) {
+        fs.writeFileSync(path.join(cfg.libraryPath, '.e2e-open-folder-called'), info.rootPath, 'utf8')
+        return
+      }
       await shell.openPath(getEchoDir(cfg.libraryPath))
     },
     echoListMaterials: () => getEngine().listMaterials(),
     echoPickAndIngestAudio: async () => {
-      const win = getMainWindow()
-      const opts = { title: '选择完整录音文件', properties: ['openFile', 'multiSelections'] as ('openFile' | 'multiSelections')[], filters: [{ name: '音频文件', extensions: ['mp3', 'm4a', 'wav', 'webm', 'ogg', 'mp4', 'aac', 'flac'] }] }
-      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-      if (res.canceled || !res.filePaths.length) return { materialIds: [], canceled: true }
-      const list = getEngine().enqueuePaths(res.filePaths, 'pick')
+      if (isE2E() && process.env.E2E_OPEN_DIALOG_CANCEL === '1') return { materialIds: [], canceled: true }
+      let filePaths: string[] | undefined
+      if (isE2E() && process.env.E2E_OPEN_DIALOG_PATHS) {
+        const raw = process.env.E2E_OPEN_DIALOG_PATHS.trim()
+        try {
+          const parsed = JSON.parse(raw) as unknown
+          if (Array.isArray(parsed)) filePaths = parsed.map(String).map(s => s.trim()).filter(Boolean)
+        } catch {
+          filePaths = raw.split(process.platform === 'win32' ? ';' : ':').map(s => s.trim()).filter(Boolean)
+        }
+        if (!filePaths?.length) return { materialIds: [], canceled: true }
+      }
+      if (!filePaths) {
+        const win = getMainWindow()
+        const opts = { title: '选择完整录音文件', properties: ['openFile', 'multiSelections'] as ('openFile' | 'multiSelections')[], filters: [{ name: '音频文件', extensions: ['mp3', 'm4a', 'wav', 'webm', 'ogg', 'mp4', 'aac', 'flac'] }] }
+        const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+        if (res.canceled || !res.filePaths.length) return { materialIds: [], canceled: true }
+        filePaths = res.filePaths
+      }
+      const list = getEngine().enqueuePaths(filePaths, 'pick')
       return { materialIds: list.map(m => m.id) }
     },
     echoIngestPaths: (paths: string[]) => {
@@ -212,18 +245,31 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoListSessions: () => { ensureMainSession(cfg.libraryPath); return listSessionMetas(cfg.libraryPath) },
     echoGetSession: (id: string) => recoverStaleSession(id),
     echoCreateSession: (a?: { title?: string; recordingId?: string; materialId?: string }) => createSession(cfg.libraryPath, a ?? {}),
+    echoSetSessionMaterials: (a: { sessionId?: string; materialIds?: unknown } | undefined) => {
+      const lib = cfg.libraryPath
+      if (!a?.sessionId || !Array.isArray(a.materialIds)) return null
+      const cur = getSession(lib, String(a.sessionId))
+      if (!cur) return null
+      const ids = Array.from(new Set(a.materialIds.map(x => String(x ?? '').trim()).filter(Boolean))).slice(0, 4)
+      return saveSession(lib, { ...cur, materialIds: ids })
+    },
     echoRenameSession: (id: string, title: string) => { renameSession(cfg.libraryPath, id, title) },
     echoDeleteSession: (id: string) => {
       deletedIds.add(id)
       activeTurns.get(id)?.abort()
       deleteSession(cfg.libraryPath, id)
     },
-    echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; turnId?: string }) => {
+    echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; materialIds?: string[]; turnId?: string }) => {
       const lib = cfg.libraryPath
       if (!a.text?.trim()) throw new Error('消息内容不能为空')
       let session = getSession(lib, a.sessionId) ?? ensureMainSession(lib)
       if (activeTurns.get(session.id)) throw new Error('当前会话正在生成中，请稍候或先停止本轮')
-      if (a.materialId) {
+      if (Array.isArray(a.materialIds)) {
+        const mids = Array.from(new Set(a.materialIds.map(x => String(x ?? '').trim()).filter(Boolean))).slice(0, 4)
+        if (JSON.stringify(mids) !== JSON.stringify(session.materialIds ?? [])) {
+          session = saveSession(lib, { ...session, materialIds: mids })
+        }
+      } else if (a.materialId) {
         const mids = Array.from(new Set([...(session.materialIds ?? []), a.materialId]))
         session = saveSession(lib, { ...session, materialIds: mids, ...(session.recordingId ? {} : { recordingId: a.materialId }) })
       }

@@ -19,6 +19,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - 产品/界面基准：`docs/点亮灯火计划/初期版本PRD与设计稿.md`；真实参考原图在 `docs/点亮灯火计划/ref-screenshots/`，第一期实机验收截图在 `verification-screenshots/`。
 - 代码入口：封面「点亮灯火」→ `src/pages/Echo.tsx`（3 标签 `对话/素材/配置`），状态 `src/store/echo.ts`；主进程核心在 `electron/lib/echo/` 与 `electron/ipc/echo.ts`。
 - 核心红线：学习库内只写 `<学习库>/点亮灯火/`（绝不回写 `notes/` 等原目录；ASR Key 加密存 `~/.studyparlor/asr-key.enc`）；原生 `tool_calls`+`role:'tool'` loop（主进程值常量相对路径引入，禁裸 `@shared/echo` 值导入）；澄清工具 `ask_user_question` 走 `clarify.ts` 挂起恢复；摘要复用 `.catalog.json` 与 `load_skill` 渐进披露。
+- macOS 跑 Echo E2E：统一用 `node scripts/e2e-echo-run.cjs`（已内置 `--use-mock-keychain` 防系统钥匙串弹窗、`caffeinate -dims` 防 Idle Sleep、`--workers=1` 串行 0 retry、`PLAYWRIGHT_HTML_OPEN=never` 防报告服务器驻留、预置模型全指本地 mock），本机无系统 `ffmpeg` 时用 `FFMPEG_PATH` 指向独立安装的 `ffmpeg-static`，勿在 `/tmp` 存二进制。
 
 ## Codex 默认开发隔离流程
 

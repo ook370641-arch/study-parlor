@@ -10,6 +10,7 @@ import {
   makeTempHome, allMaterials,
 } from '../helpers/echo-common'
 import { killProcessTree } from '../helpers/process-cleanup'
+import { buildE2EElectronEnv, E2E_SAFE_CHROMIUM_ARGS, E2E_SPAWN_DETACHED } from '../helpers/electron-launch'
 
 const tempHome = makeTempHome()
 test.use({ extraEnv: tempHome.env })
@@ -74,7 +75,7 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
     }
   })
 
-  test('百炼单一方案：高级说明默认收起、Key 加密落盘不回显明文且不动真实用户 Key', async ({ window, testLibraryPath }) => {
+  test('百炼单一方案：高级说明默认收起、Key 加密落盘不回显明文且不动真实用户 Key', async ({ window, testLibraryPath, testConfigDir }) => {
     const realKeyFile = path.join(os.homedir(), '.studyparlor', 'asr-key.enc')
     const realHashBefore = sha256File(realKeyFile)
     const secretKey = 'e2e-secret-key-999888'
@@ -105,7 +106,7 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       await expect(window.getByTestId('echo-asr-key-input')).toHaveAttribute('type', 'text')
       await expect(window.getByTestId('echo-asr-key-input')).toHaveValue('')
 
-      const tempEncFile = path.join(tempHome.homeDir, '.studyparlor', 'asr-key.enc')
+      const tempEncFile = path.join(testConfigDir, 'e2e-home', '.studyparlor', 'asr-key.enc')
       expect(fs.existsSync(tempEncFile)).toBe(true)
       expect(fs.readFileSync(tempEncFile).toString('utf8')).not.toContain(secretKey)
       const settingsRaw = fs.readFileSync(path.join(testLibraryPath, '点亮灯火', 'settings.json'), 'utf8')
@@ -253,18 +254,17 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
 
       // 杀掉第一个测试 Electron（只按 fixture 记录的 PID 树杀）
       await killProcessTree(electronProcess.process.pid)
+      // 必须等第一个 Electron 彻底退出后再启动第二个，保证同一时刻最多只有 1 套 Electron 实例。
+      const exitDeadline = Date.now() + 20000
+      while (electronProcess.process.exitCode === null && Date.now() < exitDeadline) {
+        await new Promise(r => setTimeout(r, 200))
+      }
+      if (electronProcess.process.exitCode === null) throw new Error('第一个测试 Electron 未能在 20 秒内退出，拒绝启动第二个实例')
 
-      proc2 = spawn(electronBin, ['--remote-debugging-port=0', '--no-sandbox', '--disable-gpu', appEntry], {
+      proc2 = spawn(electronBin, [...E2E_SAFE_CHROMIUM_ARGS, appEntry], {
         cwd: process.cwd(),
-        env: {
-          ...process.env,
-          NODE_ENV: 'test',
-          E2E_CONFIG_DIR: testConfigDir,
-          E2E_STUDY_LIBRARY_PATH: testLibraryPath,
-          E2E_SKIP_PROBE: '1',
-          E2E_SILENT: '1',
-          ...tempHome.env,
-        },
+        env: buildE2EElectronEnv({ testConfigDir, testLibraryPath, extraEnv: tempHome.env }).env,
+        detached: E2E_SPAWN_DETACHED,
       })
       const wsUrl = await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('重启 Electron CDP 超时')), 60000)

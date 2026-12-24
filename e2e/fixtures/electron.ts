@@ -10,6 +10,7 @@ import {
   cleanupTestConfigDir,
 } from '../helpers/test-library'
 import { killProcessTree, killProjectProcessesByPattern } from '../helpers/process-cleanup'
+import { buildE2EElectronEnv, E2E_SAFE_CHROMIUM_ARGS, E2E_SPAWN_DETACHED } from '../helpers/electron-launch'
 
 type E2EFixtures = {
   electronProcess: { process: ChildProcess; cdpUrl: string }
@@ -110,38 +111,17 @@ export const test = base.extend<E2EFixtures>({
   },
 
   electronProcess: async ({ testLibraryPath, testConfigDir, extraEnv }, use, testInfo) => {
-    const env = { ...process.env }
-    delete env.ELECTRON_RUN_AS_NODE
-
-    // Ensure TAVILY_API_KEY is loaded from project .env so E2E real-API
-    // tests use the same key regardless of process.env inheritance quirks.
-    const tavilyKey = (() => {
-      const envPath = path.join(process.cwd(), '.env')
-      try {
-        const content = fs.readFileSync(envPath, 'utf8')
-        const match = content.match(/^TAVILY_API_KEY=(.+?)\s*$/m)
-        return match ? match[1].trim() : ''
-      } catch {
-        return ''
-      }
-    })()
+    const { env, isolatedHome } = buildE2EElectronEnv({ testConfigDir, testLibraryPath, extraEnv })
+    const appEntry = extraEnv.E2E_APP_ENTRY || process.env.E2E_APP_ENTRY || '.'
 
     const proc = spawn(
       require('electron') as string,
       // An isolated build can coexist with an active dev app without replacing out/.
-      ['--remote-debugging-port=0', '--no-sandbox', '--disable-gpu', extraEnv.E2E_APP_ENTRY || process.env.E2E_APP_ENTRY || '.'],
+      [...E2E_SAFE_CHROMIUM_ARGS, appEntry],
       {
         cwd: process.cwd(),
-        env: {
-          ...env,
-          NODE_ENV: 'test',
-          E2E_CONFIG_DIR: testConfigDir,
-          E2E_STUDY_LIBRARY_PATH: testLibraryPath,
-          E2E_SKIP_PROBE: '1',
-          E2E_SILENT: '1',
-          TAVILY_API_KEY: tavilyKey || process.env.TAVILY_API_KEY || '',
-          ...extraEnv,
-        },
+        env,
+        detached: E2E_SPAWN_DETACHED,
       }
     )
 
@@ -151,38 +131,35 @@ export const test = base.extend<E2EFixtures>({
       await waitForCdpPort(cdpUrl, 10000)
     } catch (err) {
       await killProcessTree(proc.pid)
+      try { fs.rmSync(isolatedHome, { recursive: true, force: true }) } catch { /* ignore */ }
       throw err
     }
 
-    await use({ process: proc, cdpUrl })
-
-    if (process.platform === 'win32') await killProcessTree(proc.pid)
-    else proc.kill('SIGTERM')
-    // 增加等待时间，确保 Windows 子进程（特别是 GPU 进程）释放文件句柄
-    await waitForProcessExit(proc, 15000)
-
-    // 强行终止命令行仍包含该测试配置目录的残留进程，避免 Windows
-    // 文件锁导致 cleanupTestConfigDir 出现 EPERM。
-    const { killed, failed } = await killProjectProcessesByPattern(process.cwd(), testConfigDir)
-    if (killed.length) {
-      console.log('[e2e] killed residual processes for config dir:', killed.join(', '))
-    }
-    if (failed.length) {
-      console.warn('[e2e] failed to kill residual processes for config dir:', failed.map(f => f.pid).join(', '))
-    }
-    if (killed.length || failed.length) {
-      // 给 WMIC/句柄释放留一点缓冲
-      await new Promise(r => setTimeout(r, 1000))
-    }
-
-    const testFailed = testInfo.status === 'failed' || testInfo.status === 'timedOut'
-    if (testFailed) {
-      console.log(`[e2e] test failed, keeping test library for inspection: ${testLibraryPath}`)
-    }
     try {
-      await cleanupTestLibrary(testLibraryPath, testFailed)
-    } catch (err) {
-      console.warn('[e2e] failed to clean up test library:', testLibraryPath, err)
+      await use({ process: proc, cdpUrl })
+    } finally {
+      await killProcessTree(proc.pid)
+      await waitForProcessExit(proc, 15000)
+
+      // 强行终止命令行仍包含该测试配置目录的残留进程，避免文件锁或孤儿 helper 进程残留。
+      const { killed, failed } = await killProjectProcessesByPattern(process.cwd(), testConfigDir)
+      if (killed.length) {
+        console.log('[e2e] killed residual processes for config dir:', killed.join(', '))
+      }
+      if (failed.length) {
+        console.warn('[e2e] failed to kill residual processes for config dir:', failed.map(f => f.pid).join(', '))
+      }
+      try { fs.rmSync(isolatedHome, { recursive: true, force: true }) } catch { /* ignore */ }
+
+      const testFailed = testInfo.status === 'failed' || testInfo.status === 'timedOut'
+      if (testFailed) {
+        console.log(`[e2e] test failed, keeping test library for inspection: ${testLibraryPath}`)
+      }
+      try {
+        await cleanupTestLibrary(testLibraryPath, testFailed)
+      } catch (err) {
+        console.warn('[e2e] failed to clean up test library:', testLibraryPath, err)
+      }
     }
   },
 
@@ -219,7 +196,11 @@ export const test = base.extend<E2EFixtures>({
         })
       }
     } finally {
-      await browser.close()
+      // 5 秒内未完成优雅关闭也继续走主进程进程组回收，避免 CDP close 卡死拖垮 teardown。
+      await Promise.race([
+        browser.close().catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 5000)),
+      ])
     }
   },
 })

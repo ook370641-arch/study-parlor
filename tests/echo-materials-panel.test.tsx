@@ -13,6 +13,7 @@ vi.mock('@/lib/ipc', () => ({
     echoCancelIngest: vi.fn(), echoRetryIngest: vi.fn(), echoGetTranscript: vi.fn(), echoListCards: vi.fn(),
     echoListTodos: vi.fn(), echoToggleTodo: vi.fn(), echoListSessions: vi.fn(), echoGetSession: vi.fn(),
     echoCreateSession: vi.fn(), echoRenameSession: vi.fn(), echoDeleteSession: vi.fn(), echoSendTurn: vi.fn(),
+    echoSetSessionMaterials: vi.fn(),
     echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
     echoSkillsList: vi.fn(), echoSkillsSave: vi.fn(), echoSkillsReset: vi.fn(), echoSkillsCreate: vi.fn(), echoSkillsToggle: vi.fn(),
     echoPromptGet: vi.fn(), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
@@ -45,8 +46,17 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
     vi.mocked(ipc.echoGetTranscript).mockResolvedValue({ recordingId: 'm-1', title: '周四体验会', sourceType: 'audio', provider: 'asr', model: 'm', durationSec: 600, createdAt: 'x', segments: [{ index: 1, startSec: 60, endSec: 90, text: '定了周日下午。' }] })
     vi.mocked(ipc.echoCreateSession).mockResolvedValue({ id: 'sess-m1', title: '周四体验会', recordingId: 'm-1', createdAt: 'x', updatedAt: 'x', history: [], turns: [] })
     vi.mocked(ipc.echoGetSession).mockImplementation(async (id) => id === 'sess-m1' ? { id: 'sess-m1', title: '周四体验会', recordingId: 'm-1', materialIds: ['m-1'], createdAt: 'x', updatedAt: 'x', history: [], turns: [] } : null)
+    vi.mocked(ipc.echoListCards).mockResolvedValue([{
+      id: 'card-1', recordingId: 'm-1', title: '体验会排期卡', summary: '定了周日下午开体验会，预算五万。', category: 'event', createdAt: '2026-12-22T12:00:00Z',
+      topics: [{ title: '排期与预算', conclusions: ['周日下午两点开始'], pending: ['场地投影待确认'] }],
+      quoteRefs: [{ startSec: 65, quote: '那就定周日下午，预算五万。' }],
+    }])
+    vi.mocked(ipc.echoListTodos).mockResolvedValue([
+      { id: 'todo-1', text: '确认场地投影', done: false, source_recording_id: 'm-1', created_at: '2026-12-22T12:00:00Z' },
+    ])
+    vi.mocked(ipc.echoToggleTodo).mockImplementation(async (id, done) => [{ id, text: '确认场地投影', done, source_recording_id: 'm-1', created_at: '2026-12-22T12:00:00Z' }])
   })
-  afterEach(() => { cleanup(); useEchoStore.setState({ session: null, tab: 'chat', mountedMaterialId: null }) })
+  afterEach(() => { cleanup(); useEchoStore.setState({ session: null, tab: 'chat', mountedMaterialId: null, cards: [], todos: [] }) })
 
   it('展示投放区、转写中进度与就绪列表；加载就绪素材不自动触发任何 Agent 请求', async () => {
     render(<Echo />)
@@ -73,5 +83,26 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
     vi.mocked(ipc.echoSendTurn).mockResolvedValue({ turnId: 't-9' })
     fireEvent.click(screen.getByTestId('echo-material-organize-m-1'))
     await waitFor(() => expect(ipc.echoSendTurn).toHaveBeenCalledTimes(1))
+  })
+
+  it('整理产出区展示录音待办与卡片，勾选待办持久化、展开卡片看结论与原话', async () => {
+    render(<Echo />)
+    fireEvent.click(screen.getByTestId('echo-tab-materials'))
+    await waitFor(() => expect(screen.getByTestId('echo-todo-row-todo-1')).toBeVisible())
+    expect(screen.getByTestId('echo-todo-row-todo-1')).toHaveTextContent('来源：周四体验会')
+
+    const checkbox = screen.getByTestId('echo-todo-toggle-todo-1') as HTMLInputElement
+    expect(checkbox.checked).toBe(false)
+    fireEvent.click(checkbox)
+    expect(ipc.echoToggleTodo).toHaveBeenCalledWith('todo-1', true)
+    await waitFor(() => expect((screen.getByTestId('echo-todo-toggle-todo-1') as HTMLInputElement).checked).toBe(true))
+
+    expect(screen.getByTestId('echo-card-row-card-1')).toHaveTextContent('体验会排期卡')
+    fireEvent.click(screen.getByTestId('echo-card-open-card-1'))
+    const detail = screen.getByTestId('echo-card-detail-card-1')
+    expect(detail).toHaveTextContent('周日下午两点开始')
+    expect(detail).toHaveTextContent('场地投影待确认')
+    expect(detail).toHaveTextContent('那就定周日下午，预算五万。')
+    expect(detail).toHaveTextContent('01:05')
   })
 })
