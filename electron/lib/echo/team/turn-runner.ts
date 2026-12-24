@@ -232,7 +232,23 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
           break
         }
         if (item.type === 'reasoning') break
-        const existing = findToolItem(turn.blocks, String(item.id || ''))
+        const isToolItem = ['mcpToolCall', 'commandExecution', 'fileChange', 'webSearch', 'dynamicToolCall', 'collabAgentToolCall', 'subAgentActivity'].includes(String(item.type || ''))
+        let existing = findToolItem(turn.blocks, String(item.id || ''))
+        if (!existing && isToolItem) {
+          // 某些被拒工具调用只发 item/completed 不发 item/started：补建轨迹，绝不静默丢调用
+          const failedInit = item.status === 'failed' || item.status === 'declined' || item.status === 'errored' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
+          const created: ToolTraceItem = {
+            callId: String(item.id || crypto.randomUUID()),
+            name: String(item.type || 'tool'),
+            label: toolLabelFor(item),
+            risk: item.type === 'fileChange' ? 'write-own' : 'read',
+            phase: failedInit ? 'error' : 'done',
+            args: {},
+            startedAt: Date.now() - (item.durationMs || 0),
+          }
+          ensureToolGroup(turn.blocks).items.push(created)
+          existing = created
+        }
         if (existing) {
           const failed = item.status === 'failed' || item.status === 'declined' || item.status === 'errored' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
           existing.phase = failed ? 'error' : 'done'

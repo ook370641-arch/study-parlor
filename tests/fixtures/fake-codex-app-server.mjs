@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 
 const LOG = process.env.FAKE_CODEX_LOG || ''
+if (LOG) fs.appendFileSync(LOG, JSON.stringify({ kind: 'argv', argv: process.argv.slice(2) }) + '\n')
 let buf = ''
 let seq = 0
 const threadMeta = new Map()

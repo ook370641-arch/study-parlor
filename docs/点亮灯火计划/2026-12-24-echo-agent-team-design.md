@@ -478,7 +478,12 @@ export type EchoChatThread = {
 ### 验证证据与剩余验收项
 
 - **已通过**：Echo 域 31 个测试文件定向 vitest **118 通过 + 1 原有真 ASR 用例跳过，0 失败，0 未捕获错误**；`npx electron-vite build` 通过（确认 `out/main/echo-mcp-server.js` 独立产出）；`npm run docs:check` 通过。
-- **尚未执行（按规则待授权 / 待联调）**：
-  1. 真实本机 Codex 模型对话冒烟（消耗订阅额度且涉及当前用户环境，需用户明确许可后在其授权窗口或合并后验证）。
-  2. Electron E2E 运行（遵守 AGENTS 第 5 条未获明确许可前未启动第二个 Electron 实例）。注意保留的 3 个旧域 E2E（`echo-materials-engine`、`echo-config-skills`、`echo-settings-shell`）虽已替换主要输入框/主群聊选择器，但仍含少量旧 `+` 菜单项（上传/麦克风）或旧技能试用跳转断言，需在获授权实跑时继续校准。
-  3. 合回 `main`：须用户明确授权（合并会刷新主工作区正在运行的 dev 应用，需提醒用户先保存工作）。
+- **用户授权后的 E2E 与真实 Codex 冒烟（2026-12-24 下午已完成）**：
+  - **Echo E2E**：`node scripts/e2e-echo-run.cjs`（隔离 `.e2e-out`、随机 CDP 端口、`--use-mock-keychain`、`caffeinate`、workers=1、0 retry）**5 passed（约 29–31s）**，覆盖：① 主助理委派实心橙色 `@资料专家` 大胶囊与正文 `@` 高亮、新增 Agent 固定窗口、4 页签切换、搜索弹窗开关、配置 `Agent 团队` 子 Tab；② 审批卡「本次允许」→ Codex 收到 `accept`、「拒绝」→ `decline`；③ 用户 @ 只唤起指定成员、私聊隔离不污染主群聊；④ 真实 MCP 子进程写产物与记忆并在主助理产物/记忆页签与预览弹窗展示；⑤ 本机 Codex 磁盘 JSONL 搜索命中 → 预览 → 引用进输入框。退役了绑定已删自研 loop 的旧 loop E2E spec（`source-map.json` 与 `e2e-echo-run.cjs` 已同步）。
+  - **真实 Codex 冒烟**：`node scripts/smoke-echo-codex.mjs`（脚本已入库可复跑；临时学习库 + 临时独立 `CODEX_HOME` 同步认证，不污染个人会话）**通过**：Turn 1 直接问答 4.8s 返回 `"5"`；Turn 2 真实 `invoke_agent` 委派 10.6s 完成，成员资料专家返回 `"27"`，主助理回复 `"我请 @资料专家 直接口算这道题。@资料专家 算出的结果是：27"`；个人 `~/.codex/sessions` 文件数 **13→13 不变**。
+  - **真 Codex 才暴露并已修复的 4 个 bug**（均补了回归测试或集成断言）：
+    1. `app-server` 子命令重复（`prefixArgs` 与默认 `args` 各传一次导致 Codex 报 `unrecognized subcommand 'app-server'`）：三处调用改传 `args`，客户端加防重复兜底，fake 记录 `process.argv` 断言恰好一个 `app-server`。
+    2. MCP `default_tools_approval_mode: 'auto'` 触发 Codex Guardian 自动审查拒绝 `invoke_agent`：改为 `'approve'`（Echo 自有白名单 MCP 工具预授权，工具内部仍有 token 角色与目录边界硬校验）。
+    3. 用户在正文引述 `@名字` 时无边界匹配导致误判为直接点名跳过主助理：新增 `extractTextMentionIds` 要求词首/空白/标点边界 + 名字后缀边界，附单测。
+    4. 早期启动报错未在群聊显示 & 被拒工具只发 `item/completed` 导致轨迹漏显：失败兜底生成主助理错误气泡，被拒/无 start 的 completed 工具补建轨迹项。同时主群聊补齐「主助理产物 / 主助理记忆」页签（主助理三空间同样可查）。
+  - 回归后 Echo 域定向 vitest **119 通过 + 1 原有真 ASR 跳过、0 失败**，`npx electron-vite build`、`npm run docs:check` 全绿。

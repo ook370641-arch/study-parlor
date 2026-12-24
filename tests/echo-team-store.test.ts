@@ -68,3 +68,18 @@ describe('Agent Team 仓库与三空间红线', () => {
     expect(fs.existsSync(path.join(mat.rootDir, 'parlor-notes'))).toBe(false)
   })
 })
+
+
+describe('用户文本 @ 提及解析边界', () => {
+  it('支持行首、空格与中文标点后的 @名字，排除 email 与名字前紧挨汉字的情况', async () => {
+    const { extractTextMentionIds } = await import('@electron/lib/echo/team/mention-parser')
+    const agents = [{ id: 'a1', name: '资料专家' }, { id: 'a2', name: '资料' }]
+    expect(extractTextMentionIds('@资料专家 帮我看看', agents)).toEqual(['a1'])
+    expect(extractTextMentionIds('请 @资料专家 回答', agents)).toEqual(['a1'])
+    expect(extractTextMentionIds('你好，@资料专家！', agents)).toEqual(['a1'])
+    expect(extractTextMentionIds('mail@资料.com', agents)).toEqual([])
+    // 名字「资料」是「资料专家」前缀，不能误命中
+    const r = extractTextMentionIds('@资料专家', agents)
+    expect(r).toEqual(['a1'])
+  })
+})

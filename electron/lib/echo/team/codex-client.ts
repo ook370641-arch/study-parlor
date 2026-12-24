@@ -42,7 +42,10 @@ const MAX_LINE = 32 * 1024 * 1024
 
 export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppServerClient> {
   const command = opts.command
-  const args = [...(opts.prefixArgs || []), ...(opts.args || ['app-server', '--listen', 'stdio://'])]
+  const basePrefix = [...(opts.prefixArgs || [])]
+  const args = opts.args !== undefined
+    ? [...basePrefix, ...opts.args]
+    : (basePrefix.includes('app-server') ? basePrefix : [...basePrefix, 'app-server', '--listen', 'stdio://'])
   const child: ChildProcess = spawn(command, args, {
     cwd: opts.cwd,
     env: { ...process.env, ...(opts.env || {}) },

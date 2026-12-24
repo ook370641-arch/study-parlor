@@ -17,6 +17,7 @@ import {
   toThreadView, listAgentArtifacts, type TeamThreadRecord,
 } from './team-storage'
 import { materializeThreadSkills } from './skills-mounter'
+import { extractTextMentionIds } from './mention-parser'
 import { buildAgentDeveloperInstructions } from './team-instructions'
 import { ApprovalBroker, mapApprovalLabelToDecision } from './approval-broker'
 import { EchoMcpBridge, type McpSessionContext, type BridgeCallResult } from './mcp/mcp-bridge'
@@ -222,7 +223,7 @@ export class EchoTeamEngine {
       [`mcp_servers.${MCP_SERVER_KEY}.enabled`]: true,
       [`mcp_servers.${MCP_SERVER_KEY}.startup_timeout_sec`]: 15,
       [`mcp_servers.${MCP_SERVER_KEY}.tool_timeout_sec`]: 600,
-      [`mcp_servers.${MCP_SERVER_KEY}.default_tools_approval_mode`]: 'auto',
+      [`mcp_servers.${MCP_SERVER_KEY}.default_tools_approval_mode`]: 'approve',
       [`mcp_servers.${MCP_SERVER_KEY}.env`]: {
         ELECTRON_RUN_AS_NODE: '1',
         ECHO_MCP_BRIDGE_URL: this.bridge.getUrl(),
@@ -249,10 +250,10 @@ export class EchoTeamEngine {
       const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
-      const args = [...resolved.prefixArgs, 'app-server', '--listen', 'stdio://']
       const client = await spawnCodexAppServer({
         command: resolved.program,
-        prefixArgs: args,
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
         cwd,
         env: {
           CODEX_HOME: home.codexHome,
@@ -490,7 +491,7 @@ export class EchoTeamEngine {
 
     if (input.target === MAIN_ROOM_KEY) {
       const knownNames = agents.filter(a => a.name).sort((a, b) => b.name.length - a.name.length)
-      const textMentions = knownNames.filter(a => input.text.includes(`@${a.name}`)).map(a => a.id)
+      const textMentions = extractTextMentionIds(input.text, knownNames)
       const explicitIds = (input.mentionAgentIds || []).filter(id => agents.some(a => a.id === id))
       const mentions = unique([...explicitIds, ...textMentions])
       const mentionAll = input.text.includes('@所有人') || input.text.includes('@全体成员')
@@ -573,7 +574,18 @@ export class EchoTeamEngine {
           })
           if (next) item = next
         },
-        onDone: () => { thread.turns = thread.turns.slice(-200); saveTeamThread(lib, thread) },
+        onDone: (turn, finalText) => {
+          if (!item) {
+            item = appendRoomItem(lib, {
+              id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
+              authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
+              status: turn.status === 'done' ? 'done' : 'error',
+              text: finalText || '', ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}), childTurn: turn,
+            })
+            this.emitRoom(item, true)
+          }
+          thread.turns = thread.turns.slice(-200); saveTeamThread(lib, thread)
+        },
       },
     })
   }
@@ -816,7 +828,8 @@ export class EchoTeamEngine {
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
         command: resolved.program,
-        prefixArgs: [...resolved.prefixArgs, 'app-server', '--listen', 'stdio://'],
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
         env: { CODEX_HOME: home.codexHome, ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
       })
       try {
@@ -843,7 +856,8 @@ export class EchoTeamEngine {
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
       const client = await spawnCodexAppServer({
         command: resolved.program,
-        prefixArgs: [...resolved.prefixArgs, 'app-server', '--listen', 'stdio://'],
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
         env: { CODEX_HOME: home.codexHome },
       })
       try {

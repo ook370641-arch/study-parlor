@@ -137,6 +137,9 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
     expect(fs.readdirSync(path.join(process.env.ECHO_SOURCE_CODEX_HOME!, 'sessions'))).toEqual(['personal.jsonl'])
     expect(fs.existsSync(path.join(echoHome, 'auth.json'))).toBe(true)
     // 用户个人 MCP `personal_mcp` 在 Echo 会话 config 中被显式 disabled
+    const argvEntries = logLines.filter(l => l.kind === 'argv')
+    expect(argvEntries.length).toBeGreaterThan(0)
+    for (const a of argvEntries) expect(a.argv.filter(v => v === 'app-server')).toHaveLength(1)
     const tStart = logLines.find(l => l.kind === 'thread_start')
     expect(tStart.config['mcp_servers.personal_mcp.enabled']).toBe(false)
   }, 40_000)
