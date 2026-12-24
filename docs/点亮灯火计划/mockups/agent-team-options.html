@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>点亮灯火 · Agent Team 三方案对比与选择</title>
+<style>
+  :root {
+    --bg: #f5f1e8;
+    --paper: #fdfcf9;
+    --paper-2: #f7f4ee;
+    --ink: #262421;
+    --ink-2: #5f5a52;
+    --muted: #8d867b;
+    --line: rgba(38, 36, 33, 0.11);
+    --ember: #c25d3f;
+    --ember-soft: rgba(194, 93, 63, 0.11);
+    --ember-line: rgba(194, 93, 63, 0.38);
+    --green: #4d7f62;
+    --green-soft: rgba(77, 127, 98, 0.11);
+    --blue: #4f6d8f;
+    --blue-soft: rgba(79, 109, 143, 0.1);
+    --gold: #9b742b;
+    --gold-soft: rgba(155, 116, 43, 0.12);
+    --radius: 16px;
+    --shadow: 0 1px 2px rgba(38,36,33,0.04), 0 6px 22px rgba(38,36,33,0.05);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    font-size: 14px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 150px; }
+  .topbar {
+    position: sticky; top: 0; z-index: 30; background: rgba(245, 241, 232, 0.95);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); margin-bottom: 24px;
+  }
+  .topbar-inner { max-width: 1280px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ember); display: inline-block; }
+  .nav-links { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .nav-links a { color: var(--ink-2); text-decoration: none; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+  .nav-links a:hover { background: rgba(38,36,33,0.06); color: var(--ink); }
+  .pill-select { font-size: 12px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--ember-line); background: var(--ember-soft); color: var(--ember); font-weight: 600; }
+
+  .hero { margin-bottom: 22px; }
+  .hero h1 { font-size: 27px; line-height: 1.3; margin: 0 0 8px; font-weight: 650; letter-spacing: -0.01em; }
+  .hero p { margin: 0; color: var(--ink-2); max-width: 900px; font-size: 14px; }
+  .doc-path { margin-top: 10px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .doc-path code { background: var(--paper); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-2); font-size: 11.5px; }
+
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .section { margin-bottom: 28px; scroll-margin-top: 72px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .section-head h2 { font-size: 18px; margin: 0; font-weight: 650; }
+  .section-head .sub { font-size: 12.5px; color: var(--muted); }
+
+  .facts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .fact { padding: 15px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+  .fact h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .fact p { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.62; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+  .tag.ember { color: var(--ember); background: var(--ember-soft); border-color: rgba(194,93,63,0.22); }
+  .tag.green { color: var(--green); background: var(--green-soft); border-color: rgba(77,127,98,0.22); }
+  .tag.gold { color: var(--gold); background: var(--gold-soft); border-color: rgba(155,116,43,0.25); }
+
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .tab-btn {
+    text-align: left; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--paper); cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .tab-btn:hover { border-color: var(--ember-line); }
+  .tab-btn[aria-selected="true"] { background: #fff; border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember); }
+  .tab-btn .t-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .tab-btn .t-name { font-weight: 650; font-size: 14.5px; }
+  .tab-btn .t-desc { font-size: 12px; color: var(--ink-2); }
+
+  .detail-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .info-panel { padding: 18px 18px 16px; position: sticky; top: 66px; }
+  .info-panel h3 { font-size: 15.5px; line-height: 1.42; margin: 0; }
+  .info-panel .one-liner { color: var(--ink-2); margin: 0 0 12px; font-size: 13px; }
+  .info-panel h4 { font-size: 12.5px; text-transform: none; color: var(--muted); margin: 14px 0 6px; font-weight: 600; letter-spacing: .03em; }
+  .info-panel ul { margin: 0; padding-left: 17px; font-size: 12.8px; color: var(--ink-2); }
+  .info-panel li { margin-bottom: 4px; }
+  .metric-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--paper-2); color: var(--ink); border-radius: 10px;
+    padding: 7px 12px; font-size: 12.5px; cursor: pointer; font-weight: 500;
+  }
+  .btn:hover { border-color: rgba(38,36,33,0.25); background: #efeae1; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.primary:hover { background: #3b3833; }
+  .btn.ember { background: var(--ember); color: #fff; border-color: var(--ember); }
+  .btn.ember:hover { background: #ad4f33; }
+  .btn.small { padding: 4px 9px; font-size: 12px; border-radius: 8px; }
+  .btn.chosen { background: var(--green-soft); color: var(--green); border-color: rgba(77,127,98,0.4); }
+
+  /* Mock Echo window */
+  .mock-shell { overflow: hidden; background: var(--paper-2); }
+  .mock-bar { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: 12px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
+  .mock-bar strong { color: var(--ink); font-size: 12.5px; }
+  .mock-body { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: 560px; }
+  .mock-side { background: #efeae2; border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .side-brand { font-weight: 650; font-size: 12.5px; padding: 2px 8px 10px; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+  .side-nav { display: flex; gap: 4px; margin-bottom: 10px; padding: 0 4px; }
+  .side-nav span { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--paper); color: var(--ink-2); }
+  .side-group { font-size: 11px; color: var(--muted); padding: 8px 8px 4px; display: flex; justify-content: space-between; align-items: center; }
+  .side-add { border: none; background: transparent; color: var(--ember); cursor: pointer; font-size: 11px; padding: 0 4px; }
+  .side-item {
+    width: 100%; text-align: left; border: none; background: transparent; border-radius: 10px; padding: 8px 9px;
+    cursor: pointer; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12.5px;
+  }
+  .side-item:hover { background: rgba(255,255,255,0.55); }
+  .side-item.active { background: var(--paper); font-weight: 600; box-shadow: 0 1px 3px rgba(38,36,33,0.06); }
+  .avatar { width: 24px; height: 24px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; background: var(--paper); border: 1px solid var(--line); }
+  .side-item .meta { margin-left: auto; font-size: 10.5px; color: var(--muted); font-weight: 400; }
+  .side-foot { margin-top: auto; padding: 10px 8px 4px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  .mock-main { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
+  .chat-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chat-head .name { font-weight: 650; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+  .chat-sub { font-size: 11.5px; color: var(--muted); }
+  .chat-subtabs { display: flex; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .chat-subtabs button { border: none; background: transparent; padding: 8px 0 7px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; font-size: 12.5px; }
+  .chat-subtabs button.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ember); }
+
+  .stream { padding: 16px 18px 12px; flex: 1; display: flex; flex-direction: column; gap: 13px; max-height: 520px; overflow-y: auto; }
+  .msg { display: flex; gap: 10px; align-items: flex-start; }
+  .msg-body { min-width: 0; flex: 1; font-size: 13px; color: var(--ink); }
+  .msg-who { font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .user-bubble { background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: inline-block; max-width: 92%; }
+  .note { font-size: 11.5px; background: var(--blue-soft); color: var(--blue); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; line-height: 1.5; }
+  .call-box { border: 1px dashed rgba(194,93,63,0.35); background: rgba(194,93,63,0.035); border-radius: 12px; padding: 9px 12px; margin: 6px 0; font-size: 12.5px; }
+  .call-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; color: var(--ink); font-size: 12.5px; flex-wrap: wrap; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+  details.trace { margin-top: 7px; font-size: 12px; color: var(--ink-2); }
+  details.trace summary { cursor: pointer; color: var(--muted); font-size: 11.5px; list-style: none; }
+  details.trace summary::before { content: '▸ '; }
+  details.trace[open] summary::before { content: '▾ '; }
+  .trace-inner { background: var(--paper-2); border-radius: 8px; padding: 8px 10px; margin-top: 5px; font-size: 11.5px; line-height: 1.6; }
+  .artifact-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; padding: 4px 9px; border-radius: 8px; background: var(--paper); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); cursor: pointer; }
+  .artifact-chip:hover { border-color: var(--ember-line); color: var(--ember); }
+  .topic-card { border: 1px solid rgba(79,109,143,0.32); background: rgba(79,109,143,0.04); border-radius: 12px; padding: 11px 13px; cursor: pointer; }
+  .topic-card:hover { background: rgba(79,109,143,0.08); }
+  .topic-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .topic-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  .composer { border-top: 1px solid var(--line); padding: 10px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 8px; }
+  .demo-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  .input-fake { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; color: var(--muted); font-size: 12.5px; background: var(--paper); }
+
+  .list-rows { display: flex; flex-direction: column; gap: 9px; }
+  .list-row { border: 1px solid var(--line); background: var(--paper-2); border-radius: 11px; padding: 10px 12px; font-size: 12.5px; }
+  .list-row strong { font-size: 13px; }
+  .list-row .path { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .memo-box { background: var(--paper-2); border: 1px solid var(--line); border-radius: 11px; padding: 12px 14px; font-size: 12.5px; white-space: pre-wrap; line-height: 1.7; }
+
+  .table-scroll { overflow-x: auto; border-radius: var(--radius); }
+  table.cmp { width: 100%; border-collapse: collapse; background: var(--paper); min-width: 820px; font-size: 12.8px; }
+  table.cmp th, table.cmp td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  table.cmp th { background: var(--paper-2); font-size: 12.5px; position: sticky; top: 0; }
+  table.cmp td.dim { width: 138px; font-weight: 600; color: var(--ink-2); background: rgba(247,244,238,0.6); }
+  table.cmp td.col-sel { background: rgba(194,93,63,0.045); }
+
+  details.acc { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 9px; overflow: hidden; }
+  details.acc summary { cursor: pointer; padding: 12px 15px; font-weight: 600; font-size: 13px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  details.acc summary::-webkit-details-marker { display: none; }
+  details.acc summary::after { content: '+'; color: var(--muted); font-weight: 400; }
+  details.acc[open] summary::after { content: '−'; }
+  .acc-body { padding: 0 15px 14px; font-size: 12.8px; color: var(--ink-2); }
+  .acc-body code { background: var(--paper-2); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; color: var(--ink); }
+
+  .bottom-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(253,252,249,0.97); backdrop-filter: blur(10px); border-top: 1px solid rgba(38,36,33,0.16); box-shadow: 0 -4px 20px rgba(38,36,33,0.06); }
+  .bottom-inner { max-width: 1280px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .sel-left { display: flex; flex-direction: column; gap: 4px; min-width: 260px; flex: 1; max-width: 640px; }
+  .sel-status { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sel-opts { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--ink-2); align-items: center; }
+  .sel-opts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .sel-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .remark-input { border: 1px solid var(--line); background: var(--paper); border-radius: 9px; padding: 6px 10px; font-size: 12px; width: 220px; color: var(--ink); }
+  .toast { position: fixed; bottom: 108px; right: 24px; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; z-index: 60; max-width: 360px; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .toast-copy { display: none; }
+  @media (max-width: 960px) {
+    .detail-layout { grid-template-columns: 1fr; }
+    .info-panel { position: static; }
+    .mock-body { grid-template-columns: 172px minmax(0, 1fr); }
+    .tabs { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 18px 12px 180px; }
+    .mock-body { grid-template-columns: 1fr; }
+    .mock-side { border-right: none; border-bottom: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .side-brand, .side-nav, .side-group, .side-foot { display: none; }
+    .side-item { width: auto; padding: 5px 8px; }
+    .side-item .meta { display: none; }
+    .remark-input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-dot"></span>点亮灯火 · Agent Team 选型</div>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#settled">已定共识</a>
+      <a href="#schemes">三方案演示</a>
+      <a href="#compare">横向对比</a>
+      <a href="#faq">事实答疑</a>
+      <span id="navChosen" class="pill-select">尚未选定方案</span>
+    </nav>
+  </div>
+</div>
+
+<main class="wrap">
+  <header class="hero">
+    <h1>Agent Team：主助理掌管群聊，三个交互/调度方案选一个</h1>
+    <p>第一期运行 harness 按你的想法<strong>只做 Codex</strong>（简单、可控，接口预留以后可换）；工作区、技能、记忆、产物全部由点亮灯火管。三方案共用同一套底层，区别只在<strong>群聊里团队怎么协作与呈现</strong>。每个卡片都能点开模拟演示。</p>
+    <div class="doc-path">
+      <span>配套方案文档（434 行）：</span>
+      <code>docs/点亮灯火计划/2026-12-24-echo-agent-team-design.md</code>
+      <button class="btn small" id="copyDocPath">复制文档路径</button>
+    </div>
+  </header>
+
+  <section id="settled" class="section">
+    <div class="section-head"><h2>三方案共同的地基（你已拍板的点）</h2><span class="sub">三方案在这层完全一致，差别只在群聊呈现和调度形态</span></div>
+    <div class="facts-grid">
+      <div class="fact">
+        <h3>🔥 主助理掌管群聊 <span class="tag ember">Q2</span></h3>
+        <p>左栏固定顶部是<strong>主群聊</strong>，下面给每个新增 Agent <strong>固定一个专属窗口</strong>。无 @ 默认主助理答；有 @ 只让被 @ 的答；群内名字唯一防歧义。</p>
+      </div>
+      <div class="fact">
+        <h3>🛡 只有主助理能唤起 Agent <span class="tag green">防循环</span></h3>
+        <p>不靠解析文本「@」触发：给主助理单独挂 <span class="mono">invoke_agent</span> 委派工具，子 Agent 的工具列表里没有它（服务端再校验角色）。用户 @ 则直接触发。子 Agent 永远不能互唤或反向叫醒主助理。</p>
+      </div>
+      <div class="fact">
+        <h3>📦 每个 Agent 三空间 + 专有技能 <span class="tag">Q8A Q9A Q10A</span></h3>
+        <p>独立 <span class="mono">workspace/</span>（默认 cwd）、<span class="mono">artifacts/</span> 产物空间、<span class="mono">MEMORY.md</span> + <span class="mono">memory/</span> 记忆空间，外加勾选的一组专有技能。左侧窗口可切「产物」「记忆」直接查看。</p>
+      </div>
+      <div class="fact">
+        <h3>🧩 只借 Codex，且与个人 Codex 隔离 <span class="tag gold">Q4 Q6B</span></h3>
+        <p>运行只接 Codex <span class="mono">app-server</span>，跑在 Echo 专属隔离 <span class="mono">CODEX_HOME</span> 里，会话不进你日常 Codex 桌面版。工具去重不重复挂载 Codex 原生能力；Codex 内部子代理信任 Codex 自管。四家本机历史只做只读搜索与手动引用。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="schemes" class="section">
+    <div class="section-head">
+      <h2>交互式演示：点击切换三个方案</h2>
+      <span class="sub">右侧小窗口可真实点击：切换左栏 Agent 窗口、切「产物 / 记忆」页签、点「模拟」看各方案怎么跑</span>
+    </div>
+    <div class="tabs" id="schemeTabs" role="tablist" aria-label="方案选择">
+      <button class="tab-btn" role="tab" data-tab="1" aria-selected="true">
+        <div class="t-top"><span class="t-name">方案 1 · 明牌群聊 + 委派可见</span><span class="tag ember">推荐</span></div>
+        <div class="t-desc">主助理 @ 谁，谁就在主群聊里亲自发言；过程折叠、结论进群</div>
+      </button>
+      <button class="tab-btn" role="tab" data-tab="2" aria-selected="false">
+        <div class="t-top"><span class="t-name">方案 2 · 主助理管家 + 后台委派</span><span class="tag green">最省最干净</span></div>
+        <div class="t-desc">群聊只听主助理汇报；专家在后台干活，记录收进各自窗口</div>
+      </button>
+      <button class="tab-btn" role="tab" data-tab="3" aria-selected="false">
+        <div class="t-top"><span class="t-name">方案 3 · 话题分支圆桌</span><span class="tag gold">研讨氛围最强</span></div>
+        <div class="t-desc">主群聊是大厅，主助理开「话题」让成员多轮辩论后总结</div>
+      </button>
+    </div>
+
+    <div class="detail-layout">
+      <aside class="card info-panel" id="infoPanel"></aside>
+      <div class="card mock-shell" id="mockShell">
+        <div class="mock-bar">
+          <span><strong>界面原型模拟</strong> · 数据为演示用虚构样例</span>
+          <span class="mono">harness: codex app-server ｜ CODEX_HOME: ~/.studyparlor/echo-codex-home</span>
+        </div>
+        <div class="mock-body" id="mockBody"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare" class="section">
+    <div class="section-head"><h2>横向对比矩阵</h2><span class="sub">选中某个方案后，对应列会暖色高亮</span></div>
+    <div class="table-scroll card">
+      <table class="cmp" id="cmpTable">
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th data-col="1">方案 1：明牌群聊 + 委派可见</th>
+            <th data-col="2">方案 2：主助理管家 + 后台委派</th>
+            <th data-col="3">方案 3：话题分支圆桌</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="dim">主群聊画面</td><td data-col="1">用户、主助理、各成员依次发言的群流；成员结论直接进群</td><td data-col="2">主要是用户与主助理对话；委派折叠在主助理回复里的「协作过程」卡</td><td data-col="3">大厅主脉络（用户+主助理+结论卡）+ 可展开的话题讨论流</td></tr>
+          <tr><td class="dim">主助理叫人怎么体现</td><td data-col="1">时间线上出现「主助理 @某成员 → 该成员发言 → 主助理接话」完整链条</td><td data-col="2">主助理调用 <code>invoke_agent</code> 时出现折叠卡「已请资料专家 · 用时 8s ›」，主助理拿结果统一回复</td><td data-col="3">话题流里按轮次点名：主助理抛题 → A 发言 → B 看到 A 的话后补充 → 主助理小结</td></tr>
+          <tr><td class="dim">用户直接 @ 某成员</td><td data-col="1">该成员直接在主群聊里独立回复你（主助理不抢话）</td><td data-col="2">Echo 派单给该成员执行，主助理把它的结论汇报给你（原话在协作块里看）</td><td data-col="3">在大厅直接 @ 则由该成员在大厅回话；话题内也可点名成员发言</td></tr>
+          <tr><td class="dim">左栏 Agent 固定窗口</td><td data-col="1">页签：私聊 ｜ 工作记录（它在群里的发言索引）｜ 产物 ｜ 记忆</td><td data-col="2">页签：私聊 ｜ 任务记录（主助理派给它的所有任务全集）｜ 产物 ｜ 记忆</td><td data-col="3">页签：私聊 ｜ 参与话题（它参加过的圆桌）｜ 产物 ｜ 记忆</td></tr>
+          <tr><td class="dim">上下文隔离（三方案同）</td><td data-col="1">每 Agent 私聊 thread 与群聊 thread 分离，共享三空间和技能</td><td data-col="2">委派上下文独立归档在任务记录中，不污染用户与它的私聊上下文</td><td data-col="3">私聊 thread 与话题/群聊线程分离，话题内只发增量记录</td></tr>
+          <tr><td class="dim">机制（三方案相同）</td><td data-col="1" colspan="3">仅主助理会话挂 <code>invoke_agent</code> MCP 工具，子 Agent 的 <code>enabled_tools</code> 不含它 + 服务端角色校验；主助理单轮委派预算默认 6 次；群聊多成员串行，私聊窗口最多 2 并行</td></tr>
+          <tr><td class="dim">串行/并行</td><td data-col="1">群聊内严格串行，后答者可见前人内容</td><td data-col="2">群聊内委派顺序执行；多个私聊窗口最多 2 并行</td><td data-col="3">同一话题内严格串行；不同话题可排队后台推进（受并发上限约束）</td></tr>
+          <tr><td class="dim">情绪/氛围</td><td data-col="1">像真实的专家工作群：谁说了什么一目了然</td><td data-col="2">像全能管家 + 后台专家组：群聊干净、汇报导向</td><td data-col="3">像研究圆桌/头脑风暴会：讨论氛围最强</td></tr>
+          <tr><td class="dim">主要代价</td><td data-col="1">主群聊消息条数会变多（需默认折叠成员中间工具过程）</td><td data-col="2">群里没有「成员之间当面对话」的感觉；用户强 @ 也要经主助理收口</td><td data-col="3">多一层话题树、话题状态与跨话题游标恢复，测试矩阵最大</td></tr>
+          <tr><td class="dim">工作量估算（含底座）</td><td data-col="1"><strong>约 9–11 人日</strong><br><span class="sub">2–3 流并行墙钟约 6–7 天</span></td><td data-col="2"><strong>约 8–10 人日</strong><br><span class="sub">2–3 流并行墙钟约 5.5–6.5 天</span></td><td data-col="3"><strong>约 12–14 人日</strong><br><span class="sub">2–3 流并行墙钟约 8–9 天</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:8px 4px 0;">注：工作量为人日估算而非实测。共享底座包含：独立 CODEX_HOME、Codex app-server 会话池、去重 MCP 与产物/记忆工具、三空间与技能物化、主助理专属委派、四家只读搜索索引器、自研 loop 删除与测试迁移。若第一期搜索也先只做 Codex，可再减约 2–3 人日。</p>
+  </section>
+
+  <section id="faq" class="section">
+    <div class="section-head"><h2>事实答疑（都已在源码或你本机数据核实）</h2></div>
+
+    <details class="acc" open>
+      <summary>Q4：第一期运行先只做 Codex，好不好？四家搜索怎么办？</summary>
+      <div class="acc-body">非常好，建议就这么干。四家的聊天协议各不相同（Codex app-server、Claude stream-json、DSH ACP + Cordis 补丁插件、Pi jsonl-rpc），一次接四家聊天会让多 Agent 中止、恢复、审批、换模型写四套状态机。先只做 Codex <code>app-server</code> 可以把 Agent Team 群聊本身做扎实。<br><br><b>四家「本机历史搜索」和「聊天 harness」是两回事</b>：搜索只是只读解析落盘文件，不接聊天运行时，成本低得多。默认方案是四家解析器按 <code>Codex → Claude → DSH → Pi</code> 顺序做成插件都交付（只看/只引用，不接管续聊）。如果你想更极致省工，可在下方勾选「第一期搜索也只做 Codex」。</div>
+    </details>
+
+    <details class="acc">
+      <summary>Q7 解答：Codex 的子代理在本地是什么样？我们怎么处理？</summary>
+      <div class="acc-body">
+        <b>实证</b>：Codex 子代理会话不是单独放在子目录，而是和普通会话一样写成 <code>rollout-*.jsonl</code>（或 <code>.zst</code>），各自有独立 UUID。区分它们在首行 <code>session_meta.payload.source</code>：主会话是 <code>"cli" / "vscode" / "exec"</code> 字符串，子代理是 <code>{ "subagent": { ... } }</code>（如 <code>thread_spawn</code> 带父线程 ID/昵称/角色，<code>review</code>、<code>compact</code>、<code>other("guardian")</code>）。<br>
+        你本机最近 8 个 Codex 会话文件里就有 <b>4 个是 guardian 安全审查子代理</b>。Codex 自己的 <code>thread/list</code> 默认也只返回交互式主会话，不返回 <code>subAgent*</code>。<br>
+        <b>落到 Echo 的规则</b>：
+        <ul style="margin:6px 0 0;padding-left:18px;">
+          <li>左侧列表永远不会因为 Codex 派生子代理而多出窗口；</li>
+          <li>在某个 Echo Agent 窗口里，Codex 内部子代理的活动（<code>collabAgentToolCall</code> 等）显示为该 Agent 轨迹里可折叠的「子任务」卡，点开能看子代理干了什么；</li>
+          <li>搜你个人的本机 Codex 历史时，默认只搜主会话（排除 guardian / review / spawn 等子代理），界面留一个「包含子代理记录」开关。</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary>原生 Codex 已有哪些工具和技能？怎么去重避免重复载入？</summary>
+      <div class="acc-body">
+        <b>工具去重（查过 Codex 0.155.1 源码内置工具列表）</b>：Codex 自带 shell/exec、apply_patch 文件修改、原生联网搜索 web、update_plan、request_user_input 提问、图像查看、以及 spawn_agent/wait_agent 等内部子代理工具。因此 Echo 原来的这 4 个工具在 Codex 模式下<strong>不再以 Echo MCP 身份挂载</strong>：
+        <ul style="margin:5px 0;padding-left:18px;">
+          <li><code>web_search</code> → 用 Codex 原生联网工具（不挂两份搜索）</li>
+          <li><code>update_plan</code> → 用 Codex 原生计划事件，直接驱动现有输入框上方 Todo 面板</li>
+          <li><code>ask_user_question</code> → 用 Codex 原生提问请求，映射到 Echo 澄清卡</li>
+          <li><code>load_skill</code> → 用 Codex 原生技能目录（extraRoots），不需要 Echo 加载工具</li>
+        </ul>
+        <b>只把 Codex 没有的 Echo 专属工具挂成 MCP</b>：读转写 <code>get_transcript</code>、搜录音与事件 <code>search_echo</code>、保存事件卡 <code>save_event_card</code>、保存待办 <code>save_todos</code>、学习库检索 <code>search_parlor_context</code> 与读原文 <code>read_parlor_items</code>，再加写入当前 Agent 记忆/产物空间的受控工具（写路径强制在点亮灯火内）。<br>
+        <b>技能去重</b>：Echo 现有 8 个内置技能（5 个 <code>parlor-*</code> + 3 个任务模板）和 Codex 的 <code>.system</code> 技能（imagegen、openai-docs、skill-creator 等）<strong>零重名</strong>。真正要避免的是你 <code>~/.agents/skills</code> 下 30+ 个开发技能被 Codex 默认全塞进来——方案里只把该 Agent 勾选的专有技能物化给 Codex，同名冲突时用 Codex <code>skills.config</code> 禁用低优先级项，保证模型只看到一份同名技能。
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary>Q13 解答：为什么 Orca 能换 harness？我们换 harness 影响大吗？</summary>
+      <div class="acc-body">Orca 换 harness 也不是无损搬引擎内部记忆，而是用 <code>providerSwitchedAtFence</code> + <code>providerHandoff</code>：在<strong>新 harness 下开新会话</strong>，重新注入人设/规则，并附上一段交接上下文；旧引擎会话留着不删。我们的方案里 workspace 文件夹、专有技能 SKILL.md、记忆 MEMORY.md 本来就放在 Echo 外部目录、完全不绑 harness，所以换 harness 只损失旧引擎内部的隐性上下文（用最近对话摘要/原话交接补上）。因此<strong>支持所有 Agent 换 harness</strong>；第一期运行只有 Codex，数据模型和接口先留好，以后接上第二家运行时就能直接用。</div>
+    </details>
+
+    <details class="acc">
+      <summary>四家只读搜索的技术硬坑（DSH 42 帧 zstd、Pi 未安装）已查清</summary>
+      <div class="acc-body">DSH 会话是 <code>session.v4.jsonl.zstd</code>，而且是<strong>多帧串联</strong>——实测你本机一个文件含 42 个独立 zstd 帧，普通解压 API 只解出第 1 帧（一条 session 头）就停，会把所有 DSH 会话搜成「0 条消息」。方案里专门要求使用支持多帧连续输出的纯 JS/WASM 解压器（Electron 30 Node 20 无内置 zstd），并用多帧 fixture 写单测。Codex 目录下你本机也有 6 个 <code>.zst</code> 压缩会话，同样纳入解压解析。Pi 当前机器未安装：搜索器照常按 Orca 的 Pi 格式写解析与 fixture 测试，界面上优雅显示「未检测到 Pi 会话目录」，不需要装 Pi。</div>
+    </details>
+  </section>
+</main>
+
+<div class="bottom-panel">
+  <div class="bottom-inner">
+    <div class="sel-left">
+      <div class="sel-status">
+        <span id="bottomChosenText">当前尚未选定方案（可先点上方「选择此方案」）</span>
+      </div>
+      <div class="sel-opts">
+        <label><input type="radio" name="searchScope" value="four" checked> 搜索四家都做（Codex 先行，只读解析）</label>
+        <label><input type="radio" name="searchScope" value="codex-only"> 第一期搜索也只做 Codex（更省 2–3 人日）</label>
+      </div>
+    </div>
+    <div class="sel-actions">
+      <input id="remarkInput" class="remark-input" type="text" placeholder="可填微调备注，如：子Agent发言默认折叠" aria-label="方案微调备注">
+      <button class="btn" id="clearChoice">清除选择</button>
+      <button class="btn primary" id="copyToken">复制选择结果</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  'use strict';
+  var AGENTS = {
+    lib: { id: 'lib', name: '资料专家', avatar: '📚', bg: '#e8eff5', role: '找笔记、翻录音、核对出处', skills: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-anthropic'], workspace: 'agents/agent-lib/workspace/' },
+    code: { id: 'code', name: '代码专家', avatar: '💻', bg: '#e9f1eb', role: '读代码、写脚本、跑验证', skills: ['parlor-notes'], workspace: 'agents/agent-code/workspace/' },
+    write: { id: 'write', name: '写作专家', avatar: '✍️', bg: '#f5ece4', role: '把灵感与录音整理成文', skills: ['parlor-writing', 'ingest-recording', 'expand-inspiration'], workspace: 'agents/agent-write/workspace/' }
+  };
+
+  var SCHEMES = {
+    1: {
+      title: '方案 1 · 明牌群聊 + 委派可见',
+      short: '明牌群聊 + 委派可见',
+      badge: '推荐',
+      oneLiner: '主群聊就是真正的群：主助理 @ 谁，谁就在群时间线上以成员身份亲自回答，大家看见交接全过程。',
+      bullets: [
+        '主助理调 invoke_agent 时，群里出现该成员的回答卡；它的工具过程折叠在卡内，默认收起、点开可看。',
+        '用户直接 @某成员 时，该成员跳过主助理直接进群回答。',
+        '左侧 Agent 固定窗口 = 你和它的干净私聊；顶部「工作记录」索引它在群里做过的任务。'
+      ],
+      pros: ['最贴合「群聊 + 主助理艾特别人」的画面直觉', '群时间线与真实执行顺序一致，谁说了什么一查就懂', '复用现有 Echo 折叠工具轨迹组件最多，状态机简单'],
+      cons: ['多个成员轮着答时群消息条数较多（靠折叠中间过程控制）'],
+      effort: '约 9–11 人日', wall: '并行墙钟约 6–7 天',
+      bestFor: '想看见团队成员在群里「当面交接」、喜欢清晰掌控感'
+    },
+    2: {
+      title: '方案 2 · 主助理管家 + 后台委派',
+      short: '主助理管家 + 后台委派',
+      badge: '最省最干净',
+      oneLiner: '群聊只听主助理统一汇报；其他 Agent 像后台专家默默接单干活，过程和产出收进各自的固定窗口。',
+      bullets: [
+        '主助理调 invoke_agent 时，主群聊不刷出子 Agent 的独立发言，只在主助理回复上方显示可展开的「协作过程」折叠卡。',
+        '用户直接 @某成员 时，Echo 把任务派给它执行，由主助理把结论收口汇报（该成员原话可在协作卡里看）。',
+        '左侧 Agent 窗口的「任务记录」页签汇总主助理派给它的每一次任务，复盘和看产出最方便。'
+      ],
+      pros: ['主群聊最清爽，信息密度高，适合当「总控台」看结论', '每个 Agent 的任务履历、绩效与产物在自己的窗口里最完整', '主群聊渲染与游标合并逻辑最简单，成本最低'],
+      cons: ['群里缺少成员之间当面讨论的氛围', '用户强 @ 某成员时默认仍由主助理收口（需要接受「管家汇报」心智）'],
+      effort: '约 8–10 人日', wall: '并行墙钟约 5.5–6.5 天',
+      bestFor: '把群聊当指令台、只关心最终汇报、不喜欢长群刷屏'
+    },
+    3: {
+      title: '方案 3 · 话题分支圆桌',
+      short: '话题分支圆桌',
+      badge: '研讨最强',
+      oneLiner: '主群聊是大厅，主助理针对复杂问题开「话题」，在话题里当主持人让成员多轮发言辩论，最后把结论带回大厅。',
+      bullets: [
+        '主助理可在群里发起话题卡（用户也可手动「开个话题」选成员）。',
+        '话题内分轮进行：第 1 轮 A 说 → B 看着 A 的话补充 → 主助理决定再辩一轮还是总结。仍全由主助理驱动委派、严格串行。',
+        '左侧 Agent 窗口的「参与话题」列出它参加过的圆桌；私聊上下文依然独立。'
+      ],
+      pros: ['最接近真正的「AI 专家团队研讨」与多角度辩论', '话题收拢得很干净，不会把大厅主线冲乱', '非常适合观点碰撞、书籍/论文讨论、复杂方案评审'],
+      cons: ['多一层话题树 UI 与话题生命周期状态机', '跨话题恢复、未读游标与并发测试工作量最大', '开发耗时最长（比方案 1 多约 2.5–3.5 人日）'],
+      effort: '约 12–14 人日', wall: '并行墙钟约 8–9 天',
+      bestFor: '喜欢头脑风暴、想让多个角色互相启发后再定结论'
+    }
+  };
+
+  var STORAGE_KEY = 'echo-agent-team-choice-v1';
+  var state = {
+    activeTab: 1,
+    view: 'room',          // 'room' | agentId
+    subTab: 'chat',        // per-view sub tab
+    topicOpen: false,      // scheme 3
+    demoStep: 0,           // simulation steps within current view
+    selected: null,        // 1 | 2 | 3 | null
+    searchScope: 'four'
+  };
+
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved && saved.selected >= 1 && saved.selected <= 3) {
+      state.selected = saved.selected;
+      state.activeTab = saved.selected;
+      if (saved.searchScope === 'codex-only') state.searchScope = 'codex-only';
+    }
+  } catch (e) {}
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function avatarHtml(a) {
+    return '<span class="avatar" style="background:' + (a.bg || '#f7f4ee') + '" aria-hidden="true">' + a.avatar + '</span>';
+  }
+
+  function artifactChips(kind) {
+    if (kind === 'lib') return '<button class="artifact-chip" data-open-artifact="lib">📄 artifacts/11月录音主题地图.md</button>';
+    if (kind === 'write') return '<button class="artifact-chip" data-open-artifact="write">📝 artifacts/灵感草稿-慢变量大纲.md</button>';
+    if (kind === 'code') return '<button class="artifact-chip" data-open-artifact="code">📄 artifacts/录音检索脚本.py</button>';
+    return '';
+  }
+
+  function renderInfo() {
+    var s = SCHEMES[state.activeTab];
+    var isSel = state.selected === state.activeTab;
+    document.getElementById('infoPanel').innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<h3>' + esc(s.title) + '</h3>' +
+        '<span class="tag ' + (state.activeTab === 1 ? 'ember' : state.activeTab === 2 ? 'green' : 'gold') + '">' + s.badge + '</span>' +
+      '</div>' +
+      '<p class="one-liner">' + esc(s.oneLiner) + '</p>' +
+      '<h4>怎么跑</h4><ul>' + s.bullets.map(function(b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+      '<h4>优势</h4><ul>' + s.pros.map(function(b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+      '<h4>代价</h4><ul>' + s.cons.map(function(b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+      '<div class="metric-row">' +
+        '<span class="tag ember">工作量 ' + esc(s.effort) + '</span>' +
+        '<span class="tag">' + esc(s.wall) + '</span>' +
+      '</div>' +
+      '<p style="font-size:12px;color:var(--muted);margin:10px 0 0;"><strong style="color:var(--ink-2);">适合谁：</strong>' + esc(s.bestFor) + '</p>' +
+      '<div class="btn-row">' +
+        '<button class="btn ' + (isSel ? 'chosen' : 'primary') + '" data-select-scheme="' + state.activeTab + '">' + (isSel ? '✓ 已选定方案 ' + state.activeTab : '选择方案 ' + state.activeTab) + '</button>' +
+        '<button class="btn" data-reset-demo="1">重置演示画面</button>' +
+      '</div>';
+  }
+
+  function renderSidebar() {
+    var agentItems = Object.keys(AGENTS).map(function(k) {
+      var a = AGENTS[k];
+      var active = state.view === a.id ? ' active' : '';
+      var meta = state.view === a.id ? '当前' : 'Codex';
+      return '<button class="side-item' + active + '" data-open-agent="' + a.id + '">' + avatarHtml(a) + '<span>' + a.name + '</span><span class="meta">' + meta + '</span></button>';
+    }).join('');
+    var mainActive = state.view === 'room' ? ' active' : '';
+    return '<aside class="mock-side">' +
+      '<div class="side-brand"><span style="color:var(--ember);">●</span> 点亮灯火</div>' +
+      '<div class="side-nav"><span style="font-weight:600;color:var(--ink);">对话</span><span>素材</span><span>配置</span></div>' +
+      '<button class="side-item' + mainActive + '" data-open-room="1"><span class="avatar" style="background:#fbece5;border-color:rgba(194,93,63,0.25);">🔥</span><span>主群聊</span><span class="meta">置顶</span></button>' +
+      '<div class="side-group"><span>专属 Agent（各 1 窗口）</span><button class="side-add" data-add-agent="1" title="演示新建 Agent 入口">+ 新增</button></div>' +
+      agentItems +
+      '<div class="side-foot">工作区与技能由 Echo 管<br>个人 Codex 会话不可见（独立环境）</div>' +
+    '</aside>';
+  }
+
+  function subTabsHtml(kind) {
+    var tabs = [{ id: 'chat', label: kind === 'room' ? '群聊消息' : '私聊' }];
+    if (kind !== 'room') {
+      if (state.activeTab === 1) tabs.push({ id: 'work', label: '工作记录' });
+      if (state.activeTab === 2) tabs.push({ id: 'tasks', label: '任务记录' });
+      if (state.activeTab === 3) tabs.push({ id: 'topics', label: '参与话题' });
+    }
+    tabs.push({ id: 'artifacts', label: '产物' });
+    tabs.push({ id: 'memory', label: '记忆' });
+    return '<div class="chat-subtabs">' + tabs.map(function(t) {
+      return '<button class="' + (state.subTab === t.id ? 'active' : '') + '" data-subtab="' + t.id + '">' + t.label + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function renderArtifacts(kind) {
+    var items = {
+      lib: [
+        { name: '11月录音主题地图.md', desc: '汇总 6 段访谈里「注意力」与「长期主义」的共识与分歧，附原话时间戳引用。' },
+        { name: '夜航简报交叉核对表.md', desc: '对照 learning 报告与书籍导读，确认 3 个模糊观点的出处。' }
+      ],
+      write: [
+        { name: '灵感草稿-慢变量大纲.md', desc: '由 11/18 录音中的灵感扩成的文章骨架（含三个核心论点与反例）。' }
+      ],
+      code: [
+        { name: '录音检索脚本.py', desc: '在本地工作区写的辅助小工具，未触碰学习库原目录。' }
+      ]
+    };
+    var arr = kind === 'room' ? items.lib.concat(items.write, items.code) : (items[kind] || []);
+    return '<div class="stream"><div class="note">产物空间物理位置：<span class="mono">点亮灯火/agents/&lt;id&gt;/artifacts/</span>。所有交付物集中在这里，不散落在聊天里。</div>' +
+      '<div class="list-rows">' + arr.map(function(it) {
+        return '<div class="list-row"><strong>📄 ' + esc(it.name) + '</strong><div>' + esc(it.desc) + '</div><div class="path">点击可在 Echo 内预览 Markdown，或「在文件夹中打开」</div></div>';
+      }).join('') + '</div></div>';
+  }
+
+  function renderMemory(kind) {
+    var sample = kind === 'room' ? AGENTS.lib : AGENTS[kind];
+    return '<div class="stream"><div class="note">记忆空间：<span class="mono">点亮灯火/agents/&lt;id&gt;/MEMORY.md</span> + <span class="mono">memory/&lt;主题&gt;.md</span>。Echo 统一管理，注入该 Agent 的每次会话，绝不串到别的 Agent。</div>' +
+      '<div class="memo-box"># ' + esc(sample.name) + ' 的长期记忆（MEMORY.md）\n\n- 2026-12-20：用户偏好「真实大于完美」，查不到就直说，不要编引用。\n- 2026-12-21：整理录音时先过滤寒暄闲聊，结论必须附原话与时间点。\n- 2026-12-23：项目草稿默认存到本 Agent 的 artifacts/，不修改笔记原目录。\n\nmemory/ 目录详情文件：\n  - topics-attention.md（用户关注的长期主题清单）\n  - writing-style.md（用户喜欢的行文节奏与禁忌）</div></div>';
+  }
+
+  function renderExtraList(kind, type) {
+    var html = '';
+    if (type === 'work') {
+      html = '<div class="note">「工作记录」自动索引 ' + esc(AGENTS[kind].name) + ' 在主群聊里被点名完成的任务（底层是它的群聊专用会话，不混进左侧私聊上下文）。</div>' +
+        '<div class="list-rows">' +
+        '<div class="list-row"><strong>📋 在群聊「11月访谈复盘」中回答主助理</strong><div>核对了 3 段录音的时间戳原话，输出主题共识，并保存产物《11月录音主题地图.md》。</div></div>' +
+        '<div class="list-row"><strong>📋 应用户 @ 直接核查观点出处</strong><div>交叉检索学习笔记与夜航简报目录摘要，给出 2 篇对应笔记。</div></div>' +
+        '</div>';
+    } else if (type === 'tasks') {
+      html = '<div class="note">「任务记录」列出主助理通过 <span class="mono">invoke_agent</span> 派给 ' + esc(AGENTS[kind].name) + ' 的每一次委派（输入任务、执行轨迹、结论），与私聊隔离归档。</div>' +
+        '<div class="list-rows">' +
+        '<div class="list-row"><strong>🤖 主助理委派 #1 · 12 分钟前</strong><div>任务：核对 3 段录音里关于「注意力」的原话并附时间点。<br>结论：找到 4 处高置信引用，已写入产物目录。<br>状态：已完成 ✓（用时 12s）</div></div>' +
+        '<div class="list-row"><strong>🤖 主助理委派 #2 · 昨天 18:20</strong><div>任务：汇总本周事件卡里的待办与延期项。<br>状态：已完成 ✓</div></div>' +
+        '</div>';
+    } else {
+      html = '<div class="note">「参与话题」汇总 ' + esc(AGENTS[kind].name) + ' 参与过的所有圆桌话题；点话题可回看讨论并继续追问。</div>' +
+        '<div class="list-rows">' +
+        '<div class="list-row"><strong>🏷 11月两场访谈的核心矛盾与选题方向</strong><div>参与 3 轮发言 · 状态：主助理已总结 · 点击可回到该话题</div></div>' +
+        '<div class="list-row"><strong>🏷 慢变量文章标题与切入角度讨论</strong><div>参与 2 轮发言 · 状态：进行中（第 1 轮）</div></div>' +
+        '</div>';
+    }
+    return '<div class="stream">' + html + '</div>';
+  }
+
+  function renderRoomStream() {
+    var t = state.activeTab;
+    var step = state.demoStep;
+    var html = '';
+
+    if (t === 1) {
+      html += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你</div><div class="user-bubble">帮我把 11 月那几段访谈整理一下：先找主题和原话，再顺出一条能写成文章的线索。</div></div></div>';
+      html += '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">主助理 <span class="tag ember">掌管群聊</span></div>' +
+        '<div>我先叫<strong>资料专家</strong>把几段录音的原话和时间戳核出来，然后请<strong>写作专家</strong>顺文章线索，最后我来汇总。</div>' +
+        '<div class="call-box"><div class="call-head"><span>主助理 @资料专家</span><span class="tag green">invoke_agent 已完成 · 4.2s</span></div>' +
+          '<div style="font-size:12px;color:var(--muted);margin-top:3px;">委派工具由 Echo 强制只开放给主助理；子 Agent 工具表里没有它</div>' +
+        '</div></div></div>';
+      html += '<div class="msg">' + avatarHtml(AGENTS.lib) + '<div class="msg-body"><div class="msg-who">资料专家 <span class="tag">群成员</span><span class="sub" style="font-size:11px;color:var(--muted);font-weight:400;">工作区：agents/agent-lib/workspace/</span></div>' +
+        '<div>找到了 11 月 12 日、18 日、23 日三段相关访谈，共 4 处高置信原话。大家反复提到的是「注意力是稀缺资产」，分歧在于要不要做严格日程切割。</div>' +
+        artifactChips('lib') +
+        '<details class="trace"><summary>查看工具过程（默认折叠，不刷屏）：调用 Echo 检索转写 ×3、检索学习库摘要 ×1</summary><div class="trace-inner"><span class="mono">echo.get_transcript(11-12, 18-32s) ✓</span><br><span class="mono">echo.search_echo("注意力 访谈") → 4 命中 ✓</span><br><span class="mono">echo.search_parlor_context("注意力") → 复用 .catalog 摘要 6 篇 ✓</span></div></details>' +
+      '</div></div>';
+      if (step >= 1) {
+        html += '<div class="call-box" style="margin:0 0 0 34px;"><div class="call-head"><span>主助理 @写作专家 · 串行接力</span><span class="tag ' + (step >= 2 ? 'green' : 'ember') + '">' + (step >= 2 ? '已完成 · 5.1s' : '写作中…') + '</span></div><div style="font-size:12px;color:var(--ink-2);margin-top:4px;">写作专家在输入里收到了「它上次参与后群里新增的发言」增量上下文（包含刚贴出的 4 处原话结论）。</div></div>';
+      }
+      if (step >= 2) {
+        html += '<div class="msg">' + avatarHtml(AGENTS.write) + '<div class="msg-body"><div class="msg-who">写作专家 <span class="tag">群成员</span></div>' +
+          '<div>顺着资料专家找出的分歧点，文章不用写成「时间管理技巧」，可以写成《注意力不是省出来的，是交换来的》——用「用切割日程换深度时间」当第一个冲突点。我拉了个大纲草稿。</div>' +
+          artifactChips('write') +
+        '</div></div>';
+        html += '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">主助理</div>' +
+          '<div>总结一下：资料专家核实了 3 段录音 4 处原话（见上方主题地图），写作专家基于原话分歧拟了文章大纲《慢变量》初稿（见上方草稿）。你看这个切入角度合适吗？要改哪段我接着叫他们。</div>' +
+        '</div></div>';
+      }
+      return html;
+    }
+
+    if (t === 2) {
+      html += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你</div><div class="user-bubble">@资料专家 @写作专家 帮我把 11 月访谈里的注意力主题整理一下，再顺个文章方向。</div></div></div>';
+      html += '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">主助理 <span class="tag ember">统一收口汇报</span></div>' +
+        '<div>已帮你请资料专家和写作专家依次处理完。结论是：核心分歧在「切割日程是否反而消耗注意力」，适合写成《注意力不是省出来的，是交换来的》。完整大纲和原话引用已保存。</div>' +
+        '<div class="call-box"><div class="call-head"><span>🤝 协作过程（2 位专家参与 · 用时 9.3s）</span><button class="btn small" data-subtab-jump="tasks" data-jump-agent="lib">去资料专家窗口看任务记录</button></div>' +
+          '<details class="trace" ' + (step >= 1 ? 'open' : '') + '><summary>展开协作明细（两位专家的工具过程收在这里，不进群聊主流）</summary><div class="trace-inner">' +
+            '<strong>1. 资料专家</strong>：调用 Echo 检索转写 3 次、学习库摘要检索 1 次 → 找到 4 处原话引用。<br>' +
+            '<strong>2. 写作专家</strong>：读取资料专家结论 → 拟出文章大纲并保存到 artifacts/。' +
+          '</div></details>' +
+        '</div>' +
+        '<div>两份产物已就绪：' + artifactChips('lib') + ' ' + artifactChips('write') + '</div>' +
+      '</div></div>';
+      if (step >= 2) {
+        html += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你</div><div class="user-bubble">不用叫主助理，你直接让写作专家再改得锋利一点 —— 或者我点上面按钮去她窗口直接说。</div></div></div>' +
+          '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">提示</div><div style="font-size:12.5px;">方案 2 里强 @ 默认也由主助理转派收口；如果你想绕过主助理直接跟专家聊，点左侧「写作专家」进她的<strong>私聊窗口</strong>（上下文和群聊隔离）。</div></div></div>';
+      }
+      return html;
+    }
+
+    // scheme 3
+    if (state.topicOpen) {
+      html += '<div><button class="btn small" data-close-topic="1">← 返回主群聊大厅</button></div>';
+      html += '<div class="note">话题：<strong>11月访谈的核心矛盾与选题方向</strong> · 由主助理主持 · 每轮发言由主助理发起委派，后发言者可见前面成员的话</div>';
+      html += '<div class="call-box"><div class="call-head"><span>主持人（主助理）· 第 1 轮抛题</span><span class="tag">第 1 / 3 轮</span></div><div style="margin-top:4px;">这次访谈里「注意力」和「效率工具」是不是对立关系？资料专家先摆证据，写作专家接着判断哪个角度更打动读者。</div></div>';
+      html += '<div class="msg">' + avatarHtml(AGENTS.lib) + '<div class="msg-body"><div class="msg-who">资料专家 · 第 1 轮发言</div><div>证据显示大家反感「效率工具越来越多，时间却更碎」，但对「一刀切断网」也很有压力，中间态很少被讨论。</div></div></div>';
+      if (step >= 1) {
+        html += '<div class="msg">' + avatarHtml(AGENTS.write) + '<div class="msg-body"><div class="msg-who">写作专家 · 第 2 轮（看到了资料专家上面的话）</div><div>那我就不能写「逃离效率工具」，那太假大空。应该写「不是不用工具，而是给工具划定下班时间」——矛盾冲突更真实。</div></div></div>';
+      }
+      if (step >= 2) {
+        html += '<div class="call-box" style="border-color:rgba(77,127,98,0.35);background:var(--green-soft);"><div class="call-head"><span>主助理 · 第 3 轮总结收敛</span><span class="tag green">已写回主群聊大厅</span></div><div style="margin-top:4px;">两位成员没有继续对立：共识是「工具不设禁区，但要有边界时间」。结论与大纲草稿已汇总回大厅。</div></div>';
+      }
+      return html;
+    }
+
+    html += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你</div><div class="user-bubble">11 月这几段访谈挺有火花的，要不要开个话题让资料专家和写作专家碰撞一下，看看有没有好选题？</div></div></div>';
+    html += '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">主助理</div><div>好，我在大厅里开一个讨论话题，请资料专家和写作专家围绕原话证据辩两轮，我再把结论带回大厅。日常简短问答我们还是直接在大厅聊，不占话题。</div></div></div>';
+    html += '<div class="topic-card" data-open-topic="1" role="button" tabindex="0"><div class="topic-head"><span>🏷 话题：11月两场访谈的核心矛盾与选题方向</span><span class="tag ember">' + (step >= 2 ? '已总结' : '进行中 · 点击展开') + '</span></div><div class="topic-meta">参与者：主助理（主持）、资料专家、写作专家 ｜ 已产生 ' + (step >= 2 ? 5 : step >= 1 ? 3 : 2) + ' 条发言 · 点我打开话题讨论流</div></div>';
+    if (step >= 2) {
+      html += '<div class="msg">' + avatarHtml({ avatar: '🕯️', bg: '#fbece5' }) + '<div class="msg-body"><div class="msg-who">主助理 · 话题总结已同步</div><div>圆桌结论是写《给工具划定下班时间》而不是反对工具本身。已让写作专家存了一份大纲草稿：' + artifactChips('write') + '</div></div></div>';
+    }
+    return html;
+  }
+
+  function renderChatStream(kind) {
+    if (state.subTab === 'artifacts') return renderArtifacts(kind);
+    if (state.subTab === 'memory') return renderMemory(kind);
+    if (kind !== 'room') {
+      if (state.subTab === 'work' && state.activeTab === 1) return renderExtraList(kind, 'work');
+      if (state.subTab === 'tasks' && state.activeTab === 2) return renderExtraList(kind, 'tasks');
+      if (state.subTab === 'topics' && state.activeTab === 3) return renderExtraList(kind, 'topics');
+    }
+    if (kind === 'room') return '<div class="stream" id="streamBox">' + renderRoomStream() + '</div>';
+
+    var a = AGENTS[kind];
+    var s = '<div class="stream" id="streamBox">';
+    s += '<div class="note">这是你和 <strong>' + a.name + '</strong> 的一对一私聊（底层独立 thread，不会混进群聊记录）。共享它的人设、专有技能、工作区和记忆库。</div>';
+    s += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你（私聊）</div><div class="user-bubble">以后你的名字就叫' + a.name + '，平时帮我盯着我最关注的「注意力与节奏」主题，看到相关材料记到你记忆里。</div></div></div>';
+    s += '<div class="msg">' + avatarHtml(a) + '<div class="msg-body"><div class="msg-who">' + a.name + ' <span class="tag green">已写入私有记忆</span></div><div>好的，我已经把这个偏好写进我自己的 <span class="mono">MEMORY.md</span> 了（你可以点上方「记忆」页签查看）。下次私聊或群里你叫我时我都会记得。</div></div></div>';
+    if (state.demoStep >= 1) {
+      s += '<div class="msg">' + avatarHtml({ avatar: '🧑', bg: '#eeeae2' }) + '<div class="msg-body"><div class="msg-who">你（私聊）</div><div class="user-bubble">接着刚才那篇草稿，帮我列 3 个开篇钩子。</div></div></div>' +
+        '<div class="msg">' + avatarHtml(a) + '<div class="msg-body"><div class="msg-who">' + a.name + '</div><div>1. 「你的日历排得越满，为什么反而越焦虑？」<br>2. 「我们买效率工具，其实是在买掌控感的幻觉。」<br>3. 「真正的休息不是刷手机，而是把一件事做完。」</div></div></div>';
+    }
+    s += '</div>';
+    return s;
+  }
+
+  function renderMock() {
+    var isRoom = state.view === 'room';
+    var a = isRoom ? null : AGENTS[state.view];
+    var title = isRoom ? '🔥 主群聊（主助理掌管）' : (a.avatar + ' ' + a.name + '（专属窗口）');
+    var wsText = isRoom ? '主群聊房间 · 成员：主助理 + 3 位专家（你也可直接 @ 任意一位）' : ('默认 cwd：点亮灯火/' + a.workspace + ' · 专有技能 ' + a.skills.length + ' 项');
+
+    var demoBtns = '';
+    if (isRoom) {
+      if (state.activeTab === 3 && state.topicOpen) {
+        demoBtns = '<button class="btn small" data-sim="next">▶ 演示下一棒发言</button><button class="btn small" data-close-topic="1">返回大厅</button>';
+      } else {
+        demoBtns = '<button class="btn small" data-sim="next">▶ 模拟：主助理叫人 / 推进一步</button>' +
+          (state.activeTab === 1 ? '<button class="btn small" data-sim="user-at">▶ 模拟：用户 @ 资料专家</button>' : '') +
+          (state.activeTab === 3 ? '<button class="btn small" data-open-topic="1">🏷 打开话题详情</button>' : '');
+      }
+    } else {
+      demoBtns = '<button class="btn small" data-sim="private">▶ 模拟：我在私聊里继续追问</button>';
+    }
+
+    document.getElementById('mockBody').innerHTML =
+      renderSidebar() +
+      '<div class="mock-main">' +
+        '<div class="chat-head">' +
+          '<div><div class="name">' + title + '</div><div class="chat-sub">' + wsText + '</div></div>' +
+          '<div style="display:flex;gap:6px;align-items:center;"><span class="tag ember">Codex</span><span class="tag">' + (isRoom ? '群聊线程' : '私聊线程') + '</span></div>' +
+        '</div>' +
+        subTabsHtml(isRoom ? 'room' : 'agent') +
+        renderChatStream(isRoom ? 'room' : state.view) +
+        '<div class="composer">' +
+          '<div class="demo-buttons">' + demoBtns + '</div>' +
+          '<div class="input-fake"><span>' + (isRoom ? '在主群聊说话（默认主助理答，@名字 点谁答谁）…' : ('给 ' + (a ? a.name : '') + ' 发私聊（独立上下文）…')) + '</span><span class="tag">原型演示</span></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderChoice() {
+    document.getElementById('navChosen').textContent = state.selected ? ('已选：方案 ' + state.selected + ' · ' + SCHEMES[state.selected].short) : '尚未选定方案';
+    document.getElementById('bottomChosenText').textContent = state.selected
+      ? ('✓ 已选定：方案 ' + state.selected + '（' + SCHEMES[state.selected].short + '）· 点击下方「复制选择结果」发回聊天即可')
+      : '当前尚未选定方案（可先点上方「选择此方案」）';
+    document.getElementById('clearChoice').style.visibility = state.selected ? 'visible' : 'hidden';
+    document.querySelectorAll('input[name="searchScope"]').forEach(function(r) {
+      r.checked = r.value === state.searchScope;
+    });
+    // highlight compare table columns
+    document.querySelectorAll('#cmpTable td[data-col], #cmpTable th[data-col]').forEach(function(td) {
+      var col = Number(td.getAttribute('data-col'));
+      if (td.colSpan === 3) return;
+      td.classList.toggle('col-sel', state.selected === col);
+    });
+    renderTabs();
+  }
+
+  function renderTabs() {
+    document.querySelectorAll('#schemeTabs .tab-btn').forEach(function(b) {
+      b.setAttribute('aria-selected', Number(b.getAttribute('data-tab')) === state.activeTab ? 'true' : 'false');
+    });
+  }
+
+  function switchTab(n) {
+    state.activeTab = n;
+    state.view = 'room';
+    state.subTab = 'chat';
+    state.topicOpen = false;
+    state.demoStep = 0;
+    renderAll();
+  }
+
+  function saveChoice() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ selected: state.selected, searchScope: state.searchScope }));
+    } catch (e) {}
+  }
+
+  function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(function() { t.classList.remove('show'); }, 3200);
+  }
+
+  function copyText(text, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(okMsg); }
+      catch (e) { showToast('复制失败，请直接在对话里输入选择结果'); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() { showToast(okMsg); }, fallback);
+    } else fallback();
+  }
+
+  function renderAll() {
+    renderInfo();
+    renderMock();
+    renderChoice();
+  }
+
+  document.addEventListener('click', function(ev) {
+    var el = ev.target.closest('button, [role="button"]');
+    if (!el) return;
+    if (el.hasAttribute('data-tab')) {
+      switchTab(Number(el.getAttribute('data-tab')));
+    } else if (el.hasAttribute('data-select-scheme')) {
+      state.selected = Number(el.getAttribute('data-select-scheme'));
+      saveChoice();
+      renderAll();
+      showToast('已选中方案 ' + state.selected + '！点击底部「复制选择结果」发回对话即可锁定');
+    } else if (el.hasAttribute('data-reset-demo')) {
+      state.view = 'room'; state.subTab = 'chat'; state.topicOpen = false; state.demoStep = 0;
+      renderMock();
+    } else if (el.hasAttribute('data-open-room')) {
+      state.view = 'room'; state.subTab = 'chat'; state.demoStep = 0;
+      renderMock();
+    } else if (el.hasAttribute('data-open-agent')) {
+      state.view = el.getAttribute('data-open-agent'); state.subTab = 'chat'; state.demoStep = 0;
+      renderMock();
+    } else if (el.hasAttribute('data-subtab')) {
+      state.subTab = el.getAttribute('data-subtab');
+      renderMock();
+    } else if (el.hasAttribute('data-sim')) {
+      var kind = el.getAttribute('data-sim');
+      if (kind === 'next') {
+        state.demoStep = Math.min(2, state.demoStep + 1);
+        renderMock();
+      } else if (kind === 'user-at') {
+        if (state.activeTab === 1) {
+          state.demoStep = 0;
+          // briefly highlight lib by showing a simulated direct reply via view switch note: keep in room and append alert via toast + scroll
+          showToast('模拟用户 @资料专家：按规则只唤起资料专家（跳过主助理），它的回复会直接出现在主群聊里');
+        }
+      } else if (kind === 'private') {
+        state.demoStep = state.demoStep >= 1 ? 0 : 1;
+        renderMock();
+      }
+    } else if (el.hasAttribute('data-open-topic')) {
+      state.topicOpen = true; state.subTab = 'chat'; state.demoStep = 0;
+      renderMock();
+    } else if (el.hasAttribute('data-close-topic')) {
+      state.topicOpen = false; state.subTab = 'chat';
+      renderMock();
+    } else if (el.hasAttribute('data-subtab-jump')) {
+      state.view = el.getAttribute('data-jump-agent') || 'lib';
+      state.subTab = el.getAttribute('data-subtab-jump');
+      state.demoStep = 0;
+      renderMock();
+      showToast('已切到「' + AGENTS[state.view].name + '」窗口的「任务记录」——方案 2 里专家的任务都在这里');
+    } else if (el.hasAttribute('data-open-artifact')) {
+      state.subTab = 'artifacts';
+      if (state.view === 'room') state.view = el.getAttribute('data-open-artifact') || 'lib';
+      renderMock();
+    } else if (el.hasAttribute('data-add-agent')) {
+      showToast('新建 Agent 入口（示意）：输入名字、勾选专有技能、选工作区与模型；第一期 harness 固定为 Codex');
+    }
+  });
+
+  document.querySelectorAll('input[name="searchScope"]').forEach(function(r) {
+    r.addEventListener('change', function() {
+      state.searchScope = r.value;
+      saveChoice();
+      renderChoice();
+    });
+  });
+
+  document.getElementById('clearChoice').addEventListener('click', function() {
+    state.selected = null;
+    saveChoice();
+    renderAll();
+  });
+
+  document.getElementById('copyDocPath').addEventListener('click', function() {
+    copyText('docs/点亮灯火计划/2026-12-24-echo-agent-team-design.md', '已复制文档路径');
+  });
+
+  document.getElementById('copyToken').addEventListener('click', function() {
+    if (!state.selected) {
+      showToast('请先选择方案 1、2 或 3');
+      return;
+    }
+    var lines = [
+      '我选定 Agent Team 方案 ' + state.selected + '（' + SCHEMES[state.selected].short + '）',
+      '本机历史搜索范围：' + (state.searchScope === 'four' ? '四家只读搜索都做（按 Codex→Claude→DSH→Pi 顺序落地）' : '第一期搜索也只做 Codex，其余三家后置')
+    ];
+    var remark = document.getElementById('remarkInput').value.trim();
+    if (remark) lines.push('微调备注：' + remark);
+    copyText(lines.join('\n'), '选择结果已复制！粘贴回 Codex 对话即可（未发「确认执行」前不会写代码）');
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

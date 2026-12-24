@@ -65,6 +65,8 @@
 - current（会话流组件与交互基准）：`点亮灯火计划/会话流组件盘点与交互设计.md`（Codex/Claude Code/Hermes/OpenClaw 源码级 6 层 28 组件清单、会话状态机、自动压缩、Todo 悬挂、结论自动折叠与排队交互契约）
 - current：`点亮灯火计划/research-withecho.md`（官方产品/隐私清单/开放 API 与 Skill 调研 + 本仓库代码核查）
 - current（语音侧全链路与接口契约）：`点亮灯火计划/2026-12-24-echo-audio-pipeline-design.md`（百炼说话人转写 + Qwen-Omni 声学洞察/按需复听、统一 Key 与申请弹窗、上游协议细节、供后续 Agent 挂载的 IPC 与工具契约、说话人真名待推进方案）
+- planned（Agent Team 方案 · 当前主方案，待网页三选一）：`点亮灯火计划/2026-12-24-echo-agent-team-design.md`（Codex `app-server` 唯一首期运行 harness + 独立 `CODEX_HOME` 与个人 Codex 隔离、主助理掌管群聊与 `invoke_agent` 工具权限隔离防循环、每 Agent 独立 workspace/产物/记忆三空间、原生工具技能去重、Codex 子代理与四家只读搜索、三方案对比）
+- planned（本机 Agent 接入提案，待拍板 D23）：`点亮灯火计划/2026-12-24-echo-external-agent-plan.md`（Codex `app-server` 替代自研 loop 为主、Orca 源码核查、Agent 运行时/历史会话/配置三层导入入口、本机会话倒排索引搜索 + `@` 文件搜索 + Echo MCP 检索、技能 `extraRoots` 与工作区沙箱红线）
 - planned：`点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（POC 总体方案：Skill 双层与三级摘要索引、原生 Agent loop 与工具透出、完整录音 ASR、噪音过滤漏斗、配置页、13 天排期）
 - planned（1225 明日执行计划）：`点亮灯火计划/2026-12-25-echo-e2e-plan.md`（点亮灯火 E2E 深化与产品缺口收口：test-only 原生对话框接缝与上传按钮全链路、工具执行层停用拦截、loop 首次落盘 try 收口、配置共享实例提速试点、真 ASR 人声关键词样本）
 

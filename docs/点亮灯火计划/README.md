@@ -11,6 +11,8 @@
 - **V1 PRD 与设计稿**：`docs/点亮灯火计划/初期版本PRD与设计稿.md`；可交互 HTML 原型：`docs/点亮灯火计划/mockups/v1-prototype.html`。
 - **调研底稿**：`docs/点亮灯火计划/research-withecho.md`（含公司主体、官方技术栈、数据模型、Skill 源码纪律、本地代码坑与学习库体量实测）。
 - **前期总体方案 v0.1**：`docs/点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（后续执行以 V1 PRD 与项目总控为准）。
+- **Agent Team 方案（2026-12-24，当前主方案，待网页三选一）**：`docs/点亮灯火计划/2026-12-24-echo-agent-team-design.md`（主助理掌管群聊 + 主助理/用户可 @ + `invoke_agent` 权限隔离；首期运行只做 Codex 并独立 `CODEX_HOME`；四家只读历史搜索；每 Agent 三空间；三方案交互对比网页 `mockups/agent-team-options.html`）。
+- **本机 Agent 接入提案（2026-12-24，待拍板 D23）**：`docs/点亮灯火计划/2026-12-24-echo-external-agent-plan.md`（Codex `app-server` 主运行时、Orca 源码对照、Agent 导入入口、本机三层搜索、技能与工作区完整方案）。
 
 ---
 
