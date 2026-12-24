@@ -20,6 +20,7 @@ const st: EchoSettings = { followGlobalModel: true, asrProvider: 'openai-compati
 describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配置入口）', () => {
   beforeEach(() => {
     cleanup()
+    vi.mocked((ipc as unknown as { echoLocalAsrStatus: { mockResolvedValue: (v: unknown) => void } }).echoLocalAsrStatus)?.mockResolvedValue({ ready: true, modelDir: 'm', missing: [], modelName: 'SenseVoice', license: 'l', nativeAddonLoaded: true, detail: '本地就绪' })
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'newspaper', settingsTarget: null } as never)
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(st)
@@ -35,19 +36,25 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
     render(<Settings />)
     fireEvent.click(screen.getByTestId('settings-primary-echo'))
     expect(screen.getByTestId('settings-echo-service')).toBeVisible()
+    await waitFor(() => expect(screen.getByTestId('echo-asr-choice-dashscope')).toBeVisible())
+    fireEvent.click(screen.getByTestId('echo-asr-choice-dashscope'))
     await waitFor(() => expect(screen.getByTestId('echo-asr-key-input')).toBeVisible())
     fireEvent.change(screen.getByTestId('echo-asr-key-input'), { target: { value: 'sk-new-asr' } })
     fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
     await waitFor(() => expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'dashscope', apiKey: 'sk-new-asr' })))
   })
 
-  it('配置页只保留阿里云百炼方案，不再出现火山/硅基等供应商切换控件', async () => {
+  it('配置页提供本地离线/阿里云百炼两个手动选项，本地模式免 Key', async () => {
     render(<Settings />)
     fireEvent.click(screen.getByTestId('settings-primary-echo'))
     await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
-    expect(screen.queryByTestId('echo-asr-provider-select')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-asr-choice-local'))
+    expect(screen.getByTestId('echo-local-panel')).toBeVisible()
+    expect(screen.queryByTestId('echo-asr-key-input')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-asr-choice-dashscope'))
+    expect(screen.getByTestId('echo-dashscope-panel')).toBeVisible()
+    expect(screen.getByTestId('echo-asr-key-input')).toBeVisible()
     expect(screen.queryByTestId('echo-volc-mode-select')).toBeNull()
-    expect(screen.getByTestId('echo-open-bailian-guide')).toBeVisible()
   })
 
   it('支持 settingsTarget 直接定位到「点亮灯火 → 存储与目录」并打开文件夹', async () => {

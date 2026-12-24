@@ -12,7 +12,7 @@ type SummaryOut = { title: string; summary: string; tags: string[] }
 
 export type IngestDeps = {
   libraryPath: string
-  transcribe: (filePath: string, signal: AbortSignal) => Promise<RawAsrResult>
+  transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void) => Promise<RawAsrResult>
   convert: (inputPath: string, outputPath: string, signal: AbortSignal) => Promise<string>
   summarize: (text: string) => Promise<SummaryOut>
   emit?: (materials: RecordingMaterial[]) => void
@@ -229,7 +229,7 @@ export class IngestEngine {
           }
           raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
         } else {
-          raw = await this.step(m.id, 'transcribing', '语音识别中（说话人分离与逐字转写，可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal), ctl, limits.stepTimeoutMs)
+          raw = await this.step(m.id, 'transcribing', '语音识别中（可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal, text => this.patch(m.id, { progressText: text })), ctl, limits.stepTimeoutMs)
         }
         provider = raw.provider || provider
         model = raw.model || model

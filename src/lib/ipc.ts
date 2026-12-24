@@ -217,6 +217,7 @@ export const ipc = {
   get echoAsrSettingsGet() { return ensure().echoAsrSettingsGet },
   get echoAsrSettingsSave() { return ensure().echoAsrSettingsSave },
   get echoAsrTest() { return ensure().echoAsrTest },
+  get echoLocalAsrStatus() { return ensure().echoLocalAsrStatus },
   get echoGetAudioInsights() { return ensure().echoGetAudioInsights },
   get echoGenerateAudioInsights() { return ensure().echoGenerateAudioInsights },
   get echoListenAudioSegment() { return ensure().echoListenAudioSegment },

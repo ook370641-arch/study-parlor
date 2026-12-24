@@ -48,12 +48,13 @@ export type TranscriptData = {
   segments: TranscriptSegment[]
 }
 
-export type EchoAsrProvider = 'openai-compatible' | 'volcengine' | 'dashscope'
+export type EchoAsrProvider = 'local' | 'openai-compatible' | 'volcengine' | 'dashscope'
 
 export const DASHSCOPE_DEFAULT_ASR_MODEL = 'qwen-audio-3.1-asr-flash-filetrans'
 export const DASHSCOPE_DEFAULT_AUDIO_MODEL = 'qwen3.8-omni-flash'
 export const DASHSCOPE_DEFAULT_API_BASE = 'https://dashscope.aliyuncs.com/api/v1'
 export const DASHSCOPE_DEFAULT_COMPAT_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+export const SENSEVOICE_LICENSE_URL = 'https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE'
 
 export type AudioInsightKind = 'emotion' | 'hesitation' | 'laugh' | 'pause' | 'ambient' | 'speaker' | 'other'
 
@@ -225,6 +226,16 @@ export type EchoAsrPublicSettings = {
   configured: boolean
 }
 
+export type EchoLocalAsrStatus = {
+  ready: boolean
+  modelDir: string
+  missing: string[]
+  modelName: string
+  license: string
+  nativeAddonLoaded: boolean
+  detail: string
+}
+
 export type EchoWorkspaceInfo = {
   rootPath: string
   counts: { materials: number; transcripts: number; cards: number }
@@ -313,6 +324,7 @@ export interface EchoIpcMethods {
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
   echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>
+  echoLocalAsrStatus: () => Promise<EchoLocalAsrStatus>
   echoGetAudioInsights: (materialId: string) => Promise<AudioInsightReport | null>
   echoGenerateAudioInsights: (materialId: string) => Promise<AudioInsightReport>
   echoListenAudioSegment: (a: EchoListenAudioSegmentArgs) => Promise<EchoListenAudioSegmentResult>

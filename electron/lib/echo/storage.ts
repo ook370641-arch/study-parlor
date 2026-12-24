@@ -11,7 +11,7 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   llmConfigId: null,
   model: null,
   reasoningEffort: null,
-  asrProvider: 'dashscope',
+  asrProvider: 'local',
   asrBaseUrl: DASHSCOPE_DEFAULT_API_BASE,
   asrModel: DASHSCOPE_DEFAULT_ASR_MODEL,
   volcMode: 'ark',

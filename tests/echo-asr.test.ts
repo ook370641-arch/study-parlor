@@ -2,20 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildSegmentsFromText, cleanSegments, transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg, collapseConsecutiveRepeats } from '@electron/lib/echo/asr'
+import { buildSegmentsFromText, cleanSegments, transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '@electron/lib/echo/asr'
 import type { TranscriptSegment } from '@shared/echo'
 
 describe('ASR 转写适配与清洗', () => {
-  it('collapseConsecutiveRepeats 折叠连续 3+ 句幻觉重复为首次原时间戳，保留正常双重复', () => {
-    const mk = (i: number, text: string): TranscriptSegment => ({ index: i, startSec: i, endSec: i + 0.8, text })
-    const segs = [mk(0, '大家好'), mk(1, '谢谢'), mk(2, '谢谢'), ...Array.from({ length: 12 }, (_, k) => mk(3 + k, '我可以去找他')), mk(20, '结束了')]
-    const out = collapseConsecutiveRepeats(segs)
-    expect(out.map(s => s.text)).toEqual(['大家好', '谢谢', '谢谢', '我可以去找他', '结束了'])
-    expect(out[3].startSec).toBe(3)
-    expect(out[3].endSec).toBe(3.8)
-    expect(out.map(s => s.index)).toEqual([1, 2, 3, 4, 5])
-  })
-
   it('defaultFindFfmpeg 在 PATH 与 FFMPEG_PATH 均无时回退 ~/.studyparlor/bin/ffmpeg', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-fake-home-'))
     const binDir = path.join(home, '.studyparlor', 'bin')

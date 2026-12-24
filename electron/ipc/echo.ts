@@ -14,6 +14,7 @@ import { IngestEngine } from '../lib/echo/ingest'
 import { transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-volc'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
+import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
 import { runEchoTurn, ensureToolResponsesComplete } from '../lib/echo/loop'
 import { compactEchoSessionHistory } from '../lib/echo/compaction'
@@ -61,9 +62,15 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     if (!e) {
       e = new IngestEngine({
         libraryPath: lib,
-        convert: (src, dst, signal) => convertAudioToMp3(src, dst, signal),
-        transcribe: async (filePath, signal) => {
+        convert: (src, dst, signal) => {
+          if (readEchoSettings(lib).asrProvider === 'local') return Promise.resolve(src)
+          return convertAudioToMp3(src, dst, signal)
+        },
+        transcribe: async (filePath, signal, onProgress) => {
           const s = readEchoSettings(lib)
+          if (s.asrProvider === 'local') {
+            return transcribeLocalOffline({ filePath, signal, onProgress })
+          }
           if (s.asrProvider === 'dashscope') {
             const dKey = await getAsrApiKey()
             if (!dKey) throw new Error('未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写百炼 API Key 并保存')
@@ -85,6 +92,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         },
         audioLimits: () => {
           const s = readEchoSettings(lib)
+          if (s.asrProvider === 'local') {
+            return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 30 * 60_000 }
+          }
           if (s.asrProvider === 'dashscope') {
             return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
           }
@@ -374,6 +384,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const lib = cfg.libraryPath
       ensureEchoWorkspace(lib)
       const s = readEchoSettings(lib)
+      if (s.asrProvider === 'local') {
+        return selfCheckLocalAsr()
+      }
       if (s.asrProvider === 'dashscope') {
         const key = await getAsrApiKey()
         if (!key) return { ok: false, message: '请先输入并保存阿里云百炼 API Key' }
@@ -454,6 +467,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined,
       })
     },
+    echoLocalAsrStatus: () => getLocalAsrStatus(),
     echoHealthCheck: async () => {
       const lib = cfg.libraryPath
       const items = [] as { key: string; label: string; ok: boolean; detail: string }[]
@@ -464,10 +478,16 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         fs.unlinkSync(probe)
         items.push({ key: 'dir', label: '专属目录可写', ok: true, detail: getEchoDir(lib) })
       } catch (e) { items.push({ key: 'dir', label: '专属目录可写', ok: false, detail: (e as Error).message }) }
-      const ffmpeg = defaultFindFfmpeg()
-      items.push({ key: 'ffmpeg', label: 'ffmpeg 转码工具', ok: Boolean(ffmpeg), detail: ffmpeg || '未找到 ffmpeg（可在 PATH 或 FFMPEG_PATH 配置）' })
-      const asrKey = await hasAsrApiKey()
-      items.push({ key: 'asr', label: 'ASR 密钥配置', ok: asrKey, detail: asrKey ? '已配置加密 Key' : '未配置 Key（可先用示例录音包体验）' })
+      const sHealth = readEchoSettings(lib)
+      if (sHealth.asrProvider === 'local') {
+        const local = getLocalAsrStatus()
+        items.push({ key: 'local-asr', label: '本地离线语音识别', ok: local.ready, detail: local.detail })
+      } else {
+        const ffmpeg = defaultFindFfmpeg()
+        items.push({ key: 'ffmpeg', label: 'ffmpeg 转码工具', ok: Boolean(ffmpeg), detail: ffmpeg || '未找到 ffmpeg（可在 PATH 或 FFMPEG_PATH 配置）' })
+        const asrKey = await hasAsrApiKey()
+        items.push({ key: 'asr', label: 'ASR 密钥配置', ok: asrKey, detail: asrKey ? '已配置加密 Key' : '未配置 Key（可在设置中切换本地离线转写）' })
+      }
       try {
         const creds = credsForLibrary(lib, readEchoSettings(lib))
         const ctl = new AbortController()

@@ -8,6 +8,8 @@
     "dev:clean": "node scripts/dev-clean.js",
     "docs:check": "node scripts/docs-status.cjs",
     "verify:echo-models": "node scripts/verify-echo-model-capabilities.mts",
+    "prebuild": "node scripts/prepare-local-asr.cjs",
+    "prepare:local-asr": "node scripts/prepare-local-asr.cjs",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && node scripts/dev.js build",
     "preview": "node scripts/dev.js preview",
     "pretest": "node scripts/build-manifest.cjs",
@@ -20,6 +22,7 @@
     "test:e2e:p2": "playwright test --config e2e/playwright.config.ts --grep @p2",
     "test:e2e:changed": "node scripts/e2e-changed.js --run",
     "test:e2e:debug": "playwright test --config e2e/playwright.config.ts --headed --trace on",
+    "prepackage": "node scripts/prepare-local-asr.cjs",
     "package": "electron-vite build && electron-builder --config electron-builder.yml"
   },
   "dependencies": {
@@ -44,6 +47,7 @@
     "refractor": "^4.9.0",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
+    "sherpa-onnx-node": "^2.0.4",
     "turndown": "^7.2.0",
     "zustand": "^4.5.5"
   },

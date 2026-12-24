@@ -1,0 +1,32 @@
+{
+  "name": "SenseVoiceSmall (sherpa-onnx int8 ONNX)",
+  "author": "FunAudioLLM / Alibaba DAMO Academy; ONNX conversion by sherpa-onnx community",
+  "sourceProject": "https://github.com/FunAudioLLM/SenseVoice",
+  "license": "FunASR Model Open Source License Agreement v1.1（模型权重免费使用与再分发，须保留 SenseVoice 模型名与作者出处）",
+  "files": [
+    {
+      "name": "model.int8.onnx",
+      "size": 239233841,
+      "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+      "urls": [
+        "https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue/resolve/master/model.int8.onnx"
+      ]
+    },
+    {
+      "name": "tokens.txt",
+      "size": 315894,
+      "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
+      "urls": [
+        "https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue/resolve/master/tokens.txt"
+      ]
+    },
+    {
+      "name": "silero_vad.onnx",
+      "size": 643854,
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+      "urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+      ]
+    }
+  ]
+}

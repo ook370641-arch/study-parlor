@@ -317,6 +317,7 @@ const api: IpcApi = {
   echoAsrSettingsGet: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-get', ...args),
   echoAsrSettingsSave: (...args: any[]) => ipcRenderer.invoke('echo:asr-settings-save', ...args),
   echoAsrTest: (...args: any[]) => ipcRenderer.invoke('echo:asr-test', ...args),
+  echoLocalAsrStatus: (...args: any[]) => ipcRenderer.invoke('echo:local-asr-status', ...args),
   echoGetAudioInsights: (...args: any[]) => ipcRenderer.invoke('echo:get-audio-insights', ...args),
   echoGenerateAudioInsights: (...args: any[]) => ipcRenderer.invoke('echo:generate-audio-insights', ...args),
   echoListenAudioSegment: (...args: any[]) => ipcRenderer.invoke('echo:listen-audio-segment', ...args),

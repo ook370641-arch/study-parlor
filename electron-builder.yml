@@ -8,10 +8,20 @@ files:
   - electron/prompts
 extraMetadata:
   main: out/main/index.js
+asarUnpack:
+  - "**/node_modules/sherpa-onnx*/**"
 extraResources:
   - from: resources/default-books
     to: default-books
+  - from: resources/models/local-asr
+    to: models/local-asr
+    filter:
+      - "**/*"
+      - "!README.md"
 win:
+  extraResources:
+    - from: resources/asr-bin/win-x64
+      to: asr-bin/win-x64
   target:
     - target: nsis
       arch: [x64]

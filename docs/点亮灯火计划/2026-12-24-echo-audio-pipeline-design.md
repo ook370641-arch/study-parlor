@@ -322,7 +322,9 @@ verified: 2026-12-24
 ## 8. 设置页使用说明与验证记录
 
 ### 设置页路径与填写值
-入口：`全局设置 → 点亮灯火`（或 Echo 侧导左下角设置入口）→「语音识别（ASR）」卡片 → 供应商选 **`阿里云百炼（推荐：说话人分离 + 语音大模型理解）`**。
+入口：`全局设置 → 点亮灯火`（或 Echo 侧导左下角设置入口）→「语音转写与理解」卡片 → 在两张卡片中二选一：**`本地离线转写`**（默认推荐、免费免 Key、内置模型，详见 §9）或 **`阿里云百炼`**（说话人分离 + 语音理解，需 API Key）。
+
+> 2026-12-24 更新：设置页已从「只保留百炼」调整为「本地离线 / 阿里云百炼」双选项手动切换；本地卡片隐藏 Key 输入框，百炼卡片保留单个 Key 与默认收起的技术参数。下文百炼参数说明对应选中「阿里云百炼」卡片时的内容。
 
 选中后界面只露出一个 **「百炼 API Key（转写与语音理解共用一个）」** 输入框，右侧是 **「如何申请 API Key？」** 链接（打开带步骤说明和「在浏览器打开百炼控制台 / 直达 API-KEY 管理页」按钮的弹窗）。
 
@@ -342,3 +344,41 @@ verified: 2026-12-24
 - 定向回归：整合最新 main（含 E2E 线程与原子写修复）后，**20 个测试文件 / 74 条用例全部通过**（含既有 ASR、长音频切片、ingest、存储与 EPERM 重试、会话存储与 loop、设置页、桥接契约、素材页、导航测试）。
 - 门禁：`npx electron-vite build` 与 `npm run docs:check` 通过。仓库 `tsc --noEmit -p tsconfig.node.json` 存在 5 个与本任务无关的既有类型错误（`files.ts` / `books.ts` / `book-figures.ts` / `notepad-claims`），本次新增与修改文件无新增 TS 错误。
 - **未做真实联网冒烟（如实声明）**：开发环境没有用户的真实百炼 API Key，上游链路全部用精确模拟上游协议的 Mock `fetch` 验证。**用户合并后在设置页填入自己的百炼 Key，请点「测试连接」，再导入一段双人对话录音做一次真机验证**（重点看逐字稿是否出现 `说话人1：`、`说话人2：` 和真实时间戳，以及 `点亮灯火/audio-insights/` 下是否生成声学报告）。
+
+---
+
+## 9. 补充：本地离线转写通道（`asrProvider: 'local'`，随安装包内嵌、跨平台免费免 Key）
+
+> 2026-12-24 下午新增。用户先要求验证桌面两段真实录音（无语音 API Key），随后明确：希望本地识别**写进配置页让用户手动选择、不依赖用户本机 Python/uv 环境、直接进安装包开箱即用且免费**。
+
+### 9.1 选型演进与最终方案（为什么从 Python `mlx-whisper` 换成 `sherpa-onnx-node` + SenseVoice）
+- **探索期（仅验证链路，已下线）**：本机临时用 `uv` venv + `mlx-whisper`（`large-v3-turbo`）+ Python HTTP 服务伪装 OpenAI 兼容接口跑通了 `IngestEngine` 两段真实录音（4768s 与 16353s）。结论：效果可跑通，但 **`mlx-whisper` 只能跑 Apple Silicon、依赖本机 Python/uv 环境，不能跨 Windows、不能交付给普通用户**；临时下载的 `ffmpeg-static` 带 `--enable-nonfree` 标志也不允许随安装包分发。
+- **正式产品方案（本版本实现）**：
+  - **推理库**：`sherpa-onnx-node@2.0.4`（**Apache-2.0**，微软 **ONNX Runtime** 为 MIT），官方 npm 原生包自带 `win-x64 / win-ia32 / win-arm64 / darwin-arm64 / darwin-x64 / linux-*` 预编译二进制（N-API 稳定 ABI，Electron 无需重编译；Windows 解压约 24MB、Mac 约 37MB）。通过 `createRequire` **惰性动态加载**并包在 `try/catch` 中：某台机器原生库加载失败只会禁用本地转写并给出提示，**绝不会拖垮应用启动**。
+  - **识别模型**：阿里达摩院 **SenseVoiceSmall INT8**（**228MB**）+ **Silero VAD**（629KB，按说话停顿切句并给出精确句级时间戳）。纯 Node 调用、无 Python、中文自带标点与逆文本正则（数字规整），还返回 emotion/event 字段（首版不依赖）。
+  - **实测性能与效果（本机 M3 Pro，纯 Node、纯 CPU）**：整段 **79.5 分钟**真实录音经 VAD + SenseVoice **只用 42.3 秒**（约 **112.6 倍速**），4.54 小时级别录音理论上 3–6 分钟可完成；合成测试人声「本地语音识别测试成功，今天下午三点开会。」识别为「本地语音识别测试成功，今天下午3点开会。」（一字不差，已用于 E2E 断言）。
+
+### 9.2 架构与数据流
+- `electron/lib/echo/local-sherpa-asr.ts`：
+  - `transcribeLocalOffline({ filePath, signal, onProgress })`：
+    1. **解码为 16kHz 单声道 PCM16 WAV** 到系统临时目录（读完即删）：macOS 优先用系统自带 `/usr/bin/afconvert`（零第三方二进制依赖）；已是 16k mono PCM16 的 `.wav` 直读；Windows 使用安装包内置的 **LGPL 版 ffmpeg**（`resources/asr-bin/win-x64/ffmpeg.exe`，由准备脚本校验下载并附 LGPL 文本，不带 nonfree），亦兼容 `FFMPEG_PATH`。
+    2. **流式读取 WAV**（每次仅读 2 秒样本进内存，不会把 4.5 小时音频整体加载进 GB 级内存）→ 按 512 样本喂入 Silero VAD → 排空已完成语音段并调用 `recognizer.decodeAsync`（异步推理，不阻塞 Electron 主进程事件循环）。
+    3. 过滤空文本/纯标点段、剥离 `<|...|>` 标签，输出 `TranscriptSegment`（`startSec`/`endSec` 严格单调、不重叠，`estimatedTimestamps: false`，`provider: 'local-sherpa'`）。支持 `AbortSignal` 中途取消并清理临时目录；进度回调按 1s 节流。
+  - `IngestEngine` 对接：本地通道 `audioLimits` 为 `{ maxInputBytes: 2GB, splitLongAudio: false, stepTimeoutMs: 30min }`（本地识别内部已按 VAD 逐句流式处理，不做工程级 10 分钟切片；同时 `provider/model` 合并分支已修复透传），`convert` 对本地通道跳过 MP3 转码（直接复用已复制的原音频），`summarize` 仍走产品原有摘要/降级逻辑。本地转写把原音频副本存于 `点亮灯火/audio/<id>.<ext>`，符合 D5 目录红线。
+- **与百炼的分工**：本地 `local` 免费免 Key，但**不提供说话人分离标签、不提供声学洞察报告与按需复听**；配置页的 Agent 工具 `get_audio_insights` / `listen_audio_segment` 对本地录音返回友好文字说明而不抛崩 turn。云端 `dashscope` 完整保留说话人分离、自动听感报告与复听能力。`DEFAULT_ECHO_SETTINGS.asrProvider` 默认设为 **`local`**，让新用户装上即可免费转写。
+
+### 9.3 配置页交互（双选项手动切换 + 默认折叠技术细节）
+- 配置页「语音转写与理解」提供两张单选卡（`role="radio"`）：
+  - **本地离线转写**（角标「免费 · 内置」）：主区说明「无需 API Key，录音不出电脑」，**隐藏 API Key 输入框**；列出「适合什么 / 做不到什么」与实时组件就绪状态（来自新 IPC `echoLocalAsrStatus` → `getLocalAsrStatus`）；显示 SenseVoice/sherpa-onnx 出处与「开源许可说明」链接（可浏览器打开官方 `MODEL_LICENSE`）；「技术细节与开源信息」放在**默认收起的 `<details>`** 中。测试按钮变为「测试本地组件」，调用本地 `selfCheckLocalAsr`（加载原生模型并离线推理一段短合成缓冲，不发任何网络请求）。
+  - **阿里云百炼**：保留此前定稿的人话说明 + 单个「百炼 API Key」输入 + 「如何申请 API Key？」弹窗 + **默认收起**的「详细说明与高级设置」（模型名、Base URL、WorkspaceId 全在里面）。
+
+### 9.4 打包、开源许可与合规要点
+- **模型文件不进 Git 历史**：`.gitignore` 忽略 `resources/models/local-asr/*.onnx` 与 `tokens.txt`；仓库追踪 `MODEL_MANIFEST.json`（记录文件大小、固定 **SHA-256**、下载 URL）与全部许可证文本（`licenses/FunASR-MODEL_LICENSE.txt`、`sherpa-onnx-LICENSE.txt`、`ONNXRuntime-LICENSE.txt`、`silero-vad-LICENSE.txt`）和 README。
+- `scripts/prepare-local-asr.cjs`：按 SHA-256 校验或下载模型；Windows 下自动下载 BtbN **LGPL** 版 `ffmpeg`（用官方 `checksums.sha256` 校验）到 `resources/asr-bin/win-x64/`。通过 `package.json` 的 `prebuild` / `prepackage` 钩子自动执行（也可手动 `npm run prepare:local-asr`）。
+- `electron-builder.yml`：`asarUnpack` 包含 `**/node_modules/sherpa-onnx*/**`（`.node` 与相邻 dylib/dll 必须解包）；`extraResources` 将 `resources/models/local-asr`（含模型与 licenses，排除 README）复制到安装包 `resources/models/local-asr`，Windows 额外打包 `asr-bin/win-x64`。
+- **SenseVoice 权重许可合规**：模型权重遵循《FunASR 模型开源协议 v1.1》（**免费使用、复制、修改、分享与再分发**；§2.2 要求注明作者出处并保留模型名 SenseVoice）。本应用落实：模型目录与安装包内附带协议全文及依赖许可；设置页本地卡片署名「阿里 SenseVoice 开源模型与 sherpa-onnx」并提供官方协议链接；保留模型名不改名。ONNX Runtime（MIT）与 sherpa-onnx（Apache-2.0）许可证文本同样随包附带。
+- **曾踩过的坑（备查）**：`sherpa-onnx-node@2.0.4` 配置键是 `modelConfig`（非 `model`），`OfflineRecognizer.decode(stream)` 无返回值、结果用 `decodeAsync` 或 `getResult(stream)` 读取，`Vad.acceptWaveform(samples)` 直接传 `Float32Array` 并用 `isEmpty()` 判空。
+
+### 9.5 验证记录
+- 单测：`tests/echo-local-sherpa-asr.test.ts`（WAV 头解析、缺模型降级、流式转写/标签剥离/纯标点过滤/进度节流/临时目录清理、Abort 取消清理）与更新后的设置页双选项单测；融合全部 Echo 相关 **37 个测试文件 / 172 条单测全绿**，桥接契约测试覆盖新增 `echoLocalAsrStatus` IPC。
+- E2E：更新 `echo-lamp.spec.ts`、`echo-settings-shell.spec.ts` 适配双选项卡片，新增「本地组件免 Key 自检」与 macOS `say` 合成中文人声 → 选本地模式导入 → SenseVoice 真机识别出「本地/语音/开会」且原 `notes` 目录零改动的真实端到端用例。

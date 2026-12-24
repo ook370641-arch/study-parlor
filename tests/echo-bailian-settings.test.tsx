@@ -8,49 +8,81 @@ vi.mock('@/lib/ipc', () => ({
   ipc: {
     echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(),
+    echoLocalAsrStatus: vi.fn(),
     echoWorkspaceInfo: vi.fn(), echoOpenFolder: vi.fn(), echoHealthCheck: vi.fn(),
     openExternal: vi.fn(),
   },
 }))
 
 const baseSettings: EchoSettingsType = {
-  followGlobalModel: true, asrProvider: 'dashscope', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1',
+  followGlobalModel: true, asrProvider: 'local', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1',
   asrModel: 'qwen-audio-3.1-asr-flash-filetrans', volcMode: 'ark', volcResourceId: 'volc.seedasr.auc',
   volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
 }
 
-describe('点亮灯火设置页：只保留阿里云百炼单 Key 方案与易读折叠说明', () => {
+describe('点亮灯火设置页：本地离线 / 阿里云百炼 双选项手动切换', () => {
   beforeEach(() => {
     cleanup()
     vi.clearAllMocks()
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(baseSettings)
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'k', models: ['k'] }] })
     vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({
-      provider: 'dashscope', baseUrl: 'https://dashscope.aliyuncs.com/api/v1', model: 'qwen-audio-3.1-asr-flash-filetrans',
+      provider: 'local', baseUrl: 'https://dashscope.aliyuncs.com/api/v1', model: 'qwen-audio-3.1-asr-flash-filetrans',
       volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
       dashscopeWorkspaceId: '', audioModel: 'qwen3.8-omni-flash', audioInsightEnabled: true, configured: false,
     } as EchoAsrPublicSettings)
+    vi.mocked(ipc.echoLocalAsrStatus).mockResolvedValue({
+      ready: true, modelDir: '/app/resources/models/local-asr', missing: [],
+      modelName: 'SenseVoiceSmall-int8 (sherpa-onnx)', license: 'FunASR 模型开源协议 v1.1',
+      nativeAddonLoaded: true, detail: '本地离线模型与原生推理组件已就绪（免费、免 Key、音频不出电脑）',
+    })
     vi.mocked(ipc.echoAsrSettingsSave).mockImplementation(async a => ({
-      provider: a.provider ?? 'dashscope', baseUrl: a.baseUrl ?? '', model: a.model ?? '',
+      provider: a.provider ?? 'local', baseUrl: a.baseUrl ?? '', model: a.model ?? '',
       volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
       dashscopeWorkspaceId: a.dashscopeWorkspaceId ?? '', audioModel: a.audioModel ?? 'qwen3.8-omni-flash',
       audioInsightEnabled: a.audioInsightEnabled ?? true, configured: true,
     }))
+    vi.mocked(ipc.echoAsrTest).mockResolvedValue({ ok: true, message: '本地离线语音组件自检通过（无需 API Key）' })
     vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: 'C:/lib/点亮灯火', counts: { materials: 0, transcripts: 0, cards: 0 }, sizeBytes: 0 })
   })
   afterEach(cleanup)
 
-  it('固定只展示百炼：主区人话说明、无供应商下拉，技术参数与模型说明默认收起，保存参数完整', async () => {
+  it('默认本地离线：隐藏 API Key 输入框、显示免费内置与开源署名、技术细节默认收起，保存不带 apiKey', async () => {
     render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByTestId('echo-dashscope-panel')).toBeVisible())
+    await waitFor(() => expect(screen.getByTestId('echo-local-panel')).toBeVisible())
 
-    expect(screen.queryByTestId('echo-asr-provider-select')).toBeNull()
-    expect(screen.queryByTestId('echo-asr-preset-siliconflow')).toBeNull()
-    expect(screen.queryByTestId('echo-asr-preset-groq')).toBeNull()
-    expect(screen.getByText(/一个百炼 Key，就能完整整理录音/)).toBeVisible()
-    expect(screen.getByText(/分清谁在说话/)).toBeVisible()
+    expect(screen.getByTestId('echo-asr-choice-local')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('echo-asr-choice-dashscope')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByTestId('echo-asr-key-input')).toBeNull()
+    expect(screen.getByText(/装上就能用，完全离线免费/)).toBeVisible()
+    expect(await screen.findByText(/本地离线模型与原生推理组件已就绪/)).toBeVisible()
+    expect(screen.getByTestId('echo-local-advanced')).not.toHaveAttribute('open')
+
+    fireEvent.click(screen.getByTestId('echo-open-sensevoice-license'))
+    expect(ipc.openExternal).toHaveBeenCalledWith(expect.stringContaining('MODEL_LICENSE'))
+
+    fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
+    await waitFor(() => expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'local' })))
+    const arg = vi.mocked(ipc.echoAsrSettingsSave).mock.calls.at(-1)![0]
+    expect('apiKey' in arg).toBe(false)
+  })
+
+  it('本地模式点击「测试本地组件」自动保存 local 配置并展示自检通过结果', async () => {
+    render(<EchoSettings section="service" />)
+    await waitFor(() => expect(screen.getByTestId('echo-local-panel')).toBeVisible())
+    fireEvent.click(screen.getByTestId('echo-asr-test-btn'))
+    await waitFor(() => expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('本地离线语音组件自检通过'))
+    expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'local' }))
+  })
+
+  it('切换到阿里云百炼：出现单 Key 输入与申请引导，模型名等技术参数默认收起，保存传完整百炼参数', async () => {
+    render(<EchoSettings section="service" />)
+    await waitFor(() => expect(screen.getByTestId('echo-local-panel')).toBeVisible())
+    fireEvent.click(screen.getByTestId('echo-asr-choice-dashscope'))
+
+    expect(screen.getByTestId('echo-dashscope-panel')).toBeVisible()
     expect(screen.getByText('百炼 API Key')).toBeVisible()
-
+    expect(screen.queryByTestId('echo-local-panel')).toBeNull()
     const advanced = screen.getByTestId('echo-dashscope-advanced')
     expect(advanced).not.toHaveAttribute('open')
     expect(screen.getByTestId('echo-audio-model-input')).toHaveValue('qwen3.8-omni-flash')
@@ -69,28 +101,10 @@ describe('点亮灯火设置页：只保留阿里云百炼单 Key 方案与易�
     })))
   })
 
-  it('旧配置为非百炼时主界面仍只给百炼默认参数，保存自动切到百炼', async () => {
-    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValueOnce({
-      provider: 'openai-compatible', baseUrl: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/SenseVoiceSmall',
-      volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
-      dashscopeWorkspaceId: '', audioModel: 'qwen3.8-omni-flash', audioInsightEnabled: true, configured: false,
-    } as EchoAsrPublicSettings)
+  it('百炼高级设置展开交互正常，取消自动听感报告后保存传 false；申请引导弹窗可打开外链与关闭', async () => {
     render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByTestId('echo-asr-key-input')).toBeVisible())
-    expect(screen.queryByTestId('echo-asr-provider-select')).toBeNull()
-    fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
-    await waitFor(() => expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({
-      provider: 'dashscope',
-      baseUrl: 'https://dashscope.aliyuncs.com/api/v1',
-      model: 'qwen-audio-3.1-asr-flash-filetrans',
-      audioModel: 'qwen3.8-omni-flash',
-    })))
-  })
-
-  it('高级设置展开交互正常，取消自动听感报告后保存传 false', async () => {
-    render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByTestId('echo-dashscope-advanced')).toBeInTheDocument())
-    expect(screen.getByTestId('echo-dashscope-advanced')).not.toHaveAttribute('open')
+    await waitFor(() => expect(screen.getByTestId('echo-asr-choice-dashscope')).toBeVisible())
+    fireEvent.click(screen.getByTestId('echo-asr-choice-dashscope'))
     fireEvent.click(screen.getByText('详细说明与高级设置（已默认配好，一般不用改）'))
     fireEvent.click(screen.getByTestId('echo-audio-insight-toggle'))
     fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
@@ -98,20 +112,13 @@ describe('点亮灯火设置页：只保留阿里云百炼单 Key 方案与易�
       provider: 'dashscope',
       audioInsightEnabled: false,
     })))
-  })
 
-  it('点击「如何申请 API Key？」直接打开引导弹窗，支持一键浏览器打开控制台与关闭', async () => {
-    render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByTestId('echo-open-bailian-guide')).toBeVisible())
     fireEvent.click(screen.getByTestId('echo-open-bailian-guide'))
     expect(screen.getByTestId('echo-bailian-guide-modal')).toBeVisible()
-    expect(screen.getByText('如何申请阿里云百炼 API Key')).toBeVisible()
-
     fireEvent.click(screen.getByTestId('echo-bailian-open-console'))
     expect(ipc.openExternal).toHaveBeenCalledWith('https://bailian.console.aliyun.com/')
     fireEvent.click(screen.getByTestId('echo-bailian-open-apikey'))
     expect(ipc.openExternal).toHaveBeenCalledWith('https://bailian.console.aliyun.com/?tab=model#/api-key')
-
     fireEvent.click(screen.getByTestId('echo-close-bailian-guide'))
     expect(screen.queryByTestId('echo-bailian-guide-modal')).toBeNull()
   })

@@ -44,3 +44,9 @@ e2e_output*.txt
 
 # 画作搜集 staging（B2 画作替换，本地策展工具，不进库）
 Pictures-staging/
+
+# 本地离线语音模型大二进制（由 scripts/prepare-local-asr.cjs 校验下载，随 extraResources 进安装包）
+resources/models/local-asr/*.onnx
+resources/models/local-asr/tokens.txt
+resources/asr-bin/*
+!resources/asr-bin/.gitkeep
