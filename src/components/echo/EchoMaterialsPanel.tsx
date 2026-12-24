@@ -3,6 +3,7 @@ import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import type { RecordingMaterial, TranscriptData } from '@shared/echo'
+import { EchoOrganizedSection } from './EchoOrganizedSection'
 
 const fmtDur = (sec: number) => sec ? `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒` : ''
 
@@ -194,6 +195,8 @@ export function EchoMaterialsPanel() {
             </div>
           </div>
         )}
+
+        <EchoOrganizedSection />
       </div>
     </div>
   )

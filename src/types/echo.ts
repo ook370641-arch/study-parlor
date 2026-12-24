@@ -287,9 +287,10 @@ export interface EchoIpcMethods {
   echoListSessions: () => Promise<EchoSessionMeta[]>
   echoGetSession: (id: string) => Promise<EchoSession | null>
   echoCreateSession: (a?: { title?: string; recordingId?: string; materialId?: string }) => Promise<EchoSession>
+  echoSetSessionMaterials: (a: { sessionId: string; materialIds: string[] }) => Promise<EchoSession | null>
   echoRenameSession: (id: string, title: string) => Promise<void>
   echoDeleteSession: (id: string) => Promise<void>
-  echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; turnId?: string }) => Promise<{ turnId: string }>
+  echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; materialIds?: string[]; turnId?: string }) => Promise<{ turnId: string }>
   echoStopTurn: (a: { sessionId: string }) => Promise<void>
   echoCompactSession: (a: { sessionId: string }) => Promise<{ ok: boolean; session: EchoSession | null; error?: string }>
   echoAnswerClarify: (callId: string, answer: string) => Promise<{ ok: boolean }>

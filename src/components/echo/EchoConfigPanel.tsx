@@ -190,6 +190,11 @@ function ContextTab() {
                         <button type="button" data-testid="echo-base-prompt-reset" onClick={async () => { await resetBasePrompt(); setBaseDraft(useEchoStore.getState().promptBundle?.layers.find(l => l.key === 'base')?.content ?? '') }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
                       </div>
                     </div>
+                  ) : l.key === 'profile' ? (
+                    <div>
+                      <div className="whitespace-pre-wrap">{l.content}</div>
+                      <button type="button" data-testid="echo-profile-goto-btn" onClick={() => void useEchoStore.getState().gotoSettingsSection('profile')} className="mt-2 text-xs text-[#c96445] hover:underline bg-transparent border-none cursor-pointer p-0">去 设置 → 卷宗 修改</button>
+                    </div>
                   ) : (
                     <div className="whitespace-pre-wrap">{l.content}</div>
                   )}

@@ -60,7 +60,11 @@ export async function createMockServer(routes: MockRoute[]): Promise<MockServer>
       }
       resolve({
         url: `http://127.0.0.1:${addr.port}`,
-        close: () => new Promise((res, rej) => server.close(err => err ? rej(err) : res())),
+        close: () => new Promise((res, rej) => {
+          server.close(err => err ? rej(err) : res())
+          // 强制关闭 keep-alive / 未结束 SSE 连接，避免测试失败收尾时卡在 server.close 直到超时
+          server.closeAllConnections?.()
+        }),
         requests,
         clearRequests: () => { requests.length = 0 },
       })

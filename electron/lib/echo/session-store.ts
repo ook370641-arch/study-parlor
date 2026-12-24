@@ -17,13 +17,18 @@ function toMeta(s: EchoSession): EchoSessionMeta {
   return { id: s.id, title: s.title, isMain: s.isMain, recordingId: s.recordingId, createdAt: s.createdAt, updatedAt: s.updatedAt }
 }
 
+function normalizeMaterialIds(s: EchoSession): EchoSession {
+  if (Array.isArray(s.materialIds)) return s
+  return { ...s, materialIds: s.recordingId ? [s.recordingId] : [] }
+}
+
 export function ensureMainSession(libraryPath: string): EchoSession {
   ensureEchoWorkspace(libraryPath)
   const p = sessionPath(libraryPath, MAIN_ID)
   const existing = readJsonSafe<EchoSession | null>(p, null)
-  if (existing && existing.isMain) return existing
+  if (existing && existing.isMain) return normalizeMaterialIds(existing)
   const now = new Date().toISOString()
-  const main: EchoSession = { id: MAIN_ID, title: '和 Echo 聊聊', isMain: true, createdAt: now, updatedAt: now, history: [], turns: [] }
+  const main: EchoSession = { id: MAIN_ID, title: '和 Echo 聊聊', isMain: true, createdAt: now, updatedAt: now, history: [], turns: [], materialIds: [] }
   writeJsonAtomic(p, main)
   return main
 }
@@ -43,7 +48,8 @@ export function listSessionMetas(libraryPath: string): EchoSessionMeta[] {
 export function getSession(libraryPath: string, id: string): EchoSession | null {
   const p = sessionPath(libraryPath, id)
   if (!fs.existsSync(p)) return null
-  return readJsonSafe<EchoSession | null>(p, null)
+  const s = readJsonSafe<EchoSession | null>(p, null)
+  return s ? normalizeMaterialIds(s) : null
 }
 
 export function saveSession(libraryPath: string, session: EchoSession): EchoSession {
@@ -55,7 +61,7 @@ export function saveSession(libraryPath: string, session: EchoSession): EchoSess
     const firstUser = session.history.find(m => m.role === 'user') as { content: string } | undefined
     if (firstUser?.content) title = firstUser.content.trim().slice(0, 18)
   }
-  const next: EchoSession = { ...session, title, updatedAt: new Date().toISOString() }
+  const next: EchoSession = { ...normalizeMaterialIds(session), title, updatedAt: new Date().toISOString() }
   writeJsonAtomic(p, next)
   return next
 }
@@ -66,7 +72,7 @@ export function createSession(libraryPath: string, opts: { title?: string; recor
   const s: EchoSession = {
     id: crypto.randomUUID(), title: opts.title?.trim() || '新对话', isMain: false,
     ...(opts.recordingId ? { recordingId: opts.recordingId } : {}),
-    ...(opts.materialId ? { materialIds: [opts.materialId] } : {}),
+    materialIds: opts.materialId ? [opts.materialId] : [],
     createdAt: now, updatedAt: now, history: [], turns: [],
   }
   return saveSession(libraryPath, s)

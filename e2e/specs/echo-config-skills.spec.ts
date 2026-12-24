@@ -260,4 +260,27 @@ test.describe('Echo 配置页与技能体系链路（按代码 EchoConfigPanel.t
       await mock.close()
     }
   })
+
+  test('配置页卷宗行内「去 设置 → 卷宗 修改」跳转设置卷宗页并返回 Echo 配置页（PRD §8.1）', async ({ window }) => {
+    const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
+    try {
+      await enterEchoWithMock(window, mock.url)
+      await window.getByTestId('echo-tab-config').click()
+      await window.getByTestId('echo-config-tab-context').click()
+      await window.getByTestId('echo-prompt-row-profile').click()
+      const btn = window.getByTestId('echo-profile-goto-btn')
+      await expect(btn).toBeVisible()
+      await expect(btn).toHaveText('去 设置 → 卷宗 修改')
+      await btn.click()
+
+      await expect(window.getByTestId('settings-page')).toBeVisible({ timeout: 15000 })
+      await expect(window.getByTestId('profile-page')).toBeVisible({ timeout: 15000 })
+      await expect(window.getByTestId('profile-name-display').or(window.getByTestId('profile-name-input')).first()).toBeVisible()
+
+      await window.getByTestId('settings-back-button').click()
+      await expect(window.getByTestId('echo-config-panel')).toBeVisible({ timeout: 15000 })
+    } finally {
+      await mock.close()
+    }
+  })
 })

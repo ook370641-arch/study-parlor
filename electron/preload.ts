@@ -283,6 +283,7 @@ const api: IpcApi = {
   echoListSessions: (...args: any[]) => ipcRenderer.invoke('echo:list-sessions', ...args),
   echoGetSession: (...args: any[]) => ipcRenderer.invoke('echo:get-session', ...args),
   echoCreateSession: (...args: any[]) => ipcRenderer.invoke('echo:create-session', ...args),
+  echoSetSessionMaterials: (...args: any[]) => ipcRenderer.invoke('echo:set-session-materials', ...args),
   echoRenameSession: (...args: any[]) => ipcRenderer.invoke('echo:rename-session', ...args),
   echoDeleteSession: (...args: any[]) => ipcRenderer.invoke('echo:delete-session', ...args),
   echoSendTurn: (...args: any[]) => ipcRenderer.invoke('echo:send-turn', ...args),

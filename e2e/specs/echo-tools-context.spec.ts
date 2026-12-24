@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { enterEchoWithMock, startEchoLlmMock, sendChat, chatRequestsOf, makeTempHome, allMaterials } from '../helpers/echo-common'
+import { enterEchoWithMock, startEchoLlmMock, sendChat, chatRequestsOf, makeTempHome, allMaterials, waitMaterialStatus } from '../helpers/echo-common'
 
 const tempHome = makeTempHome()
 test.use({ extraEnv: tempHome.env })
@@ -313,6 +313,102 @@ test.describe('Echo 工具循环与上下文检索边界（按代码 loop.ts / t
 
       await sendChat(window, '停止后恢复普通对话')
       await expect(window.getByText('停止后普通对话恢复正常无 400。')).toBeVisible({ timeout: 20000 })
+    } finally {
+      await mock.close()
+    }
+  })
+
+  test('W2a 停用工具执行层拦截：模型幻觉强发 save_todos 被拒且不写盘，恢复普通对话正常', async ({ window, testLibraryPath }) => {
+    const seenToolPayloads: string[][] = []
+    const mock = await startEchoLlmMock(({ user, tools }) => {
+      if (user.includes('幻觉强发停用待办')) {
+        if (tools.length === 0) {
+          return { kind: 'tools', calls: [{ id: 'hallucinate-save-todos', name: 'save_todos', args: { items: ['不该写入的待办'] } }] }
+        }
+        seenToolPayloads.push(tools.map(t => t.content))
+        return { kind: 'text', text: '收到停用拦截结果，已改为直接说明未写入。' }
+      }
+      return { kind: 'text', text: '正常对话回复。' }
+    })
+    try {
+      await enterEchoWithMock(window, mock.url)
+      await window.getByTestId('echo-tab-config').click()
+      await expect(window.getByTestId('echo-config-panel')).toBeVisible()
+      const sw = window.getByTestId('echo-tool-switch-save_todos')
+      await expect(sw).toHaveAttribute('aria-checked', 'true')
+      await sw.click()
+      await expect(sw).toHaveAttribute('aria-checked', 'false')
+      await expect(window.getByTestId('echo-tool-switch-get_audio_insights')).toBeVisible()
+      await expect(window.getByTestId('echo-tool-switch-listen_audio_segment')).toBeVisible()
+
+      await window.getByTestId('echo-tab-chat').click()
+      await sendChat(window, '触发幻觉强发停用待办')
+      await expect(window.getByText('收到停用拦截结果，已改为直接说明未写入。')).toBeVisible({ timeout: 20000 })
+
+      const firstReq = chatRequestsOf(mock)[0]
+      expect(firstReq.tools!.map(t => t.function.name)).not.toContain('save_todos')
+      expect(seenToolPayloads.length).toBe(1)
+      expect(seenToolPayloads[0].join('\n')).toContain('停用')
+      expect(seenToolPayloads[0].join('\n')).toContain('拒绝执行')
+
+      const viaIpc = await window.evaluate(async () => (window as any).api.echoListTodos())
+      expect(viaIpc).toEqual([])
+      const todosJson = JSON.parse(fs.readFileSync(path.join(testLibraryPath, '点亮灯火', 'todos.json'), 'utf8'))
+      expect(todosJson).toEqual([])
+
+      await sendChat(window, '下一轮正常对话')
+      await expect(window.getByText('正常对话回复。')).toBeVisible({ timeout: 20000 })
+    } finally {
+      await mock.close()
+    }
+  })
+
+  test('T17 语音工具挂载 loop：get_audio_insights 读本地报告 + listen_audio_segment 非百炼降级返回，模型整合后不崩', async ({ window, testLibraryPath }) => {
+    const insDir = path.join(testLibraryPath, '点亮灯火', 'audio-insights')
+    let mid = ''
+    let gotInsights = ''
+    let gotListen = ''
+    const mock = await startEchoLlmMock(({ user, tools }) => {
+      if (user.includes('问语气情绪')) {
+        if (tools.length === 0) {
+          return {
+            kind: 'tools',
+            calls: [
+              { id: 'e2e-ga-insights', name: 'get_audio_insights', args: { material_id: mid } },
+              { id: 'e2e-listen-seg', name: 'listen_audio_segment', args: { material_id: mid, start_sec: 5, end_sec: 35, question: '他迟疑吗？' } },
+            ],
+          }
+        }
+        // wire 协议上 role:'tool' 通常只带 tool_call_id 不带 name，按顺序对应两个并行工具调用结果
+        gotInsights = tools[0]?.content || ''
+        gotListen = tools[1]?.content || ''
+        return { kind: 'text', text: '已读取声学报告；复听原声需切百炼通道，已如实说明。' }
+      }
+      return { kind: 'text', text: 'ok' }
+    })
+    try {
+      await enterEchoWithMock(window, mock.url)
+      await window.evaluate(async () => { await (window as any).api.echoUseFixture('cafe') })
+      await expect.poll(async () => (await window.evaluate(async () => (window as any).api.echoListMaterials())).length).toBe(1)
+      mid = (await window.evaluate(async () => (window as any).api.echoListMaterials()))[0].id as string
+      await waitMaterialStatus(window, mid, 'ready')
+
+      fs.mkdirSync(insDir, { recursive: true })
+      fs.writeFileSync(path.join(insDir, `${mid}.json`), JSON.stringify({
+        recordingId: mid, model: 'mock-omni', generatedAt: '2026-12-24T02:00:00Z',
+        overview: 'E2E_ACOUSTIC_OVERVIEW_7788：整体语气平稳，谈到排期时略有迟疑。',
+        speakers: [{ label: '说话人1', traits: '声线偏低，语速适中' }],
+        events: [{ startSec: 10, endSec: 14, kind: 'hesitation', detail: '停顿约2秒' }],
+      }), 'utf8')
+
+      await sendChat(window, '问语气情绪：这段录音听起来怎么样')
+      await expect(window.getByText('已读取声学报告；复听原声需切百炼通道，已如实说明。')).toBeVisible({ timeout: 20000 })
+      expect(gotInsights).toContain('E2E_ACOUSTIC_OVERVIEW_7788')
+      expect(gotInsights).toContain('说话人1')
+      expect(gotInsights).toContain('停顿约2秒')
+      expect(gotListen).toContain('阿里云百炼')
+      expect(gotListen).toContain('get_transcript')
+      expect(chatRequestsOf(mock).filter(r => r.stream === true).length).toBe(2)
     } finally {
       await mock.close()
     }

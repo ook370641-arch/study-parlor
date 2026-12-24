@@ -29,6 +29,7 @@ export function EchoComposer() {
   const sendMessage = useEchoStore(s => s.sendMessage)
   const stopTurn = useEchoStore(s => s.stopTurn)
   const mountMaterial = useEchoStore(s => s.mountMaterial)
+  const unmountMaterial = useEchoStore(s => s.unmountMaterial)
   const pickAudio = useEchoStore(s => s.pickAudio)
   const ingestBytes = useEchoStore(s => s.ingestBytes)
   const importText = useEchoStore(s => s.importText)
@@ -142,7 +143,7 @@ export function EchoComposer() {
       {mtTitle && (
         <div className="text-[11px] text-[#8b857c] mb-1.5 px-1 flex items-center gap-2" data-testid="echo-mounted-line">
           <span>正在聊 <span className="text-[#5f5952]">{mtTitle}</span></span>
-          <button type="button" aria-label="取消挂载素材" data-testid="echo-unmount-material" onClick={() => useEchoStore.setState({ mountedMaterialId: null, mountedMaterialTitle: '' })} className="text-[#b8b2a8] hover:text-[#5f5952] bg-transparent border-none cursor-pointer p-0 focus:ring-0 focus:ring-offset-0">×</button>
+          <button type="button" aria-label="取消挂载素材" data-testid="echo-unmount-material" onClick={() => unmountMaterial()} className="text-[#b8b2a8] hover:text-[#5f5952] bg-transparent border-none cursor-pointer p-0 focus:ring-0 focus:ring-offset-0">×</button>
         </div>
       )}
       {hint && <div data-testid="echo-composer-hint" className="text-xs text-[#8b857c] mb-2 px-1">{hint}</div>}

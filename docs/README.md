@@ -60,7 +60,7 @@
 ### 5. 点亮灯火计划（WithEcho POC，未动工）
 
 **现状**：第一期已合并 main（原生工具 loop、问题澄清卡、会话管理、录音引擎、火山双模式 ASR、夜航简报现成摘要与渐进披露、技能与上下文配置），后续按对话页→素材页→配置页逐页精修。
-- current（实时进度唯一事实源）：`点亮灯火计划/项目总控.md`（里程碑看板、V1 范围红线、D1–D9 决策表、WBS 勾选表、风险与日志）
+- current（实时进度唯一事实源）：`点亮灯火计划/项目总控.md`（里程碑看板、V1 范围红线、D1–D25 决策表、WBS 勾选表、风险与日志）
 - current（V1 产品与界面基准）：`点亮灯火计划/初期版本PRD与设计稿.md`（第一期正式 PRD：分期路线、Muse/Codex 真实截图借鉴与三页基准规范、兼容契约、目录隔离与原生工具 loop）
 - current（会话流组件与交互基准）：`点亮灯火计划/会话流组件盘点与交互设计.md`（Codex/Claude Code/Hermes/OpenClaw 源码级 6 层 28 组件清单、会话状态机、自动压缩、Todo 悬挂、结论自动折叠与排队交互契约）
 - current：`点亮灯火计划/research-withecho.md`（官方产品/隐私清单/开放 API 与 Skill 调研 + 本仓库代码核查）
@@ -68,7 +68,7 @@
 - planned（Agent Team 方案 · 当前主方案，待网页三选一）：`点亮灯火计划/2026-12-24-echo-agent-team-design.md`（Codex `app-server` 唯一首期运行 harness + 独立 `CODEX_HOME` 与个人 Codex 隔离、主助理掌管群聊与 `invoke_agent` 工具权限隔离防循环、每 Agent 独立 workspace/产物/记忆三空间、原生工具技能去重、Codex 子代理与四家只读搜索、三方案对比）
 - planned（本机 Agent 接入提案，待拍板 D23）：`点亮灯火计划/2026-12-24-echo-external-agent-plan.md`（Codex `app-server` 替代自研 loop 为主、Orca 源码核查、Agent 运行时/历史会话/配置三层导入入口、本机会话倒排索引搜索 + `@` 文件搜索 + Echo MCP 检索、技能 `extraRoots` 与工作区沙箱红线）
 - planned：`点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（POC 总体方案：Skill 双层与三级摘要索引、原生 Agent loop 与工具透出、完整录音 ASR、噪音过滤漏斗、配置页、13 天排期）
-- planned（1225 明日执行计划）：`点亮灯火计划/2026-12-25-echo-e2e-plan.md`（点亮灯火 E2E 深化与产品缺口收口：test-only 原生对话框接缝与上传按钮全链路、工具执行层停用拦截、loop 首次落盘 try 收口、配置共享实例提速试点、真 ASR 人声关键词样本）
+- planned（1225 执行计划，部分随 T27/D25 落地）：`点亮灯火计划/2026-12-25-echo-e2e-plan.md`（已落地：test-only 对话框与打开目录接缝及上传按钮 E2E、工具执行层停用拦截、loop 首次落盘 try 收口、卡片/待办 UI 出口与卷宗跳转按钮；按 D25 价值筛选明确不做：配置共享实例提速试点 W3、真 ASR 人声样本二进制 W4；说话人真名主动询问继续延后）
 
 ### 6. 夜航简报框架、全局置顶与沉浸阅读
 
