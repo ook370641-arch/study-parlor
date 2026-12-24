@@ -133,10 +133,23 @@ class Handler(BaseHTTPRequestHandler):
             segs_in = res.get('segments', [])
             if not duration and segs_in:
                 duration = float(segs_in[-1]['end'])
-            segments = [
-                {'id': i, 'start': float(s['start']), 'end': float(s['end']), 'text': str(s['text']).strip()}
-                for i, s in enumerate(segs_in) if str(s.get('text', '')).strip()
+            raw_segments = [
+                {'start': float(s['start']), 'end': float(s['end']), 'text': str(s['text']).strip()}
+                for s in segs_in if str(s.get('text', '')).strip()
             ]
+            # Collapse Whisper greedy-decoding repetition loops (3+ identical consecutive segments -> keep first).
+            segments = []
+            run = []
+            for seg in raw_segments + [{'text': None}]:
+                if run and seg.get('text') == run[-1]['text']:
+                    run.append(seg)
+                    continue
+                if run:
+                    keep_n = 1 if len(run) >= 3 else len(run)
+                    segments.extend(run[:keep_n])
+                run = [seg] if seg.get('text') is not None else []
+            for i, seg in enumerate(segments):
+                seg['id'] = i
             text = ''.join(s['text'] for s in segments)
             print(
                 f'[local-whisper] done {filename}: audio={duration:.1f}s ({duration/max(dt,0.01):.1f}x), '

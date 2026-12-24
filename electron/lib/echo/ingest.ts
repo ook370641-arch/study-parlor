@@ -211,9 +211,13 @@ export class IngestEngine {
           let estTotal = false
           let timeOffset = 0
           let totalDur = 0
+          let mergedProvider = ''
+          let mergedModel = ''
           for (let ci = 0; ci < chunks.length; ci++) {
             this.patch(m.id, { status: 'transcribing', progressText: `语音识别中（第 ${ci + 1}/${chunks.length} 段）` })
             const r = await this.deps.transcribe(chunks[ci].path, ctl.signal)
+            if (!mergedProvider && r.provider) mergedProvider = r.provider
+            if (!mergedModel && r.model) mergedModel = r.model
             const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
             for (const sg of localSegs) {
               mergedSegs.push({ index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10, endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text, ...(sg.speaker ? { speaker: sg.speaker } : {}) })
@@ -223,7 +227,7 @@ export class IngestEngine {
             timeOffset += Math.max(r.durationSec || 0, localSegs.length ? localSegs[localSegs.length - 1].endSec : 0)
             totalDur += r.durationSec || 0
           }
-          raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal }
+          raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
         } else {
           raw = await this.step(m.id, 'transcribing', '语音识别中（说话人分离与逐字转写，可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal), ctl, limits.stepTimeoutMs)
         }

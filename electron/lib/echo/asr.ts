@@ -20,6 +20,28 @@ export function buildSegmentsFromText(text: string, durationSec = 10): Transcrip
   return list.map((t, i) => ({ index: i + 1, startSec: Math.round(i * per * 10) / 10, endSec: Math.round((i === list.length - 1 ? total : (i + 1) * per) * 10) / 10, text: t }))
 }
 
+/**
+ * 合并贪心解码在连续静音/背景音段产生的「3 次及以上完全相同相邻句」重复幻觉：
+ * 仅保留第一次出现的原时间戳，避免污染概览摘要与模型上下文；人类正常重复说 1–2 次不会触发。
+ */
+export function collapseConsecutiveRepeats(input: TranscriptSegment[]): TranscriptSegment[] {
+  const out: TranscriptSegment[] = []
+  let run: TranscriptSegment[] = []
+  const flush = () => {
+    if (!run.length) return
+    if (run.length >= 3) out.push(run[0])
+    else out.push(...run)
+    run = []
+  }
+  for (const s of input) {
+    const t = s.text.trim()
+    if (run.length && run[run.length - 1].text.trim() === t) run.push(s)
+    else { flush(); run = [s] }
+  }
+  flush()
+  return out.map((s, i) => ({ ...s, index: i + 1 }))
+}
+
 export function cleanSegments(input: TranscriptSegment[]): TranscriptSegment[] {
   const noiseRe = /^[\s\[【(（]*?(?:音乐|音乐声|掌声|笑声|背景音|环境音|噪声|噪音|静音)[\s\]】)）]*$/i
   const out: { startSec: number; endSec: number; text: string; speaker?: string }[] = []

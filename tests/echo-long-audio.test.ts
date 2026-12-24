@@ -24,6 +24,7 @@ describe('长录音分段转写与引擎可用性', () => {
         text: f.includes('p0') ? '前半段结论。' : '后半段结论。',
         segments: [{ index: 1, startSec: 0, endSec: 4, text: f.includes('p0') ? '前半段结论。' : '后半段结论。' }],
         durationSec: 4, estimatedTimestamps: false,
+        provider: 'local-whisper-mlx', model: 'mlx-test-model',
       })),
       summarize: vi.fn(async () => ({ title: '长录音', summary: '两段合并。', tags: [] })),
       emit: list => { for (const m of list) if (m.progressText) progress.push(m.progressText) },
@@ -38,5 +39,8 @@ describe('长录音分段转写与引擎可用性', () => {
     expect(t.segments.map(s => s.text)).toEqual(['前半段结论。', '后半段结论。'])
     expect(t.segments[1].startSec).toBeGreaterThanOrEqual(4)
     expect(t.segments[1].endSec).toBeGreaterThan(t.segments[0].endSec)
+    expect(t.provider).toBe('local-whisper-mlx')
+    expect(t.model).toBe('mlx-test-model')
+    expect(m.provider).toBe('local-whisper-mlx')
   })
 })
