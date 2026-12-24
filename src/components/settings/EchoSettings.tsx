@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { Button } from '@/components/Button'
-import type { EchoSettings, EchoAsrPublicSettings, EchoAsrProvider } from '@shared/echo'
+import type { EchoSettings, EchoAsrPublicSettings } from '@shared/echo'
 import { DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '@shared/echo'
 
 type Props = { section: 'service' | 'storage' }
@@ -14,16 +14,12 @@ export function EchoSettings({ section }: Props) {
   const [modelName, setModelName] = useState('')
   const [modelSaved, setModelSaved] = useState('')
 
-  const [asrProvider, setAsrProvider] = useState<EchoAsrProvider>('openai-compatible')
-  const [baseUrl, setBaseUrl] = useState('https://api.siliconflow.cn/v1')
-  const [asrModel, setAsrModel] = useState('FunAudioLLM/SenseVoiceSmall')
+  const [baseUrl, setBaseUrl] = useState(DASHSCOPE_DEFAULT_API_BASE)
+  const [asrModel, setAsrModel] = useState(DASHSCOPE_DEFAULT_ASR_MODEL)
   const [dashscopeWorkspaceId, setDashscopeWorkspaceId] = useState('')
   const [audioModel, setAudioModel] = useState(DASHSCOPE_DEFAULT_AUDIO_MODEL)
   const [audioInsightEnabled, setAudioInsightEnabled] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [volcMode, setVolcMode] = useState<'ark' | 'openspeech'>('ark')
-  const [volcResourceId, setVolcResourceId] = useState('volc.seedasr.auc')
-  const [volcAppId, setVolcAppId] = useState('')
   const [keyInput, setKeyInput] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [asrConfigured, setAsrConfigured] = useState(false)
@@ -39,12 +35,9 @@ export function EchoSettings({ section }: Props) {
       setFollow(s.followGlobalModel !== false)
       setCfgId(s.llmConfigId || l.activeId || '')
       setModelName(s.model || '')
-      setAsrProvider(a.provider)
-      setBaseUrl(a.baseUrl)
-      setAsrModel(a.model)
-      setVolcMode(a.volcMode || 'ark')
-      setVolcResourceId(a.volcResourceId || 'volc.seedasr.auc')
-      setVolcAppId(a.volcAppId || '')
+      const isBailian = a.provider === 'dashscope'
+      setBaseUrl(isBailian && a.baseUrl ? a.baseUrl : DASHSCOPE_DEFAULT_API_BASE)
+      setAsrModel(isBailian && a.model ? a.model : DASHSCOPE_DEFAULT_ASR_MODEL)
       setDashscopeWorkspaceId(a.dashscopeWorkspaceId || '')
       setAudioModel(a.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL)
       setAudioInsightEnabled(a.audioInsightEnabled !== false)
@@ -67,7 +60,7 @@ export function EchoSettings({ section }: Props) {
     try {
       setErr('')
       const saved = await ipc.echoAsrSettingsSave({
-        provider: asrProvider, baseUrl, model: asrModel, volcMode, volcResourceId, volcAppId,
+        provider: 'dashscope', baseUrl, model: asrModel,
         dashscopeWorkspaceId, audioModel, audioInsightEnabled,
         ...(keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
       })
@@ -127,124 +120,36 @@ export function EchoSettings({ section }: Props) {
             </div>
           </div>
 
-          <div className="bg-white/80 border border-black/10 rounded-xl p-4">
+          <div className="bg-white/80 border border-black/10 rounded-xl p-4" data-testid="echo-asr-card">
             <div className="flex justify-between items-center mb-3">
-              <h3 className="font-semibold text-sm m-0">语音识别（ASR）</h3>
-              <span className="text-[11px] text-[#8b857c]">Key 经系统加密存储，不回显明文</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 mb-3">
-              <div>
-                <div className="text-[11px] text-[#8b857c] mb-1">ASR 供应商</div>
-                <select
-                  data-testid="echo-asr-provider-select"
-                  value={asrProvider}
-                  onChange={e => {
-                    const v = e.target.value as EchoAsrProvider
-                    setAsrProvider(v)
-                    if (v === 'dashscope') { setBaseUrl(DASHSCOPE_DEFAULT_API_BASE); setAsrModel(DASHSCOPE_DEFAULT_ASR_MODEL); setAudioModel(DASHSCOPE_DEFAULT_AUDIO_MODEL) }
-                    else if (v === 'volcengine') { setBaseUrl('https://ark.cn-beijing.volces.com/api/v3'); if (asrModel === 'FunAudioLLM/SenseVoiceSmall' || asrModel === DASHSCOPE_DEFAULT_ASR_MODEL) setAsrModel('doubao-seed-2-2-turbo-261215') }
-                    else if (baseUrl.includes('volces.com')) { setBaseUrl('https://api.siliconflow.cn/v1'); setAsrModel('FunAudioLLM/SenseVoiceSmall') }
-                    else if (baseUrl.includes('dashscope.aliyuncs.com')) { setBaseUrl('https://api.siliconflow.cn/v1'); setAsrModel('FunAudioLLM/SenseVoiceSmall') }
-                  }}
-                  className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white"
-                >
-                  <option value="dashscope">阿里云百炼（推荐：说话人分离 + 语音大模型理解）</option>
-                  <option value="openai-compatible">OpenAI 兼容接口（硅基流动 / Groq / 自定义）</option>
-                  <option value="volcengine">火山引擎（方舟本地直传 / 录音文件识别）</option>
-                </select>
-              </div>
-              <div className="flex items-end gap-2">
-                <button type="button" data-testid="echo-asr-preset-siliconflow" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.siliconflow.cn/v1'); setAsrModel('FunAudioLLM/SenseVoiceSmall') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">硅基流动默认</button>
-                <button type="button" data-testid="echo-asr-preset-groq" onClick={() => { setAsrProvider('openai-compatible'); setBaseUrl('https://api.groq.com/openai/v1'); setAsrModel('whisper-large-v3-turbo') }} className="text-[11px] px-2 py-1.5 rounded bg-[#f0ede7] border-none cursor-pointer">Groq 默认</button>
-              </div>
+              <h3 className="font-semibold text-sm m-0">语音转写与理解</h3>
+              <span className="text-[11px] text-[#8b857c]">阿里云百炼 · Key 加密保存在本机</span>
             </div>
 
-            {asrProvider === 'dashscope' && (
-              <div className="mb-3 bg-[#faf8f4] border border-[#e8e2d8] rounded-lg p-3 space-y-3" data-testid="echo-dashscope-panel">
-                <div className="text-xs leading-relaxed text-[#262421]">
-                  <div className="font-semibold mb-1">一个百炼 API Key 同时驱动两件事</div>
-                  <div className="text-[11px] text-[#6f6a62]">
-                    ① <span className="font-mono">qwen-audio-3.1-asr-flash-filetrans</span> 逐字转写 + 说话人标签（Speaker 1 / 2…）与精确时间戳<br />
-                    ② <span className="font-mono">qwen3.8-omni-flash</span> 语音大模型直接听原音频，生成「语气、情绪、犹豫、笑声、背景音」声学洞察报告，并支持后续助理按片段复听<br />
-                    <span className="text-[#8b857c]">按量计费约 ¥0.13 / 小时完整处理；录音不会切小段后拼编号，说话人分离在整段上完成。</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3 items-end">
-                  <div>
-                    <div className="text-[11px] text-[#8b857c] mb-1">业务空间 ID（WorkspaceId，默认业务空间可留空）</div>
-                    <input data-testid="echo-dashscope-workspace-input" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空走默认业务空间" className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#8b857c] mb-1">语音理解模型（默认即可）</div>
-                    <input data-testid="echo-audio-model-input" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-xs cursor-pointer text-[#262421]">
-                  <input data-testid="echo-audio-insight-toggle" type="checkbox" checked={audioInsightEnabled} onChange={e => setAudioInsightEnabled(e.target.checked)} />
-                  转写完成后自动生成「声学洞察报告」保存到素材目录（供后续助理直接读取）
-                </label>
-                <details data-testid="echo-dashscope-advanced" className="text-[11px] text-[#6f6a62]">
-                  <summary className="cursor-pointer select-none">高级接口地址与转写模型（已预填默认值，一般不用改）</summary>
-                  <div className="grid grid-cols-2 gap-3 mt-2">
-                    <div>
-                      <div className="text-[11px] text-[#8b857c] mb-1">Base URL</div>
-                      <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-[#8b857c] mb-1">转写模型</div>
-                      <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
-                    </div>
-                  </div>
-                </details>
-              </div>
-            )}
+            <div className="mb-4 bg-[#faf8f4] border border-[#e8e2d8] rounded-lg p-3 space-y-1.5 text-xs leading-relaxed text-[#6f6a62]" data-testid="echo-dashscope-panel">
+              <div className="text-[#262421] font-medium">一个百炼 Key，就能完整整理录音</div>
+              <div>· <span className="text-[#262421]">分清谁在说话</span>：把录音逐句转成文字，标出「说话人 1、说话人 2」和每句话的时间。</div>
+              <div>· <span className="text-[#262421]">听懂文字之外的信息</span>：记下说话人的语气、情绪、停顿和笑声，之后可以直接问助理「他这段听起来犹豫吗」。</div>
+              <div className="text-[11px] text-[#8b857c] pt-0.5">按用量计费，完整处理约 ¥0.13 / 小时；新开通用户通常有免费试用额度。</div>
+            </div>
 
-            {asrProvider === 'volcengine' && (
-              <div className="mb-3 bg-[#faf8f4] rounded-lg p-3 space-y-2">
-                <div className="text-[11px] text-[#8b857c]">火山接入模式（方舟模式本地录音直接转写，只需一个方舟 API Key）</div>
-                <select data-testid="echo-volc-mode-select" value={volcMode} onChange={e => setVolcMode(e.target.value as 'ark' | 'openspeech')} className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white">
-                  <option value="ark">火山方舟本地直传（推荐，支持本地音频文件直接上传转写）</option>
-                  <option value="openspeech">录音文件识别标准版（openspeech，需公网音频链接）</option>
-                </select>
-                {volcMode === 'openspeech' && (
-                  <input data-testid="echo-volc-resource-input" value={volcResourceId} onChange={e => setVolcResourceId(e.target.value)} placeholder="资源 ID（volc.seedasr.auc 或 volc.bigasr.auc）" className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white" />
-                )}
-                {volcMode === 'openspeech' && (
-                  <input value={volcAppId} onChange={e => setVolcAppId(e.target.value)} placeholder="旧版控制台 AppID（新版只填下方 APP Key 可留空）" className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white" />
-                )}
-              </div>
-            )}
-
-            {asrProvider !== 'dashscope' && (
-              <div className="grid grid-cols-2 gap-3 mb-3">
-                <div>
-                  <div className="text-[11px] text-[#8b857c] mb-1">Base URL {asrProvider === 'volcengine' && volcMode === 'ark' ? '（方舟默认接口地址）' : ''}</div>
-                  <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2" />
-                </div>
-                <div>
-                  <div className="text-[11px] text-[#8b857c] mb-1">{asrProvider === 'volcengine' ? '模型 / 资源标识' : '转写模型'}</div>
-                  <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2" />
-                </div>
-              </div>
-            )}
             <div className="mb-3">
-              <div className="flex items-center justify-between mb-1">
-                <div className="text-[11px] text-[#8b857c]">
-                  {asrProvider === 'dashscope'
-                    ? `百炼 API Key（转写与语音理解共用一个）${asrConfigured ? ' · 已配置，输入新 key 可覆盖' : ''}`
-                    : `API Key ${asrConfigured ? '（已配置，输入新 key 可覆盖）' : asrProvider === 'volcengine' ? '（火山填方舟 API Key 或新版 APP Key）' : ''}`}
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="text-xs text-[#262421]">
+                  百炼 API Key
+                  {asrConfigured && <span className="text-[11px] text-[#6d9c7e]"> · 已保存，输入新 Key 可覆盖</span>}
                 </div>
-                {asrProvider === 'dashscope' && (
-                  <button type="button" data-testid="echo-open-bailian-guide" onClick={() => setGuideOpen(true)} className="text-[11px] text-[#8a5a2b] underline underline-offset-2 bg-transparent border-none cursor-pointer p-0">
-                    如何申请 API Key？
-                  </button>
-                )}
+                <button type="button" data-testid="echo-open-bailian-guide" onClick={() => setGuideOpen(true)} className="text-xs text-[#8a5a2b] underline underline-offset-2 bg-transparent border-none cursor-pointer p-0">
+                  如何申请 API Key？
+                </button>
               </div>
               <div className="flex gap-2">
-                <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已配置，输入新 key 可覆盖' : '输入 API Key…'} className="flex-1 text-xs border border-black/15 rounded-md px-3 py-2" />
+                <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className="flex-1 text-xs border border-black/15 rounded-md px-3 py-2" />
                 <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className="text-xs px-3 rounded-md border border-black/15 bg-white cursor-pointer">{showKey ? '隐藏' : '显示'}</button>
               </div>
+              <div className="text-[11px] text-[#8b857c] mt-1.5">粘贴后点「保存」，再点「测试连接」确认可用；测试只验证 Key 权限，不会上传你的录音。</div>
             </div>
+
             <div className="flex items-center justify-between">
               <span data-testid="echo-asr-status" className="text-xs text-[#6f6a62]">{asrStatus}</span>
               <div className="flex gap-2">
@@ -252,6 +157,40 @@ export function EchoSettings({ section }: Props) {
                 <Button data-testid="echo-asr-save-btn" onClick={() => void saveAsr()}>保存</Button>
               </div>
             </div>
+
+            <details data-testid="echo-dashscope-advanced" className="mt-3 pt-3 border-t border-black/10 text-[11px] text-[#6f6a62]">
+              <summary className="cursor-pointer select-none">详细说明与高级设置（已默认配好，一般不用改）</summary>
+              <div className="mt-3 space-y-3 leading-relaxed">
+                <div className="bg-[#faf8f4] rounded-lg p-2.5 space-y-1">
+                  <div className="font-medium text-[#262421]">它是怎么工作的？</div>
+                  <div>· <b>先整段转写</b>：录音不切碎拼接，所以多人对话里「说话人 1」从头到尾是同一个人，不会串号。</div>
+                  <div>· <b>再听原声做笔记</b>：语音大模型听原音频生成听感报告（存到「点亮灯火 / audio-insights」），之后助理也能挑某几分钟重新听原声验证细节。</div>
+                  <div>· <b>默认模型</b>：转写 <span className="font-mono">{asrModel}</span>，语音理解 <span className="font-mono">{audioModel}</span>。默认接入华北 2（北京），北京与新加坡的 Key 不通用。</div>
+                </div>
+                <label className="flex items-center gap-2 text-xs cursor-pointer text-[#262421]">
+                  <input data-testid="echo-audio-insight-toggle" type="checkbox" checked={audioInsightEnabled} onChange={e => setAudioInsightEnabled(e.target.checked)} />
+                  转写后自动生成听感报告（推荐开启，助理可直接读取）
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] text-[#8b857c] mb-1">业务空间 ID（默认业务空间可留空）</div>
+                    <input data-testid="echo-dashscope-workspace-input" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空即可" className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[#8b857c] mb-1">语音理解模型</div>
+                    <input data-testid="echo-audio-model-input" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[#8b857c] mb-1">接口地址（Base URL）</div>
+                    <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[#8b857c] mb-1">转写模型</div>
+                    <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                  </div>
+                </div>
+              </div>
+            </details>
           </div>
         </>
       ) : (

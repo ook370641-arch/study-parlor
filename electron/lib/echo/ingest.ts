@@ -19,6 +19,7 @@ export type IngestDeps = {
   sizeThresholdBytes?: number
   splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
   audioLimits?: () => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
+  summaryTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
 }
 
@@ -254,7 +255,7 @@ export class IngestEngine {
       try {
         const s = await Promise.race([
           this.deps.summarize(plainText.slice(0, 6000)),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('概览摘要超时')), 10_000)),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('概览摘要超时')), this.deps.summaryTimeoutMs ?? 30_000)),
         ])
         if (s && s.summary) summaryOut = { title: s.title || m.title, summary: String(s.summary).slice(0, 160), tags: Array.isArray(s.tags) ? s.tags.map(String).slice(0, 4) : [] }
       } catch {

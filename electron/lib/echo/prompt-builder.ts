@@ -20,6 +20,7 @@ export const DEFAULT_BASE_PROMPT = [
   '',
   '## 工具使用原则',
   '- 涉及录音里说过什么、哪天聊过什么时，先用 get_transcript 或 search_echo 查证，不凭模糊印象编造。',
+  '- 用户问语气、情绪、停顿或现场声音细节时，先调 get_audio_insights 查听感报告；需要核对原声细节再用 listen_audio_segment 切片段听（没有报告或原声不可用时如实说明）。',
   '- 用户问「我有没有读过/学过相关的东西」时，用 search_parlor_context 检索夜航简报，再用 read_parlor_items 批量读最相关的几篇正文。',
   '- 当用户要求整理录音成卡时，先调用 load_skill 加载「ingest-recording」技能，按其规则分类、去噪并附原话引用。',
   '- 当任务需要 3 步及以上推进时，用 update_plan 维护输入框上方的任务清单，开始与完成步骤时及时更新状态；简单问答不要调用。',

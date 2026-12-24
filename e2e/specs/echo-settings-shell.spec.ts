@@ -6,7 +6,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {
-  enterEchoWithMock, startEchoLlmMock, startMockAsrServer, createMockAsrState,
+  enterEchoWithMock, startEchoLlmMock,
   makeTempHome, allMaterials,
 } from '../helpers/echo-common'
 import { killProcessTree } from '../helpers/process-cleanup'
@@ -74,33 +74,32 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
     }
   })
 
-  test('ASR 预设联动、Key 加密落盘不回显明文且不动真实用户 Key、测试连接成功与 401 失败真实走 ASR HTTP', async ({ window, testLibraryPath }) => {
+  test('百炼单一方案：高级说明默认收起、Key 加密落盘不回显明文且不动真实用户 Key', async ({ window, testLibraryPath }) => {
     const realKeyFile = path.join(os.homedir(), '.studyparlor', 'asr-key.enc')
     const realHashBefore = sha256File(realKeyFile)
-
-    const asrState = createMockAsrState()
-    const asr = await startMockAsrServer(asrState)
-    const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
     const secretKey = 'e2e-secret-key-999888'
+    const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
     try {
       await enterEchoWithMock(window, mock.url)
       await window.getByTestId('echo-bottom-settings-btn').click()
       await expect(window.getByTestId('settings-echo-service')).toBeVisible()
 
-      await window.getByTestId('echo-asr-preset-groq').click()
-      await expect(window.getByTestId('echo-asr-base-input')).toHaveValue('https://api.groq.com/openai/v1')
-      await expect(window.getByTestId('echo-asr-model-input')).toHaveValue('whisper-large-v3-turbo')
-      await window.getByTestId('echo-asr-preset-siliconflow').click()
-      await expect(window.getByTestId('echo-asr-base-input')).toHaveValue('https://api.siliconflow.cn/v1')
-      await expect(window.getByTestId('echo-asr-model-input')).toHaveValue('FunAudioLLM/SenseVoiceSmall')
+      await expect(window.getByTestId('echo-asr-card')).toBeVisible()
+      await expect(window.getByTestId('echo-asr-provider-select')).toHaveCount(0)
+      await expect(window.getByTestId('echo-asr-preset-groq')).toHaveCount(0)
+      await expect(window.getByTestId('echo-dashscope-advanced')).not.toHaveAttribute('open')
+      await expect(window.getByTestId('echo-asr-base-input')).toHaveValue('https://dashscope.aliyuncs.com/api/v1')
+      await expect(window.getByTestId('echo-asr-model-input')).toHaveValue('qwen-audio-3.1-asr-flash-filetrans')
+      await expect(window.getByTestId('echo-audio-model-input')).toHaveValue('qwen3.8-omni-flash')
 
-      await window.getByTestId('echo-asr-base-input').fill(asr.url)
-      await window.getByTestId('echo-asr-model-input').fill('mock-asr-model')
+      await window.getByTestId('echo-dashscope-advanced').locator('summary').click()
+      await expect(window.getByTestId('echo-dashscope-advanced')).toHaveAttribute('open', '')
+      await window.getByTestId('echo-dashscope-workspace-input').fill('')
       await window.getByTestId('echo-asr-key-input').fill(secretKey)
       await window.getByTestId('echo-asr-save-btn').click()
       await expect(window.getByTestId('echo-asr-status')).toHaveText('配置已保存')
       await expect(window.getByTestId('echo-asr-key-input')).toHaveValue('')
-      await expect(window.getByTestId('echo-asr-key-input')).toHaveAttribute('placeholder', /已配置/)
+      await expect(window.getByTestId('echo-asr-key-input')).toHaveAttribute('placeholder', /已保存/)
 
       await window.getByTestId('echo-asr-toggle-key').click()
       await expect(window.getByTestId('echo-asr-key-input')).toHaveAttribute('type', 'text')
@@ -111,47 +110,30 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       expect(fs.readFileSync(tempEncFile).toString('utf8')).not.toContain(secretKey)
       const settingsRaw = fs.readFileSync(path.join(testLibraryPath, '点亮灯火', 'settings.json'), 'utf8')
       expect(settingsRaw).not.toContain(secretKey)
+      expect(JSON.parse(settingsRaw).asrProvider).toBe('dashscope')
       const pubCfg = await window.evaluate(async () => (window as any).api.echoAsrSettingsGet())
+      expect(pubCfg.provider).toBe('dashscope')
       expect(pubCfg.configured).toBe(true)
       expect((pubCfg as any).apiKey).toBeUndefined()
 
-      await window.getByTestId('echo-asr-test-btn').click()
-      await expect(window.getByTestId('echo-asr-status')).toHaveText('ASR 端点与密钥鉴权连接成功（测试音频已发送）', { timeout: 30000 })
-      expect(asrState.calls.length).toBeGreaterThanOrEqual(1)
-      expect(asrState.calls.some(c => c.auth === `Bearer ${secretKey}`)).toBe(true)
-
-      asrState.mode = 'fail401'
-      await window.getByTestId('echo-asr-test-btn').click()
-      await expect(window.getByTestId('echo-asr-status')).toContainText('HTTP 401', { timeout: 30000 })
-
       expect(sha256File(realKeyFile)).toBe(realHashBefore)
     } finally {
+      expect(sha256File(realKeyFile)).toBe(realHashBefore)
       await mock.close()
-      await asr.close()
     }
   })
 
-  test('火山 openspeech 无公网静态自检分支不发外网请求；存储与目录统计展示与刷新准确（不点打开文件夹避免弹资源管理器）', async ({ window }) => {
+  test('百炼未填 Key 时测试连接给出明确引导；存储与目录统计展示与刷新准确（不点打开文件夹避免弹系统窗口）', async ({ window }) => {
     const mock = await startEchoLlmMock(() => ({ kind: 'text', text: 'ok' }))
     try {
       await enterEchoWithMock(window, mock.url)
       await window.getByTestId('echo-bottom-settings-btn').click()
       await expect(window.getByTestId('settings-echo-service')).toBeVisible()
 
-      await window.getByTestId('echo-asr-provider-select').selectOption('volcengine')
-      await expect(window.getByTestId('echo-asr-base-input')).toHaveValue('https://ark.cn-beijing.volces.com/api/v3')
-      await window.getByTestId('echo-volc-mode-select').selectOption('openspeech')
-      await expect(window.getByTestId('echo-volc-resource-input')).toBeVisible()
-
+      await expect(window.getByTestId('echo-asr-provider-select')).toHaveCount(0)
       await window.getByTestId('echo-asr-test-btn').click()
-      await expect(window.getByTestId('echo-asr-status')).toContainText('请先输入 APP Key 并保存', { timeout: 20000 })
+      await expect(window.getByTestId('echo-asr-status')).toContainText('请先输入并保存阿里云百炼 API Key', { timeout: 20000 })
 
-      await window.getByTestId('echo-asr-key-input').fill('volc-static-check-key-001')
-      await window.getByTestId('echo-asr-test-btn').click()
-      await expect(window.getByTestId('echo-asr-status')).toContainText('已保存新版 APP Key', { timeout: 20000 })
-
-      // 切回 openai-compatible 避免污染后续
-      await window.getByTestId('echo-asr-provider-select').selectOption('openai-compatible')
       await window.getByTestId('settings-echo-sub-storage').click()
       await expect(window.getByTestId('settings-echo-storage')).toBeVisible()
       await expect(window.getByTestId('settings-echo-storage')).toContainText('强制隔离')

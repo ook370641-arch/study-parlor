@@ -5,8 +5,10 @@ import type { EchoEventCard, EchoTodo } from '@shared/echo'
 import { assertInsideEchoDir, getEchoDir, readEchoSettings, readJsonSafe, writeJsonAtomic } from './storage'
 import { searchParlorContext, readParlorItems } from './context-search'
 import { getSkillContent } from './skills'
-import { getSearchApiKey } from '../credentials'
+import { getSearchApiKey, getAsrApiKey } from '../credentials'
 import { searchWeb } from '../search'
+import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial, assertSafeMaterialId } from './audio-service'
+import { DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
@@ -35,7 +37,7 @@ export async function executeEchoTool(
         const rid = String(args.recording_id ?? '')
         if (!safeId(rid)) return { modelText: `recording_id 格式无效：${rid}，请先用 search_echo 查询真实素材 ID。`, humanSummary: '素材 ID 无效', isError: true }
         const p = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'transcripts', `${rid}.json`))
-        const data = readJsonSafe<{ segments?: { index: number; startSec: number; endSec: number; text: string }[]; title?: string } | null>(p, null)
+        const data = readJsonSafe<{ segments?: { index: number; startSec: number; endSec: number; text: string; speaker?: string }[]; title?: string } | null>(p, null)
         if (!data?.segments) return { modelText: `没有找到 ID 为 ${rid} 的转写文件，请先用 search_echo 确认素材 ID 和转写是否已完成。`, humanSummary: '未找到该录音转写', isError: true }
         let segs = data.segments
         const hint = String(args.query_hint ?? '').trim()
@@ -50,7 +52,7 @@ export async function executeEchoTool(
         if (typeof args.start_sec === 'number') segs = segs.filter(s => s.endSec >= Number(args.start_sec))
         if (typeof args.end_sec === 'number') segs = segs.filter(s => s.startSec <= Number(args.end_sec))
         const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
-        const text = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.text}`).join('\n')
+        const text = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`).join('\n')
         const limit = Number(args.max_chars) || 8000
         if (!text.trim()) return { modelText: `录音《${data.title}》在该筛选条件下没有命中片段。`, humanSummary: '未命中相关片段', isError: false }
         const first = segs[0]
@@ -59,6 +61,75 @@ export async function executeEchoTool(
           humanSummary: `在录音里找到 ${segs.length} 句相关原话`,
           isError: false,
           structured: { segments: segs.slice(0, 50), recordingId: rid },
+        }
+      }
+      case 'get_audio_insights': {
+        let id = ''
+        try { id = assertSafeMaterialId(String(args.material_id ?? '')) } catch { return { modelText: `material_id 格式无效，请先用 search_echo 查询真实素材 ID。`, humanSummary: '素材 ID 无效', isError: true } }
+        const report = readAudioInsights(lib, id)
+        if (report) {
+          const summaryText = `《${id}》听感报告：\n整体听感：${report.overview}\n说话人特征：${(report.speakers || []).map(sp => `${sp.label}（${sp.traits}）`).join('；') || '无'}\n关键声音事件（共 ${(report.events || []).length} 条）：\n` +
+            (report.events || []).slice(0, 60).map(ev => `- [${Math.round(ev.startSec)}s-${Math.round(ev.endSec)}s] ${ev.kind}：${ev.detail}`).join('\n')
+          return { modelText: cap(summaryText, 6000), humanSummary: `读取了听感报告（${(report.events || []).length} 条声音事件）`, isError: false, structured: report }
+        }
+        const mats = readMaterials(lib) as { id?: string; audioInsightsStatus?: string; audioInsightsError?: string }[]
+        const mat = mats.find(m => m.id === id)
+        if (!mat) return { modelText: `没有找到素材 ${id}，请先用 search_echo 确认素材 ID。`, humanSummary: '未找到该素材', isError: true }
+        if (mat.audioInsightsStatus === 'pending') {
+          return { modelText: '这份录音的听感报告还在后台生成中，可以稍后再试，或先用 listen_audio_segment 切指定秒数片段直接听原声。', humanSummary: '听感报告仍在生成中', isError: false }
+        }
+        const settings = readEchoSettings(lib)
+        const apiKey = settings.asrProvider === 'dashscope' ? await getAsrApiKey() : ''
+        if (apiKey && args.generate === true) {
+          try {
+            const transcript = readJsonSafe(path.join(getEchoDir(lib), 'transcripts', `${id}.json`), null)
+            const fullMat = mat as unknown as import('@shared/echo').RecordingMaterial
+            const generated = await generateAndStoreAudioInsights({
+              libraryPath: lib, material: fullMat, transcript, apiKey,
+              model: settings.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+              baseUrl: settings.asrBaseUrl, workspaceId: settings.dashscopeWorkspaceId || undefined, signal: ctx.signal,
+            })
+            return { modelText: cap(JSON.stringify(generated), 6000), humanSummary: `现场生成了听感报告（${(generated.events || []).length} 条事件）`, isError: false, structured: generated }
+          } catch (err) {
+            return { modelText: `现场生成听感报告失败：${(err as Error)?.message || '未知原因'}。可以改用 listen_audio_segment 切指定片段直接听原声，或用 get_transcript 阅读逐字稿。`, humanSummary: '听感报告生成失败', isError: true }
+          }
+        }
+        const extra = mat.audioInsightsStatus === 'failed' && mat.audioInsightsError ? `上次生成失败原因：${mat.audioInsightsError}。` : ''
+        if (!apiKey) {
+          return { modelText: `${extra}这份录音还没有听感报告（未配置可用的百炼 API Key，暂时无法分析语气情绪）。可以先用 get_transcript 读取带时间戳的逐字稿；如已配置百炼 Key，也可调用 listen_audio_segment 直接听原声。`, humanSummary: '听感报告尚未生成（未配置百炼 Key）', isError: false }
+        }
+        return { modelText: `${extra}这份录音还没有预先生成听感报告。需要快速了解某段语气/情绪时，建议直接调用 listen_audio_segment 指定秒数听原声（更快）；若确需整段完整报告，可再次调用本工具并传 generate=true。`, humanSummary: '听感报告尚未生成，建议按需复听', isError: false }
+      }
+      case 'listen_audio_segment': {
+        let id = ''
+        try { id = assertSafeMaterialId(String(args.material_id ?? '')) } catch { return { modelText: 'material_id 格式无效，请先用 search_echo 查询真实素材 ID。', humanSummary: '素材 ID 无效', isError: true } }
+        const startSec = Number(args.start_sec)
+        const endSec = Number(args.end_sec)
+        if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || startSec < 0 || endSec <= startSec) {
+          return { modelText: '时间段参数无效：需满足 0 ≤ start_sec < end_sec（单位：秒）。', humanSummary: '复听时间段无效', isError: true }
+        }
+        const settings = readEchoSettings(lib)
+        if (settings.asrProvider !== 'dashscope') {
+          return { modelText: '按需复听原声目前只支持「阿里云百炼」语音通道（当前语音通道不是百炼）。请在 设置 → 点亮灯火 保存百炼 API Key 后再试；现有逐字稿可先用 get_transcript 阅读。', humanSummary: '复听需百炼语音通道', isError: false }
+        }
+        const apiKey = await getAsrApiKey()
+        if (!apiKey) {
+          return { modelText: '按需复听原声需要百炼 API Key（当前尚未配置），暂时无法直接听原声。可以先通过 get_transcript 阅读这段录音的文字内容。', humanSummary: '未配置百炼 Key，无法复听', isError: false }
+        }
+        const mat = (readMaterials(lib) as { id?: string }[]).find(m => m.id === id)
+        if (!mat) return { modelText: `没有找到素材 ${id}，请先用 search_echo 确认素材 ID。`, humanSummary: '未找到该素材', isError: true }
+        const transcript = readJsonSafe(path.join(getEchoDir(lib), 'transcripts', `${id}.json`), null)
+        try {
+          const r = await runListenOnMaterial({
+            libraryPath: lib, material: mat as unknown as import('@shared/echo').RecordingMaterial, transcript,
+            startSec, endSec, question: typeof args.question === 'string' ? args.question : undefined,
+            apiKey, model: settings.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
+            baseUrl: settings.asrBaseUrl, workspaceId: settings.dashscopeWorkspaceId || undefined, signal: ctx.signal,
+          })
+          const modelText = cap(`复听片段结果（实际听取 ${r.startSec}s - ${r.endSec}s，共 ${r.durationSec}s）：\n问题：${r.question}\n听感回答：${r.answer}\n\n该时段参考逐字稿：\n${r.transcriptExcerpt}`, 8000)
+          return { modelText, humanSummary: `复听了 ${Math.round(r.startSec)}–${Math.round(r.endSec)} 秒原声`, isError: false, structured: r }
+        } catch (err) {
+          return { modelText: `复听该片段失败：${(err as Error)?.message || '未知原因'}。可能是该素材没有原始音频（如示例包/纯文本素材），或超出时长/接口限制；可改用 get_transcript 读取逐字稿。`, humanSummary: '复听片段失败', isError: true }
         }
       }
       case 'search_echo': {

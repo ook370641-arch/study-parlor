@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
-import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
+import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 
 const SUBDIRS = ['audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
 
@@ -11,9 +11,9 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   llmConfigId: null,
   model: null,
   reasoningEffort: null,
-  asrProvider: 'openai-compatible',
-  asrBaseUrl: 'https://api.siliconflow.cn/v1',
-  asrModel: 'FunAudioLLM/SenseVoiceSmall',
+  asrProvider: 'dashscope',
+  asrBaseUrl: DASHSCOPE_DEFAULT_API_BASE,
+  asrModel: DASHSCOPE_DEFAULT_ASR_MODEL,
   volcMode: 'ark',
   volcResourceId: 'volc.seedasr.auc',
   volcAppId: '',

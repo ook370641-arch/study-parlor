@@ -38,16 +38,16 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
     await waitFor(() => expect(screen.getByTestId('echo-asr-key-input')).toBeVisible())
     fireEvent.change(screen.getByTestId('echo-asr-key-input'), { target: { value: 'sk-new-asr' } })
     fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
-    await waitFor(() => expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'sk-new-asr' })))
+    await waitFor(() => expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'dashscope', apiKey: 'sk-new-asr' })))
   })
 
-  it('切换到火山引擎时展示方舟/公网模式与资源 ID 字段', async () => {
+  it('配置页只保留阿里云百炼方案，不再出现火山/硅基等供应商切换控件', async () => {
     render(<Settings />)
     fireEvent.click(screen.getByTestId('settings-primary-echo'))
-    await waitFor(() => expect(screen.getByTestId('echo-asr-provider-select')).toBeVisible())
-    fireEvent.change(screen.getByTestId('echo-asr-provider-select'), { target: { value: 'volcengine' } })
-    expect(screen.getByTestId('echo-volc-mode-select')).toBeVisible()
-    expect(screen.getByTestId('echo-volc-mode-select')).toHaveValue('ark')
+    await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
+    expect(screen.queryByTestId('echo-asr-provider-select')).toBeNull()
+    expect(screen.queryByTestId('echo-volc-mode-select')).toBeNull()
+    expect(screen.getByTestId('echo-open-bailian-guide')).toBeVisible()
   })
 
   it('支持 settingsTarget 直接定位到「点亮灯火 → 存储与目录」并打开文件夹', async () => {

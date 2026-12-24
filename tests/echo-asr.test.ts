@@ -2,10 +2,31 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildSegmentsFromText, cleanSegments, transcribeWithProvider, convertAudioToMp3 } from '@electron/lib/echo/asr'
+import { buildSegmentsFromText, cleanSegments, transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '@electron/lib/echo/asr'
 import type { TranscriptSegment } from '@shared/echo'
 
 describe('ASR 转写适配与清洗', () => {
+  it('defaultFindFfmpeg 在 PATH 与 FFMPEG_PATH 均无时回退 ~/.studyparlor/bin/ffmpeg', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-fake-home-'))
+    const binDir = path.join(home, '.studyparlor', 'bin')
+    fs.mkdirSync(binDir, { recursive: true })
+    const bin = path.join(binDir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+    fs.writeFileSync(bin, '#!/bin/sh\n')
+    const spy = vi.spyOn(os, 'homedir').mockReturnValue(home)
+    const prevFfmpeg = process.env.FFMPEG_PATH
+    const prevPath = process.env.PATH
+    try {
+      delete process.env.FFMPEG_PATH
+      process.env.PATH = path.join(home, 'empty-path')
+      expect(defaultFindFfmpeg()).toBe(bin)
+    } finally {
+      spy.mockRestore()
+      if (prevFfmpeg !== undefined) process.env.FFMPEG_PATH = prevFfmpeg
+      process.env.PATH = prevPath ?? ''
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+  })
+
   it('verbose_json 返回带时间戳的 segments', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-asr-'))
     const file = path.join(dir, 'a.mp3')

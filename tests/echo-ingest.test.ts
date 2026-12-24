@@ -10,6 +10,17 @@ function fallbackSummary(text: string) {
 }
 
 describe('独立录音引擎（串行队列与隔离）', () => {
+  it('summarize 超时按 summaryTimeoutMs 降级保留首句概览，素材照常 ready', async () => {
+    const transcribe = vi.fn(async () => ({ text: '第一句重要内容。第二句补充。', segments: [{ index: 1, startSec: 0, endSec: 2, text: '第一句重要内容。' }], durationSec: 2, estimatedTimestamps: false }))
+    const summarize = vi.fn(() => new Promise<never>(() => {}))
+    const engine = new IngestEngine({ libraryPath: lib, transcribe, convert: vi.fn(async (s: string) => s), summarize, summaryTimeoutMs: 60 })
+    engine.enqueuePaths([makeAudio('慢摘要.m4a')])
+    await engine.waitForIdle()
+    const [m] = engine.listMaterials()
+    expect(m.status).toBe('ready')
+    expect(m.summary).toContain('第一句重要内容')
+  })
+
   let lib: string
   let audioDir: string
   beforeEach(() => {

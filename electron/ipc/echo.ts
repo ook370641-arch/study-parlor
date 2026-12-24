@@ -154,6 +154,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const m = getEngine().listMaterials().find(x => x.id === id)
       if (m) lines.push(`- 素材ID（recording_id）：${m.id}｜标题：${m.title}｜时长：${m.durationSec}秒｜概览：${m.summary || '（暂无概览）'}`)
     }
+    lines.push('本素材若已生成声学洞察（听感）报告，可调用 get_audio_insights 获取语气情绪等非文字信息；需要直接听原声时用 listen_audio_segment 切指定秒数片段。')
     return lines.join('\n')
   }
 

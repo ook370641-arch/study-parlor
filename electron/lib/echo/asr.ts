@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import type { TranscriptSegment } from '@shared/echo'
 
@@ -85,6 +86,8 @@ export function defaultFindFfmpeg(): string | null {
     const first = (r.stdout || '').split(/\r?\n/).map(s => s.trim()).find(Boolean)
     if (first && fs.existsSync(first)) return first
   } catch { /* ignore */ }
+  const localBin = path.join(os.homedir(), '.studyparlor', 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+  if (fs.existsSync(localBin)) return localBin
   return null
 }
 

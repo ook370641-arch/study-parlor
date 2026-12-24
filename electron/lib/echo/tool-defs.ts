@@ -40,6 +40,32 @@ const RAW_TOOLS: RawTool[] = [
     },
   },
   {
+    name: 'get_audio_insights', label: '读取听感报告', risk: 'read',
+    description: '读取指定录音素材的「听感报告」（声学洞察：语气、情绪变化、犹豫停顿、笑声掌声、说话人声线特征与背景环境音）。当用户询问录音中的语气、情绪、现场氛围、说话状态，或需要理解对话潜台词时，先调用此工具；若尚未生成，再考虑用 listen_audio_segment 切片段直接听原声，或传 generate=true 现场生成。',
+    parameters: {
+      type: 'object',
+      required: ['material_id'],
+      properties: {
+        material_id: { type: 'string', description: '素材 recording_id（素材ID）' },
+        generate: { type: 'boolean', description: '可选：若听感报告尚未生成，是否现场调用模型生成并落盘后返回（默认 false，优先建议用 listen_audio_segment 更快）' },
+      },
+    },
+  },
+  {
+    name: 'listen_audio_segment', label: '复听原声片段', risk: 'read',
+    description: '直接聆听录音素材在指定秒数区间内的原始音频，回答关于语气、情绪、犹豫、停顿、笑声或环境声的具体问题。用于验证逐字稿无法体现的细节（如「他这段是不是在讽刺」「12分半那段为什么突然沉默」）。每次最多处理 10 分钟，建议每次切 1~5 分钟。',
+    parameters: {
+      type: 'object',
+      required: ['material_id', 'start_sec', 'end_sec'],
+      properties: {
+        material_id: { type: 'string', description: '素材 recording_id（素材ID）' },
+        start_sec: { type: 'number', description: '开始秒数，≥0' },
+        end_sec: { type: 'number', description: '结束秒数，需大于 start_sec；单次最多 600 秒' },
+        question: { type: 'string', description: '希望语音大模型重点听出什么的问题；留空则做通用声学分析' },
+      },
+    },
+  },
+  {
     name: 'save_event_card', label: '保存事件整理卡', risk: 'write-own',
     description: '把整理好的会议/日常话题卡、结论、待确认或灵感保存到点亮灯火专属目录 cards/。整理会议/事件卡时 quote_refs 至少给 1 条逐字原话引用，防止编造。',
     parameters: {

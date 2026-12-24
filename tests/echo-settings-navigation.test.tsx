@@ -82,7 +82,7 @@ describe('Echo 专属设置入口与外壳', () => {
     await waitFor(() => expect(ipc.echoListSessions).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
 
-    await waitFor(() => expect(screen.getByTestId('echo-asr-provider-select')).toBeVisible())
+    await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
     expect(useStore.getState().currentPage).toBe('settings')
     expect(screen.getByTestId('echo-page')).toBeInTheDocument()
     expect(screen.queryByTestId('briefing-source-sidebar')).not.toBeInTheDocument()
@@ -100,21 +100,21 @@ describe('Echo 专属设置入口与外壳', () => {
     await waitFor(() => expect(ipc.echoGetSession).toHaveBeenCalled())
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
-    await screen.findByTestId('echo-asr-provider-select')
+    await screen.findByTestId('echo-asr-card')
     fireEvent.click(screen.getByTestId('echo-tab-materials'))
     expect(useStore.getState().currentPage).toBe('echo')
     expect(useEchoStore.getState().tab).toBe('materials')
     expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
-    await screen.findByTestId('echo-asr-provider-select')
+    await screen.findByTestId('echo-asr-card')
     fireEvent.click(screen.getByTestId('echo-session-s-2'))
     await waitFor(() => expect(useStore.getState().currentPage).toBe('echo'))
     await waitFor(() => expect(useEchoStore.getState().session?.id).toBe('s-2'))
     expect(useEchoStore.getState().tab).toBe('chat')
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
-    await screen.findByTestId('echo-asr-provider-select')
+    await screen.findByTestId('echo-asr-card')
     fireEvent.click(screen.getByTestId('settings-back-button'))
     expect(useStore.getState().currentPage).toBe('echo')
     expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()

@@ -31,7 +31,7 @@ verified: 2026-12-24
 - 3 个已注册的 IPC 接口（Preload、typed facade、类型定义全部就绪，通过桥接契约测试）。
 
 ### 本期不做、留给后续团队
-1. **Agent 工具挂载**（对话 loop 里的 `tool-defs.ts` / `tools.ts` / `builtin-skills.ts` / `prompt-builder.ts`）：语音侧已经把 IPC 和核心函数准备好，后续 Agent 团队按本文 §7 的契约薄封装即可。语音侧刻意不碰 Agent 的 loop 与工具注册，避免与正在并行推进对话页的线程冲突。
+1. ~~Agent 工具挂载~~ **已于 2026-12-24 在 `codex/echo-local-asr` 完成**（按本文 §7.3–7.4 契约薄封装到 `tool-defs.ts` / `tools.ts` / `builtin-skills.ts` / `prompt-builder.ts` 与 `ipc/echo.ts` `buildMaterialExtra`，详见 §7.4 勾选记录）。
 2. **说话人真实姓名标注（用户明确延后到待推进）**：用户觉得手动逐个标真名太累，更希望「Agent 主动来问我是谁、另一人是谁」。建议的后续方案见 §7.5。本期输出统一为 `说话人1`、`说话人2` 编号。
 3. **素材页播放器/声学报告可视化 UI**：属于「第三期素材页精修」范畴，不在本期语音侧改动（目前报告已以 `.json` 和 `.md` 双格式落盘，用户可在「存储与目录」里直接打开文件夹查看 `.md`）。
 
@@ -301,13 +301,13 @@ verified: 2026-12-24
      }
      ```
 
-### 7.4 Agent 侧集成检查清单（后续团队逐项打勾）
-- [ ] `electron/lib/echo/tool-defs.ts` 增加上述两个工具描述，且不被 `disabledTools` 意外屏蔽（默认启用）。
-- [ ] `electron/lib/echo/tools.ts` 执行分发：`risk: 'read'`、走纯函数 `readAudioInsights` / `runListenOnMaterial` / `generateAndStoreAudioInsights`，从 `getAsrApiKey()` 读解密 Key、`readEchoSettings` 读 `audioModel` / `dashscopeWorkspaceId`。
-- [ ] `electron/lib/echo/builtin-skills.ts` 中相关技能 frontmatter 的 `tools: [...]` 列表若包含 `get_transcript`，建议同步加入 `get_audio_insights`（否则技能裁剪工具时模型看不到新工具）。
-- [ ] `electron/ipc/echo.ts` 的 `buildMaterialExtra`（挂载素材时注入的上下文提示）补一行说明：`本素材若已生成声学洞察报告，可调用 get_audio_insights 获取语气情绪等非文字信息；需要直接听原声时用 listen_audio_segment 切指定秒数片段。`
-- [ ] 素材元数据上的 `audioInsightsStatus` 含义：`pending` 表示后台正在生成，可提示“声学报告还在生成中，可先试 listen_audio_segment 直接听目标片段”；`failed` 时可读 `audioInsightsError` 判断原因。
-- [ ] 补充单测：`tool-defs` 描述校验、工具分发参数转换、非百炼/无 Key 降级文本、`builtin-skills` 的 `tools` 列表校验。
+### 7.4 Agent 侧集成检查清单（已于 2026-12-24 `codex/echo-local-asr` 全部完成）
+- [x] `electron/lib/echo/tool-defs.ts` 增加上述两个工具描述，且不被 `disabledTools` 意外屏蔽（默认启用，`disabledTools` 显式列出时才屏蔽）。
+- [x] `electron/lib/echo/tools.ts` 执行分发：`risk: 'read'`、走纯函数 `readAudioInsights` / `runListenOnMaterial` / `generateAndStoreAudioInsights`（后者仅在 `get_audio_insights` 传 `generate: true` 且有 Key 时触发），从 `getAsrApiKey()` 读解密 Key、`readEchoSettings` 读 `audioModel` / `dashscopeWorkspaceId`。`get_transcript` 同步补上 `speaker` 前缀输出。
+- [x] `electron/lib/echo/builtin-skills.ts` 中 `tools` 包含 `get_transcript` 的技能（`ingest-recording`、`expand-inspiration`）已同步加入 `get_audio_insights` 与 `listen_audio_segment`。
+- [x] `electron/ipc/echo.ts` 的 `buildMaterialExtra` 与 `prompt-builder.ts` 的 `DEFAULT_BASE_PROMPT` 已补语音报告/按需复听的使用引导与无报告降级原则。
+- [x] 素材元数据上的 `audioInsightsStatus`：`pending` 提示「还在后台生成中，可先 listen_audio_segment」；`failed` 附带 `audioInsightsError`；无 Key 时返回明确友好说明（`isError: false`），不让 loop 崩溃也不编造听感细节。
+- [x] 补充单测：`tests/echo-audio-agent-tools.test.ts` 覆盖 `tool-defs` 默认启用/裁剪、参数校验、非百炼/无 Key/pending/failed 降级文本、`generate=true` 触发、`runListenOnMaterial` 成功与异常转文本、`builtin-skills` 的 `tools` 列表合法性。
 
 ### 7.5 待推进项：Agent 主动询问说话人真名（本期不做）
 - **用户原话意图**：不想自己手动去一个个标真名；希望“Agent 可以主动问我”。
