@@ -1,0 +1,911 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import type {
+  EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, EchoTeamArtifactMeta,
+  TeamRoomItem, EchoTurn, TraceBlock, AgentMessage,
+} from '@shared/echo'
+import { readEchoSettings, readJsonSafe, assertInsideEchoDir, getEchoDir } from '../storage'
+import { executeEchoTool } from '../tools'
+import { listSkills } from '../skills'
+import { resolveCodexCommand } from './codex-command'
+import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
+import { prepareEchoCodexHome, getEchoCodexHomeStatus } from './codex-home'
+import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
+import {
+  appendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread,
+  toThreadView, listAgentArtifacts, type TeamThreadRecord,
+} from './team-storage'
+import { materializeThreadSkills } from './skills-mounter'
+import { extractTextMentionIds } from './mention-parser'
+import { buildAgentDeveloperInstructions } from './team-instructions'
+import { ApprovalBroker, mapApprovalLabelToDecision } from './approval-broker'
+import { EchoMcpBridge, type McpSessionContext, type BridgeCallResult } from './mcp/mcp-bridge'
+import { runCodexTurn, buildSandboxPolicy, sandboxModeForPreset } from './turn-runner'
+import {
+  getAgentPaths, MAIN_ROOM_KEY, privateScopeKey, roomThreadIdFor, privateThreadIdFor,
+  MAIN_ROOM_ID, privateThreadIdFor as _privFor, assertSafeAgentId,
+} from './paths'
+
+void _privFor
+const MCP_SERVER_KEY = 'echo_team'
+
+type ClientHolder = {
+  client: CodexAppServerClient
+  runningCount: number
+  lastUsedAt: number
+  skillRoot: string
+  serverHandlers: Map<string, (method: string, params: any) => Promise<unknown>>
+  mcpToken?: string
+}
+
+type RunCallbacks = {
+  onStart?: (turn: EchoTurn) => void
+  onUpdate: (turn: EchoTurn) => void
+  onDone?: (turn: EchoTurn, finalText: string) => void
+}
+
+const unique = <T>(arr: T[]): T[] => Array.from(new Set(arr))
+
+export function resolveMcpServerScript(): string {
+  const env = process.env.ECHO_MCP_SERVER_SCRIPT?.trim()
+  if (env && fs.existsSync(env)) return env
+  const local = path.join(__dirname, 'echo-mcp-server.js').replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked')
+  if (fs.existsSync(local)) return local
+  throw new Error(`找不到 Echo MCP 代理脚本（${local}），请先运行 electron-vite build`)
+}
+
+export class EchoTeamEngine {
+  private clients = new Map<string, ClientHolder>()
+  private clientCreateLocks = new Map<string, Promise<ClientHolder>>()
+  private activeTurns = new Map<string, { controller: AbortController; scopeKey: string }>()
+  private delegationCounts = new Map<string, { count: number; max: number }>()
+  private threadMcpTokens = new Map<string, string>()
+  private savedInTurn = new Map<string, string[]>()
+  private roomMaxSeqCache = 0
+  readonly broker: ApprovalBroker
+  readonly bridge: EchoMcpBridge
+
+  constructor(private opts: {
+    libraryPath: string
+    emit: (event: EchoTeamStreamEvent) => void
+    codexHomeOverride?: string
+    maxDelegationsPerTurn?: number
+  }) {
+    this.broker = new ApprovalBroker()
+    this.bridge = new EchoMcpBridge({ onCall: (ctx, name, args) => this.handleMcpCall(ctx, name, args) })
+  }
+
+  private emitRoom(item: TeamRoomItem, isNew = true): TeamRoomItem {
+    if (isNew) {
+      this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
+      this.opts.emit({ type: 'room_item', item: structuredClone(item) })
+    } else {
+      this.opts.emit({ type: 'room_item_update', item: structuredClone(item) })
+    }
+    return item
+  }
+
+  private patchRoom(id: string, patch: Partial<TeamRoomItem>): TeamRoomItem | null {
+    const item = updateRoomItem(this.opts.libraryPath, id, patch)
+    if (item) {
+      this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
+      this.emitRoom(item, false)
+    }
+    return item
+  }
+
+  private emitRunning(key: string, running: boolean) {
+    this.opts.emit({ type: 'running', key, running })
+  }
+
+  isRunning(key: string): boolean { return this.activeTurns.has(key) }
+
+  async getSnapshot(): Promise<EchoTeamSnapshot> {
+    const lib = this.opts.libraryPath
+    const agents = listAgents(lib)
+    const items = listRoomItems(lib)
+    this.roomMaxSeqCache = items.reduce((m, i) => Math.max(m, i.seq || 0), this.roomMaxSeqCache)
+    const privateThreads: EchoTeamSnapshot['privateThreads'] = {}
+    for (const a of agents) {
+      const t = getTeamThread(lib, privateThreadIdFor(a.id), { agentId: a.id, scope: 'private', title: `${a.name} 私聊` })
+      privateThreads[a.id] = toThreadView(t)
+    }
+    const runningByKey: Record<string, boolean> = {}
+    for (const k of this.activeTurns.keys()) {
+      const tk = this.extractScopeFromThreadKey(k)
+      if (tk) runningByKey[tk] = true
+    }
+    const artifacts: Record<string, EchoTeamArtifactMeta[]> = {}
+    const memoryFiles: Record<string, string[]> = {}
+    for (const a of agents) { artifacts[a.id] = listAgentArtifacts(lib, a.id); memoryFiles[a.id] = this.listMemoryFiles(a.id) }
+    return {
+      agents,
+      roomItems: items,
+      privateThreads,
+      runningByKey,
+      artifacts,
+      memoryFiles,
+      codexHome: getEchoCodexHomeStatus(this.opts.codexHomeOverride).codexHome,
+    }
+  }
+
+  private extractScopeFromThreadKey(key: string): string | null {
+    if (!key.startsWith('thread:')) return null
+    const tid = key.slice('thread:'.length)
+    if (tid.startsWith('private-')) {
+      const agentId = tid.slice('private-'.length)
+      return agentId === MAIN_AGENT_ID ? MAIN_ROOM_KEY : privateScopeKey(agentId)
+    }
+    if (tid.startsWith('room-')) return MAIN_ROOM_KEY
+    return null
+  }
+
+  private upsertThreadTurn(thread: TeamThreadRecord, turn: EchoTurn) {
+    const idx = thread.turns.findIndex(t => t.id === turn.id)
+    if (idx >= 0) thread.turns[idx] = structuredClone(turn)
+    else thread.turns.push(structuredClone(turn))
+    if (thread.turns.length > 400) thread.turns = thread.turns.slice(-400)
+    thread.history = this.rebuildHistoryFromTurns(thread.turns)
+  }
+
+  private rebuildHistoryFromTurns(turns: EchoTurn[]): AgentMessage[] {
+    const out: AgentMessage[] = []
+    for (const t of turns.slice(-30)) {
+      if (t.status !== 'done') continue
+      if (t.userMessage) out.push({ role: 'user', content: t.userMessage })
+      const text = t.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<TraceBlock, { kind: 'assistant_text' }>).text).join('\n').trim()
+      if (text) out.push({ role: 'assistant', content: text })
+    }
+    return out.slice(-40)
+  }
+
+  async upsertAgent(input: Partial<EchoAgentProfile> & { name: string }): Promise<{ ok: boolean; agent?: EchoAgentProfile; error?: string }> {
+    try {
+      const agent = upsertAgent(this.opts.libraryPath, input)
+      this.opts.emit({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
+      return { ok: true, agent }
+    } catch (e) {
+      return { ok: false, error: (e as Error)?.message || '保存成员失败' }
+    }
+  }
+
+  async removeAgent(agentId: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      if (agentId === MAIN_AGENT_ID) return { ok: false, error: '主助理不可删除' }
+      this.stop(privateScopeKey(agentId))
+      this.stop(MAIN_ROOM_KEY)
+      this.evictClient(privateThreadIdFor(agentId))
+      this.evictClient(roomThreadIdFor(agentId))
+      deleteAgent(this.opts.libraryPath, agentId)
+      this.opts.emit({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, error: (e as Error)?.message || '删除失败' }
+    }
+  }
+
+  listArtifacts(agentId: string): EchoTeamArtifactMeta[] {
+    return listAgentArtifacts(this.opts.libraryPath, agentId)
+  }
+
+  private listMemoryFiles(agentId: string): string[] {
+    const d = getAgentPaths(this.opts.libraryPath, agentId).memoryDir
+    return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.md')).sort() : []
+  }
+
+  private emitMemoryFiles(agentId: string) {
+    this.opts.emit({ type: 'memory_files', agentId, files: this.listMemoryFiles(agentId) })
+  }
+
+  private emitArtifacts(agentId: string) {
+    this.opts.emit({ type: 'artifacts', agentId, artifacts: listAgentArtifacts(this.opts.libraryPath, agentId) })
+  }
+
+  private buildMcpConfigForSession(threadKey: string, scopeKey: string, agent: EchoAgentProfile): { config: Record<string, unknown>; token: string } {
+    const role = agent.isMain ? 'main' : 'member'
+    let token = this.threadMcpTokens.get(threadKey)
+    const settings = readEchoSettings(this.opts.libraryPath)
+    const disabledTools = settings.disabledTools || []
+    if (!token) {
+      const registered = this.bridge.registerSession({
+        role, agentId: agent.id, threadKey, scopeKey,
+        rootTurnId: crypto.randomUUID(),
+        disabledTools,
+      })
+      token = registered.token
+      this.threadMcpTokens.set(threadKey, token)
+    }
+    const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+    const config: Record<string, unknown> = {
+      [`mcp_servers.${MCP_SERVER_KEY}.command`]: process.execPath,
+      [`mcp_servers.${MCP_SERVER_KEY}.args`]: [resolveMcpServerScript()],
+      [`mcp_servers.${MCP_SERVER_KEY}.enabled`]: true,
+      [`mcp_servers.${MCP_SERVER_KEY}.startup_timeout_sec`]: 15,
+      [`mcp_servers.${MCP_SERVER_KEY}.tool_timeout_sec`]: 600,
+      [`mcp_servers.${MCP_SERVER_KEY}.default_tools_approval_mode`]: 'approve',
+      [`mcp_servers.${MCP_SERVER_KEY}.env`]: {
+        ELECTRON_RUN_AS_NODE: '1',
+        ECHO_MCP_BRIDGE_URL: this.bridge.getUrl(),
+        ECHO_MCP_BRIDGE_TOKEN: token,
+      },
+    }
+    for (const name of home.disabledMcpNames) {
+      if (name !== MCP_SERVER_KEY) config[`mcp_servers.${name}.enabled`] = false
+    }
+    // Codex 侧同时过滤停用工具列表（executeEchoTool 内部也会按 disabledTools 拦截，双层一致）
+    return { config, token }
+  }
+
+  private async getClientHolder(threadKey: string, cwd: string, agent: EchoAgentProfile, skillRoot: string): Promise<ClientHolder> {
+    const existing = this.clients.get(threadKey)
+    if (existing && !existing.client.isClosed && existing.skillRoot === skillRoot) return existing
+    if (existing) { existing.client.close(); this.clients.delete(threadKey) }
+    const inflight = this.clientCreateLocks.get(threadKey)
+    if (inflight) return inflight
+
+    const p = (async () => {
+      const lib = this.opts.libraryPath
+      const settings = readEchoSettings(lib)
+      const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
+      const client = await spawnCodexAppServer({
+        command: resolved.program,
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
+        cwd,
+        env: {
+          CODEX_HOME: home.codexHome,
+          PATH: process.env.PATH || '',
+          ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+        },
+      })
+      const holder: ClientHolder = {
+        client,
+        runningCount: 0,
+        lastUsedAt: Date.now(),
+        skillRoot,
+        serverHandlers: new Map(),
+      }
+      client.addNotificationListener(() => { holder.lastUsedAt = Date.now() })
+      // 让 thread/start 与 thread/resume 共用同一 active server handler map：按 params.threadId 分发
+      client.setServerRequestHandler(async (method, params) => {
+        const tid = params?.threadId ? String(params.threadId) : ''
+        const handler = tid ? holder.serverHandlers.get(tid) : undefined
+        const fallback = [...holder.serverHandlers.values()][0]
+        const fn = handler || fallback
+        if (!fn) return {}
+        return fn(method, params)
+      })
+      // 设置技能 extraRoots（连接级），并尽量屏蔽非 Echo 的非系统技能
+      try { await client.request('skills/extraRoots/set', { extraRoots: [skillRoot] }, 5_000) } catch { /* 旧版不支持 */ }
+      try {
+        const listRes = await client.request('skills/list', { cwds: [cwd] }, 4_000) as any
+        const entries = Array.isArray(listRes?.data) ? listRes.data : []
+        const blocked: { path: string; enabled: false }[] = []
+        for (const entry of entries) {
+          const skills = Array.isArray(entry?.skills) ? entry.skills : []
+          for (const s of skills) {
+            const sp = String(s?.path || '')
+            if (!sp || sp.startsWith(skillRoot) || sp.includes('/.system/')) continue
+            if (s.enabled !== false) blocked.push({ path: sp, enabled: false })
+          }
+        }
+        if (blocked.length) (holder as any).skillConfigOverrides = { 'skills.config': blocked }
+      } catch { /* 旧版不支持则忽略 */ }
+
+      this.clients.set(threadKey, holder)
+      this.startIdleSweep()
+      return holder
+    })()
+    this.clientCreateLocks.set(threadKey, p)
+    try { return await p } finally { this.clientCreateLocks.delete(threadKey) }
+  }
+
+  private sweepTimer: NodeJS.Timeout | null = null
+  private startIdleSweep() {
+    if (this.sweepTimer) return
+    this.sweepTimer = setInterval(() => {
+      const now = Date.now()
+      for (const [key, holder] of [...this.clients.entries()]) {
+        if (holder.runningCount === 0 && now - holder.lastUsedAt > 10 * 60_000) {
+          holder.client.close()
+          this.clients.delete(key)
+        }
+      }
+      if (!this.clients.size && this.sweepTimer) {
+        clearInterval(this.sweepTimer)
+        this.sweepTimer = null
+      }
+    }, 60_000)
+    this.sweepTimer.unref?.()
+  }
+
+  private evictClient(threadKey: string) {
+    const h = this.clients.get(threadKey)
+    if (h) { h.client.close(); this.clients.delete(threadKey) }
+  }
+
+  private async runThreadTurn(opts: {
+    threadRecord: TeamThreadRecord
+    agent: EchoAgentProfile
+    scopeKey: string
+    displayText: string
+    promptText: string
+    callbacks: RunCallbacks
+    existingController?: AbortController
+  }): Promise<{ finalText: string; turn: EchoTurn; status: EchoTurn['status'] }> {
+    const lib = this.opts.libraryPath
+    const { threadRecord, agent, scopeKey } = opts
+    const allAgents = listAgents(lib)
+    const p = getAgentPaths(lib, agent.id)
+    const workspaceCwd = fs.existsSync(p.workspaceDir) ? p.workspaceDir : p.dir
+    const writableRoots = agent.permissionPreset === 'readonly'
+      ? [p.artifactsDir, p.memoryDir] // readonly sandbox 下仍允许通过 Echo MCP 写记忆/产物（MCP 独立校验）
+      : [p.dir]
+    const skills = materializeThreadSkills(lib, threadRecord.id, agent.skillNames)
+
+    await this.bridge.start()
+    const holder = await this.getClientHolder(threadRecord.id, workspaceCwd, agent, skills.rootDir)
+    holder.runningCount += 1
+    holder.lastUsedAt = Date.now()
+
+    const { config: mcpConfig } = this.buildMcpConfigForSession(threadRecord.id, scopeKey, agent)
+    const extraConfig = { ...((holder as any).skillConfigOverrides || {}), ...mcpConfig }
+    const controller = opts.existingController || new AbortController()
+    this.activeTurns.set(`thread:${threadRecord.id}`, { controller, scopeKey })
+
+    const rootTurnId = controller === opts.existingController && opts.existingController ? `nested-${threadRecord.id}` : crypto.randomUUID()
+    if (agent.isMain && !this.delegationCounts.has(rootTurnId)) {
+      this.delegationCounts.set(rootTurnId, { count: 0, max: readEchoSettings(lib).teamMaxDelegationsPerTurn || this.opts.maxDelegationsPerTurn || 6 })
+    }
+
+    // 设置 token 上下文（每轮确保 rootTurnId 预算信息可追踪）
+    const token = this.threadMcpTokens.get(threadRecord.id)
+    if (token) {
+      // role 已随 token 注册固定（主助理/成员身份固定不变）
+      const budget = this.delegationCounts.get(rootTurnId)
+      this.bridge.updateDelegationBudget(token, budget)
+    }
+
+    let devInstructions = buildAgentDeveloperInstructions(lib, agent, { scope: threadRecord.scope, allAgents })
+    if (skills.names.length) {
+      // 轻提示技能已挂载，引导按需使用（不重复 SKILL.md 正文）
+      devInstructions += `\n\n# 本会话已启用的专有技能\n${skills.names.join('、')}（通过 Codex 原生技能目录按需加载正文，无需 load_skill）`
+    } else if (skills.rootDir) {
+      devInstructions += '\n\n# 专有技能\n当前未勾选额外专有技能，使用 Echo 检索与 Codex 原生能力即可。'
+    }
+
+    try {
+      opts.callbacks.onStart?.({} as EchoTurn)
+      const res = await runCodexTurn({
+        client: holder.client,
+        thread: threadRecord,
+        agent,
+        displayText: opts.displayText,
+        promptText: opts.promptText,
+        cwd: workspaceCwd,
+        writableRoots,
+        threadConfig: extraConfig,
+        developerInstructions: devInstructions,
+        approvalBroker: this.broker,
+        scopeKey,
+        signal: controller.signal,
+        onUpdate: (turn, rec) => {
+          threadRecord.plan = threadRecord.plan || undefined
+          this.upsertThreadTurn(threadRecord, turn)
+          opts.callbacks.onUpdate(turn)
+        },
+        registerServerRequestHandler: (tid, fn) => { holder.serverHandlers.set(tid, fn) },
+        unregisterServerRequestHandler: (tid) => { holder.serverHandlers.delete(tid) },
+      })
+      threadRecord.externalThreadId = res.externalThreadId
+      this.upsertThreadTurn(threadRecord, res.turn)
+      saveTeamThread(lib, threadRecord)
+      opts.callbacks.onDone?.(res.turn, res.finalText)
+      return { finalText: res.finalText, turn: res.turn, status: res.status }
+    } catch (e) {
+      const msg = (e as Error)?.message || String(e)
+      const failedTurn: EchoTurn = { id: crypto.randomUUID(), userMessage: opts.displayText, startedAt: Date.now(), durationMs: 0, status: 'error', errorMessage: msg, blocks: [{ kind: 'assistant_text', text: `出错了：${msg}` }] }
+      this.upsertThreadTurn(threadRecord, failedTurn)
+      saveTeamThread(lib, threadRecord)
+      opts.callbacks.onDone?.(failedTurn, '')
+      return { finalText: '', turn: failedTurn, status: 'error' }
+    } finally {
+      this.broker.cancelScope(scopeKey)
+      this.activeTurns.delete(`thread:${threadRecord.id}`)
+      holder.runningCount = Math.max(0, holder.runningCount - 1)
+      holder.lastUsedAt = Date.now()
+      this.savedInTurn.delete(threadRecord.id)
+      this.delegationCounts.delete(rootTurnId)
+      if (token) this.bridge.updateDelegationBudget(token, undefined)
+    }
+  }
+
+  private recentRoomContext(thread: TeamThreadRecord, excludeAgentId: string): string {
+    const items = listRoomItems(this.opts.libraryPath)
+    const currentMax = items.reduce((m, i) => Math.max(m, i.seq), 0)
+    const sinceSeq = thread.lastRoomSeqDelivered > 0 ? thread.lastRoomSeqDelivered : Math.max(0, currentMax - 20)
+    const lines = items
+      .filter(i => i.seq > sinceSeq && i.authorId !== excludeAgentId && i.status !== 'running')
+      .slice(-24)
+      .map(i => {
+        const label = i.kind === 'delegation' ? `${i.fromName || '主助理'} 委派 @${i.targetAgentName || '成员'}${i.status === 'done' && i.text ? `：${i.text.slice(0, 300)}` : ''}` : `${i.authorName}：${(i.text || '').slice(0, 400)}`
+        return `- ${label}`
+      })
+      .filter(Boolean)
+    thread.lastRoomSeqDelivered = currentMax
+    return lines.length ? lines.join('\n') : ''
+  }
+
+  private buildMaterialContextText(materialIds?: string[]): string {
+    if (!materialIds || !materialIds.length) return ''
+    const lib = this.opts.libraryPath
+    const mats = readJsonSafe<Record<string, unknown>[]>(path.join(getEchoDir(lib), 'materials.json'), [])
+    const lines = materialIds.map(id => {
+      const m = mats.find(x => String(x.id) === id)
+      return m ? `- 《${m.title}》（material_id=${id}，状态 ${m.status}${m.summary ? `，摘要：${String(m.summary).slice(0, 160)}` : ''}）` : `- material_id=${id}`
+    })
+    return `【用户挂载的录音素材（可用 get_transcript 查原文）】\n${lines.join('\n')}`
+  }
+
+  async sendUserMessage(input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string }): Promise<{ ok: boolean; error?: string }> {
+    const lib = this.opts.libraryPath
+    const text = (input.text || '').trim()
+    if (!text) return { ok: false, error: '消息内容不能为空' }
+    const targetKey = input.target === MAIN_ROOM_KEY || input.target === MAIN_ROOM_ID ? MAIN_ROOM_KEY : privateScopeKey(input.target)
+    if (this.activeTurnsHasScope(targetKey)) return { ok: false, error: '该窗口正在回复中，请稍候或点击停止本轮' }
+
+    const agents = listAgents(lib)
+    const controller = new AbortController()
+    this.activeTurns.set(`scope:${targetKey}`, { controller, scopeKey: targetKey })
+    this.emitRunning(targetKey, true)
+
+    void this.runUserTurnWorkflow(input, targetKey, agents, controller).catch(err => {
+      appendRoomItem(lib, { id: crypto.randomUUID(), createdAt: Date.now(), kind: 'system', authorName: '系统', text: `运行异常：${(err as Error)?.message || err}` })
+      const item = listRoomItems(lib).at(-1)
+      if (item) this.emitRoom(item, true)
+    }).finally(() => {
+      this.broker.cancelScope(targetKey)
+      this.activeTurns.delete(`scope:${targetKey}`)
+      this.emitRunning(targetKey, false)
+    })
+    return { ok: true }
+  }
+
+  private activeTurnsHasScope(targetKey: string): boolean {
+    if (this.activeTurns.has(`scope:${targetKey}`)) return true
+    for (const [, v] of this.activeTurns) if (v.scopeKey === targetKey) return true
+    return false
+  }
+
+  private async runUserTurnWorkflow(
+    input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string },
+    targetKey: string,
+    agents: EchoAgentProfile[],
+    controller: AbortController,
+  ): Promise<void> {
+    const lib = this.opts.libraryPath
+    const matText = this.buildMaterialContextText(input.materialId ? [input.materialId] : undefined)
+
+    if (input.target === MAIN_ROOM_KEY) {
+      const knownNames = agents.filter(a => a.name).sort((a, b) => b.name.length - a.name.length)
+      const textMentions = extractTextMentionIds(input.text, knownNames)
+      const explicitIds = (input.mentionAgentIds || []).filter(id => agents.some(a => a.id === id))
+      const mentions = unique([...explicitIds, ...textMentions])
+      const mentionAll = input.text.includes('@所有人') || input.text.includes('@全体成员')
+
+      const userItem = appendRoomItem(lib, {
+        id: crypto.randomUUID(), createdAt: Date.now(), kind: 'user', authorName: '你', authorId: 'user',
+        text: input.text, mentionAgentIds: mentions,
+      })
+      this.emitRoom(userItem, true)
+
+      const mentionedMembers = mentionAll ? agents.filter(a => !a.isMain) : mentions.filter(id => id !== MAIN_AGENT_ID).map(id => agents.find(a => a.id === id)!).filter(Boolean)
+
+      if (mentionedMembers.length > 0) {
+        // 有 @ 具体成员：只唤起被 @ 的成员，串行依次回答（Q3A + Q11A）
+        for (const member of mentionedMembers) {
+          if (controller.signal.aborted) break
+          const thread = getTeamThread(lib, roomThreadIdFor(member.id), { agentId: member.id, scope: 'room', title: `主群聊 · ${member.name}` })
+          const roomCtx = this.recentRoomContext(thread, member.id)
+          const promptParts = [
+            roomCtx ? `# 主群聊近期公开记录（自你上次参与后新增）\n${roomCtx}` : '',
+            `# 用户直接 @ 了你（@${member.name}）\n${input.text}`,
+            matText,
+          ].filter(Boolean)
+          await this.runRoomMemberCard(member, thread, promptParts.join('\n\n'), input.text, controller)
+        }
+        return
+      }
+
+      // 无 @ 或 @主助理：由主助理接管主群聊
+      const mainAgent = agents.find(a => a.isMain) || agents[0]
+      if (!mainAgent) return
+      const thread = getTeamThread(lib, roomThreadIdFor(MAIN_AGENT_ID), { agentId: mainAgent.id, scope: 'room', title: '主助理群聊线程' })
+      const roomCtx = this.recentRoomContext(thread, mainAgent.id)
+      const promptParts = [
+        roomCtx ? `# 主群聊近期公开记录（自你上次参与后新增）\n${roomCtx}` : '',
+        `# 用户在主群聊的最新发言\n${input.text}${mentionAll ? '\n（用户 @ 了全体成员，请按需调用 invoke_agent 请相关成员依次补充）' : ''}`,
+        matText,
+      ].filter(Boolean)
+      await this.runMainAssistantRoomTurn(mainAgent, thread, promptParts.join('\n\n'), input.text, controller)
+      return
+    }
+
+    // Agent 私聊窗口
+    const agentId = input.target
+    assertSafeAgentId(agentId)
+    const agent = getAgent(lib, agentId)
+    if (!agent) throw new Error('该 Agent 不存在或已被删除')
+    const thread = getTeamThread(lib, privateThreadIdFor(agentId), { agentId, scope: 'private', title: `${agent.name} 私聊` })
+    const prompt = [matText, input.text].filter(Boolean).join('\n\n')
+    await this.runPrivateTurn(agent, thread, input.text, prompt, controller)
+  }
+
+  private async runMainAssistantRoomTurn(mainAgent: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController) {
+    const lib = this.opts.libraryPath
+    let item: TeamRoomItem | null = null
+    await this.runThreadTurn({
+      threadRecord: thread,
+      agent: mainAgent,
+      scopeKey: MAIN_ROOM_KEY,
+      displayText: displayUserText,
+      promptText: prompt,
+      existingController: controller,
+      callbacks: {
+        onStart: () => {
+          item = appendRoomItem(lib, {
+            id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
+            authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
+            text: '', status: 'running',
+          })
+          this.emitRoom(item, true)
+        },
+        onUpdate: (turn) => {
+          if (!item) return
+          const text = turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<TraceBlock, { kind: 'assistant_text' }>).text).join('')
+          const done = turn.status !== 'running'
+          const next = this.patchRoom(item!.id, {
+            text, childTurn: turn,
+            status: done ? (turn.status === 'error' ? 'error' : 'done') : 'running',
+            ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}),
+          })
+          if (next) item = next
+        },
+        onDone: (turn, finalText) => {
+          if (!item) {
+            item = appendRoomItem(lib, {
+              id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
+              authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
+              status: turn.status === 'done' ? 'done' : 'error',
+              text: finalText || '', ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}), childTurn: turn,
+            })
+            this.emitRoom(item, true)
+          }
+          thread.turns = thread.turns.slice(-200); saveTeamThread(lib, thread)
+        },
+      },
+    })
+  }
+
+  private async runRoomMemberCard(member: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, existingItem?: TeamRoomItem, taskLabel?: string) {
+    const lib = this.opts.libraryPath
+    let item: TeamRoomItem = existingItem || appendRoomItem(lib, {
+      id: crypto.randomUUID(), createdAt: Date.now(), kind: existingItem ? 'delegation' : 'agent',
+      authorId: member.id, authorName: member.name, authorAvatarId: member.avatarId,
+      text: '', status: 'running',
+      ...(existingItem ? { targetAgentId: member.id, targetAgentName: member.name, task: taskLabel || displayUserText, fromName: '主助理', mentionAgentIds: [member.id] } : { mentionAgentIds: [member.id] }),
+    })
+    if (!existingItem) this.emitRoom(item, true)
+
+    const res = await this.runThreadTurn({
+      threadRecord: thread,
+      agent: member,
+      scopeKey: MAIN_ROOM_KEY,
+      displayText: taskLabel || displayUserText,
+      promptText: prompt,
+      existingController: controller,
+      callbacks: {
+        onUpdate: (turn) => {
+          const text = turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<TraceBlock, { kind: 'assistant_text' }>).text).join('')
+          item = this.patchRoom(item.id, { text, childTurn: turn, status: turn.status === 'running' ? 'running' : (turn.status === 'error' ? 'error' : 'done') }) || item
+        },
+        onDone: (turn, finalText) => {
+          const artifactNames = (this.savedInTurn.get(thread.id) || []).map(p => path.basename(p))
+          item = this.patchRoom(item.id, {
+            status: turn.status === 'done' ? 'done' : 'error',
+            text: finalText || item.text || turn.errorMessage || '（成员未返回文字结论）',
+            childTurn: turn,
+            ...(artifactNames.length ? { artifactNames } : {}),
+            ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}),
+          }) || item
+        },
+      },
+    })
+    saveTeamThread(lib, thread)
+    return res
+  }
+
+  private async runPrivateTurn(agent: EchoAgentProfile, thread: TeamThreadRecord, displayText: string, prompt: string, controller: AbortController) {
+    const lib = this.opts.libraryPath
+    await this.runThreadTurn({
+      threadRecord: thread,
+      agent,
+      scopeKey: privateScopeKey(agent.id),
+      displayText,
+      promptText: prompt,
+      existingController: controller,
+      callbacks: {
+        onStart: () => {},
+        onUpdate: () => {
+          this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
+        },
+        onDone: (turn, finalText) => {
+          const last = thread.turns.find(t => t.id === turn.id)
+          if (last) {
+            last.userMessage = displayText
+            void finalText
+          }
+          saveTeamThread(lib, thread)
+          this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
+        },
+      },
+    })
+  }
+
+  private async handleMcpCall(ctx: McpSessionContext, name: string, args: Record<string, unknown>): Promise<BridgeCallResult> {
+    const lib = this.opts.libraryPath
+    const textRes = (obj: unknown, isError = false): BridgeCallResult => ({
+      content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }],
+      ...(isError ? { isError: true } : {}),
+    })
+
+    if (name === 'invoke_agent') {
+      if (ctx.role !== 'main') return textRes('权限拒绝：只有主助理可以唤起其他成员。', true)
+      return this.invokeMemberFromMain(ctx, args, textRes)
+    }
+
+    if (name === 'save_memory_note') {
+      const topicRaw = String(args.topic || '').trim()
+      const topic = topicRaw.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'notes'
+      const fact = String(args.fact || '').trim().slice(0, 1000)
+      if (!fact) return textRes('fact 不能为空', true)
+      try {
+        const p = getAgentPaths(lib, ctx.agentId)
+        fs.mkdirSync(p.memoryDir, { recursive: true })
+        const topicFile = path.join(p.memoryDir, `${topic}.md`)
+        const prev = fs.existsSync(topicFile) ? fs.readFileSync(topicFile, 'utf8') : `# ${topic}\n\n`
+        const date = new Date().toISOString().slice(0, 10)
+        fs.writeFileSync(topicFile, `${prev.trimEnd()}\n- [${date}] ${fact}\n`, 'utf8')
+        const idxPrev = fs.existsSync(p.memoryIndexPath) ? fs.readFileSync(p.memoryIndexPath, 'utf8').trim() : `# 长期记忆`
+        const line = `- [${date}] ${fact.slice(0, 120)}（详见 memory/${topic}.md）`
+        const lines = idxPrev.split('\n').filter(l => l.trim())
+        if (!lines.some(l => l.includes(fact.slice(0, 40)))) lines.push(line)
+        fs.writeFileSync(p.memoryIndexPath, lines.join('\n') + '\n', 'utf8')
+        this.emitMemoryFiles(ctx.agentId)
+        return textRes({ ok: true, message: `已记到记忆空间：${fact.slice(0, 80)}` })
+      } catch (e) {
+        return textRes(`写入记忆失败：${(e as Error)?.message}`, true)
+      }
+    }
+
+    if (name === 'save_artifact') {
+      const rawName = String(args.filename || '未命名产物.md').trim().replace(/[\\/:*?"<>|\0]/g, '-').slice(0, 90)
+      const filename = rawName.toLowerCase().endsWith('.md') ? rawName : `${rawName}.md`
+      const markdown = String(args.markdown || '')
+      if (!markdown.trim()) return textRes('markdown 内容为空，未保存', true)
+      try {
+        const p = getAgentPaths(lib, ctx.agentId)
+        fs.mkdirSync(p.artifactsDir, { recursive: true })
+        let target = path.join(p.artifactsDir, filename)
+        assertInsideEchoDir(lib, target)
+        if (fs.existsSync(target)) {
+          const stem = filename.replace(/\.md$/i, '')
+          target = path.join(p.artifactsDir, `${stem}-${Date.now().toString(36).slice(-4)}.md`)
+        }
+        fs.writeFileSync(target, markdown, 'utf8')
+        const saved = this.savedInTurn.get(ctx.threadKey) || []
+        saved.push(target)
+        this.savedInTurn.set(ctx.threadKey, saved)
+        this.emitArtifacts(ctx.agentId)
+        const rel = `点亮灯火/agents/${ctx.agentId}/artifacts/${path.basename(target)}`
+        return { content: [{ type: 'text', text: `已保存到你的产物空间：${rel}。请在你的回复里向用户提及这份产物的文件名。` }], structuredContent: { ok: true, filename: path.basename(target), relativePath: rel } }
+      } catch (e) {
+        return textRes(`保存产物失败：${(e as Error)?.message}`, true)
+      }
+    }
+
+    const r = await executeEchoTool({ id: crypto.randomUUID(), name, args }, { libraryPath: lib, disabledTools: ctx.disabledTools })
+    return textRes(r.modelText, r.isError)
+  }
+
+  private async invokeMemberFromMain(
+    ctx: McpSessionContext,
+    args: Record<string, unknown>,
+    textRes: (o: unknown, err?: boolean) => BridgeCallResult,
+  ): Promise<BridgeCallResult> {
+    const lib = this.opts.libraryPath
+    const agents = listAgents(lib)
+    const keyRaw = String(args.agentId || '').trim()
+    const task = String(args.task || '').trim()
+    const extraCtx = String(args.context || '').trim()
+    if (!task) return textRes('task 不能为空', true)
+
+    const target = agents.find(a => a.id === keyRaw && !a.isMain) || agents.find(a => a.name.toLowerCase() === keyRaw.toLowerCase() && !a.isMain)
+    if (!target) {
+      const roster = agents.filter(a => !a.isMain).map(a => `${a.name}（${a.id}）`).join('、') || '暂无成员'
+      return textRes(`找不到名为「${keyRaw}」的非主助理成员。当前可选团队成员：${roster}`, true)
+    }
+
+    // 预算控制：同一个 rootTurnId（同一轮用户消息）累计委派次数上限
+    const budgetEntry = [...this.delegationCounts.values()][0] || { count: 0, max: readEchoSettings(lib).teamMaxDelegationsPerTurn || this.opts.maxDelegationsPerTurn || 6 }
+    if (budgetEntry.count >= budgetEntry.max) {
+      return textRes(`本轮委派次数已达上限（${budgetEntry.max} 次），请直接用现有结论向用户汇总，不要继续委派。`, true)
+    }
+    budgetEntry.count += 1
+
+    // 先落一张醒目的委派气泡：@成员名 高亮标签由 UI 渲染在气泡头部
+    let item = appendRoomItem(lib, {
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      kind: 'delegation',
+      authorId: target.id,
+      authorName: target.name,
+      authorAvatarId: target.avatarId,
+      fromName: '主助理',
+      targetAgentId: target.id,
+      targetAgentName: target.name,
+      task,
+      text: '',
+      status: 'running',
+      mentionAgentIds: [target.id],
+    })
+    item = this.emitRoom(item, true)
+
+    // 如果主助理当前正跑在父级 controller 下，成员委派共享父级中止信号（不写入 scope 占用避免死锁）
+    const parentThreadKey = ctx.threadKey
+    const parentActive = this.activeTurns.get(`thread:${parentThreadKey}`)
+    const controller = parentActive?.controller || new AbortController()
+
+    const thread = getTeamThread(lib, roomThreadIdFor(target.id), { agentId: target.id, scope: 'room', title: `主群聊 · ${target.name}` })
+    // 保存委派前已有的房间最大 seq，随后把主助理刚发出的委派卡也算作已送达上下文（成员本身会看到 task，无需重复读自己的任务卡）
+    const roomItemsNow = listRoomItems(lib)
+    const maxSeqBeforeRun = roomItemsNow.reduce((m, i) => Math.max(m, i.seq), 0)
+    const sinceSeq = thread.lastRoomSeqDelivered > 0 ? thread.lastRoomSeqDelivered : Math.max(0, maxSeqBeforeRun - 25)
+    const recentItems = roomItemsNow.filter(i => i.seq > sinceSeq && i.authorId !== target.id && i.id !== item.id && i.status !== 'running')
+    const roomCtx = recentItems.slice(-20).map(i => `- ${i.authorName}${i.kind === 'delegation' ? `（转达任务）` : ''}：${(i.text || i.task || '').slice(0, 350)}`).join('\n')
+    thread.lastRoomSeqDelivered = maxSeqBeforeRun
+
+    const promptParts = [
+      roomCtx ? `# 主群聊中你上次发言后新出现的公开信息\n${roomCtx}` : '',
+      `# 主助理 @${target.name} 委派给你的任务\n${task}`,
+      extraCtx ? `# 主助理附给你的背景资料\n${extraCtx}` : '',
+    ].filter(Boolean)
+
+    const res = await this.runRoomMemberCard(target, thread, promptParts.join('\n\n'), task, controller, item, task)
+    return {
+      content: [{
+        type: 'text',
+        text: JSON.stringify({
+          memberName: target.name,
+          status: res.status,
+          answer: res.finalText || res.turn.errorMessage || '（该成员未返回文字结论）',
+        }, null, 2),
+      }],
+      isError: res.status === 'error',
+    }
+  }
+
+  stop(target: string): void {
+    const targetKey = target === MAIN_ROOM_KEY || target === MAIN_ROOM_ID ? MAIN_ROOM_KEY : privateScopeKey(target)
+    for (const [, entry] of [...this.activeTurns.entries()]) {
+      if (entry.scopeKey === targetKey || targetKey === 'scope:' + entry.scopeKey) entry.controller.abort()
+    }
+    this.broker.cancelScope(targetKey)
+    if (targetKey === MAIN_ROOM_KEY) this.emitRunning(MAIN_ROOM_KEY, false)
+    else this.emitRunning(targetKey, false)
+  }
+
+  respondApproval(callId: string, input?: { decision?: string; answer?: string }): { ok: boolean } {
+    const pending = this.broker.listPending().find(p => p.callId === callId)
+    if (!pending) return { ok: false }
+    let answer = input?.answer || ''
+    if (input?.decision) {
+      const labelMap: Record<string, string> = { accept: '本次允许', acceptForSession: '本会话允许', decline: '拒绝', cancel: '中止本轮' }
+      answer = labelMap[input.decision] || input.decision
+    }
+    void mapApprovalLabelToDecision
+    return { ok: this.broker.answer(callId, answer || '本次允许') }
+  }
+
+  async listModels(): Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }> {
+    try {
+      const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      const settings = readEchoSettings(this.opts.libraryPath)
+      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
+      const client = await spawnCodexAppServer({
+        command: resolved.program,
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
+        env: { CODEX_HOME: home.codexHome, ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
+      })
+      try {
+        const res = await client.request('model/list', { includeHidden: false }, 15_000) as any
+        const data = Array.isArray(res?.data) ? res.data : []
+        return {
+          models: data.filter((m: any) => !m.hidden).map((m: any) => ({
+            id: String(m.model || m.id),
+            label: String(m.displayName || m.model || m.id),
+            efforts: Array.isArray(m.supportedReasoningEfforts) ? m.supportedReasoningEfforts.map((e: any) => String(e.reasoningEffort || e)).filter(Boolean) : [],
+            ...(m.defaultReasoningEffort ? { defaultEffort: String(m.defaultReasoningEffort) } : {}),
+          })),
+        }
+      } finally { client.close() }
+    } catch {
+      return { models: [] }
+    }
+  }
+
+  async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean }> {
+    const home = getEchoCodexHomeStatus(this.opts.codexHomeOverride)
+    try {
+      const settings = readEchoSettings(this.opts.libraryPath)
+      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const client = await spawnCodexAppServer({
+        command: resolved.program,
+        prefixArgs: resolved.prefixArgs,
+        args: ['app-server', '--listen', 'stdio://'],
+        env: { CODEX_HOME: home.codexHome },
+      })
+      try {
+        await client.request('model/list', { limit: 1 }, 5_000).catch(() => null)
+      } finally { client.close() }
+      return { installed: true, resolvedCommand: resolved.program, codexHome: home.codexHome, authPresent: home.authPresent }
+    } catch {
+      return { installed: false, codexHome: home.codexHome, authPresent: home.authPresent }
+    }
+  }
+
+  async compactThread(target: string): Promise<{ ok: boolean; error?: string }> {
+    const isRoom = target === MAIN_ROOM_KEY || target === MAIN_ROOM_ID
+    const threadId = isRoom ? roomThreadIdFor(MAIN_AGENT_ID) : privateThreadIdFor(target)
+    const lib = this.opts.libraryPath
+    const t = getTeamThread(lib, threadId, { agentId: isRoom ? MAIN_AGENT_ID : target, scope: isRoom ? 'room' : 'private', title: '' })
+    if (!t.externalThreadId) return { ok: false, error: '当前会话尚未开始，无需压缩' }
+    try {
+      const holder = await this.getClientHolder(threadId, getAgentPaths(lib, t.agentId).workspaceDir, getAgent(lib, t.agentId) || listAgents(lib)[0], materializeThreadSkills(lib, threadId, listAgents(lib).find(a => a.id === t.agentId)?.skillNames || []).rootDir)
+      await holder.client.request('thread/compact/start', { threadId: t.externalThreadId }, 120_000)
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, error: (e as Error)?.message || '压缩失败' }
+    }
+  }
+
+  async close(): Promise<void> {
+    for (const [, h] of this.clients) h.client.close()
+    this.clients.clear()
+    for (const [, token] of this.threadMcpTokens) this.bridge.unregisterSession(token)
+    this.threadMcpTokens.clear()
+    await this.bridge.close()
+  }
+}
+
+const engines = new Map<string, EchoTeamEngine>()
+export function getTeamEngine(libraryPath: string, emit: (e: EchoTeamStreamEvent) => void): EchoTeamEngine {
+  let e = engines.get(libraryPath)
+  if (!e) {
+    e = new EchoTeamEngine({ libraryPath, emit })
+    engines.set(libraryPath, e)
+  }
+  return e
+}
+
+export async function closeAllTeamEngines(): Promise<void> {
+  for (const [, e] of engines) await e.close()
+  engines.clear()
+}
+
+export { mapApprovalLabelToDecision }

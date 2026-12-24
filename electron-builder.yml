@@ -10,6 +10,7 @@ extraMetadata:
   main: out/main/index.js
 asarUnpack:
   - "**/node_modules/sherpa-onnx*/**"
+  - out/main/echo-mcp-server.js
 extraResources:
   - from: resources/default-books
     to: default-books

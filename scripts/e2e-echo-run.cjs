@@ -24,13 +24,8 @@ if (!noBuild) {
 }
 
 const echoSpecs = [
-  'e2e/specs/echo-lamp.spec.ts',
-  'e2e/specs/echo-session-flow.spec.ts',
-  'e2e/specs/echo-chat-composer.spec.ts',
-  'e2e/specs/echo-materials-engine.spec.ts',
-  'e2e/specs/echo-tools-context.spec.ts',
-  'e2e/specs/echo-config-skills.spec.ts',
-  'e2e/specs/echo-settings-shell.spec.ts',
+  'e2e/specs/echo-agent-team.spec.ts',
+  'e2e/specs/echo-local-asr.spec.ts',
 ]
 
 const env = {

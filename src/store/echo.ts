@@ -9,7 +9,7 @@ import type { EchoDomainKey } from '@shared/echo'
 import { upsertTurn } from '@/lib/echo-context'
 
 export type EchoTab = 'chat' | 'materials' | 'config'
-export type EchoConfigSubTab = 'context' | 'skills'
+export type EchoConfigSubTab = 'context' | 'skills' | 'team'
 export type EchoQueuedMessage = { id: string; text: string; createdAt: number }
 
 type EchoState = {

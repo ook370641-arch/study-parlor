@@ -5,7 +5,9 @@ import { useEchoStore } from '@/store/echo'
 import { SurfaceBackground } from '@/components/SurfaceBackground'
 import { StudyControlsGroup } from '@/components/StudyControlsGroup'
 import { BriefingThemeToggle } from '@/components/briefing/BriefingThemeToggle'
-import { EchoChatPanel } from '@/components/echo/EchoChatPanel'
+import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
+import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
+import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
@@ -20,61 +22,27 @@ export function Echo() {
   const painting = useStore(s => s.currentPaintings.briefing)
   const paintingPlateEnabled = useStore(s => s.paintingPlateEnabled)
   const togglePaintingPlate = useStore(s => s.togglePaintingPlate)
-  const sessionsMeta = useEchoStore(s => s.sessionsMeta)
-  const activeId = useEchoStore(s => s.session?.id)
-  const activeTurnBySession = useEchoStore(s => s.activeTurnBySession)
-  const selectSession = useEchoStore(s => s.selectSession)
-  const startNewChat = useEchoStore(s => s.startNewChat)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [dragOver, setDragOver] = useState(false)
-  const [menuFor, setMenuFor] = useState<string | null>(null)
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
-  const [confirmDel, setConfirmDel] = useState<string | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [renameVal, setRenameVal] = useState('')
 
   useEffect(() => {
     void useEchoStore.getState().init()
-    return () => { useEchoStore.getState().dispose() }
+    void useEchoTeamStore.getState().init()
+    return () => { useEchoStore.getState().dispose(); useEchoTeamStore.getState().dispose() }
   }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (useEchoStore.getState().sourceDrawer) closeSource()
-      setMenuFor(null); setConfirmDel(null); setRenamingId(null)
+      useEchoTeamStore.getState().closeEditor()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [closeSource])
 
-  useEffect(() => {
-    if (!menuFor) return
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as HTMLElement | null
-      if (!t?.closest?.('[data-echo-session-dropdown]') && !t?.closest?.('[data-testid^="echo-session-menu-"]')) {
-        setMenuFor(null); setConfirmDel(null)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [menuFor])
-
-  const toggleMenu = (id: string, el: HTMLElement) => {
-    if (menuFor === id) { setMenuFor(null); setConfirmDel(null); return }
-    const r = el.getBoundingClientRect()
-    const estH = id === (main?.id ?? 'echo-main') ? 48 : 84
-    const below = r.bottom + 4
-    const top = below + estH > window.innerHeight - 8 ? Math.max(8, r.top - estH - 4) : below
-    setMenuPos({ top, left: Math.max(8, Math.min(r.right - 176, window.innerWidth - 184)) })
-    setMenuFor(id)
-    setConfirmDel(null)
-  }
-
-  const main = sessionsMeta.find(s => s.isMain)
-  const others = sessionsMeta.filter(s => !s.isMain)
   const isAcademic = briefingTheme !== 'newspaper'
   const panelStyle = isAcademic ? undefined : { backgroundColor: '#f7f4ee' } as React.CSSProperties
   const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,15,10,0.52)', backdropFilter: 'blur(10px)' } as React.CSSProperties : undefined
@@ -125,76 +93,7 @@ export function Echo() {
             })}
           </div>
 
-          <div className="mt-6 flex-1 min-h-0 overflow-y-auto">
-            <div className="relative group">
-              {renamingId === (main?.id ?? 'echo-main') ? (
-                <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && main) { void useEchoStore.getState().renameSessionAction(main.id, renameVal); setRenamingId(null) } else if (e.key === 'Escape') setRenamingId(null) }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white focus:ring-0 focus:ring-offset-0" />
-              ) : (
-                <div className="flex items-center">
-                  <button
-                    type="button"
-                    data-testid="echo-main-session"
-                    onClick={() => {
-                      if (isSettingsOpen) void goto('echo')
-                      main ? void selectSession(main.id) : void useEchoStore.getState().init()
-                    }}
-                    className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-left border-none cursor-pointer ${tab === 'chat' && (activeId === main?.id)
-                      ? (isAcademic ? 'bg-white/10 font-medium text-parchment' : 'bg-white/70 font-medium text-[#262421]')
-                      : (isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/5' : 'bg-transparent text-[#6f6a62]')}`}
-                  >
-                    <span data-testid={`echo-session-running-${main?.id ?? 'echo-main'}`} className={`w-1.5 h-1.5 rounded-full bg-[#c96445] shrink-0 ${activeTurnBySession[main?.id ?? 'echo-main'] ? 'animate-pulse' : 'opacity-60'}`} />
-                    <span className="truncate">和 Echo 聊聊</span>
-                  </button>
-                  <button type="button" data-testid={`echo-session-menu-${main?.id ?? 'echo-main'}`} onClick={e => toggleMenu(main?.id ?? 'echo-main', e.currentTarget)} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
-                </div>
-              )}
-              {menuFor === (main?.id ?? 'echo-main') && (
-                <div data-echo-session-dropdown style={{ top: menuPos.top, left: menuPos.left, width: 176 }} className="fixed bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
-                  <button type="button" data-testid="echo-session-rename-echo-main" onClick={() => { setRenamingId(main?.id ?? 'echo-main'); setRenameVal(main?.title ?? '和 Echo 聊聊'); setMenuFor(null) }} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[#f3f1ec] border-none cursor-pointer">重命名</button>
-                </div>
-              )}
-            </div>
-
-            <div className={`px-3 text-[11px] mt-4 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>
-              <span>对话列表</span>
-              <button type="button" onClick={() => { void startNewChat(); if (isSettingsOpen) void goto('echo') }} className={`${isAcademic ? 'text-parchment/55' : 'text-[#8b857c]'} bg-transparent border-none cursor-pointer`} data-testid="echo-new-session">＋</button>
-            </div>
-            {others.map(s => (
-              <div key={s.id} className="relative group">
-                {renamingId === s.id ? (
-                  <input data-testid="echo-session-rename-input" autoFocus value={renameVal} onChange={e => setRenameVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { void useEchoStore.getState().renameSessionAction(s.id, renameVal); setRenamingId(null) } else if (e.key === 'Escape') setRenamingId(null) }} className="w-full text-xs px-2 py-1.5 rounded-lg border border-black/15 bg-white focus:ring-0 focus:ring-offset-0" />
-                ) : (
-                  <div className="flex items-center">
-                    <button
-                      type="button"
-                      data-testid={`echo-session-${s.id}`}
-                      onClick={() => { setMenuFor(null); void selectSession(s.id); if (isSettingsOpen) void goto('echo') }}
-                      className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-lg text-[13px] truncate border-none cursor-pointer ${tab === 'chat' && s.id === activeId
-                        ? (isAcademic ? 'bg-white/10 text-parchment' : 'bg-white/70 text-[#262421]')
-                        : (isAcademic ? 'bg-transparent text-parchment/70 hover:bg-white/5' : 'bg-transparent text-[#6f6a62] hover:bg-white/40')}`}
-                      title={s.title}
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {activeTurnBySession[s.id] && <span className="w-1.5 h-1.5 rounded-full bg-[#c96445] animate-pulse shrink-0" />}
-                        <span className="truncate">{s.title}</span>
-                      </span>
-                    </button>
-                    <button type="button" data-testid={`echo-session-menu-${s.id}`} onClick={e => toggleMenu(s.id, e.currentTarget)} className={`w-6 h-6 text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/40' : 'text-[#a49e94]'}`}>···</button>
-                  </div>
-                )}
-                {menuFor === s.id && (
-                  <div data-echo-session-dropdown style={{ top: menuPos.top, left: menuPos.left, width: 176 }} className="fixed bg-white rounded-xl shadow-lg border border-black/10 p-1.5 z-40">
-                    <button type="button" data-testid={`echo-session-rename-${s.id}`} onClick={() => { setRenamingId(s.id); setRenameVal(s.title); setMenuFor(null) }} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[#f3f1ec] border-none cursor-pointer">重命名</button>
-                    {confirmDel !== s.id ? (
-                      <button type="button" data-testid={`echo-session-delete-${s.id}`} onClick={() => setConfirmDel(s.id)} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg text-[#b04a3a] bg-transparent hover:bg-[#faf0ed] border-none cursor-pointer">删除</button>
-                    ) : (
-                      <button type="button" data-testid={`echo-session-del-${s.id}`} onClick={() => { setMenuFor(null); setConfirmDel(null); void useEchoStore.getState().deleteSessionAction(s.id) }} className="w-full text-left text-xs px-2.5 py-1.5 rounded-lg bg-[#b04a3a] text-white border-none cursor-pointer">确认删除此会话</button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
 
           <div data-testid="echo-rail-controls" className={`flex flex-col items-center gap-2 py-2 border-t ${isAcademic ? 'border-parchment/15' : 'border-black/10'}`}>
             <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
@@ -247,7 +146,7 @@ export function Echo() {
           <div className={isAcademic ? 'flex-1 min-h-0 flex flex-col echo-academic-theme' : 'flex-1 min-h-0 flex flex-col'}>
           {isSettingsOpen ? <Settings embedded /> : (
             <>
-              {tab === 'chat' && <EchoChatPanel />}
+              {tab === 'chat' && <EchoTeamRoomMain />}
               {tab === 'materials' && <EchoMaterialsPanel />}
               {tab === 'config' && <EchoConfigPanel />}
             </>

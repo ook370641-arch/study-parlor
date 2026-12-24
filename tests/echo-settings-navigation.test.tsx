@@ -4,6 +4,7 @@ import type { EchoSettings } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
+import { useEchoTeamStore } from '@/store/echo-team'
 import { Echo } from '@/pages/Echo'
 
 vi.mock('@/lib/ipc', () => ({
@@ -21,6 +22,7 @@ vi.mock('@/lib/ipc', () => ({
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(), echoHealthCheck: vi.fn(),
     llmConfigList: vi.fn(), llmConfigListModels: vi.fn(), llmConfigSaveModels: vi.fn(), getConfig: vi.fn(),
     searchCheckConfig: vi.fn(), getPathForFile: vi.fn(),
+    echoOnTeamEvent: vi.fn(() => () => {}), echoTeamSnapshot: vi.fn().mockResolvedValue({ agents: [], roomItems: [], privateThreads: {}, runningByKey: {}, artifacts: {}, memoryFiles: {}, codexHome: '/tmp' }), echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true }),
   },
 }))
 
@@ -89,7 +91,7 @@ describe('Echo 专属设置入口与外壳', () => {
     expect(screen.getByTestId('echo-tab-chat')).toBeVisible()
     expect(screen.getByTestId('echo-tab-materials')).toBeVisible()
     expect(screen.getByTestId('echo-tab-config')).toBeVisible()
-    expect(screen.getByTestId('echo-main-session')).toBeVisible()
+    expect(screen.getByTestId('echo-team-room-btn')).toBeVisible()
     expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()
     expect(screen.getByTestId('settings-echo-service')).toBeVisible()
     expect(ipc.echoListSessions).toHaveBeenCalledTimes(1)
@@ -108,9 +110,9 @@ describe('Echo 专属设置入口与外壳', () => {
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
     await screen.findByTestId('echo-asr-card')
-    fireEvent.click(screen.getByTestId('echo-session-s-2'))
+    fireEvent.click(screen.getByTestId('echo-team-room-btn'))
     await waitFor(() => expect(useStore.getState().currentPage).toBe('echo'))
-    await waitFor(() => expect(useEchoStore.getState().session?.id).toBe('s-2'))
+    expect(useEchoTeamStore.getState().activeTarget).toBe('room')
     expect(useEchoStore.getState().tab).toBe('chat')
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))

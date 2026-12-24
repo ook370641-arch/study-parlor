@@ -39,7 +39,7 @@ describe('Echo preload ↔ 主进程 IPC 真实桥接契约', () => {
     const echoMethods = Object.keys(exposedApi).filter(k => k.startsWith('echo'))
     expect(echoMethods.length).toBeGreaterThan(30)
     for (const m of echoMethods) {
-      if (m === 'echoOnStream' || m === 'echoOnMaterials') continue
+      if (m.startsWith('echoOn')) continue
       invokeCalls.length = 0
       void exposedApi[m](m === 'echoIngestPaths' ? ['/tmp/a.mp3'] : m === 'echoIngestBytes' ? [[1, 2], '.wav'] : undefined)
       const called = invokeCalls[0]

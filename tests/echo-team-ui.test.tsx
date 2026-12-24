@@ -1,0 +1,160 @@
+import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
+import type { EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, TeamRoomItem } from '@shared/echo'
+
+let teamEventCb: ((e: EchoTeamStreamEvent) => void) | null = null
+const sendMock = vi.fn(async () => ({ ok: true }))
+const openArtifactMock = vi.fn(async () => ({ content: '# 测试产物正文' }))
+
+const mainAgent: EchoAgentProfile = {
+  id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹群聊', isMain: true,
+  harness: 'codex', model: null, reasoningEffort: null, soul: '', skillNames: ['parlor-notes'], permissionPreset: 'workspace',
+  createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z',
+}
+const libAgent: EchoAgentProfile = {
+  id: 'agent-lib', name: '资料专家', avatarId: 'yier', specialty: '查原话', harness: 'codex', model: null, reasoningEffort: null,
+  soul: '', skillNames: ['parlor-notes'], permissionPreset: 'workspace',
+  createdAt: '2026-12-24T00:00:01Z', updatedAt: '2026-12-24T00:00:01Z',
+}
+
+function snapshot(): EchoTeamSnapshot {
+  return {
+    agents: [mainAgent, libAgent],
+    roomItems: [],
+    privateThreads: { 'agent-lib': { id: 'private-agent-lib', agentId: 'agent-lib', scope: 'private', title: '私聊', turns: [], updatedAt: '2026-12-24T00:00:00Z' } },
+    runningByKey: {},
+    artifacts: { 'agent-lib': [{ name: '主题报告.md', path: '/tmp/主题报告.md', size: 100, mtimeMs: 1 }] },
+    memoryFiles: { 'agent-lib': ['topic.md'] },
+    codexHome: '/tmp/echo-codex-home',
+  }
+}
+
+vi.mock('@/store', () => ({
+  useStore: (sel: (s: Record<string, unknown>) => unknown) => sel({ briefingTheme: 'newspaper', goto: vi.fn() }),
+}))
+vi.mock('@/store/echo', () => ({
+  useEchoStore: Object.assign((sel: (s: Record<string, unknown>) => unknown) => sel({
+    skills: [{ name: 'parlor-notes', title: '学习笔记', description: 'd', enabled: true, overridden: false, type: 'context', tools: [], callCount: 0, content: '' }],
+    materials: [],
+    settings: { teamCodexCommand: '', teamMaxDelegationsPerTurn: 6 },
+    setTab: vi.fn(), setConfigSubTab: vi.fn(),
+  }), {
+    setState: vi.fn(),
+    getState: () => ({ setTab: vi.fn(), setConfigSubTab: vi.fn(), clearError: vi.fn() }),
+  }),
+}))
+
+vi.mock('@/lib/ipc', () => ({
+  ipc: {
+    echoOnTeamEvent: vi.fn((cb: (e: EchoTeamStreamEvent) => void) => { teamEventCb = cb; return () => {} }),
+    echoTeamSnapshot: vi.fn(async () => snapshot()),
+    echoTeamSend: (...a: unknown[]) => sendMock(...(a as [])),
+    echoTeamStop: vi.fn(async () => ({ ok: true })),
+    echoTeamApprovalRespond: vi.fn(async () => ({ ok: true })),
+    echoTeamUpsertAgent: vi.fn(async (a: Record<string, unknown>) => ({ ok: true, agent: { ...libAgent, ...a } })),
+    echoTeamDeleteAgent: vi.fn(async () => ({ ok: true })),
+    echoTeamListArtifacts: vi.fn(async () => []),
+    echoTeamReadFile: (...a: unknown[]) => openArtifactMock(...(a as [])),
+    echoTeamOpenDir: vi.fn(async () => {}),
+    echoTeamCodexStatus: vi.fn(async () => ({ installed: true, codexHome: '/tmp', authPresent: true })),
+    echoTeamModels: vi.fn(async () => ({ models: [] })),
+    echoAnswerClarify: vi.fn(async () => ({ ok: true })),
+  },
+}))
+
+import { useEchoTeamStore } from '@/store/echo-team'
+import { MentionText } from '@/components/echo/team/MentionText'
+import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
+import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
+import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
+
+describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间页签', () => {
+  beforeEach(async () => {
+    cleanup()
+    useEchoTeamStore.getState().dispose()
+    useEchoTeamStore.setState({
+      initialized: false, agents: [], roomItems: [], privateThreads: {}, runningByKey: {},
+      artifacts: {}, memoryFiles: {}, activeTarget: 'room', privateTab: 'chat',
+      draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false,
+    })
+    sendMock.mockClear()
+    await useEchoTeamStore.getState().init()
+  })
+
+  it('MentionText 把正文中的 @成员名 渲染为高亮胶囊', () => {
+    render(<div><MentionText text="我先请 @资料专家 核对，然后汇总。" names={['资料专家', '主助理']} /></div>)
+    const chip = screen.getByTestId('echo-inline-mention')
+    expect(chip.textContent).toBe('@资料专家')
+    expect(chip.className).toContain('bg-[#c96445]')
+  })
+
+  it('委派气泡有超大实心 @资料专家 徽标，主助理气泡也有 @ 高亮', () => {
+    const items: TeamRoomItem[] = [
+      { id: 'u1', seq: 1, createdAt: 1, kind: 'user', authorName: '你', text: '帮我整理' },
+      {
+        id: 'd1', seq: 2, createdAt: 2, kind: 'delegation', authorId: 'agent-lib', authorName: '资料专家',
+        fromName: '主助理', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: '核对原话',
+        text: '找到了 4 处原话', status: 'done', mentionAgentIds: ['agent-lib'],
+      },
+      {
+        id: 'a1', seq: 3, createdAt: 3, kind: 'agent', authorId: 'main-assistant', authorName: '主助理',
+        text: '我已请 @资料专家 核对完成，结论是注意力是交换来的。', status: 'done',
+      },
+    ]
+    act(() => { useEchoTeamStore.setState({ roomItems: items }) })
+    render(<EchoTeamRoomMain />)
+    const card = screen.getByTestId('echo-team-delegation-card')
+    expect(card).toBeTruthy()
+    const bigBadge = screen.getByTestId(`echo-delegation-mention-d1`)
+    expect(bigBadge.textContent).toBe('@资料专家')
+    // 主助理正文中的 @资料专家 也高亮成胶囊
+    const inlineChips = screen.getAllByTestId('echo-inline-mention')
+    expect(inlineChips.some(el => el.textContent === '@资料专家')).toBe(true)
+  })
+
+  it('store 事件流实时追加与更新房间条目、切换左栏固定窗口展示产物/记忆页签', async () => {
+    render(<><EchoTeamSidebar /><EchoTeamRoomMain /></>)
+    expect(screen.getByTestId('echo-team-room-btn')).toBeTruthy()
+    expect(screen.getByTestId(`echo-team-agent-item-agent-lib`)).toBeTruthy()
+
+    const item: TeamRoomItem = { id: 'd-live', seq: 1, createdAt: Date.now(), kind: 'delegation', authorName: '资料专家', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: '测试任务', text: '', status: 'running' }
+    act(() => { teamEventCb?.({ type: 'room_item', item }) })
+    expect(screen.getByTestId(`echo-delegation-mention-d-live`).textContent).toBe('@资料专家')
+
+    act(() => { teamEventCb?.({ type: 'room_item_update', item: { ...item, status: 'done', text: '完成结论' } }) })
+    expect(screen.getByText('完成结论')).toBeTruthy()
+
+    // 切到资料专家固定窗口并查看产物与记忆页签
+    fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
+    expect(screen.getByTestId('echo-team-agent-main')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-team-subtab-artifacts'))
+    const cardTitle = screen.getByText(/主题报告\.md/)
+    expect(cardTitle).toBeTruthy()
+    fireEvent.click(cardTitle)
+    await act(async () => { await Promise.resolve() })
+    expect(openArtifactMock).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'artifacts', name: '主题报告.md' })
+
+    fireEvent.click(screen.getByTestId('echo-team-subtab-memory'))
+    expect(screen.getByTestId('echo-private-memory-tab')).toBeTruthy()
+  })
+
+  it('Composer 可通过 @ 菜单添加成员胶囊并发送 mentionAgentIds', async () => {
+    render(<EchoTeamRoomMain />)
+    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mention-pick-agent-lib'))
+    expect(screen.getByTestId('echo-composer-mention-chip-agent-lib')).toBeTruthy()
+    fireEvent.change(screen.getByTestId('echo-team-composer-input'), { target: { value: '查一下注意力原话' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('echo-team-send')) })
+    expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ target: 'room', text: '查一下注意力原话', mentionAgentIds: ['agent-lib'] }))
+  })
+
+  it('Agent 编辑弹窗校验保存参数', async () => {
+    act(() => { useEchoTeamStore.getState().openEditor(null) })
+    render(<AgentEditorModal />)
+    fireEvent.change(screen.getByTestId('echo-agent-name-input'), { target: { value: '代码专家' } })
+    fireEvent.change(screen.getByTestId('echo-agent-specialty-input'), { target: { value: '写代码与测试' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('echo-agent-save')) })
+    const agents = useEchoTeamStore.getState().agents
+    expect(agents.some(a => a.name === '代码专家')).toBe(true)
+  })
+})

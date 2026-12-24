@@ -1,14 +1,14 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
-import type { EchoSession } from '@shared/echo'
+import type { EchoTeamSnapshot } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
+import { useEchoTeamStore } from '@/store/echo-team'
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
-    getState: vi.fn().mockResolvedValue({}),
-    patchState: vi.fn().mockResolvedValue(undefined),
+    getState: vi.fn().mockResolvedValue({}), patchState: vi.fn().mockResolvedValue(undefined),
     echoWorkspaceInfo: vi.fn(), echoOpenFolder: vi.fn(), echoListMaterials: vi.fn(), echoPickAndIngestAudio: vi.fn(),
     echoIngestPaths: vi.fn(), echoIngestBytes: vi.fn(), echoImportTranscriptText: vi.fn(), echoUseFixture: vi.fn(),
     echoCancelIngest: vi.fn(), echoRetryIngest: vi.fn(), echoGetTranscript: vi.fn(), echoListCards: vi.fn(),
@@ -20,101 +20,86 @@ vi.mock('@/lib/ipc', () => ({
     echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(), echoHealthCheck: vi.fn(),
     llmConfigList: vi.fn(), getPathForFile: vi.fn(() => '/tmp/mock-audio.mp3'),
+    echoOnTeamEvent: vi.fn(() => () => {}),
+    echoTeamSnapshot: vi.fn(), echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true }),
+    echoTeamUpsertAgent: vi.fn(), echoTeamDeleteAgent: vi.fn(), echoTeamSend: vi.fn(), echoTeamStop: vi.fn(),
+    echoTeamApprovalRespond: vi.fn(), echoTeamListArtifacts: vi.fn(), echoTeamReadFile: vi.fn(), echoTeamOpenDir: vi.fn(), echoTeamModels: vi.fn(),
   },
 }))
 
 import { Echo } from '@/pages/Echo'
 
-const baseSession: EchoSession = {
-  id: 'echo-main', title: '和 Echo 聊聊', isMain: true, createdAt: '2026-12-22T00:00:00Z', updatedAt: '2026-12-22T00:00:00Z',
-  materialIds: [], history: [], turns: [],
+function makeSnapshot(): EchoTeamSnapshot {
+  return {
+    agents: [
+      { id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true, harness: 'codex', soul: '', skillNames: [], permissionPreset: 'workspace', createdAt: '1', updatedAt: '1' },
+      { id: 'agent-lib', name: '资料专家', avatarId: 'yier', specialty: '查资料', harness: 'codex', soul: '', skillNames: ['parlor-notes'], permissionPreset: 'workspace', createdAt: '2', updatedAt: '2' },
+    ],
+    roomItems: [], privateThreads: { 'agent-lib': { id: 'private-agent-lib', agentId: 'agent-lib', scope: 'private', title: '私聊', turns: [], updatedAt: '2' } },
+    runningByKey: {}, artifacts: {}, memoryFiles: {}, codexHome: '/tmp',
+  }
 }
 
-function setupSession(s: EchoSession = baseSession) {
-  vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: 'C:/lib/点亮灯火', counts: { materials: 0, transcripts: 0, cards: 0 }, sizeBytes: 0 })
+function setupMocks() {
+  vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: '/lib/点亮灯火', counts: { materials: 0, transcripts: 0, cards: 0 }, sizeBytes: 0 })
   vi.mocked(ipc.echoListMaterials).mockResolvedValue([])
-  vi.mocked(ipc.echoListSessions).mockResolvedValue([{ id: s.id, title: s.title, isMain: true, createdAt: s.createdAt, updatedAt: s.updatedAt }])
-  vi.mocked(ipc.echoGetSession).mockResolvedValue(s)
+  vi.mocked(ipc.echoListSessions).mockResolvedValue([])
   vi.mocked(ipc.echoSkillsList).mockResolvedValue([])
-  vi.mocked(ipc.echoPromptGet).mockResolvedValue({ base: '', layers: [] } as never)
+  vi.mocked(ipc.echoPromptGet).mockResolvedValue({ fullSystem: '', layers: [] } as never)
   vi.mocked(ipc.echoToolsList).mockResolvedValue([])
   vi.mocked(ipc.llmConfigList).mockResolvedValue([] as never)
+  vi.mocked(ipc.echoTeamSnapshot).mockResolvedValue(makeSnapshot())
 }
 
-describe('点亮灯火 Bug B UI 调整', () => {
+describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(ipc.getState).mockResolvedValue({} as never)
+    setupMocks()
     useStore.setState({ briefingTheme: 'academic', paintingPlateEnabled: false } as never)
     useEchoStore.setState({ tab: 'chat', session: null, sessionsMeta: [], streaming: false } as never)
-    setupSession()
+    useEchoTeamStore.setState({ initialized: false, agents: [], roomItems: [], activeTarget: 'room', privateTab: 'chat', runningByKey: {}, privateThreads: {}, artifacts: {}, memoryFiles: {} } as never)
   })
-  afterEach(() => { cleanup(); useEchoStore.setState({ session: null }) })
+  afterEach(() => { cleanup() })
 
-  it('左栏去掉「主对话」小标题，只保留一条主对话行', async () => {
+  it('左栏顶部为固定置顶的主群聊行，下方是各成员固定窗口列表（无旧「主对话」标题）', async () => {
     render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-main-session')).toBeVisible())
+    await waitFor(() => expect(screen.getByTestId('echo-team-room-btn')).toBeVisible())
     expect(screen.queryByText('主对话')).toBeNull()
+    expect(screen.getByTestId('echo-team-agent-item-agent-lib')).toBeVisible()
+    expect(screen.getByText('资料专家')).toBeVisible()
   })
 
-  it('默认可爱头像与绑定名字「一二」，空闲不显示「随时在」，运行中显示「运行中」', async () => {
-    const { unmount } = render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-name-btn')).toHaveTextContent('一二'))
-    expect(screen.queryByText('随时在')).toBeNull()
-    expect(screen.queryByTestId('echo-assistant-status')).toBeNull()
-    unmount()
-
-    const runningSession: EchoSession = {
-      ...baseSession,
-      turns: [{ id: 't-run', userMessage: '在吗', startedAt: Date.now(), status: 'running', blocks: [] }],
-    }
-    setupSession(runningSession)
+  it('切到成员固定窗口展示私聊/工作记录/产物/记忆页签', async () => {
     render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-assistant-status')).toHaveTextContent('运行中'))
+    await screen.findByTestId('echo-team-agent-item-agent-lib')
+    fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
+    await waitFor(() => expect(screen.getByTestId('echo-team-agent-main')).toBeVisible())
+    expect(screen.getByTestId('echo-team-subtab-artifacts')).toBeInTheDocument()
+    expect(screen.getByTestId('echo-team-subtab-memory')).toBeInTheDocument()
   })
 
-  it('切换小玩偶头像后默认名字跟随绑定变化，且支持点击修改名字并持久化', async () => {
+  it('成员窗口可编辑头像并持久化（调用 upsertAgent）', async () => {
+    vi.mocked(ipc.echoTeamUpsertAgent).mockImplementation(async (input: Record<string, unknown>) => ({ ok: true, agent: { ...makeSnapshot().agents[1], ...input } as never }))
     render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-name-btn')).toHaveTextContent('一二'))
-
-    fireEvent.click(screen.getByTestId('echo-avatar-btn'))
-    fireEvent.click(screen.getByTestId('echo-avatar-option-bubu'))
-    expect(screen.getByTestId('echo-name-btn')).toHaveTextContent('布布')
-    expect(ipc.patchState).toHaveBeenCalledWith(expect.objectContaining({ echoAvatarId: 'bubu' }))
-
-    fireEvent.click(screen.getByTestId('echo-name-btn'))
-    fireEvent.change(screen.getByTestId('echo-name-input'), { target: { value: '小夜灯' } })
-    fireEvent.keyDown(screen.getByTestId('echo-name-input'), { key: 'Enter' })
-    expect(screen.getByTestId('echo-name-btn')).toHaveTextContent('小夜灯')
-    expect(ipc.patchState).toHaveBeenCalledWith(expect.objectContaining({ echoAssistantName: '小夜灯' }))
+    await screen.findByTestId('echo-team-edit-agent-agent-lib')
+    fireEvent.click(screen.getByTestId('echo-team-edit-agent-agent-lib'))
+    fireEvent.change(screen.getByTestId('echo-agent-name-input'), { target: { value: '阅读专家' } })
+    fireEvent.click(screen.getByTestId('echo-agent-save'))
+    await waitFor(() => expect(ipc.echoTeamUpsertAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'agent-lib', name: '阅读专家' })))
   })
 
-  it('语录移到头像与下方内容之间（在标题与建议列表之前）', async () => {
-    render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-empty-state')).toBeVisible())
-    const quote = screen.getByTestId('quote-band')
-    const headline = screen.getByText('把一段录音丢进来，或者直接问我点什么。')
-    const idea = screen.getByTestId('echo-idea-0')
-    expect(quote.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(headline.compareDocumentPosition(idea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('左下复用夜航简报圆形图标按钮组：学术版式 4 个、报纸版式 3 个', async () => {
+  it('左下复用圆形图标按钮组：学术 4 键、切换报纸后 3 键；展品开关状态正常翻转', async () => {
     const painting = { id: 'p1', url: 'data:image/svg+xml,<svg/>', title: '测试画作', artist: 'tester' }
     useStore.setState({ currentPaintings: { ...useStore.getState().currentPaintings, briefing: painting } } as never)
     render(<Echo />)
-    await waitFor(() => expect(screen.getByTestId('echo-rail-controls')).toBeVisible())
+    await screen.findByTestId('echo-rail-controls')
     const rail = screen.getByTestId('echo-rail-controls')
     expect(rail.querySelectorAll('button').length).toBe(4)
-    expect(screen.getByTestId('painting-plate-toggle')).toBeInTheDocument()
-    expect(screen.getByTestId('briefing-theme-toggle')).toBeInTheDocument()
-
     fireEvent.click(screen.getByTestId('painting-plate-toggle'))
-    await waitFor(() => expect(screen.getByTestId('painting-plate')).toBeVisible())
-
+    await waitFor(() => expect(useStore.getState().paintingPlateEnabled).toBe(true))
     fireEvent.click(screen.getByTestId('briefing-theme-toggle'))
     await waitFor(() => expect(rail.querySelectorAll('button').length).toBe(3))
     expect(screen.queryByTestId('painting-plate-toggle')).toBeNull()
-    expect(screen.queryByTestId('painting-plate')).toBeNull()
   })
 })

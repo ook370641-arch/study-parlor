@@ -41,8 +41,11 @@ export default defineConfig(({ command }) => ({
     plugins: command === 'serve' ? [externalizeDepsPlugin()] : [],
     build: {
       rollupOptions: {
-        input: path.resolve(__dirname, 'electron/main.ts'),
-        output: { entryFileNames: 'index.js' },
+        input: {
+          index: path.resolve(__dirname, 'electron/main.ts'),
+          'echo-mcp-server': path.resolve(__dirname, 'electron/echo-mcp-server.ts'),
+        },
+        output: { entryFileNames: '[name].js' },
         // pdfjs-dist 不在 external 列表：file-preview.ts 用「运行时计算路径」的动态
         // import（import(变量)），rollup 无法静态解析从而不会打包它——worker/cmaps
         // 相邻文件保留在 node_modules，随包进入 asar（asar 内 ESM import 已验证）。

@@ -321,6 +321,26 @@ const api: IpcApi = {
   echoGetAudioInsights: (...args: any[]) => ipcRenderer.invoke('echo:get-audio-insights', ...args),
   echoGenerateAudioInsights: (...args: any[]) => ipcRenderer.invoke('echo:generate-audio-insights', ...args),
   echoListenAudioSegment: (...args: any[]) => ipcRenderer.invoke('echo:listen-audio-segment', ...args),
-  echoHealthCheck: (...args: any[]) => ipcRenderer.invoke('echo:health-check', ...args),}
+  echoHealthCheck: (...args: any[]) => ipcRenderer.invoke('echo:health-check', ...args),
+  echoTeamSnapshot: (...args: any[]) => ipcRenderer.invoke('echo:team-snapshot', ...args),
+  echoTeamUpsertAgent: (...args: any[]) => ipcRenderer.invoke('echo:team-upsert-agent', ...args),
+  echoTeamDeleteAgent: (...args: any[]) => ipcRenderer.invoke('echo:team-delete-agent', ...args),
+  echoTeamSend: (...args: any[]) => ipcRenderer.invoke('echo:team-send', ...args),
+  echoTeamStop: (...args: any[]) => ipcRenderer.invoke('echo:team-stop', ...args),
+  echoTeamApprovalRespond: (...args: any[]) => ipcRenderer.invoke('echo:team-approval-respond', ...args),
+  echoTeamListArtifacts: (...args: any[]) => ipcRenderer.invoke('echo:team-list-artifacts', ...args),
+  echoTeamReadFile: (...args: any[]) => ipcRenderer.invoke('echo:team-read-file', ...args),
+  echoTeamOpenDir: (...args: any[]) => ipcRenderer.invoke('echo:team-open-dir', ...args),
+  echoTeamCodexStatus: (...args: any[]) => ipcRenderer.invoke('echo:team-codex-status', ...args),
+  echoTeamModels: (...args: any[]) => ipcRenderer.invoke('echo:team-models', ...args),
+  echoOnTeamEvent: (cb: (e: any) => void) => {
+    const handler = (_: unknown, payload: unknown) => cb(payload)
+    ipcRenderer.on('echo:team-event', handler)
+    return () => { ipcRenderer.removeListener('echo:team-event', handler) }
+  },
+  echoLocalSearch: (...args: any[]) => ipcRenderer.invoke('echo:local-search', ...args),
+  echoLocalSearchPreview: (...args: any[]) => ipcRenderer.invoke('echo:local-search-preview', ...args),
+  echoLocalSearchReindex: (...args: any[]) => ipcRenderer.invoke('echo:local-search-reindex', ...args),
+}
 
 contextBridge.exposeInMainWorld('api', api)

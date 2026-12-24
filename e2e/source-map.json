@@ -346,16 +346,18 @@
         "electron/ipc/echo.ts",
         "electron/ipc/index.ts",
         "src/lib/echo-context.ts",
-        "src/lib/echo-model-capabilities.ts"
+        "src/lib/echo-model-capabilities.ts",
+        "src/store/echo-team.ts",
+        "electron/echo-mcp-server.ts",
+        "electron.vite.config.ts",
+        "electron-builder.yml",
+        "scripts/e2e-echo-run.cjs",
+        "e2e/electron.vite.e2e.config.ts",
+        "scripts/prepare-local-asr.cjs"
       ],
       "specs": [
-        "echo-lamp.spec.ts",
-        "echo-session-flow.spec.ts",
-        "echo-chat-composer.spec.ts",
-        "echo-materials-engine.spec.ts",
-        "echo-tools-context.spec.ts",
-        "echo-config-skills.spec.ts",
-        "echo-settings-shell.spec.ts"
+        "echo-agent-team.spec.ts",
+        "echo-local-asr.spec.ts"
       ]
     }
   }

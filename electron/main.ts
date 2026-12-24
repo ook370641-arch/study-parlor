@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
+import { closeAllTeamEngines } from './lib/echo/team/team-engine'
 import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -457,6 +458,7 @@ app.on('window-all-closed', () => {
 })
 app.on('before-quit', () => {
   console.log('[bootstrap] app before-quit')
+  void closeAllTeamEngines()
 })
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) bootstrap()

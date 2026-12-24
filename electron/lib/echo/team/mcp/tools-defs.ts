@@ -1,0 +1,147 @@
+export type McpToolDef = {
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+}
+
+/** 只挂 Codex 没有的 Echo 领域/记忆/产物工具；web_search/update_plan/ask_user_question/load_skill 由 Codex 原生承担。 */
+export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
+  {
+    name: 'get_transcript',
+    description: '读取点亮灯火某段录音的逐句转写原文（带时间戳，可按关键词或秒数区间筛选）。引用录音原话前必须先读原文核对。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recording_id: { type: 'string' },
+        query_hint: { type: 'string' },
+        start_sec: { type: 'number' },
+        end_sec: { type: 'number' },
+        max_chars: { type: 'number' },
+      },
+      required: ['recording_id'],
+    },
+  },
+  {
+    name: 'search_echo',
+    description: '搜索点亮灯火中的录音材料、事件整理卡与待办，返回真实 ID 和摘要供进一步读取。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        limit: { type: 'number' },
+        from_date: { type: 'string' },
+        to_date: { type: 'string' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'save_event_card',
+    description: '把录音或访谈整理成 Echo 事件整理卡（结论/待办/待确认/灵感），保存在点亮灯火专属目录。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        summary: { type: 'string' },
+        category: { type: 'string', enum: ['event', 'inspiration'] },
+        recording_id: { type: 'string' },
+        topics: { type: 'array' },
+      },
+      required: ['title', 'summary'],
+    },
+  },
+  {
+    name: 'save_todos',
+    description: '向 Echo 长期待办库新增待办（跨天的真实待办事项；当前会话的执行步骤请用 Codex 原生计划）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+        source_recording_id: { type: 'string' },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'search_parlor_context',
+    description: '检索学习库五域资料（笔记、苏格拉底报告、书籍导读、写作草稿、Anthropic 博客），优先返回现成 AI 摘要和片段。只读。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        domains: { type: 'array', items: { type: 'string' } },
+        limit: { type: 'number' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'read_parlor_items',
+    description: '按 search_parlor_context 返回的 item_id 批量读取学习库笔记正文（只读）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        item_ids: { type: 'array', items: { type: 'string' } },
+        max_chars_per_item: { type: 'number' },
+      },
+      required: ['item_ids'],
+    },
+  },
+  {
+    name: 'get_audio_insights',
+    description: '读取录音已生成的声学洞察报告（说话人、情绪/停顿/笑声等线索），只读本地文件。',
+    inputSchema: { type: 'object', properties: { recording_id: { type: 'string' } }, required: ['recording_id'] },
+  },
+  {
+    name: 'listen_audio_segment',
+    description: '按秒数区间切出录音原声片段交给语音理解模型复听，返回听感描述和参考逐字稿（需要已配置百炼 Key）。',
+    inputSchema: {
+      type: 'object',
+      properties: { material_id: { type: 'string' }, start_sec: { type: 'number' }, end_sec: { type: 'number' }, question: { type: 'string' } },
+      required: ['material_id', 'start_sec', 'end_sec'],
+    },
+  },
+  {
+    name: 'save_memory_note',
+    description: '把一条值得长期记住的事实写进「你自己」的记忆空间（自动更新你的 MEMORY.md 索引与 memory/<主题>.md）。不要记录密钥或密码。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: '简短主题名，如 writing-style 或 注意力主题（不含斜杠）' },
+        fact: { type: 'string', description: '一句话事实，带日期或背景' },
+      },
+      required: ['topic', 'fact'],
+    },
+  },
+  {
+    name: 'save_artifact',
+    description: '把一篇正式产物（报告、大纲、总结、研究笔记）写入「你自己」的产物空间 artifacts/，供用户在窗口「产物」页签直接查看。返回保存的文件名。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filename: { type: 'string', description: '文件名（不含目录），如 11月访谈主题报告.md' },
+        markdown: { type: 'string', description: '完整 Markdown 正文' },
+      },
+      required: ['filename', 'markdown'],
+    },
+  },
+]
+
+export const INVOKE_AGENT_TOOL: McpToolDef = {
+  name: 'invoke_agent',
+  description: '【仅主助理可用】唤起一位团队成员 Agent 处理子任务并等待其完成。参数 agentId 填团队成员的 id（或精确姓名），task 写清让它做什么，context 提供必要的背景与原话引用。完成后把它的结论融入你的回答，并在你的正文里明确写出 @成员名字 让用户看到你艾特了谁。',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      agentId: { type: 'string', description: '目标成员的 agentId 或精确名字' },
+      task: { type: 'string', description: '要它完成的具体任务' },
+      context: { type: 'string', description: '可选：需要一并交给它的背景资料或引用片段' },
+    },
+    required: ['agentId', 'task'],
+  },
+}
+
+export function toolsForRole(role: 'main' | 'member', disabledTools: string[] = []): McpToolDef[] {
+  const base = ECHO_MCP_BASE_TOOLS.filter(t => !disabledTools.includes(t.name))
+  return role === 'main' ? [...base, INVOKE_AGENT_TOOL] : base
+}

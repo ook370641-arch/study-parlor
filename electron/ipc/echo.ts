@@ -16,11 +16,12 @@ import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-vol
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
-import { runEchoTurn, ensureToolResponsesComplete } from '../lib/echo/loop'
-import { compactEchoSessionHistory } from '../lib/echo/compaction'
-import { answerClarification } from '../lib/echo/clarify'
+import { getTeamEngine } from '../lib/echo/team/team-engine'
+import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
+import { getAgentPaths } from '../lib/echo/team/paths'
+import { LocalSearchService } from '../lib/echo/local-search/service'
+import type { EchoLocalSearchSource } from '../../src/types/echo'
 import { sanitizeAgentHistory } from '../../src/lib/echo-context'
-import { streamEchoChat } from '../lib/echo/echo-llm'
 import { resolveEchoCreds, makeTestWavBuffer } from '../lib/echo/creds'
 import { getEchoModelCatalog, lookupModelCapability } from '../lib/echo/model-catalog'
 import { createLlmConfigActions } from '../lib/llm-configs'
@@ -138,6 +139,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
 
   const activeTurns = new Map<string, AbortController>()
   const deletedIds = new Set<string>()
+  const localSearch = new LocalSearchService()
+  const emitTeam = (e: unknown) => send('echo:team-event', e)
+  const team = () => getTeamEngine(cfg.libraryPath, emitTeam)
 
   const recoverStaleSession = (id: string): EchoSession | null => {
     const lib = cfg.libraryPath
@@ -154,7 +158,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         if (b.kind === 'tool_group') for (const item of b.items) if (item.phase === 'running') { item.phase = 'stopped'; item.humanSummary = '已中止' }
       }
     }
-    fixed.history = sanitizeAgentHistory(ensureToolResponsesComplete(fixed.history, '会话中断，工具未返回结果。'))
+    fixed.history = sanitizeAgentHistory(fixed.history)
     return saveSession(lib, fixed)
   }
 
@@ -269,56 +273,27 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       activeTurns.get(id)?.abort()
       deleteSession(cfg.libraryPath, id)
     },
-    echoSendTurn: (a: { sessionId: string; text: string; materialId?: string; materialIds?: string[]; turnId?: string }) => {
+    echoSendTurn: async (a: { sessionId: string; text: string; materialId?: string; materialIds?: string[]; turnId?: string }) => {
       const lib = cfg.libraryPath
       if (!a.text?.trim()) throw new Error('消息内容不能为空')
-      let session = getSession(lib, a.sessionId) ?? ensureMainSession(lib)
-      if (activeTurns.get(session.id)) throw new Error('当前会话正在生成中，请稍候或先停止本轮')
-      if (Array.isArray(a.materialIds)) {
-        const mids = Array.from(new Set(a.materialIds.map(x => String(x ?? '').trim()).filter(Boolean))).slice(0, 4)
-        if (JSON.stringify(mids) !== JSON.stringify(session.materialIds ?? [])) {
-          session = saveSession(lib, { ...session, materialIds: mids })
-        }
-      } else if (a.materialId) {
-        const mids = Array.from(new Set([...(session.materialIds ?? []), a.materialId]))
-        session = saveSession(lib, { ...session, materialIds: mids, ...(session.recordingId ? {} : { recordingId: a.materialId }) })
-      }
-      const creds = credsForLibrary(lib, readEchoSettings(lib))
-      const extra = buildMaterialExtra(lib, session)
-      const prev = activeTurns.get(session.id)
-      if (prev) prev.abort()
-      const ctl = new AbortController()
-      activeTurns.set(session.id, ctl)
-      deletedIds.delete(session.id)
-      const turnId = a.turnId?.trim() || crypto.randomUUID()
-      void runEchoTurn({
-        libraryPath: lib, session, userText: a.text, creds, ...(extra ? { systemExtra: extra } : {}),
-        signal: ctl.signal, turnId, onEvent: p => { if (!deletedIds.has(session.id)) send('echo:stream-event', p) },
-      }).finally(() => {
-        if (activeTurns.get(session.id) === ctl) activeTurns.delete(session.id)
-      })
-      return { turnId }
-    },
-    echoStopTurn: (a: { sessionId: string }) => { activeTurns.get(a.sessionId)?.abort() },
-    echoCompactSession: async (a: { sessionId: string }) => {
-      const lib = cfg.libraryPath
       const session = getSession(lib, a.sessionId)
-      if (!session) return { ok: false, session: null, error: '会话不存在' }
-      if (activeTurns.get(session.id)) return { ok: false, session, error: '当前正在生成，结束后再压缩上下文' }
-      const creds = credsForLibrary(lib, readEchoSettings(lib))
-      const res = await compactEchoSessionHistory({
-        session,
-        creds,
-        signal: new AbortController().signal,
-        afterTurnIndex: Math.max(0, session.turns.length - 1),
-        chat: opts => streamEchoChat({ creds: opts.creds ?? creds, messages: opts.messages, signal: opts.signal, onText: opts.onText }),
-      })
-      if (!res.compacted) return { ok: false, session, error: res.error || '当前对话较短，无需压缩' }
-      const saved = saveSession(lib, res.session)
-      send('echo:stream-event', { type: 'context_compaction', sessionId: saved.id, phase: 'done', beforeTokens: res.beforeTokens, afterTokens: res.afterTokens, session: saved })
-      return { ok: true, session: saved }
+      if (session && Array.isArray(a.materialIds)) {
+        const mids = Array.from(new Set(a.materialIds.map(x => String(x ?? '').trim()).filter(Boolean))).slice(0, 4)
+        saveSession(lib, { ...session, materialIds: mids })
+      }
+      const agents = (await team().getSnapshot()).agents
+      const target = a.sessionId !== 'echo-main' && agents.some(ag => ag.id === a.sessionId) ? a.sessionId : 'room'
+      const res = await team().sendUserMessage({ target, text: a.text, ...(a.materialId ? { materialId: a.materialId } : {}) })
+      if (!res.ok) throw new Error(res.error || '发送失败')
+      return { turnId: a.turnId || crypto.randomUUID() }
     },
-    echoAnswerClarify: (callId: string, answer: string) => ({ ok: answerClarification(callId, answer) }),
+    echoStopTurn: (a: { sessionId: string }) => { activeTurns.get(a.sessionId)?.abort(); team().stop(a.sessionId === 'echo-main' ? 'room' : a.sessionId) },
+    echoCompactSession: async (a: { sessionId: string }) => {
+      const session = getSession(cfg.libraryPath, a.sessionId)
+      const r = await team().compactThread(a.sessionId)
+      return { ok: r.ok, session: session ? getSession(cfg.libraryPath, a.sessionId) : null, ...(r.error ? { error: r.error } : {}) }
+    },
+    echoAnswerClarify: (callId: string, answer: string) => ({ ok: team().broker.answer(callId, answer) }),
     echoSkillsList: () => listSkills(cfg.libraryPath),
     echoSkillsSave: (a: { name: string; content: string }) => saveSkillContent(cfg.libraryPath, a.name, a.content),
     echoSkillsReset: (name: string) => resetSkillOverride(cfg.libraryPath, name),
@@ -468,6 +443,25 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       })
     },
     echoLocalAsrStatus: () => getLocalAsrStatus(),
+    echoTeamSnapshot: () => team().getSnapshot(),
+    echoTeamUpsertAgent: (a: Partial<import('@shared/echo').EchoAgentProfile> & { name: string }) => team().upsertAgent(a),
+    echoTeamDeleteAgent: (a: { agentId: string }) => team().removeAgent(String(a?.agentId || '')),
+    echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string }) => team().sendUserMessage(a),
+    echoTeamStop: (a: { target: string }) => { team().stop(a.target); return { ok: true } },
+    echoTeamApprovalRespond: (a: { callId: string; decision?: string; answer?: string }) => team().respondApproval(a.callId, a),
+    echoTeamListArtifacts: (a: { agentId: string }) => team().listArtifacts(a.agentId),
+    echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => ({ content: readAgentSpaceFile(cfg.libraryPath, a.agentId, a.subdir, a.name) }),
+    echoTeamOpenDir: async (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => {
+      const p = getAgentPaths(cfg.libraryPath, a.agentId)
+      const dir = a.subdir === 'workspace' ? p.workspaceDir : a.subdir === 'artifacts' ? p.artifactsDir : p.memoryDir
+      fs.mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
+    },
+    echoTeamCodexStatus: () => team().codexStatus(),
+    echoTeamModels: () => team().listModels(),
+    echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => localSearch.search(a),
+    echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource }) => localSearch.preview(a.filePath, a.source),
+    echoLocalSearchReindex: async () => { await localSearch.ensureIndexed(true); return { ok: true } },
     echoHealthCheck: async () => {
       const lib = cfg.libraryPath
       const items = [] as { key: string; label: string; ok: boolean; detail: string }[]
@@ -488,20 +482,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         const asrKey = await hasAsrApiKey()
         items.push({ key: 'asr', label: 'ASR 密钥配置', ok: asrKey, detail: asrKey ? '已配置加密 Key' : '未配置 Key（可在设置中切换本地离线转写）' })
       }
-      try {
-        const creds = credsForLibrary(lib, readEchoSettings(lib))
-        const ctl = new AbortController()
-        const timer = setTimeout(() => ctl.abort(), 30_000)
-        const res = await streamEchoChat({
-          creds, signal: ctl.signal,
-          messages: [{ role: 'user', content: '请调用 echo_ping 工具做一次连通测试。' }],
-          tools: [{ type: 'function', function: { name: 'echo_ping', description: '连通测试工具', parameters: { type: 'object', properties: {} } } }],
-          onText: () => {}, fetchImpl: undefined,
-        }).finally(() => clearTimeout(timer))
-        items.push({ key: 'llm', label: '模型原生工具调用', ok: res.toolCalls.length > 0, detail: res.toolCalls.length ? `${creds.model} 返回原生 tool_calls 正常` : `${creds.model} 未返回工具调用` })
-      } catch (e) {
-        items.push({ key: 'llm', label: '模型原生工具调用', ok: false, detail: (e as Error)?.message || '模型探针失败' })
-      }
+      const st = await team().codexStatus()
+      items.push({ key: 'llm', label: '本机 Codex harness 连接', ok: st.installed, detail: st.installed ? `Codex app-server 正常（${st.resolvedCommand}），Echo 独立环境就绪` : `未检测到可用的 Codex CLI（检查 Codex 命令路径配置或终端安装 codex）` })
       return items
     },
   }

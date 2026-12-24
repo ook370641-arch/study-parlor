@@ -38,6 +38,7 @@
     "@napi-rs/canvas": "^0.1.100",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
+    "fzstd": "^0.1.1",
     "gray-matter": "^4.0.3",
     "mammoth": "^1.12.1",
     "pdfjs-dist": "4.10.38",

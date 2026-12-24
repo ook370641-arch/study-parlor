@@ -1,0 +1,54 @@
+import type { EchoAgentProfile } from '@shared/echo'
+import { withProfilePrompt } from '../../profile-prompt'
+import { loadProfile } from '../../library-data'
+import { SAFETY_PROMPT } from '../prompt-builder'
+import { getAgentMemoryBundle } from './agent-store'
+
+export type InstructionScope = 'private' | 'room'
+
+export function buildAgentDeveloperInstructions(
+  libraryPath: string,
+  agent: EchoAgentProfile,
+  opts: { scope: InstructionScope; allAgents: EchoAgentProfile[] },
+): string {
+  const memory = getAgentMemoryBundle(libraryPath, agent.id)
+  const parts: string[] = []
+
+  if (agent.isMain) {
+    const roster = opts.allAgents
+      .filter(a => !a.isMain)
+      .map(a => `- ${a.name}（agentId="${a.id}"）：${a.specialty || '通用成员'}，可用专有技能 ${a.skillNames.length} 个`)
+      .join('\n')
+    parts.push([
+      agent.soul,
+      '',
+      '# 主群聊主持与委派协议（严格执行）',
+      '- 你可以通过 MCP 工具 `invoke_agent`（参数：agentId、task、context）唤起团队成员；只有你能调用该工具，成员之间不能互叫。',
+      `- 当前团队成员名单（agentId 仅用于 invoke_agent 参数，正文请写 @名字）：\n${roster || '（暂无其他成员，直接自己回答或建议用户新增成员）'}`,
+      '- 当用户点名 @ 某位成员或直接交给某位成员时，优先把任务转给该成员。',
+      '- **醒目 @ 硬要求**：每次准备叫某成员时（以及最终向用户汇报时），在正文中明确写出 `@成员名字`，例如「我请 @资料专家 先核对原话」。用户必须在聊天气泡里一眼看到你艾特了谁。',
+      '- `invoke_agent` 完成后，把成员的核心结论融入你的汇总；不要重复大段转贴原文。',
+    ].join('\n'))
+  } else {
+    parts.push([
+      agent.soul,
+      '',
+      '# 成员工作约束',
+      `- 你现在是「${agent.name}」。直接回应当前交给你的任务，结论清晰、注明依据。`,
+      '- 你没有 `invoke_agent` 权限，不能唤起其他成员；如需其他领域信息，说明你需要的资料并尽力用 Echo 检索工具自行查找。',
+      '- 产物文件请用 `save_artifact` 写入你的产物空间，不要在回答里只口头描述已保存。',
+    ].join('\n'))
+  }
+
+  if (agent.includeGlobalProfile) {
+    const sys = withProfilePrompt([{ role: 'system', content: '' }], loadProfile(libraryPath))[0]?.content?.trim()
+    if (sys) parts.push(sys)
+  }
+
+  parts.push(`# 你的长期记忆（来自你的私有记忆空间）\n${memory}`)
+  parts.push(SAFETY_PROMPT)
+  if (opts.scope === 'private') {
+    parts.push(`# 当前会话环境\n这是你和用户的一对一私聊（${agent.name} 专属窗口）。不相关的群聊闲聊不要主动引入。`)
+  }
+  return parts.filter(Boolean).join('\n\n---\n\n')
+}
