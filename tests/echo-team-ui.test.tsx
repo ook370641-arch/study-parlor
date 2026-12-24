@@ -165,12 +165,13 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
 
 
 describe('画作透出与 CLI 重新检测', () => {
-  it('学术版式下消息流/页签/输入栏使用半透明磨砂背景而非不透明色块', () => {
+  it('学术版式下消息流/页签/输入栏透明继承 Echo 连续暗色磨砂面板，不再叠加割裂浅灰横条', () => {
     mockBriefingTheme = 'academic'
     render(<EchoTeamRoomMain />)
     const stream = screen.getByTestId('echo-team-stream')
-    expect(stream.style.backgroundColor.replace(/\s+/g, '')).toContain('rgba(250,248,244,0.24)')
+    expect(stream.className).toContain('bg-transparent')
     expect(stream.className).not.toContain('bg-[#faf8f4]')
+    expect(stream.style.backgroundColor).toBe('')
     cleanup()
     mockBriefingTheme = 'newspaper'
   })

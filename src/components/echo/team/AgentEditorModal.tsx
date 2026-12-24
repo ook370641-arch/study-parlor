@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { useEchoStore } from '@/store/echo'
 import { ipc } from '@/lib/ipc'
@@ -72,11 +73,11 @@ export function AgentEditorModal() {
     else useEchoTeamStore.getState().clearError()
   }
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-6" onClick={close}>
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={close}>
       <div
         data-testid="echo-agent-editor-modal"
-        className="bg-[#fdfcf9] rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 shadow-2xl text-[#262421]"
+        className="bg-[#fdfcf9] rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 shadow-2xl text-[#262421] [&_input]:text-[#262421] [&_select]:text-[#262421] [&_textarea]:text-[#262421]"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -173,6 +174,7 @@ export function AgentEditorModal() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

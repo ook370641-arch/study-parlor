@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
+import { useEchoTeamStore } from './echo-team'
 import type {
   EchoSession, EchoSessionMeta, RecordingMaterial, EchoSkillMeta, EchoToolDescriptor, EchoEventCard, EchoTodo,
   EchoPromptBundle, EchoSettings, EchoStreamPayload,
@@ -29,7 +30,7 @@ type EchoState = {
   streaming: boolean
   mountedMaterialId: string | null
   mountedMaterialTitle: string
-  sourceDrawer: { title: string; text: string } | null
+  sourceDrawer: { title: string; text: string; highlightIndex?: number } | null
   error: string | null
   composerDraft: string | null
   activeTurnBySession: Record<string, string>
@@ -201,7 +202,7 @@ export const useEchoStore = create<EchoState & {
   refreshOrganized: () => Promise<void>
   toggleTodo: (id: string, done: boolean) => Promise<void>
   organizeMaterial: (materialId: string) => Promise<void>
-  openTranscriptSource: (materialId: string) => Promise<void>
+  openTranscriptSource: (materialId: string, highlightStartSec?: number) => Promise<void>
   closeSource: () => void
   saveSettings: (p: Partial<EchoSettings>) => Promise<void>
   toggleDomain: (key: EchoDomainKey) => Promise<void>
@@ -556,42 +557,26 @@ export const useEchoStore = create<EchoState & {
   retryMaterial: async id => { await ipc.echoRetryIngest(id); set({ materials: await ipc.echoListMaterials() }) },
 
   openMaterialChat: async materialId => {
-    selectSeq++
+    // 收口到 Team 可见会话：统一落到主群聊并挂载素材，不再写入不可见的旧会话文件
     const m = get().materials.find(x => x.id === materialId)
-    const curSession = get().session
-    const existingMeta = get().sessionsMeta.find(s => !s.isMain && s.recordingId === materialId)
-    const existingId = existingMeta?.id ?? (!curSession?.isMain && curSession?.recordingId === materialId ? curSession.id : undefined)
-    let full: EchoSession | null = existingId ? await ipc.echoGetSession(existingId) : null
-    if (!full) {
-      const s = await ipc.echoCreateSession({ recordingId: materialId, materialId, title: m?.title || '录音追问' })
-      full = await ipc.echoGetSession(s.id) ?? { ...s, materialIds: [materialId] }
-    }
-    const materialIds = [materialId]
-    withSessionMaterialIds(get, set, full.id, materialIds)
-    if (!full.materialIds || JSON.stringify(full.materialIds) !== JSON.stringify(materialIds)) {
-      persistSessionMaterials(get, set, full.id, materialIds)
-    }
+    useEchoTeamStore.getState().selectTarget('room')
+    if (useStore.getState().currentPage === 'settings') void useStore.getState().goto('echo')
     set({
-      session: { ...full, materialIds }, sessionCache: putCache(get().sessionCache, { ...full, materialIds }), mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '', tab: 'chat', error: null,
-      streaming: Boolean(get().activeTurnBySession[full.id]),
+      mountedMaterialId: materialId,
+      mountedMaterialTitle: m?.title || '',
+      tab: 'chat',
+      error: null,
     })
-    if (!existingId) void ipc.echoListSessions().then(metas => set({ sessionsMeta: metas })).catch(() => {})
+    focusTeamComposerSoon()
   },
 
   mountMaterial: materialId => {
     const m = get().materials.find(x => x.id === materialId)
-    const cur = get().session
-    const materialIds = [materialId]
-    if (cur) withSessionMaterialIds(get, set, cur.id, materialIds)
     set({ mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
-    if (cur) persistSessionMaterials(get, set, cur.id, materialIds)
   },
 
   unmountMaterial: () => {
-    const cur = get().session
-    if (cur) withSessionMaterialIds(get, set, cur.id, [])
     set({ mountedMaterialId: null, mountedMaterialTitle: '' })
-    if (cur) persistSessionMaterials(get, set, cur.id, [])
   },
 
   refreshOrganized: async () => {
@@ -615,14 +600,35 @@ export const useEchoStore = create<EchoState & {
   organizeMaterial: async materialId => {
     await get().openMaterialChat(materialId)
     const title = get().materials.find(m => m.id === materialId)?.title || '这段录音'
-    await get().sendMessage(`请使用「录音整理成事件卡」（ingest-recording）技能整理《${title}》：分清已定结论、待办、待确认和灵感，忽略闲聊并说明忽略了什么，最后保存整理卡和待办。`)
+    await useEchoTeamStore.getState().send({
+      textOverride: `请使用「录音整理成事件卡」（ingest-recording）技能整理《${title}》：分清已定结论、待办、待确认和灵感，忽略闲聊并说明忽略了什么，最后保存整理卡和待办。`,
+      materialId,
+    })
+    // 指令已携带 materialId 上下文进入可见的 Team 轮次，清理输入框上的临时挂载 chip
+    get().unmountMaterial()
   },
 
-  openTranscriptSource: async materialId => {
+  openTranscriptSource: async (materialId, highlightStartSec) => {
     const t = await ipc.echoGetTranscript(materialId)
     if (!t) return
-    const lines = t.segments.map(s => `[${String(Math.floor(s.startSec / 60)).padStart(2, '0')}:${String(Math.floor(s.startSec % 60)).padStart(2, '0')}] ${s.text}`).join('\n')
-    set({ sourceDrawer: { title: t.title, text: lines } })
+    const lines = t.segments.map(s => `[${String(Math.floor(s.startSec / 60)).padStart(2, '0')}:${String(Math.floor(s.startSec % 60)).padStart(2, '0')}] ${s.text}`)
+    let highlightIndex: number | undefined
+    if (typeof highlightStartSec === 'number') {
+      const target = highlightStartSec
+      let idx = t.segments.findIndex(s => s.startSec <= target + 0.5 && (s.endSec ?? (s.startSec + 5)) >= target)
+      if (idx < 0 && t.segments.length) {
+        // 无区间命中时取距离最近的一句
+        let best = 0
+        let bestDist = Math.abs(t.segments[0].startSec - target)
+        for (let i = 1; i < t.segments.length; i++) {
+          const d = Math.abs(t.segments[i].startSec - target)
+          if (d < bestDist) { bestDist = d; best = i }
+        }
+        idx = best
+      }
+      if (idx >= 0) highlightIndex = idx
+    }
+    set({ sourceDrawer: { title: t.title, text: lines.join('\n'), ...(highlightIndex !== undefined ? { highlightIndex } : {}) } })
   },
 
   closeSource: () => set({ sourceDrawer: null }),
@@ -667,8 +673,16 @@ export const useEchoStore = create<EchoState & {
     return name
   },
   useSkillInChat: async s => {
-    await get().startNewChat()
-    set({ composerDraft: s.type === 'task' ? `请使用「${s.title}」技能帮我处理当前挂载的素材（如无素材先引导我选一段）。` : `请结合「${s.title}」对应的上下文域回答我的问题。` })
+    const prompt = s.type === 'task'
+      ? `请使用「${s.title}」技能帮我处理当前挂载的素材（如无素材先引导我选一段）。`
+      : `请结合「${s.title}」对应的上下文域回答我的问题。`
+    // 直接写入 Team store 的当前草稿（落到主群聊），不写旧会话库
+    useEchoTeamStore.getState().selectTarget('room')
+    if (useStore.getState().currentPage === 'settings') void useStore.getState().goto('echo')
+    get().setTab('chat')
+    useEchoTeamStore.getState().setDraft('room', prompt)
+    set({ error: null })
+    focusTeamComposerSoon()
   },
 
   gotoSettingsSection: async section => {
@@ -677,6 +691,13 @@ export const useEchoStore = create<EchoState & {
   },
   clearDraft: () => set({ composerDraft: null }),
 }))
+
+function focusTeamComposerSoon() {
+  if (typeof window === 'undefined') return
+  window.setTimeout(() => {
+    document.querySelector<HTMLTextAreaElement>('[data-testid="echo-team-composer-input"]')?.focus()
+  }, 100)
+}
 
 function useStoreGoSettings(target: { primary: 'profile' | 'echo'; echo?: 'service' | 'storage' }) {
   useStore.setState(s => ({

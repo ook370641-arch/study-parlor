@@ -1,5 +1,6 @@
 import { ButtonHTMLAttributes, forwardRef } from 'react'
 import type { BriefingTheme } from '@shared/index'
+import { useStore } from '@/store'
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'ghost'
@@ -8,7 +9,8 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export const Button = forwardRef<HTMLButtonElement, Props>(
   ({ variant = 'primary', theme, className = '', children, ...rest }, ref) => {
-    const isAcademic = theme !== 'newspaper'
+    const globalTheme = useStore(s => s.briefingTheme)
+    const isAcademic = (theme ?? globalTheme) !== 'newspaper'
 
     if (variant === 'ghost') {
       const ghostCls = isAcademic

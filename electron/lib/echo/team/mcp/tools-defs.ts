@@ -37,7 +37,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   },
   {
     name: 'save_event_card',
-    description: '把录音或访谈整理成 Echo 事件整理卡（结论/待办/待确认/灵感），保存在点亮灯火专属目录。',
+    description: '把录音或访谈整理成 Echo 事件整理卡（结论/待办/待确认/灵感），保存在点亮灯火专属目录。事件卡（category=event）必须提供 quote_refs（至少 1 条带逐字原话 quote 与可选秒数 startSec 的引用）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -45,6 +45,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
         summary: { type: 'string' },
         category: { type: 'string', enum: ['event', 'inspiration'] },
         recording_id: { type: 'string' },
+        quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, startSec: { type: 'number' } }, required: ['quote'] } },
         topics: { type: 'array' },
       },
       required: ['title', 'summary'],

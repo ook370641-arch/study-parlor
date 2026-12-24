@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useEchoTeamStore } from '@/store/echo-team'
@@ -52,8 +53,8 @@ export function LocalSearchModal() {
     setOpen(false)
   }
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-5" onClick={() => setOpen(false)}>
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-5" onClick={() => setOpen(false)}>
       <div data-testid="echo-local-search-modal" className="bg-[#fdfcf9] text-[#262421] rounded-2xl w-full max-w-5xl h-[82vh] shadow-2xl flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-4 border-b border-black/10 flex items-center justify-between">
           <div>
@@ -125,7 +126,7 @@ export function LocalSearchModal() {
                     <div className="font-semibold text-sm">{preview.title}</div>
                     <div className="text-[11px] text-[#8b857c]">只读预览 · 源文件不会被修改</div>
                   </div>
-                  <button type="button" data-testid="echo-local-search-quote" onClick={quoteFromPreview} className="px-3 py-1.5 rounded-lg text-xs bg-[#c96445] text-white border-none cursor-pointer shrink-0">引用到当前输入框</button>
+                  <button type="button" data-testid="echo-local-search-quote" onClick={quoteFromPreview} className="px-3 py-1.5 rounded-lg text-xs bg-[#c96445] text-white border-none cursor-pointer shrink-0">引用到当前对话</button>
                 </div>
                 <div className="space-y-3">
                   {preview.messages.slice(-60).map((m, i) => (
@@ -140,7 +141,8 @@ export function LocalSearchModal() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

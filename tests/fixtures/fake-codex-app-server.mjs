@@ -153,6 +153,31 @@ async function handle(msg) {
     return
   }
 
+  if (userText.includes('录音整理成事件卡') || userText.includes('ingest-recording）技能整理')) {
+    try {
+      const matId = /material_id=([0-9a-fA-F-]{16,})/.exec(userText)?.[1] || ''
+      const cardRes = await runMcpTool(meta.config, 'save_event_card', {
+        title: 'E2E 整理事件卡：体验会排期与预算',
+        summary: '周日下午召开体验会，预算控制在五万元以内。',
+        category: 'event',
+        ...(matId ? { recording_id: matId } : {}),
+        quote_refs: [{ quote: '预算五万元封顶，时间定周日下午', startSec: 754 }],
+        topics: [{ title: '排期与预算', conclusions: ['周日下午召开体验会'], pending: ['场地投影待确认'] }],
+      })
+      await runMcpTool(meta.config, 'save_todos', {
+        items: [{ text: 'E2E 整理待办：周四前发出体验会邀请' }],
+        ...(matId ? { source_recording_id: matId } : {}),
+      })
+      const txt = (cardRes?.content || []).map(c => c.text || '').join('')
+      const okSaved = !cardRes?.isError && txt.includes('"ok":true')
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: okSaved ? '已完成整理：已保存事件卡《体验会排期与预算》并新增 1 条待办（可从素材页整理产出查看）。' : `整理保存未成功：${txt.slice(0, 160)}` })
+    } catch (e) {
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: '整理执行异常：' + e.message })
+    }
+    notify('turn/completed', { threadId: tid, turn: { id: turnId, status: 'completed' } })
+    return
+  }
+
   if (!meta.isMain && userText.includes('核对注意力原话测试')) {
     notify('item/agentMessage/delta', { threadId: tid, turnId, delta: '资料专家结论：注意力是交换来的（原话 12:10）' })
     notify('turn/completed', { threadId: tid, turn: { id: turnId, status: 'completed' } })

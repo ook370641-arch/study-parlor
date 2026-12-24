@@ -49,9 +49,19 @@ function CardDetail({ card }: { card: EchoEventCard }) {
           <div className="font-medium text-[#262421] mb-1">原话引用</div>
           <div className="space-y-1.5">
             {card.quoteRefs.map((q, i) => (
-              <blockquote key={`q-${i}`} className="m-0 pl-3 border-l-2 border-black/10 text-[#4b4741]">
-                “{q.quote}”{typeof q.startSec === 'number' ? <span className="text-[11px] text-[#8b857c] ml-2">{fmtClock(q.startSec)}</span> : null}
-              </blockquote>
+              <div key={`q-${i}`} className="flex items-start justify-between gap-3">
+                <blockquote className="m-0 pl-3 border-l-2 border-black/10 text-[#4b4741] flex-1">
+                  “{q.quote}”{typeof q.startSec === 'number' ? <span className="text-[11px] text-[#8b857c] ml-2">{fmtClock(q.startSec)}</span> : null}
+                </blockquote>
+                {card.recordingId && (
+                  <button
+                    type="button"
+                    data-testid={`echo-quote-context-${card.id}-${i}`}
+                    onClick={() => void useEchoStore.getState().openTranscriptSource(card.recordingId!, q.startSec)}
+                    className="shrink-0 text-[11px] text-[#b44e2d] hover:underline bg-transparent border-none cursor-pointer p-0"
+                  >查看上下文 ↗</button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -82,19 +92,19 @@ export function EchoOrganizedSection() {
   return (
     <section className="mt-8" data-testid="echo-organized-section">
       <div className="flex items-center justify-between px-1 mb-3">
-        <div className={`text-xs font-medium ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>整理产出（卡片与待办）</div>
-        <button type="button" data-testid="echo-organized-refresh" onClick={() => void refreshOrganized()} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/55 hover:text-parchment/85' : 'text-[#8b857c] hover:text-[#262421]'}`}>刷新</button>
+        <div className={`text-xs font-medium ${isAcademic ? 'text-parchment/90' : 'text-[#6f6a62]'}`}>整理产出（卡片与待办）</div>
+        <button type="button" data-testid="echo-organized-refresh" onClick={() => void refreshOrganized()} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#8b857c] hover:text-[#262421]'}`}>刷新</button>
       </div>
 
       {cards.length === 0 && todos.length === 0 ? (
-        <div className={`px-1 py-3 text-xs leading-relaxed ${isAcademic ? 'text-parchment/50' : 'text-[#9a948b]'}`} data-testid="echo-organized-empty">
+        <div className={`px-1 py-3 text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#8b857c]'}`} data-testid="echo-organized-empty">
           还没有整理产出。在素材行点「整理成卡」，或在对话里让 Echo 整理录音，生成的待办与事件卡会出现在这里。
         </div>
       ) : (
         <>
           {todos.length > 0 && (
             <div className="mb-6" data-testid="echo-todos-group">
-              <div className={`mb-2 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>录音待办（剩余 {pendingCount} 条）</div>
+              <div className={`mb-2 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>录音待办（剩余 {pendingCount} 条）</div>
               <div className="rounded-xl bg-[#faf8f4] border border-black/5 px-4 shadow-sm">
                 {todos.map(t => {
                   const src = matTitle(t.source_recording_id)
@@ -130,7 +140,7 @@ export function EchoOrganizedSection() {
 
           {cards.length > 0 && (
             <div data-testid="echo-cards-group">
-              <div className={`mb-2 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>事件与灵感卡片（{cards.length}）</div>
+              <div className={`mb-2 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>事件与灵感卡片（{cards.length}）</div>
               <div className="rounded-xl bg-[#faf8f4] border border-black/5 px-4 shadow-sm">
                 {cards.map(c => {
                   const open = openCardId === c.id

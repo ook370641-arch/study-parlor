@@ -4,6 +4,7 @@ import type { RecordingMaterial } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
+import { useEchoTeamStore } from '@/store/echo-team'
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
@@ -19,6 +20,7 @@ vi.mock('@/lib/ipc', () => ({
     echoPromptGet: vi.fn(), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
     echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(), echoHealthCheck: vi.fn(),
+    echoTeamSend: vi.fn().mockResolvedValue({ ok: true }), echoOnTeamEvent: vi.fn(() => () => {}), echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true }),
     llmConfigList: vi.fn(), getPathForFile: vi.fn(),
   },
 }))
@@ -56,7 +58,7 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
     ])
     vi.mocked(ipc.echoToggleTodo).mockImplementation(async (id, done) => [{ id, text: '确认场地投影', done, source_recording_id: 'm-1', created_at: '2026-12-22T12:00:00Z' }])
   })
-  afterEach(() => { cleanup(); useEchoStore.setState({ session: null, tab: 'chat', mountedMaterialId: null, cards: [], todos: [] }) })
+  afterEach(() => { cleanup(); useEchoStore.setState({ session: null, tab: 'chat', mountedMaterialId: null, cards: [], todos: [] }); useEchoTeamStore.setState({ activeTarget: 'room', runningByKey: {}, draftsByTarget: {} }) })
 
   it('展示投放区、转写中进度与就绪列表；加载就绪素材不自动触发任何 Agent 请求', async () => {
     render(<Echo />)
@@ -68,21 +70,25 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
     expect(ipc.echoSendTurn).not.toHaveBeenCalled()
   })
 
-  it('点「聊聊这段」创建/挂载会话跳回对话页但不自动烧 token，点「整理成卡」才触发整理', async () => {
+  it('点「聊聊这段」挂载到可见 Team 主群聊但不自动烧 token、不写旧会话；点「整理成卡」走 Team 发送', async () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-tab-materials'))
     fireEvent.click(screen.getByTestId('echo-material-chat-m-1'))
     await waitFor(() => expect(useEchoStore.getState().tab).toBe('chat'))
     expect(ipc.echoSendTurn).not.toHaveBeenCalled()
+    expect(ipc.echoCreateSession).not.toHaveBeenCalled()
+    expect(useEchoTeamStore.getState().activeTarget).toBe('room')
     expect(screen.getByText(/正在聊/)).toBeVisible()
 
-    // 回到素材页展开行内转写，点整理成卡
+    // 回到素材页展开行内转写，点整理成卡 → 走 Team store 可见会话发送
     fireEvent.click(screen.getByTestId('echo-tab-materials'))
     fireEvent.click(screen.getByTestId('echo-material-open-m-1'))
     await waitFor(() => expect(screen.getByText(/定了周日下午。/)).toBeVisible())
-    vi.mocked(ipc.echoSendTurn).mockResolvedValue({ turnId: 't-9' })
     fireEvent.click(screen.getByTestId('echo-material-organize-m-1'))
-    await waitFor(() => expect(ipc.echoSendTurn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ipc.echoTeamSend).toHaveBeenCalledTimes(1))
+    expect(ipc.echoTeamSend).toHaveBeenCalledWith(expect.objectContaining({ target: 'room', materialId: 'm-1', text: expect.stringContaining('录音整理成事件卡') }))
+    expect(ipc.echoSendTurn).not.toHaveBeenCalled()
+    expect(ipc.echoCreateSession).not.toHaveBeenCalled()
   })
 
   it('整理产出区展示录音待办与卡片，勾选待办持久化、展开卡片看结论与原话', async () => {

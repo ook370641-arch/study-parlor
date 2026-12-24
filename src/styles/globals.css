@@ -317,3 +317,9 @@ html, body, #root { height: 100%; }
 .settings-ui-font .text-2xl { font-size: calc(24px * var(--settings-ui-scale)); }
 .settings-ui-font .text-\[10px\] { font-size: calc(10px * var(--settings-ui-scale)); }
 .settings-ui-font .text-\[11px\] { font-size: calc(11px * var(--settings-ui-scale)); }
+
+/* Echo 内嵌设置按钮与 Echo 圆角胶囊风格统一，去掉全局复古硬投影 */
+.echo-embedded-settings button[class*="shadow-"] {
+  border-radius: 9999px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+}

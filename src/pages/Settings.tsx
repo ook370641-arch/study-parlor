@@ -48,14 +48,15 @@ export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
   const isAcademic = theme !== 'newspaper'
   const uiSize = WRITING_UI_STYLES[writingUIFontSize]
   const settingsTarget = useStore(s => s.settingsTarget)
-  const [primary, setPrimary] = useState<Primary>(() => settingsTarget?.primary ?? 'general')
+  const [primary, setPrimary] = useState<Primary>(() => embedded ? (settingsTarget?.primary === 'profile' ? 'profile' : 'echo') : (settingsTarget?.primary ?? 'general'))
+  const visiblePrimarySections = embedded ? PRIMARY_SECTIONS.filter(s => s.id === 'echo' || s.id === 'profile') : PRIMARY_SECTIONS
   const [generalSection, setGeneralSection] = useState<GeneralSection>('ai')
   const [extensionSection, setExtensionSection] = useState<ExtensionSection>('terminology')
   const [echoSection, setEchoSection] = useState<EchoSection>(() => settingsTarget?.echo ?? 'service')
 
   useEffect(() => {
     if (!settingsTarget) return
-    if (settingsTarget.primary) setPrimary(settingsTarget.primary)
+    if (settingsTarget.primary) setPrimary(embedded && (settingsTarget.primary === 'general' || settingsTarget.primary === 'extension') ? 'echo' : settingsTarget.primary)
     if (settingsTarget.echo) setEchoSection(settingsTarget.echo)
     useStore.setState({ settingsTarget: null } as never)
   }, [settingsTarget])
@@ -83,15 +84,19 @@ export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
       <div data-testid="settings-layout" className={`relative z-[5] flex-1 flex min-w-0 min-h-0 ${embedded ? 'gap-2' : ''}`}>
         <BriefingListColumn collapsed={false} theme={theme} width={64} title="设置">
           <nav className="p-3 space-y-4">
-            {PRIMARY_SECTIONS.map(section => (
+            {visiblePrimarySections.map(section => (
               <div key={section.id} className="space-y-1">
                 <button
                   data-testid={`settings-primary-${section.id}`}
                   onClick={() => setPrimary(section.id)}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-sans font-semibold border transition-colors ${
-                    primary === section.id
-                      ? (isAcademic ? 'bg-ember/10 border-ember/30 text-parchment' : 'bg-[#1a1a1a]/5 border-[#1a1a1a]/15 text-[#1a1a1a]')
-                      : (isAcademic ? 'border-transparent text-parchment/60 hover:bg-slate/10 hover:text-parchment' : 'border-transparent text-[#777] hover:bg-[#1a1a1a]/5 hover:text-[#1a1a1a]')
+                    (section.id === 'general' || section.id === 'echo')
+                      ? (primary === section.id
+                        ? (isAcademic ? 'border-transparent text-parchment bg-transparent' : 'border-transparent text-[#1a1a1a] bg-transparent')
+                        : (isAcademic ? 'border-transparent text-parchment/70 hover:text-parchment bg-transparent' : 'border-transparent text-[#555] bg-transparent'))
+                      : primary === section.id
+                        ? (isAcademic ? 'bg-ember/10 border-ember/30 text-parchment' : 'bg-[#1a1a1a]/5 border-[#1a1a1a]/15 text-[#1a1a1a]')
+                        : (isAcademic ? 'border-transparent text-parchment/60 hover:bg-slate/10 hover:text-parchment' : 'border-transparent text-[#777] hover:bg-[#1a1a1a]/5 hover:text-[#1a1a1a]')
                   }`}
                 >
                   {section.label}
@@ -155,7 +160,7 @@ export function Settings({ embedded = false }: { embedded?: boolean } = {}) {
                   data-testid="settings-back-button"
                   onClick={() => void goto('echo')}
                   className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#555] hover:text-[#1a1a1a]'}`}
-                >‹ 返回</button>
+                >‹ 返回 Echo</button>
               )}
               <h2 className="text-2xl font-serif font-semibold m-0">设置 · 仪器调校</h2>
             </div>

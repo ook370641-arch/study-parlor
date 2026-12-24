@@ -430,7 +430,7 @@ export interface EchoIpcMethods {
   echoTeamSnapshot: () => Promise<EchoTeamSnapshot>
   echoTeamUpsertAgent: (a: Partial<EchoAgentProfile> & { name: string }) => Promise<{ ok: boolean; agent?: EchoAgentProfile; error?: string }>
   echoTeamDeleteAgent: (a: { agentId: string }) => Promise<{ ok: boolean; error?: string }>
-  echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string }) => Promise<{ ok: boolean; error?: string }>
+  echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }) => Promise<{ ok: boolean; error?: string }>
   echoTeamStop: (a: { target: string }) => Promise<{ ok: boolean }>
   echoTeamApprovalRespond: (a: { callId: string; decision?: 'accept' | 'acceptForSession' | 'decline' | 'cancel'; answer?: string }) => Promise<{ ok: boolean }>
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>

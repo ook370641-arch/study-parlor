@@ -13,7 +13,7 @@ export function TeamConfigTab() {
   const [maxDel, setMaxDel] = useState(String(settings?.teamMaxDelegationsPerTurn ?? 6))
   const [preset, setPreset] = useState<EchoPermissionPreset>(settings?.teamDefaultPermissionPreset ?? 'workspace')
   const [msg, setMsg] = useState('')
-  const [status, setStatus] = useState<string>('')
+  const [status, setStatus] = useState<{ text: string; kind: 'ok' | 'warn' | 'err' | 'info' } | null>(null)
 
   const save = async () => {
     const next = await ipc.echoSettingsSave({
@@ -26,10 +26,16 @@ export function TeamConfigTab() {
   }
 
   const testCodex = async () => {
-    setStatus('正在检测 Codex app-server 连接…')
+    setStatus({ kind: 'info', text: '正在检测 Codex app-server 连接…' })
     await save()
     const st = await ipc.echoTeamCodexStatus()
-    setStatus(st.installed ? `✓ 连接正常（命令：${st.resolvedCommand}；Echo 独立 CODEX_HOME：${st.codexHome}，认证${st.authPresent ? '已就绪' : '未找到 auth.json'}）` : `✗ 未检测到 Codex CLI（期望命令：${cmd || '自动探测 codex'}）`)
+    if (!st.installed) {
+      setStatus({ kind: 'err', text: `✗ 未检测到可用的 Codex CLI（期望命令：${cmd || '自动探测 codex'}）${st.error ? `：${st.error}` : ''}` })
+    } else if (!st.authPresent) {
+      setStatus({ kind: 'warn', text: `⚠ Codex CLI 可连接，但缺少登录凭证（Echo 独立 CODEX_HOME 下未找到 auth.json）。请先在终端运行 codex login 完成登录后再开始对话。命令：${st.resolvedCommand || ''}；目录：${st.codexHome}` })
+    } else {
+      setStatus({ kind: 'ok', text: `✓ Codex 连接与登录凭证均已就绪（命令：${st.resolvedCommand}；Echo 独立 CODEX_HOME：${st.codexHome}）` })
+    }
   }
 
   return (
@@ -44,16 +50,16 @@ export function TeamConfigTab() {
         </div>
         <label className="block">
           <div className="text-xs text-[#6f6a62] mb-1">Codex 命令或路径覆盖（留空自动探测 PATH 中的 `codex`）</div>
-          <input data-testid="echo-team-codex-cmd-input" value={cmd} onChange={e => setCmd(e.target.value)} placeholder="/usr/local/bin/codex 或留空自动探测" className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs font-mono" />
+          <input data-testid="echo-team-codex-cmd-input" value={cmd} onChange={e => setCmd(e.target.value)} placeholder="/usr/local/bin/codex 或留空自动探测" className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs font-mono text-[#262421]" />
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className="block">
             <div className="text-xs text-[#6f6a62] mb-1">主助理单轮最大委派次数（防不停派单）</div>
-            <input type="number" min={2} max={12} value={maxDel} onChange={e => setMaxDel(e.target.value)} className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs" />
+            <input type="number" min={2} max={12} value={maxDel} onChange={e => setMaxDel(e.target.value)} className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs text-[#262421]" />
           </label>
           <label className="block">
             <div className="text-xs text-[#6f6a62] mb-1">新 Agent 默认权限档位参考</div>
-            <select value={preset} onChange={e => setPreset(e.target.value as EchoPermissionPreset)} className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs">
+            <select value={preset} onChange={e => setPreset(e.target.value as EchoPermissionPreset)} className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs text-[#262421]">
               <option value="workspace">工作区可写 + 越界审批（推荐）</option>
               <option value="readonly">只读检索</option>
               <option value="trusted-workspace">工作区可写 + 不弹审批</option>
@@ -64,7 +70,9 @@ export function TeamConfigTab() {
           <button type="button" data-testid="echo-team-config-save" onClick={() => void save()} className="px-4 py-1.5 rounded-full text-xs bg-[#262421] text-white border-none cursor-pointer">保存配置</button>
           {msg && <span className="text-xs text-[#4d7f62]">{msg}</span>}
         </div>
-        {status && <div className="text-xs bg-white rounded-lg p-3 border border-black/10 text-[#4b4741] break-all">{status}</div>}
+        {status && (
+          <div data-testid="echo-team-test-status" className={`text-xs rounded-lg p-3 border break-words leading-relaxed ${status.kind === 'ok' ? 'bg-[#f2f8f4] border-[#b7dbc5] text-[#2f6b49]' : status.kind === 'warn' ? 'bg-[#fff8e8] border-[#ebd296] text-[#8a5b12]' : status.kind === 'err' ? 'bg-[#fdf1ef] border-[#f0c4bd] text-[#a43124]' : 'bg-white border-black/10 text-[#4b4741]'}`}>{status.text}</div>
+        )}
       </div>
 
       <div className="rounded-xl bg-[#faf8f4] border border-black/8 p-5">
@@ -72,7 +80,7 @@ export function TeamConfigTab() {
         <div className="space-y-2">
           {agents.map(a => (
             <div key={a.id} className="flex items-center justify-between rounded-lg bg-white px-3.5 py-2.5 border border-black/5 text-xs">
-              <div><strong>{a.name}</strong>{a.isMain && <span className="ml-2 text-[#c96445]">主助理</span>}<span className="ml-2 text-[#8b857c]">{a.specialty}</span></div>
+              <div><strong className="text-[#262421]">{a.name}</strong>{a.isMain && a.name !== '主助理' && <span className="ml-2 text-[#c96445]">主助理</span>}<span className="ml-2 text-[#6f6a62]">{a.specialty}</span></div>
               <div className="text-[#8b857c]">专有技能 {a.skillNames.length} 个</div>
             </div>
           ))}

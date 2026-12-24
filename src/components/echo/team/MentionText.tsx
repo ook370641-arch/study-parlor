@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { EchoMarkdown, echoMarkdownComponents } from '../EchoMarkdown'
+import type { Components } from 'react-markdown'
 import { ECHO_AVATARS } from '../EchoAvatar'
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
@@ -42,5 +44,56 @@ export function BigMentionBadge({ name, testId }: { name: string; testId?: strin
     >
       <span className="opacity-80 text-[12px] font-medium">@</span>{name}
     </span>
+  )
+}
+
+/** 在保留 Markdown 标题/列表/加粗排版的同时，把行内 @成员名 渲染为醒目胶囊。 */
+function highlightMentions(children: ReactNode, names: string[], keyPrefix: string): ReactNode {
+  if (typeof children === 'string') {
+    if (!names.length) return children
+    const re = new RegExp(`@(${names.map(escapeRegExp).join('|')})(?![a-zA-Z0-9_\u4e00-\u9fff])`, 'g')
+    const out: ReactNode[] = []
+    let last = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(children))) {
+      if (m.index > last) out.push(children.slice(last, m.index))
+      out.push(
+        <span key={`${keyPrefix}-m-${m.index}`} data-testid="echo-inline-mention" className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[0.88em] font-semibold bg-[#c96445] text-white shadow-sm align-baseline">
+          @{m[1]}
+        </span>,
+      )
+      last = re.lastIndex
+    }
+    if (!out.length) return children
+    if (last < children.length) out.push(children.slice(last))
+    return out
+  }
+  if (Array.isArray(children)) return children.map((c, i) => <span key={`${keyPrefix}-frag-${i}`} className="contents">{highlightMentions(c, names, `${keyPrefix}-${i}`)}</span>)
+  return children
+}
+
+export function MentionMarkdown({ text, names, className = '' }: { text: string; names: string[]; className?: string }) {
+  const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
+  const wrapInline = (Tag: 'p' | 'li' | 'blockquote') =>
+    function InlineWrap({ children }: { children?: ReactNode }) {
+      const key = Tag
+      const content = highlightMentions(children, cleanNames, key) as ReactNode
+      if (Tag === 'p') return <p className="m-0 mb-2 last:mb-0 leading-relaxed">{content}</p>
+      if (Tag === 'li') return <li className="leading-relaxed [&>p]:mb-1">{content}</li>
+      return <blockquote className="m-0 my-2 pl-3 border-l-2 border-[#c96445]/45 text-[#5f5952]">{content}</blockquote>
+    }
+  const components: Components = {
+    ...echoMarkdownComponents,
+    p: wrapInline('p'),
+    li: wrapInline('li'),
+    blockquote: wrapInline('blockquote'),
+    h1: ({ children }) => <h3 className="text-[15px] font-bold text-[#262421] mt-2 mb-1.5 first:mt-0">{highlightMentions(children, cleanNames, 'h1')}</h3>,
+    h2: ({ children }) => <h4 className="text-[14px] font-bold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h2')}</h4>,
+    h3: ({ children }) => <h5 className="text-[13.5px] font-semibold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h3')}</h5>,
+  }
+  return (
+    <div className={`text-[13.5px] text-[#262421] ${className}`}>
+      <EchoMarkdown content={text} components={components} />
+    </div>
   )
 }

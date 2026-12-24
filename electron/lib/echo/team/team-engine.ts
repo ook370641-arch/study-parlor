@@ -451,10 +451,10 @@ export class EchoTeamEngine {
     return `【用户挂载的录音素材（可用 get_transcript 查原文）】\n${lines.join('\n')}`
   }
 
-  async sendUserMessage(input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string }): Promise<{ ok: boolean; error?: string }> {
+  async sendUserMessage(input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }): Promise<{ ok: boolean; error?: string }> {
     const lib = this.opts.libraryPath
     const text = (input.text || '').trim()
-    if (!text) return { ok: false, error: '消息内容不能为空' }
+    if (!text && !(input.contextRefs?.length)) return { ok: false, error: '消息内容不能为空' }
     const targetKey = input.target === MAIN_ROOM_KEY || input.target === MAIN_ROOM_ID ? MAIN_ROOM_KEY : privateScopeKey(input.target)
     if (this.activeTurnsHasScope(targetKey)) return { ok: false, error: '该窗口正在回复中，请稍候或点击停止本轮' }
 
@@ -482,13 +482,18 @@ export class EchoTeamEngine {
   }
 
   private async runUserTurnWorkflow(
-    input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string },
+    input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] },
     targetKey: string,
     agents: EchoAgentProfile[],
     controller: AbortController,
   ): Promise<void> {
     const lib = this.opts.libraryPath
     const matText = this.buildMaterialContextText(input.materialId ? [input.materialId] : undefined)
+    const refsText = input.contextRefs?.length
+      ? input.contextRefs.map(c => `<reference_from_local_history>\n${c}\n</reference_from_local_history>`).join('\n\n')
+      : ''
+    const rawUserText = (input.text || '').trim()
+    const userTextForDisplay = rawUserText || '请参考我引用的历史会话继续。'
 
     if (input.target === MAIN_ROOM_KEY) {
       const knownNames = agents.filter(a => a.name).sort((a, b) => b.name.length - a.name.length)
@@ -499,7 +504,7 @@ export class EchoTeamEngine {
 
       const userItem = appendRoomItem(lib, {
         id: crypto.randomUUID(), createdAt: Date.now(), kind: 'user', authorName: '你', authorId: 'user',
-        text: input.text, mentionAgentIds: mentions,
+        text: userTextForDisplay, mentionAgentIds: mentions,
       })
       this.emitRoom(userItem, true)
 
@@ -513,10 +518,11 @@ export class EchoTeamEngine {
           const roomCtx = this.recentRoomContext(thread, member.id)
           const promptParts = [
             roomCtx ? `# 主群聊近期公开记录（自你上次参与后新增）\n${roomCtx}` : '',
-            `# 用户直接 @ 了你（@${member.name}）\n${input.text}`,
+            `# 用户直接 @ 了你（@${member.name}）\n${userTextForDisplay}`,
             matText,
+            refsText,
           ].filter(Boolean)
-          await this.runRoomMemberCard(member, thread, promptParts.join('\n\n'), input.text, controller)
+          await this.runRoomMemberCard(member, thread, promptParts.join('\n\n'), userTextForDisplay, controller)
         }
         return
       }
@@ -528,10 +534,11 @@ export class EchoTeamEngine {
       const roomCtx = this.recentRoomContext(thread, mainAgent.id)
       const promptParts = [
         roomCtx ? `# 主群聊近期公开记录（自你上次参与后新增）\n${roomCtx}` : '',
-        `# 用户在主群聊的最新发言\n${input.text}${mentionAll ? '\n（用户 @ 了全体成员，请按需调用 invoke_agent 请相关成员依次补充）' : ''}`,
+        `# 用户在主群聊的最新发言\n${userTextForDisplay}${mentionAll ? '\n（用户 @ 了全体成员，请按需调用 invoke_agent 请相关成员依次补充）' : ''}`,
         matText,
+        refsText,
       ].filter(Boolean)
-      await this.runMainAssistantRoomTurn(mainAgent, thread, promptParts.join('\n\n'), input.text, controller)
+      await this.runMainAssistantRoomTurn(mainAgent, thread, promptParts.join('\n\n'), userTextForDisplay, controller)
       return
     }
 
@@ -541,8 +548,8 @@ export class EchoTeamEngine {
     const agent = getAgent(lib, agentId)
     if (!agent) throw new Error('该 Agent 不存在或已被删除')
     const thread = getTeamThread(lib, privateThreadIdFor(agentId), { agentId, scope: 'private', title: `${agent.name} 私聊` })
-    const prompt = [matText, input.text].filter(Boolean).join('\n\n')
-    await this.runPrivateTurn(agent, thread, input.text, prompt, controller)
+    const prompt = [matText, refsText, userTextForDisplay].filter(Boolean).join('\n\n')
+    await this.runPrivateTurn(agent, thread, userTextForDisplay, prompt, controller)
   }
 
   private async runMainAssistantRoomTurn(mainAgent: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController) {

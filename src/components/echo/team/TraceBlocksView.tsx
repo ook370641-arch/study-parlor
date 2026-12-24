@@ -69,7 +69,14 @@ export function ToolTraceSummary({ turn, defaultOpen = false }: { turn: EchoTurn
         </details>
       )}
       {totalTools > 0 && (
-        <details open={defaultOpen || undefined} className="bg-[#f7f4ee] rounded-lg px-2.5 py-1.5 border border-black/5">
+        <details
+          open={defaultOpen || undefined}
+          className="bg-[#f7f4ee] rounded-lg px-2.5 py-1.5 border border-black/5"
+          onToggle={e => {
+            const node = e.currentTarget
+            if (node.open) window.setTimeout(() => node.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60)
+          }}
+        >
           <summary className="cursor-pointer flex items-center gap-2 text-[11.5px]">
             <span className={`w-1.5 h-1.5 rounded-full ${pendingTools ? 'bg-[#c96445] animate-pulse' : 'bg-[#7fa68c]'}`} />
             <span>{pendingTools ? `正在执行工具（${totalTools} 项）` : `已调用 ${totalTools} 个工具步骤`}</span>

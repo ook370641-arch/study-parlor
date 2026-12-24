@@ -19,6 +19,7 @@ type EchoTeamState = {
   privateTab: TeamPrivateTab
   draftsByTarget: Record<string, string>
   mentionsByTarget: Record<string, string[]>
+  quotedRefsByTarget: Record<string, string[]>
   error: string | null
   preview: { title: string; content: string } | null
   editorOpen: { agent: EchoAgentProfile | null } | null
@@ -32,6 +33,7 @@ type EchoTeamState = {
   setMentions: (target: string, ids: string[]) => void
   toggleMention: (target: string, id: string) => void
   send: (opts?: { textOverride?: string; mentionIds?: string[]; materialId?: string }) => Promise<void>
+  removeQuotedReference: (target: string, index: number) => void
   stop: () => Promise<void>
   respondApproval: (callId: string, decision: 'accept' | 'acceptForSession' | 'decline' | 'cancel') => Promise<void>
   upsertAgent: (input: Partial<EchoAgentProfile> & { name: string }) => Promise<boolean>
@@ -65,6 +67,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   privateTab: 'chat',
   draftsByTarget: {},
   mentionsByTarget: {},
+  quotedRefsByTarget: {},
   error: null,
   preview: null,
   editorOpen: null,
@@ -145,18 +148,35 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   send: async (opts) => {
     const st = get()
     const target = st.activeTarget
-    const text = (opts?.textOverride ?? st.draftsByTarget[target] ?? '').trim()
+    const isOverride = opts?.textOverride !== undefined
+    const userText = (opts?.textOverride ?? st.draftsByTarget[target] ?? '').trim()
     const mentionIds = opts?.mentionIds ?? st.mentionsByTarget[target] ?? []
-    if (!text && !mentionIds.length) return
+    const quoted = isOverride ? [] : (st.quotedRefsByTarget[target] || [])
+    if (!userText && !mentionIds.length && !quoted.length) return
     if (st.runningByKey[target]) return
-    const res = await ipc.echoTeamSend({ target, text: text || '请处理这个任务', ...(mentionIds.length ? { mentionAgentIds: mentionIds } : {}), ...(opts?.materialId ? { materialId: opts.materialId } : {}) })
+    const text = userText || (quoted.length ? '请参考我引用的历史会话内容继续分析。' : '请处理这个任务')
+    const contextRefs = quoted.length ? quoted : undefined
+    const res = await ipc.echoTeamSend({
+      target, text,
+      ...(mentionIds.length ? { mentionAgentIds: mentionIds } : {}),
+      ...(opts?.materialId ? { materialId: opts.materialId } : {}),
+      ...(contextRefs ? { contextRefs } : {}),
+    })
     if (!res.ok) set({ error: res.error || '发送失败' })
     else set(s => ({
-      draftsByTarget: { ...s.draftsByTarget, [target]: '' },
-      mentionsByTarget: { ...s.mentionsByTarget, [target]: [] },
+      draftsByTarget: isOverride ? s.draftsByTarget : { ...s.draftsByTarget, [target]: '' },
+      mentionsByTarget: isOverride ? s.mentionsByTarget : { ...s.mentionsByTarget, [target]: [] },
+      quotedRefsByTarget: isOverride ? s.quotedRefsByTarget : { ...s.quotedRefsByTarget, [target]: [] },
       error: null,
     }))
   },
+
+  removeQuotedReference: (target, index) => set(s => ({
+    quotedRefsByTarget: {
+      ...s.quotedRefsByTarget,
+      [target]: (s.quotedRefsByTarget[target] || []).filter((_, i) => i !== index),
+    },
+  })),
 
   stop: async () => {
     const st = get()
@@ -216,9 +236,10 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
 
   insertQuotedReference: (text) => set(s => {
     const target = s.activeTarget
-    const cur = s.draftsByTarget[target] || ''
-    const block = `<reference_from_local_history>\n${text}\n</reference_from_local_history>\n\n`
-    return { draftsByTarget: { ...s.draftsByTarget, [target]: cur ? `${cur}\n${block}` : block } }
+    const cur = s.quotedRefsByTarget[target] || []
+    const clean = text.trim()
+    if (!clean) return {}
+    return { quotedRefsByTarget: { ...s.quotedRefsByTarget, [target]: [...cur, clean] } }
   }),
 
   setLocalSearchOpen: (open) => set({ localSearchOpen: open }),

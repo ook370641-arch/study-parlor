@@ -132,5 +132,6 @@ test('5. 本机历史会话搜索：磁盘 Codex JSONL → 检索命中 → 预�
   await expect(window.getByTestId('echo-local-search-modal')).toContainText('值得存进记忆')
   await window.getByTestId('echo-local-search-quote').click()
   await expect(window.getByTestId('echo-local-search-modal')).toHaveCount(0)
-  await expect(window.getByTestId('echo-team-composer-input')).toHaveValue(/灯火回声暗号/)
+  await expect(window.getByTestId('echo-quoted-ref-chip-0')).toContainText('灯火回声暗号')
+  await expect(window.getByTestId('echo-team-composer-input')).not.toHaveValue(/reference_from_local_history/)
 })
