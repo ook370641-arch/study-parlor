@@ -6,6 +6,7 @@ import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
 import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
 import type { EchoSkillMeta, EchoToolDescriptor } from '@shared/echo'
+import { TeamConfigTab } from './team/TeamConfigTab'
 
 function Switch({ checked, onClick, testId }: { checked: boolean; onClick: () => void; testId: string }) {
   return (
@@ -243,9 +244,10 @@ export function EchoConfigPanel() {
       <div className="max-w-[980px] mx-auto">
         <div className={`flex gap-6 text-[13px] border-b mb-5 ${isAcademic ? 'border-parchment/15' : 'border-black/5'}`}>
           <button type="button" data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'skills' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>技能</button>
+          <button type="button" data-testid="echo-config-tab-team" onClick={() => setSub('team')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'team' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>Agent 团队</button>
           <button type="button" data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'context' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>上下文与提示词</button>
         </div>
-        {sub === 'skills' ? <SkillsTab /> : <ContextTab />}
+        {sub === 'skills' ? <SkillsTab /> : sub === 'context' ? <ContextTab /> : <TeamConfigTab />}
       </div>
     </div>
   )

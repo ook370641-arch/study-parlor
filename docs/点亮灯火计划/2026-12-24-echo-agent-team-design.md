@@ -432,3 +432,53 @@ export type EchoChatThread = {
 1. 三选一：**方案 1（明牌群聊+委派可见，推荐）** / **方案 2（主助理管家+后台委派）** / **方案 3（话题分支圆桌）**。
 2. 四家只读搜索的节奏建议（已写进方案，若无异议按此执行）：四家解析器都在目标范围，开发顺序 Codex → Claude → DSH → Pi，每一家独立可验收、可单独启用；若你想进一步压缩第一期范围，也可指定「第一期本机搜索只做 Codex，其余三家下一批」。
 3. 确认执行口令：在选定方案和细节后，回复 `确认执行` 或 `按此实施`（遵守 `grill-me` 门禁）。实施时遵守仓库 worktree 隔离规则：从主集成分支新建 `codex/echo-agent-team` 分支，放到 `../study-parlor-worktrees/echo-agent-team`，不碰主工作区未提交文件。
+
+
+---
+
+## 14. 实施进度（2026-12-24 方案 1 代码已落地到独立分支，待真机/E2E 验收与合并）
+
+分支 `codex/echo-agent-team`，worktree `../study-parlor-worktrees/echo-agent-team`（已合入最新 `main` 0bcdc7c9，含 D25/T27 工具停用与挂载修复）。
+
+### 已落地的核心模块
+
+- **运行底座**（`electron/lib/echo/team/`）：
+  - `codex-client.ts`：NDJSON JSON-RPC stdio 客户端（initialize/initialized 握手、请求超时、stderr 环形缓冲、server request 回包、关闭时拒绝全部悬挂请求）。
+  - `codex-home.ts`：**Echo 独立 `CODEX_HOME`**（默认 `~/.studyparlor/echo-codex-home`），首次复制 `auth.json`（之后不盲目用旧文件覆盖新 refresh token）并同步首次 `config.toml`，解析全局 `[mcp_servers.*]` 在非 Echo MCP 上按会话 `config` 覆盖禁用（保留模型 provider 配置）。
+  - `codex-command.ts`：登录 shell PATH 水合探测 + 自定义命令覆盖（支持 `.mjs` 脚本测试入口与带引号参数解析）。
+  - `codex-session-pool.ts`：按 Echo 会话线程隔离进程、空闲 TTL 回收、技能根一致才复用连接（防 `extraRoots` 串台）。
+  - `turn-runner.ts`：`thread/start` / `thread/resume`（`excludeTurns:true`；archived → unarchive 重试、closing → 退避重试、`active writer` → `thread/fork` 分叉、rollout 丢失 → 新线程兜底）；通知映射为现有 `TraceBlock`（reasoning / assistant_text / tool_group，含 Codex 内部子代理活动折叠为工具步骤）与 `turn/plan/updated` Todo；审批与提问通过 `ApprovalBroker` 复用 `clarify` 卡片挂起回传 RPC；支持 `turn/interrupt` 中止与 `thread/compact/start`。
+- **MCP 桥与专属工具**（`electron/echo-mcp-server.ts` + `team/mcp/`）：
+  - electron-vite 独立第二入口打包为 `out/main/echo-mcp-server.js`（已在 `electron-builder.yml` 配置 `asarUnpack`）；纯 stdio MCP 代理通过 127.0.0.1 loopback HTTP + 每会话随机 Bearer token 调主进程 bridge。
+  - 工具去重：`web_search` / `update_plan` / `ask_user_question` / `load_skill` **不挂 Echo MCP 版**，直接用 Codex 原生；只挂 8 个 Echo 领域/语音工具 + `save_memory_note`（只写 token 绑定 Agent 自己的记忆空间）+ `save_artifact`（只写自己 `artifacts/`）。
+  - **`invoke_agent` 权限硬隔离**：只有 `role==='main'` 的会话 `tools/list` 才含此工具；服务端 bridge 对非 main token 调用直接返回 **403**；主助理单轮委派次数上限默认 6 次。子 Agent 正文写 `@` 不会触发任何进程。
+- **Agent Team 存储与调度**（`agent-store.ts` / `team-storage.ts` / `skills-mounter.ts` / `team-instructions.ts` / `team-engine.ts`）：
+  - 首次种子：固定主助理（`main-assistant`）+ 2 个起始成员（资料专家、写作专家，用户可删改）；名字唯一（大小写不敏感防 `@` 歧义）。
+  - 三空间目录全部在 `<学习库>/点亮灯火/agents/<id>/` 下：`workspace/`、`artifacts/`、`memory/` + `MEMORY.md` + `SOUL.md` + `agent.json`。
+  - 技能只物化该 Agent 勾选且已启用的技能到受控 runtime 目录挂载 `extraRoots`，并尽量按 `skills.config` 禁用非 Echo 的外部技能路径。
+  - 私聊线程与群聊成员线程分离（不同 `externalThreadId`），共享人设/技能/记忆；群聊被 @ 成员严格串行（后答者拿增量 `<room_history>`）；无 @ 默认主助理。
+- **四家本机历史只读搜索**（`electron/lib/echo/local-search/`）：
+  - 纯 TS 分词与打分（支持 `repo:`/`path:` 词首操作符、`includeSubagents` 开关、snippet 高亮、预览接口强校验只允许搜索根目录内文件路径）。
+  - Codex（含 `.jsonl.zst`、过滤 `source.subagent`/`internal_*` 与 `<environment_context>` 伪用户消息）、Claude（过滤 `isMeta`、`tool_result` 伪 user、`<command-name>`）、DSH（`fzstd` **多帧连续解压**，实测本机 42 帧真实文件完整解出 94 行事件；过滤非 `user` 的 `source.kind` 与 `Current runtime context.`、版本 >4 与子代理、同目录最高版本选择）、Pi（`session_info` 标题与消息格式；未安装时正常空态）。
+  - 本机搜索只做「预览原文 / 引用到当前输入框」（Q6B），不提供原生接管续聊；个人 Codex 搜索根目录不包含 Echo 专属 CODEX_HOME。
+- **方案 1 界面与「醒目 @」硬要求落地**（`src/store/echo-team.ts` + `src/components/echo/team/`）：
+  - 左栏常驻置顶 `🔥 主群聊` + 下方 `专属 Agent` 每个成员 1 个固定窗口（在素材/配置标签下也常驻，点它们自动切回对话标签）+ `＋ 新增` Agent 编辑弹窗（名字/头像/专长/人设/模型/思考强度/专有技能子集/权限档位/是否带卷宗；harness 下拉预留未来选项）+ `本机历史会话搜索` 弹窗入口。
+  - **主助理 @ 成员一眼可见（双重呈现）**：
+    1. 主助理调 `invoke_agent` 时**立即**在群聊流生成醒目的委派气泡（`data-testid="echo-team-delegation-card"`）：顶部大字「主助理 艾特了」+ **实心橙色大胶囊 `@成员名`**（白字橙底 `BigMentionBadge`，`data-testid="echo-delegation-mention-*"`）+ 运行状态灯 + 任务块 + 成员回答流 + 产物文件卡片 + 默认折叠工具轨迹；成员完成或审批挂起实时原地更新。
+    2. 主助理正文里的所有 `@成员名` 也会经 `MentionText` 自动渲染成同色实心高亮标签（`data-testid="echo-inline-mention"`）。
+  - Agent 固定窗口含 4 个页签：`私聊`（独立上下文）｜`工作记录`（它在群里的任务/发言索引）｜`产物`（列表+Markdown 预览+打开目录）｜`记忆`（`MEMORY.md` 与主题文件查看）。
+  - 配置页新增第 3 子 Tab **`Agent 团队`**（`data-testid="echo-config-tab-team"`）：Codex 命令覆盖与连接测试、单轮最大委派次数、默认权限参考与成员概览；保留原技能与上下文页签（含 `echo-profile-goto-btn`）。
+
+### 删除的旧自研 Agent 代码与测试迁移
+
+- 已删除：`electron/lib/echo/loop.ts`、`echo-llm.ts`、`compaction.ts`、`clarify.ts`（推理循环与旧自研挂起）；前端死代码组件 `EchoChatPanel.tsx`、`EchoComposer.tsx`、`EchoModelMenu.tsx`、`EchoOrganizePicker.tsx`、`TraceGroupView.tsx`。
+- 保留并复用：`tools.ts`（含最新 main 的 `disabledTools` 执行层拦截，MCP 与 Codex 双层一致）、`context-search.ts`、`skills.ts`、`session-store.ts`、语音/ASR/素材引擎与 `src/store/echo.ts` 中的素材/技能状态；写作助手与博客旁读未动。
+- 测试迁移：删除只针对已删 loop 的 4 个单测与 4 个纯 loop E2E spec；`tests/echo-clarify.test.ts` 改写为 `ApprovalBroker` 测试；`echo-bug-b-ui` / `echo-interaction-navigation` / `echo-settings-navigation` 迁移到 Team 模型；新增 `tests/echo-team-store.test.ts`、`tests/echo-team-ui.test.tsx`、`tests/echo-team-engine.integration.test.ts`（真 spawn fake app-server + 真 MCP stdio 子进程闭环）、`tests/echo-local-search.test.ts`（含多帧 zstd 拼接 fixture）；新增 E2E `e2e/specs/echo-agent-team.spec.ts` 并同步 `e2e/source-map.json`。素材/设置页「正在聊《…》」挂载横幅与「× 取消挂载真移除」已接入统一 `mountedMaterialId` 语义。
+
+### 验证证据与剩余验收项
+
+- **已通过**：Echo 域 31 个测试文件定向 vitest **118 通过 + 1 原有真 ASR 用例跳过，0 失败，0 未捕获错误**；`npx electron-vite build` 通过（确认 `out/main/echo-mcp-server.js` 独立产出）；`npm run docs:check` 通过。
+- **尚未执行（按规则待授权 / 待联调）**：
+  1. 真实本机 Codex 模型对话冒烟（消耗订阅额度且涉及当前用户环境，需用户明确许可后在其授权窗口或合并后验证）。
+  2. Electron E2E 运行（遵守 AGENTS 第 5 条未获明确许可前未启动第二个 Electron 实例）。注意保留的 3 个旧域 E2E（`echo-materials-engine`、`echo-config-skills`、`echo-settings-shell`）虽已替换主要输入框/主群聊选择器，但仍含少量旧 `+` 菜单项（上传/麦克风）或旧技能试用跳转断言，需在获授权实跑时继续校准。
+  3. 合回 `main`：须用户明确授权（合并会刷新主工作区正在运行的 dev 应用，需提醒用户先保存工作）。

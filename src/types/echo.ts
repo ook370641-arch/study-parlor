@@ -210,6 +210,9 @@ export type EchoSettings = {
   disabledDomains: string[]
   disabledSkills: string[]
   autoOrganizeOnReady: boolean
+  teamCodexCommand?: string
+  teamMaxDelegationsPerTurn?: number
+  teamDefaultPermissionPreset?: EchoPermissionPreset
 }
 
 export type EchoAsrPublicSettings = {
@@ -269,6 +272,101 @@ export type EchoContextSearchItem = {
   snippet: string
 }
 
+
+export type EchoHarnessKind = 'codex' | 'claude' | 'dsh' | 'pi'
+export type EchoPermissionPreset = 'readonly' | 'workspace' | 'trusted-workspace'
+
+export type EchoAgentProfile = {
+  id: string
+  name: string
+  avatarId: string
+  specialty: string
+  isMain?: boolean
+  harness: EchoHarnessKind
+  model?: string | null
+  reasoningEffort?: string | null
+  soul: string
+  skillNames: string[]
+  permissionPreset: EchoPermissionPreset
+  includeGlobalProfile?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type TeamRoomItem = {
+  id: string
+  seq: number
+  createdAt: number
+  kind: 'user' | 'agent' | 'delegation' | 'system'
+  authorId?: string
+  authorName: string
+  authorAvatarId?: string
+  text?: string
+  mentionAgentIds?: string[]
+  fromName?: string
+  targetAgentId?: string
+  targetAgentName?: string
+  task?: string
+  status?: 'running' | 'done' | 'error'
+  childTurn?: EchoTurn
+  artifactNames?: string[]
+  errorMessage?: string
+}
+
+export type EchoTeamThreadView = {
+  id: string
+  agentId: string
+  scope: 'private' | 'room'
+  title: string
+  externalThreadId?: string
+  turns: EchoTurn[]
+  plan?: EchoSessionPlan
+  updatedAt: string
+}
+
+export type EchoTeamArtifactMeta = { name: string; path: string; size: number; mtimeMs: number }
+
+export type EchoTeamSnapshot = {
+  agents: EchoAgentProfile[]
+  roomItems: TeamRoomItem[]
+  privateThreads: Record<string, EchoTeamThreadView>
+  runningByKey: Record<string, boolean>
+  artifacts: Record<string, EchoTeamArtifactMeta[]>
+  memoryFiles: Record<string, string[]>
+  codexHome: string
+}
+
+export type EchoTeamStreamEvent =
+  | { type: 'room_item'; item: TeamRoomItem }
+  | { type: 'room_item_update'; item: TeamRoomItem }
+  | { type: 'thread_update'; agentId: string; thread: EchoTeamThreadView }
+  | { type: 'running'; key: string; running: boolean }
+  | { type: 'agents'; agents: EchoAgentProfile[] }
+  | { type: 'artifacts'; agentId: string; artifacts: EchoTeamArtifactMeta[] }
+  | { type: 'memory_files'; agentId: string; files: string[] }
+
+export type EchoLocalSearchSource = 'codex' | 'claude' | 'dsh' | 'pi'
+export type EchoLocalSearchResultItem = {
+  key: string
+  source: EchoLocalSearchSource
+  sessionId: string
+  title: string
+  cwd?: string
+  updatedAt?: string
+  isSubagent?: boolean
+  subagentLabel?: string
+  snippet: string
+  highlightRanges?: [number, number][]
+  filePath: string
+}
+export type EchoLocalSearchResponse = {
+  items: EchoLocalSearchResultItem[]
+  truncated?: boolean
+  indexedFiles: number
+  updatedAt?: string
+}
+export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool'; text: string; ts?: string }
+
 export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
   echoOpenFolder: () => Promise<void>
@@ -317,4 +415,19 @@ export interface EchoIpcMethods {
   echoGenerateAudioInsights: (materialId: string) => Promise<AudioInsightReport>
   echoListenAudioSegment: (a: EchoListenAudioSegmentArgs) => Promise<EchoListenAudioSegmentResult>
   echoHealthCheck: () => Promise<EchoHealthItem[]>
+  echoTeamSnapshot: () => Promise<EchoTeamSnapshot>
+  echoTeamUpsertAgent: (a: Partial<EchoAgentProfile> & { name: string }) => Promise<{ ok: boolean; agent?: EchoAgentProfile; error?: string }>
+  echoTeamDeleteAgent: (a: { agentId: string }) => Promise<{ ok: boolean; error?: string }>
+  echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string }) => Promise<{ ok: boolean; error?: string }>
+  echoTeamStop: (a: { target: string }) => Promise<{ ok: boolean }>
+  echoTeamApprovalRespond: (a: { callId: string; decision?: 'accept' | 'acceptForSession' | 'decline' | 'cancel'; answer?: string }) => Promise<{ ok: boolean }>
+  echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
+  echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => Promise<{ content: string }>
+  echoTeamOpenDir: (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => Promise<void>
+  echoTeamCodexStatus: () => Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean }>
+  echoTeamModels: () => Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }>
+  echoOnTeamEvent: (cb: (e: EchoTeamStreamEvent) => void) => () => void
+  echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => Promise<EchoLocalSearchResponse>
+  echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource }) => Promise<{ messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean }>
+  echoLocalSearchReindex: () => Promise<{ ok: boolean }>
 }

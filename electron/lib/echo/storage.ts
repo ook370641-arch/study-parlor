@@ -24,6 +24,9 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   disabledDomains: [],
   disabledSkills: [],
   autoOrganizeOnReady: false,
+  teamCodexCommand: '',
+  teamMaxDelegationsPerTurn: 6,
+  teamDefaultPermissionPreset: 'workspace',
 }
 
 export function getEchoDir(libraryPath: string): string {

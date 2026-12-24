@@ -8,6 +8,8 @@ files:
   - electron/prompts
 extraMetadata:
   main: out/main/index.js
+asarUnpack:
+  - out/main/echo-mcp-server.js
 extraResources:
   - from: resources/default-books
     to: default-books

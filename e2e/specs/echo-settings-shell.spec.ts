@@ -50,8 +50,8 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       await expect(window.getByTestId('settings-page')).toHaveCount(0)
       await expect(window.getByTestId('echo-model-btn')).toContainText('model-beta', { timeout: 15000 })
 
-      await window.getByTestId('echo-composer-input').fill('测试独立模型B发消息')
-      await window.getByTestId('echo-composer-input').press('Enter')
+      await window.getByTestId('echo-team-composer-input').fill('测试独立模型B发消息')
+      await window.getByTestId('echo-team-composer-input').press('Enter')
       await expect(window.getByText('模型B的回答。')).toBeVisible({ timeout: 20000 })
       expect(serverB.requests.some(r => r.method === 'POST' && r.body && JSON.parse(r.body).model === 'model-beta')).toBe(true)
       expect(serverA.requests.filter(r => r.body.includes('"stream":true')).length).toBe(0)
@@ -64,9 +64,9 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       await window.getByTestId('echo-model-save-btn').click()
       await expect.poll(async () => (await window.evaluate(async () => (window as any).api.echoSettingsGet())).followGlobalModel).toBe(true)
       await window.getByTestId('echo-tab-chat').click()
-      await expect(window.getByTestId('echo-composer-input')).toBeVisible()
-      await window.getByTestId('echo-composer-input').fill('恢复跟随全局后发消息')
-      await window.getByTestId('echo-composer-input').press('Enter')
+      await expect(window.getByTestId('echo-team-composer-input')).toBeVisible()
+      await window.getByTestId('echo-team-composer-input').fill('恢复跟随全局后发消息')
+      await window.getByTestId('echo-team-composer-input').press('Enter')
       await expect(window.getByText('模型A的回答。')).toBeVisible({ timeout: 20000 })
       expect(serverA.requests.some(r => r.body.includes('"model":"model-alpha"') && r.body.includes('恢复跟随全局'))).toBe(true)
     } finally {
@@ -187,7 +187,7 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       await window.getByTestId('briefing-theme-toggle').click()
       if (wasAcademic) await expect(window.getByTestId('echo-dark-overlay')).toHaveCount(1)
 
-      const inputFontPx = async () => window.getByTestId('echo-composer-input').evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+      const inputFontPx = async () => window.getByTestId('echo-team-composer-input').evaluate(el => parseFloat(getComputedStyle(el).fontSize))
       const before = await inputFontPx()
       await window.getByTestId('study-controls-font-size-increase').click()
       await expect.poll(inputFontPx).toBeGreaterThan(before)
@@ -256,8 +256,8 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
     let browser2: Awaited<ReturnType<typeof chromium.connectOverCDP>> | null = null
     try {
       await enterEchoWithMock(window, mock.url)
-      await window.getByTestId('echo-composer-input').fill('重启前持久化暗号 REC-7788')
-      await window.getByTestId('echo-composer-input').press('Enter')
+      await window.getByTestId('echo-team-composer-input').fill('重启前持久化暗号 REC-7788')
+      await window.getByTestId('echo-team-composer-input').press('Enter')
       await expect(window.getByText('重启验证回复内容正常。')).toBeVisible({ timeout: 20000 })
 
       await window.evaluate(async () => {
@@ -309,7 +309,7 @@ test.describe('Echo 全局设置与外壳兼容链路（按代码 EchoSettings.t
       // 会话与消息恢复
       await expect(page2.getByTestId(`echo-session-${extraSid}`)).toBeVisible()
       await expect(page2.getByTestId(`echo-session-${extraSid}`)).toContainText('重启验证会话')
-      await page2.getByTestId('echo-main-session').click()
+      await page2.getByTestId('echo-team-room-btn').click()
       await expect(page2.getByText('重启前持久化暗号 REC-7788')).toBeVisible({ timeout: 15000 })
       await expect(page2.getByText('重启验证回复内容正常。')).toBeVisible({ timeout: 15000 })
 

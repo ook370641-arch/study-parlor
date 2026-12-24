@@ -1,0 +1,226 @@
+import { create } from 'zustand'
+import { ipc } from '@/lib/ipc'
+import type {
+  EchoAgentProfile, EchoTeamArtifactMeta, EchoTeamSnapshot, EchoTeamStreamEvent,
+  EchoTeamThreadView, TeamRoomItem,
+} from '@shared/echo'
+
+export type TeamPrivateTab = 'chat' | 'work' | 'artifacts' | 'memory'
+
+type EchoTeamState = {
+  initialized: boolean
+  agents: EchoAgentProfile[]
+  roomItems: TeamRoomItem[]
+  privateThreads: Record<string, EchoTeamThreadView>
+  runningByKey: Record<string, boolean>
+  artifacts: Record<string, EchoTeamArtifactMeta[]>
+  memoryFiles: Record<string, string[]>
+  activeTarget: string // 'room' | agentId
+  privateTab: TeamPrivateTab
+  draftsByTarget: Record<string, string>
+  mentionsByTarget: Record<string, string[]>
+  error: string | null
+  preview: { title: string; content: string } | null
+  editorOpen: { agent: EchoAgentProfile | null } | null
+  localSearchOpen: boolean
+
+  init: () => Promise<void>
+  dispose: () => void
+  selectTarget: (target: string) => void
+  setPrivateTab: (t: TeamPrivateTab) => void
+  setDraft: (target: string, text: string) => void
+  setMentions: (target: string, ids: string[]) => void
+  toggleMention: (target: string, id: string) => void
+  send: (opts?: { textOverride?: string; mentionIds?: string[]; materialId?: string }) => Promise<void>
+  stop: () => Promise<void>
+  respondApproval: (callId: string, decision: 'accept' | 'acceptForSession' | 'decline' | 'cancel') => Promise<void>
+  upsertAgent: (input: Partial<EchoAgentProfile> & { name: string }) => Promise<boolean>
+  deleteAgent: (agentId: string) => Promise<void>
+  openEditor: (agent: EchoAgentProfile | null) => void
+  closeEditor: () => void
+  openArtifact: (agentId: string, name: string) => Promise<void>
+  openMemoryFile: (agentId: string, name: string, isIndex?: boolean) => Promise<void>
+  closePreview: () => void
+  insertQuotedReference: (text: string) => void
+  setLocalSearchOpen: (open: boolean) => void
+  clearError: () => void
+}
+
+let unsubscribe: (() => void) | null = null
+let initPromise: Promise<void> | null = null
+
+function sortRoomItems(list: TeamRoomItem[]): TeamRoomItem[] {
+  return [...list].sort((a, b) => a.seq - b.seq)
+}
+
+export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
+  initialized: false,
+  agents: [],
+  roomItems: [],
+  privateThreads: {},
+  runningByKey: {},
+  artifacts: {},
+  memoryFiles: {},
+  activeTarget: 'room',
+  privateTab: 'chat',
+  draftsByTarget: {},
+  mentionsByTarget: {},
+  error: null,
+  preview: null,
+  editorOpen: null,
+  localSearchOpen: false,
+
+  init: async () => {
+    if (initPromise) return initPromise
+    if (get().initialized) return
+    initPromise = (async () => {
+      if (!unsubscribe && typeof ipc.echoOnTeamEvent === 'function') {
+        unsubscribe = ipc.echoOnTeamEvent((e: EchoTeamStreamEvent) => {
+          const st = get()
+          switch (e.type) {
+            case 'room_item':
+              if (!st.roomItems.some(i => i.id === e.item.id)) set({ roomItems: sortRoomItems([...st.roomItems, e.item]) })
+              break
+            case 'room_item_update': {
+              const exists = st.roomItems.some(i => i.id === e.item.id)
+              set({
+                roomItems: sortRoomItems(exists
+                  ? st.roomItems.map(i => i.id === e.item.id ? e.item : i)
+                  : [...st.roomItems, e.item]),
+              })
+              break
+            }
+            case 'thread_update':
+              if (e.thread.scope === 'private') set({ privateThreads: { ...st.privateThreads, [e.agentId]: e.thread } })
+              break
+            case 'running':
+              set({ runningByKey: { ...st.runningByKey, [e.key]: e.running } })
+              break
+            case 'agents':
+              set({ agents: e.agents })
+              break
+            case 'artifacts':
+              set({ artifacts: { ...st.artifacts, [e.agentId]: e.artifacts } })
+              break
+            case 'memory_files':
+              set({ memoryFiles: { ...st.memoryFiles, [e.agentId]: e.files } })
+              break
+          }
+        })
+      }
+      if (typeof ipc.echoTeamSnapshot !== 'function') { set({ initialized: true }); return }
+      try {
+        const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
+        set({
+          agents: snap.agents,
+          roomItems: sortRoomItems(snap.roomItems),
+          privateThreads: snap.privateThreads,
+          runningByKey: snap.runningByKey,
+          artifacts: snap.artifacts,
+          memoryFiles: snap.memoryFiles || {},
+          initialized: true,
+        })
+      } catch (err) {
+        set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: true })
+      }
+    })().finally(() => { initPromise = null })
+    return initPromise
+  },
+
+  dispose: () => {
+    if (unsubscribe) { try { unsubscribe() } catch { /* ignore */ } unsubscribe = null }
+    set({ initialized: false })
+  },
+
+  selectTarget: (target) => set({ activeTarget: target, privateTab: 'chat' }),
+  setPrivateTab: (t) => set({ privateTab: t }),
+  setDraft: (target, text) => set(s => ({ draftsByTarget: { ...s.draftsByTarget, [target]: text } })),
+  setMentions: (target, ids) => set(s => ({ mentionsByTarget: { ...s.mentionsByTarget, [target]: ids } })),
+  toggleMention: (target, id) => set(s => {
+    const cur = s.mentionsByTarget[target] || []
+    const next = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]
+    return { mentionsByTarget: { ...s.mentionsByTarget, [target]: next } }
+  }),
+
+  send: async (opts) => {
+    const st = get()
+    const target = st.activeTarget
+    const text = (opts?.textOverride ?? st.draftsByTarget[target] ?? '').trim()
+    const mentionIds = opts?.mentionIds ?? st.mentionsByTarget[target] ?? []
+    if (!text && !mentionIds.length) return
+    if (st.runningByKey[target]) return
+    const res = await ipc.echoTeamSend({ target, text: text || '请处理这个任务', ...(mentionIds.length ? { mentionAgentIds: mentionIds } : {}), ...(opts?.materialId ? { materialId: opts.materialId } : {}) })
+    if (!res.ok) set({ error: res.error || '发送失败' })
+    else set(s => ({
+      draftsByTarget: { ...s.draftsByTarget, [target]: '' },
+      mentionsByTarget: { ...s.mentionsByTarget, [target]: [] },
+      error: null,
+    }))
+  },
+
+  stop: async () => {
+    const st = get()
+    await ipc.echoTeamStop({ target: st.activeTarget })
+    set(s => ({ runningByKey: { ...s.runningByKey, [s.activeTarget]: false } }))
+  },
+
+  respondApproval: async (callId, decision) => {
+    await ipc.echoTeamApprovalRespond({ callId, decision })
+  },
+
+  upsertAgent: async (input) => {
+    const r = await ipc.echoTeamUpsertAgent(input)
+    if (!r.ok) { set({ error: r.error || '保存成员失败' }); return false }
+    if (r.agent) {
+      set(s => {
+        const exists = s.agents.some(a => a.id === r.agent!.id)
+        const nextAgents = exists ? s.agents.map(a => a.id === r.agent!.id ? r.agent! : a) : [...s.agents, r.agent!]
+        const agents = [...nextAgents].sort((a, b) => a.isMain ? -1 : b.isMain ? 1 : a.createdAt.localeCompare(b.createdAt))
+        return {
+          agents,
+          editorOpen: null,
+          activeTarget: r.agent!.isMain ? s.activeTarget : r.agent!.id,
+          privateTab: 'chat',
+        }
+      })
+    }
+    return true
+  },
+
+  deleteAgent: async (agentId) => {
+    const r = await ipc.echoTeamDeleteAgent({ agentId })
+    if (!r.ok) { set({ error: r.error || '删除失败' }); return }
+    set(s => ({
+      agents: s.agents.filter(a => a.id !== agentId),
+      editorOpen: null,
+      activeTarget: s.activeTarget === agentId ? 'room' : s.activeTarget,
+    }))
+  },
+
+  openEditor: (agent) => set({ editorOpen: { agent } }),
+  closeEditor: () => set({ editorOpen: null }),
+
+  openArtifact: async (agentId, name) => {
+    try {
+      const r = await ipc.echoTeamReadFile({ agentId, subdir: 'artifacts', name })
+      set({ preview: { title: name, content: r.content } })
+    } catch (e) { set({ error: (e as Error)?.message || '读取产物失败' }) }
+  },
+  openMemoryFile: async (agentId, name, isIndex) => {
+    try {
+      const r = await ipc.echoTeamReadFile(isIndex ? { agentId, subdir: 'root', name: 'MEMORY.md' } : { agentId, subdir: 'memory', name })
+      set({ preview: { title: isIndex ? 'MEMORY.md' : `memory/${name}`, content: r.content } })
+    } catch (e) { set({ error: (e as Error)?.message || '读取记忆失败' }) }
+  },
+  closePreview: () => set({ preview: null }),
+
+  insertQuotedReference: (text) => set(s => {
+    const target = s.activeTarget
+    const cur = s.draftsByTarget[target] || ''
+    const block = `<reference_from_local_history>\n${text}\n</reference_from_local_history>\n\n`
+    return { draftsByTarget: { ...s.draftsByTarget, [target]: cur ? `${cur}\n${block}` : block } }
+  }),
+
+  setLocalSearchOpen: (open) => set({ localSearchOpen: open }),
+  clearError: () => set({ error: null }),
+}))

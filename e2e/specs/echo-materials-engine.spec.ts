@@ -31,12 +31,12 @@ test.describe('Echo 素材页与独立录音引擎链路（按代码 ingest.ts /
       const asrCfg = await configureMockAsr(window, asr.url)
       expect(asrCfg.configured).toBe(true)
 
-      await window.getByTestId('echo-composer-input').fill('未发送的草稿必须保留')
+      await window.getByTestId('echo-team-composer-input').fill('未发送的草稿必须保留')
       await dispatchDropOverlay(window)
       // 真实文件入队（drop 对应的 echoIngestPaths IPC），后台引擎事件驱动 UI，不自动跳页、不丢草稿
       await window.evaluate(async (p) => { await (window as any).api.echoIngestPaths([p]) }, wavPath)
       await expect(window.getByTestId('echo-chat-panel')).toBeVisible()
-      await expect(window.getByTestId('echo-composer-input')).toHaveValue('未发送的草稿必须保留')
+      await expect(window.getByTestId('echo-team-composer-input')).toHaveValue('未发送的草稿必须保留')
 
       await expect.poll(async () => (await allMaterials(window))[0]?.status, { timeout: 45000 }).toBe('ready')
       const m = (await allMaterials(window))[0]
@@ -521,13 +521,13 @@ test.describe('W1 真实上传与打开目录按钮（E2E 门控模拟系统文�
       try {
         await enterEchoWithMock(window, mock.url)
         await configureMockAsr(window, asr.url)
-        await window.getByTestId('echo-composer-input').fill('按钮上传未发送草稿')
+        await window.getByTestId('echo-team-composer-input').fill('按钮上传未发送草稿')
 
         await window.getByTestId('echo-plus-btn').click()
         await window.getByTestId('echo-menu-upload').click()
 
         await expect(window.getByTestId('echo-chat-panel')).toBeVisible()
-        await expect(window.getByTestId('echo-composer-input')).toHaveValue('按钮上传未发送草稿')
+        await expect(window.getByTestId('echo-team-composer-input')).toHaveValue('按钮上传未发送草稿')
         await expect(window.getByTestId('echo-composer-hint')).toContainText('已加入转写队列')
 
         await expect.poll(async () => (await allMaterials(window))[0]?.status, { timeout: 45000 }).toBe('ready')

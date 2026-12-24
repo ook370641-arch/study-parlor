@@ -181,7 +181,7 @@ test.describe('Echo 配置页与技能体系链路（按代码 EchoConfigPanel.t
       await window.getByTestId(`echo-skill-card-${skillName}`).click()
       await window.getByTestId('echo-skill-try-btn').click()
       await expect(window.getByTestId('echo-chat-panel')).toBeVisible()
-      await expect(window.getByTestId('echo-composer-input')).toHaveValue(/请使用「我的复盘模板」技能/)
+      await expect(window.getByTestId('echo-team-composer-input')).toHaveValue(/请使用「我的复盘模板」技能/)
     } finally {
       await mock.close()
     }
