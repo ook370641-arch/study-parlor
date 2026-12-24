@@ -10,7 +10,6 @@ test.use({
       ECHO_CODEX_HOME: path.join(testConfigDir, 'echo-codex-home'),
       ECHO_SOURCE_CODEX_HOME: path.join(testConfigDir, 'no-personal-codex'),
       ECHO_TEAM_RUNTIME_DIR: path.join(testConfigDir, 'echo-team-runtime'),
-      ECHO_MCP_SERVER_SCRIPT: path.resolve(process.cwd(), 'out/main/echo-mcp-server.js'),
     })
   },
 })

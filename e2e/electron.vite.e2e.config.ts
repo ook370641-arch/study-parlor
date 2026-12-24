@@ -20,8 +20,11 @@ export default defineConfig({
     build: {
       outDir: path.join(outRoot, 'main'),
       rollupOptions: {
-        input: path.join(repoRoot, 'electron/main.ts'),
-        output: { entryFileNames: 'index.js' },
+        input: {
+          index: path.join(repoRoot, 'electron/main.ts'),
+          'echo-mcp-server': path.join(repoRoot, 'electron/echo-mcp-server.ts'),
+        },
+        output: { entryFileNames: '[name].js' },
         external: ['electron'],
       },
     },

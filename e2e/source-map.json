@@ -350,7 +350,9 @@
         "src/store/echo-team.ts",
         "electron/echo-mcp-server.ts",
         "electron.vite.config.ts",
-        "electron-builder.yml"
+        "electron-builder.yml",
+        "scripts/e2e-echo-run.cjs",
+        "e2e/electron.vite.e2e.config.ts"
       ],
       "specs": [
         "echo-materials-engine.spec.ts",
