@@ -88,7 +88,7 @@ async function runIngest(): Promise<void> {
         headers: { Authorization: `Bearer ${KIMI_KEY}`, 'Content-Type': 'application/json', 'User-Agent': 'claude-code/0.1.0' },
         body: JSON.stringify({
           model: KIMI_MODEL,
-          temperature: 0.2,
+          temperature: 1,
           messages: [
             { role: 'system', content: '你是简洁的录音概览助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（不超过16字的标题）、summary（不超过80字的核心概览，突出人名、决定、书单或灵感）、tags（2到4个简短中文标签的数组）。' },
             { role: 'user', content: text },
@@ -161,7 +161,7 @@ async function kimiChat(opts: {
       model: KIMI_MODEL,
       messages: wireMessages,
       ...(opts.tools ? { tools: opts.tools, tool_choice: 'auto' } : {}),
-      temperature: 0.2,
+      temperature: 1,
     }),
   })
   const raw = await res.text()
