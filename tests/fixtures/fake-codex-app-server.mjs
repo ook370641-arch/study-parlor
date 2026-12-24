@@ -113,6 +113,18 @@ async function handle(msg) {
   log({ kind: 'turn_start', threadId: tid, turnId, text: userText })
   reply({ turn: { id: turnId } })
 
+  if (userText.includes('触发写产物和记忆')) {
+    try {
+      await runMcpTool(meta.config, 'save_artifact', { filename: 'E2E测试产物.md', markdown: '# E2E 产物标题\n这是 Codex 通过 MCP 写入的正文。' })
+      await runMcpTool(meta.config, 'save_memory_note', { topic: 'e2e-pref', fact: '用户偏好测试暗号 MEMORY-E2E-77' })
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: '已保存产物和记忆。' })
+    } catch (e) {
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: '写入失败：' + e.message })
+    }
+    notify('turn/completed', { threadId: tid, turn: { id: turnId, status: 'completed' } })
+    return
+  }
+
   if (userText.includes('触发审批')) {
     // 发起真实 server request 并等待宿主响应
     const rpcId = 50000 + turnCounter

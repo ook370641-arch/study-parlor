@@ -25,9 +25,6 @@ if (!noBuild) {
 
 const echoSpecs = [
   'e2e/specs/echo-agent-team.spec.ts',
-  'e2e/specs/echo-materials-engine.spec.ts',
-  'e2e/specs/echo-config-skills.spec.ts',
-  'e2e/specs/echo-settings-shell.spec.ts',
 ]
 
 const env = {

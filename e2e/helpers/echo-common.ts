@@ -186,11 +186,30 @@ export async function enterEchoWithMock(window: Page, mockUrl: string, opts: { m
   await lightBtn.waitFor({ state: 'visible', timeout: 15000 })
   await lightBtn.click()
   await expect(window.getByTestId('echo-page')).toBeVisible({ timeout: 15000 })
-  await expect(window.getByTestId('echo-composer-input')).toBeVisible({ timeout: 15000 })
+  await expect(window.getByTestId('echo-team-composer-input')).toBeVisible({ timeout: 15000 })
+}
+
+/** 不修改模型配置，仅完成首次引导并进入点亮灯火对话页（配合 ECHO_CODEX_COMMAND 假 harness）。 */
+export async function enterEcho(window: Page) {
+  await window.waitForLoadState('domcontentloaded')
+  const nameInput = window.locator('[data-testid="cover-name-input"]')
+  const lightBtn = window.locator('[data-testid="cover-light-button"]')
+  await nameInput.or(lightBtn).first().waitFor({ state: 'visible', timeout: 30000 })
+  if (await nameInput.isVisible().catch(() => false)) {
+    await nameInput.fill('灯火E2E用户')
+    await window.locator('[data-testid="cover-enter-button"]').click()
+    await expect(window.getByTestId('briefing-page')).toBeVisible({ timeout: 20000 })
+    await window.reload()
+    await window.waitForLoadState('domcontentloaded')
+  }
+  await lightBtn.waitFor({ state: 'visible', timeout: 15000 })
+  await lightBtn.click()
+  await expect(window.getByTestId('echo-page')).toBeVisible({ timeout: 15000 })
+  await expect(window.getByTestId('echo-team-composer-input')).toBeVisible({ timeout: 15000 })
 }
 
 export async function sendChat(window: Page, text: string) {
-  const input = window.getByTestId('echo-composer-input')
+  const input = window.getByTestId('echo-team-composer-input')
   await input.fill(text)
   await input.press('Enter')
 }

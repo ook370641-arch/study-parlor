@@ -10,6 +10,7 @@ import { EchoAvatar } from '../EchoAvatar'
 import { BigMentionBadge, MentionText } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
+import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
 function textOfBlocks(turn: EchoTurn): string {
   return turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<typeof b, { kind: 'assistant_text' }>).text).join('')
@@ -32,9 +33,12 @@ export function EchoTeamRoomMain() {
   const setTab = useEchoStore(s => s.setTab)
   const setConfigSubTab = useEchoStore(s => s.setConfigSubTab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const writingUIFontSize = useStore(s => s.writingUIFontSize)
 
+  const [roomTab, setRoomTab] = useState<'chat' | 'artifacts' | 'memory'>('chat')
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
   const [materialMenuOpen, setMaterialMenuOpen] = useState(false)
+  useEffect(() => { setRoomTab('chat') }, [activeTarget])
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
   const [codexMissing, setCodexMissing] = useState(false)
@@ -170,6 +174,7 @@ export function EchoTeamRoomMain() {
   }
 
   const renderPrivateSideTab = (kind: TeamPrivateTab) => {
+    if (!currentAgent) return null
     if (kind === 'work') {
       const agentItems = currentAgent ? roomItems.filter(i => i.authorId === currentAgent.id || i.targetAgentId === currentAgent.id) : []
       return (
@@ -186,41 +191,47 @@ export function EchoTeamRoomMain() {
         </div>
       )
     }
-    if (kind === 'artifacts') {
-      const list = currentAgent ? artifacts[currentAgent.id] || [] : []
-      return (
-        <div className="space-y-3" data-testid="echo-private-artifacts-tab">
-          <div className="flex items-center justify-between text-xs text-[#6f6a62]">
-            <span>产物空间 · <span className="font-mono text-[11px]">agents/{currentAgent?.id}/artifacts/</span></span>
-            {currentAgent && <button type="button" onClick={() => openDir('artifacts')} className="text-[#c96445] bg-transparent border-none cursor-pointer">在文件夹中打开 ↗</button>}
-          </div>
-          {list.length === 0 && <div className="text-center text-xs text-[#a49e94] py-10">产物空间还没有文件。它通过 `save_artifact` 工具保存的报告与大纲会出现在这里。</div>}
-          <div className="grid grid-cols-2 gap-3">
-            {list.map(a => (
-              <div key={a.path} className="rounded-xl bg-white border border-black/10 p-3.5 hover:border-[#c96445]/40 cursor-pointer" onClick={() => currentAgent && void useEchoTeamStore.getState().openArtifact(currentAgent.id, a.name)}>
-                <div className="text-[13px] font-semibold text-[#262421] truncate">📄 {a.name}</div>
-                <div className="text-[11px] text-[#a49e94] mt-1">{(a.size / 1024).toFixed(1)} KB · {new Date(a.mtimeMs).toLocaleString()}</div>
-              </div>
-            ))}
-          </div>
+    if (kind === 'artifacts') return renderArtifactsList(currentAgent.id)
+    return renderMemoryList(currentAgent.id)
+  }
+
+  function renderArtifactsOrMemory(t: 'artifacts' | 'memory', id: string) { return t === 'artifacts' ? renderArtifactsList(id) : renderMemoryList(id) }
+
+  function renderArtifactsList(targetAgentId: string) {
+    const list = artifacts[targetAgentId] || []
+    const openItem = (name: string) => void useEchoTeamStore.getState().openArtifact(targetAgentId, name)
+    return (
+      <div className="space-y-3" data-testid="echo-private-artifacts-tab">
+        <div className="flex items-center justify-between text-xs text-[#6f6a62]">
+          <span>产物空间 · <span className="font-mono text-[11px]">agents/{targetAgentId}/artifacts/</span></span>
+          <button type="button" onClick={() => void ipc.echoTeamOpenDir({ agentId: targetAgentId, subdir: 'artifacts' })} className="text-[#c96445] bg-transparent border-none cursor-pointer">在文件夹中打开 ↗</button>
         </div>
-      )
-    }
-    // memory
-    const files = currentAgent ? memoryFiles[currentAgent.id] || [] : []
+        {list.length === 0 && <div className="text-center text-xs text-[#a49e94] py-10">产物空间还没有文件。通过 `save_artifact` 工具保存的报告与大纲会出现在这里。</div>}
+        <div className="grid grid-cols-2 gap-3">
+          {list.map(a => (
+            <div key={a.path} className="rounded-xl bg-white border border-black/10 p-3.5 hover:border-[#c96445]/40 cursor-pointer" onClick={() => openItem(a.name)}>
+              <div className="text-[13px] font-semibold text-[#262421] truncate">📄 {a.name}</div>
+              <div className="text-[11px] text-[#a49e94] mt-1">{(a.size / 1024).toFixed(1)} KB · {new Date(a.mtimeMs).toLocaleString()}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  function renderMemoryList(targetAgentId: string) {
+    const files = memoryFiles[targetAgentId] || []
     return (
       <div className="space-y-3" data-testid="echo-private-memory-tab">
         <div className="text-xs text-[#6f6a62]">记忆空间（`MEMORY.md` 索引 + `memory/` 主题文件）：</div>
-        {currentAgent && (
-          <div onClick={() => void useEchoTeamStore.getState().openMemoryFile(currentAgent.id, 'MEMORY.md', true)} className="rounded-xl bg-[#fff7f0] border border-[#c96445]/30 p-3.5 cursor-pointer">
-            <div className="text-[13px] font-semibold text-[#262421]">🧠 MEMORY.md（长期记忆索引）</div>
-            <div className="text-xs text-[#8b857c] mt-1">每次会话自动注入该 Agent 的长期记忆要点，点击查看全文</div>
-          </div>
-        )}
+        <div onClick={() => void useEchoTeamStore.getState().openMemoryFile(targetAgentId, 'MEMORY.md', true)} className="rounded-xl bg-[#fff7f0] border border-[#c96445]/30 p-3.5 cursor-pointer">
+          <div className="text-[13px] font-semibold text-[#262421]">🧠 MEMORY.md（长期记忆索引）</div>
+          <div className="text-xs text-[#8b857c] mt-1">每次会话自动注入该 Agent 的长期记忆要点，点击查看全文</div>
+        </div>
         {files.length === 0 ? <div className="text-xs text-[#a49e94] px-1 py-3">还没有主题记忆文件；成员可用 `save_memory_note` 工具自动沉淀记忆。</div> : (
           <div className="grid grid-cols-2 gap-2.5">
             {files.map(f => (
-              <div key={f} onClick={() => currentAgent && void useEchoTeamStore.getState().openMemoryFile(currentAgent.id, f)} className="rounded-xl bg-white border border-black/10 p-3 text-xs cursor-pointer hover:border-[#c96445]/40">📖 memory/{f}</div>
+              <div key={f} onClick={() => void useEchoTeamStore.getState().openMemoryFile(targetAgentId, f)} className="rounded-xl bg-white border border-black/10 p-3 text-xs cursor-pointer hover:border-[#c96445]/40">📖 memory/{f}</div>
             ))}
           </div>
         )}
@@ -273,6 +284,14 @@ export function EchoTeamRoomMain() {
         </div>
       )}
 
+      {isRoom && (
+        <div className="px-6 bg-[#faf8f4] border-b border-black/8 flex gap-6 text-xs">
+          {([['chat', '群聊消息'], ['artifacts', `主助理产物 (${(currentAgent ? artifacts[currentAgent.id]?.length || 0 : 0)})`], ['memory', '主助理记忆']] as const).map(([id, label]) => (
+            <button key={id} type="button" data-testid={`echo-room-tab-${id}`} onClick={() => setRoomTab(id)} className={`py-2.5 bg-transparent border-none cursor-pointer border-b-2 text-xs ${roomTab === id ? 'font-semibold text-[#262421] border-b-[#c96445]' : 'text-[#8b857c] border-b-transparent'}`}>{label}</button>
+          ))}
+        </div>
+      )}
+
       {codexMissing && (
         <div className="mx-6 mt-3 rounded-xl bg-[#fff6e8] border border-[#e5b96e]/50 px-4 py-2.5 text-xs text-[#8a6224] flex items-center justify-between">
           <span>尚未检测到可用的 Codex CLI（或握手失败）。Echo Agent Team 由本机 Codex app-server 驱动，请先安装并登录 Codex，或检查命令路径。</span>
@@ -291,10 +310,12 @@ export function EchoTeamRoomMain() {
                 <div>直接和主助理说话（它会按需艾特其他成员），或用输入框上方 <code>@名字</code> 直接点名一位专家。</div>
               </div>
             )}
+            {roomTab !== 'chat' && currentAgent ? renderArtifactsOrMemory(roomTab, currentAgent.id) : (<>
             {isAcademic && <PaintingPlate className="max-w-[560px] mx-auto mb-4" />}
             {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : (
               <div key={item.id} className="text-center text-xs text-[#8b857c]">{item.text}</div>
             ))}
+            </>)}
           </div>
         ) : (
           <div className="max-w-[880px] mx-auto">
@@ -354,7 +375,8 @@ export function EchoTeamRoomMain() {
             }}
             rows={3}
             placeholder={isRoom ? '在群里说话（默认主助理答）；输入 @名字 可直接点名成员，如 @资料专家 …' : `给 ${currentAgent?.name || '成员'} 发私聊…（Enter 发送，Shift+Enter 换行）`}
-            className="w-full text-[13.5px] text-[#262421] bg-transparent border-none outline-none resize-none leading-relaxed"
+            style={{ fontSize: WRITING_UI_STYLES[writingUIFontSize || 'base'] }}
+            className="w-full text-[#262421] bg-transparent border-none outline-none resize-none leading-relaxed"
           />
           <div className="flex items-center justify-between mt-1.5 relative">
             <div className="flex items-center gap-2 relative">

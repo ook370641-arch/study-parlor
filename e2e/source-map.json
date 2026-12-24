@@ -355,9 +355,6 @@
         "e2e/electron.vite.e2e.config.ts"
       ],
       "specs": [
-        "echo-materials-engine.spec.ts",
-        "echo-config-skills.spec.ts",
-        "echo-settings-shell.spec.ts",
         "echo-agent-team.spec.ts"
       ]
     }

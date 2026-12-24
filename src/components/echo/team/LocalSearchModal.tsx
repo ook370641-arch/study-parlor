@@ -60,7 +60,7 @@ export function LocalSearchModal() {
             <h3 className="text-base font-semibold m-0">本机 Agent 历史会话搜索（只读）</h3>
             <p className="text-xs text-[#8b857c] m-0 mt-0.5">搜索你本机 Codex / Claude Code / DSH / Pi 的历史对话；只查看或手动引用，不接管原会话，也不把 Echo 内 Agent 和你的个人 Codex 混在一起。</p>
           </div>
-          <button type="button" onClick={() => setOpen(false)} className="text-sm bg-transparent border-none cursor-pointer text-[#8b857c]">✕</button>
+          <button type="button" data-testid="echo-local-search-close" onClick={() => setOpen(false)} className="text-sm bg-transparent border-none cursor-pointer text-[#8b857c]">✕</button>
         </div>
 
         <div className="px-5 py-3 border-b border-black/10 bg-[#f7f4ee] space-y-2.5">
