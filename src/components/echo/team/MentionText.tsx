@@ -72,7 +72,7 @@ function highlightMentions(children: ReactNode, names: string[], keyPrefix: stri
   return children
 }
 
-export function MentionMarkdown({ text, names, className = '' }: { text: string; names: string[]; className?: string }) {
+export function MentionMarkdown({ text, names, className = '', dark = false }: { text: string; names: string[]; className?: string; dark?: boolean }) {
   const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
   const wrapInline = (Tag: 'p' | 'li' | 'blockquote') =>
     function InlineWrap({ children }: { children?: ReactNode }) {
@@ -92,7 +92,7 @@ export function MentionMarkdown({ text, names, className = '' }: { text: string;
     h3: ({ children }) => <h5 className="text-[13.5px] font-semibold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h3')}</h5>,
   }
   return (
-    <div className={`text-[13.5px] text-[#262421] ${className}`}>
+    <div className={`text-[13.5px] ${dark ? 'echo-markdown-dark text-[#f3e7d3]' : 'text-[#262421]'} ${className}`}>
       <EchoMarkdown content={text} components={components} />
     </div>
   )

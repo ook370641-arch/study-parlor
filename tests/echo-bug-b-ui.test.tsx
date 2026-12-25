@@ -58,7 +58,7 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
     setupMocks()
     useStore.setState({ briefingTheme: 'academic', paintingPlateEnabled: false } as never)
     useEchoStore.setState({ tab: 'chat', session: null, sessionsMeta: [], streaming: false } as never)
-    useEchoTeamStore.setState({ initialized: false, agents: [], roomItems: [], activeTarget: 'room', privateTab: 'chat', runningByKey: {}, privateThreads: {}, artifacts: {}, memoryFiles: {} } as never)
+    useEchoTeamStore.setState({ initialized: false, agents: [], roomItems: [], activeTarget: 'room', privateTab: 'chat', runningByKey: {}, privateThreads: {}, artifacts: {}, memoryFiles: {}, sidePanelOpen: true, sideTabsByTarget: {} } as never)
   })
   afterEach(() => { cleanup() })
 
@@ -70,13 +70,14 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
     expect(screen.getByText('资料专家')).toBeVisible()
   })
 
-  it('切到成员固定窗口展示私聊/工作记录/产物/记忆页签', async () => {
+  it('切到成员私聊后无旧子页签，产物/记忆收进右侧概览侧栏', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-team-agent-item-agent-lib')
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
     await waitFor(() => expect(screen.getByTestId('echo-team-agent-main')).toBeVisible())
-    expect(screen.getByTestId('echo-team-subtab-artifacts')).toBeInTheDocument()
-    expect(screen.getByTestId('echo-team-subtab-memory')).toBeInTheDocument()
+    expect(screen.queryByTestId('echo-team-subtab-artifacts')).not.toBeInTheDocument()
+    expect(screen.getByTestId('echo-side-group-artifacts')).toBeInTheDocument()
+    expect(screen.getByTestId('echo-side-group-memory')).toBeInTheDocument()
   })
 
   it('成员窗口可编辑头像并持久化（调用 upsertAgent）', async () => {
@@ -89,15 +90,16 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
     await waitFor(() => expect(ipc.echoTeamUpsertAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'agent-lib', name: '阅读专家' })))
   })
 
-  it('左下复用圆形图标按钮组：学术 4 键、切换报纸后 3 键；展品开关状态正常翻转', async () => {
+  it('左下只保留设置/封面/版式 3 个轻量入口，移除画框开关与顶部返回封面条', async () => {
     const painting = { id: 'p1', url: 'data:image/svg+xml,<svg/>', title: '测试画作', artist: 'tester' }
     useStore.setState({ currentPaintings: { ...useStore.getState().currentPaintings, briefing: painting } } as never)
     render(<Echo />)
     await screen.findByTestId('echo-rail-controls')
     const rail = screen.getByTestId('echo-rail-controls')
-    expect(rail.querySelectorAll('button').length).toBe(4)
-    fireEvent.click(screen.getByTestId('painting-plate-toggle'))
-    await waitFor(() => expect(useStore.getState().paintingPlateEnabled).toBe(true))
+    expect(rail.querySelectorAll('button').length).toBe(3)
+    expect(screen.queryByTestId('painting-plate-toggle')).toBeNull()
+    expect(screen.queryByTestId('echo-back-cover')).toBeNull()
+    expect(screen.getByTestId('echo-rail-back-cover')).toBeVisible()
     fireEvent.click(screen.getByTestId('briefing-theme-toggle'))
     await waitFor(() => expect(rail.querySelectorAll('button').length).toBe(3))
     expect(screen.queryByTestId('painting-plate-toggle')).toBeNull()

@@ -53,7 +53,7 @@ function ClarifyInline({ b }: { b: Extract<TraceBlock, { kind: 'clarify' }> }) {
   )
 }
 
-export function ToolTraceSummary({ turn, defaultOpen = false }: { turn: EchoTurn; defaultOpen?: boolean }) {
+export function ToolTraceSummary({ turn, defaultOpen = false, dark = false }: { turn: EchoTurn; defaultOpen?: boolean; dark?: boolean }) {
   const toolGroups = turn.blocks.filter(b => b.kind === 'tool_group') as Extract<TraceBlock, { kind: 'tool_group' }>[]
   const reasonings = turn.blocks.filter(b => b.kind === 'reasoning') as Extract<TraceBlock, { kind: 'reasoning' }>[]
   const clarifies = turn.blocks.filter(b => b.kind === 'clarify') as Extract<TraceBlock, { kind: 'clarify' }>[]
@@ -61,7 +61,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false }: { turn: EchoTurn
   const pendingTools = toolGroups.reduce((n, g) => n + g.items.filter(i => i.phase === 'running').length, 0)
 
   return (
-    <div className="text-xs text-[#6f6a62] space-y-1.5">
+    <div className={`text-xs ${dark ? 'tool-trace-dark text-parchment/75' : 'text-[#6f6a62]'} space-y-1.5`}>
       {reasonings.length > 0 && (
         <details className="bg-[#f7f4ee] rounded-lg px-2.5 py-1.5 border border-black/5">
           <summary className="cursor-pointer text-[11.5px] text-[#8b857c]">思考过程（{reasonings.length} 段）</summary>

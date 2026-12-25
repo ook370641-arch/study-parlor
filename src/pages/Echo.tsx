@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
-import { SurfaceBackground } from '@/components/SurfaceBackground'
-import { StudyControlsGroup } from '@/components/StudyControlsGroup'
+import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
+import { EchoHoverControls } from '@/components/echo/team/EchoHoverControls'
 import { BriefingThemeToggle } from '@/components/briefing/BriefingThemeToggle'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
@@ -20,9 +20,6 @@ export function Echo() {
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
   const setTab = useEchoStore(s => s.setTab)
-  const painting = useStore(s => s.currentPaintings.briefing)
-  const paintingPlateEnabled = useStore(s => s.paintingPlateEnabled)
-  const togglePaintingPlate = useStore(s => s.togglePaintingPlate)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
@@ -53,13 +50,11 @@ export function Echo() {
   }, [closeSource])
 
   const isAcademic = briefingTheme !== 'newspaper'
-  const panelStyle = isAcademic ? { backgroundColor: 'rgba(250,248,244,0.03)' } as React.CSSProperties : { backgroundColor: '#f7f4ee' } as React.CSSProperties
-  const sideStyle = isAcademic ? { backgroundColor: 'rgba(24,17,12,0.78)', backdropFilter: 'blur(14px)' } as React.CSSProperties : undefined
-  const mainSheetStyle = isAcademic ? { backgroundColor: 'rgba(30,22,16,0.80)', backdropFilter: 'blur(16px)' } as React.CSSProperties : undefined
+  const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee' } as React.CSSProperties
+  const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,16,12,0.52)', backdropFilter: 'blur(12px)' } as React.CSSProperties : { backgroundColor: '#f0ede6' } as React.CSSProperties
 
-  const titleMap = { chat: '', materials: '录音材料库', config: 'Echo 配置' }
-  const iconCircle = 'w-8 h-8 rounded-full border flex items-center justify-center transition-colors ' +
-    (isAcademic ? 'border-parchment/25 text-parchment/75 hover:text-parchment hover:border-parchment/45 bg-black/15' : 'border-[#2a1f1a]/20 text-[#2a1f1a]/70 hover:text-[#2a1f1a] hover:bg-white/60')
+  const iconCircle = 'w-8 h-8 rounded-lg flex items-center justify-center transition-colors ' +
+    (isAcademic ? 'text-parchment/70 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/70 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
   const railLabel = `text-[10px] leading-none ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`
 
   return (
@@ -74,10 +69,9 @@ export function Echo() {
         if (paths.length) void useEchoStore.getState().ingestPaths(paths)
       }}
     >
-      {isAcademic && <SurfaceBackground surface="briefing" />}
-      {isAcademic && <div className="fixed inset-0 z-[1] bg-[#0c0806]/[0.55] pointer-events-none" aria-hidden="true" data-testid="echo-dark-overlay" />}
-      <div className={`relative z-[5] flex h-full ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
-        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 ${isAcademic ? 'border-r border-parchment/15 text-parchment' : 'bg-[#f0ede6] text-[#262421]'}`}>
+      {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
+      <div className={`relative z-[5] flex h-full gap-2 p-2 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
+        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 rounded-2xl ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
           <div className="flex items-center gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
             <span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火
           </div>
@@ -104,7 +98,7 @@ export function Echo() {
 
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
 
-          <div data-testid="echo-rail-controls" className={`flex flex-wrap items-start justify-around gap-y-2 py-3 mt-2 border-t ${isAcademic ? 'border-parchment/15' : 'border-black/10'}`}>
+          <div data-testid="echo-rail-controls" className="flex items-center justify-around py-2 mt-2">
             <div className="flex flex-col items-center gap-1">
               <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
                 onClick={() => void gotoSettingsSection('service')} className={iconCircle} title="设置（模型与语音识别）">
@@ -112,19 +106,6 @@ export function Echo() {
               </button>
               <span className={railLabel}>设置</span>
             </div>
-
-            {isAcademic && painting && (
-              <div className="flex flex-col items-center gap-1">
-                <button type="button" data-testid="painting-plate-toggle" aria-pressed={paintingPlateEnabled}
-                  onClick={() => void togglePaintingPlate()} className={`${iconCircle} ${paintingPlateEnabled ? '!border-ember text-ember bg-ember/15' : ''}`}
-                  title="展品展示（并置画框）">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
-                    <rect x="3" y="5" width="18" height="14" rx="1"/><rect x="6.5" y="8" width="11" height="8"/>
-                  </svg>
-                </button>
-                <span className={railLabel}>画框</span>
-              </div>
-            )}
 
             <div className="flex flex-col items-center gap-1">
               <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={iconCircle} title="返回封面">
@@ -135,34 +116,29 @@ export function Echo() {
               <span className={railLabel}>封面</span>
             </div>
 
-            <div className="flex flex-col items-center gap-1">
+            <div className="echo-rail-theme flex flex-col items-center gap-1">
               <BriefingThemeToggle />
               <span className={railLabel}>版式</span>
             </div>
           </div>
         </aside>
 
-        <div className="flex-1 min-w-0 flex flex-col" style={mainSheetStyle}>
-          <div className={`h-14 px-6 flex items-center justify-between shrink-0 border-b ${isAcademic ? 'border-parchment/10' : 'border-black/5'}`}>
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={() => void goto('cover')} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`} data-testid="echo-back-cover">‹ 封面</button>
-              {(isSettingsOpen || titleMap[tab]) && <span className={`text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#8b857c]'}`}>{isSettingsOpen ? '设置' : titleMap[tab]}</span>}
-            </div>
-            <div className="echo-ctrl-group flex items-center gap-2">
-              <StudyControlsGroup surface="briefing" fontMode="writing" />
-            </div>
-          </div>
-
-          <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme' : 'flex-1 min-h-0 flex'}>
-          {isSettingsOpen ? (
-            <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
-          ) : (
-            <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-              {tab === 'chat' && <EchoTeamRoomMain />}
-              {tab === 'materials' && <EchoMaterialsPanel />}
-              {tab === 'config' && <EchoConfigPanel />}
+        <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
+          {(tab !== 'chat' && !isSettingsOpen) && (
+            <div className="echo-hover-zone absolute top-1 right-2 z-30 w-60 h-12 flex items-center justify-end pr-2">
+              <EchoHoverControls />
             </div>
           )}
+          <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
+            {isSettingsOpen ? (
+              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
+            ) : (
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+                {tab === 'chat' && <EchoTeamRoomMain />}
+                {tab === 'materials' && <EchoMaterialsPanel />}
+                {tab === 'config' && <EchoConfigPanel />}
+              </div>
+            )}
           </div>
         </div>
       </div>

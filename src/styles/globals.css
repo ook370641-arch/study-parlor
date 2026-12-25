@@ -323,3 +323,29 @@ html, body, #root { height: 100%; }
   border-radius: 9999px !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
 }
+
+/* 点亮灯火学术透画：深色气泡与右侧概览里的 Markdown / 工具轨迹可读性 */
+.echo-markdown-dark h3, .echo-markdown-dark h4, .echo-markdown-dark h5 { color: #f3e7d3 !important; }
+.echo-markdown-dark blockquote { color: rgba(243, 231, 211, 0.85) !important; background: rgba(217, 119, 87, 0.1); border-radius: 0 6px 6px 0; }
+.echo-markdown-dark strong { color: #ffe0c8 !important; }
+.echo-markdown-dark code { background: rgba(255, 240, 218, 0.1) !important; color: #f7c3a5 !important; }
+.echo-markdown-dark pre { background: rgba(10, 7, 5, 0.35) !important; color: #f3e7d3 !important; }
+.echo-markdown-dark a { color: #f4a283 !important; }
+
+.tool-trace-dark details { background: rgba(255, 240, 218, 0.06) !important; border-color: rgba(245, 226, 199, 0.08) !important; }
+.tool-trace-dark summary, .tool-trace-dark summary span { color: rgba(243, 231, 211, 0.78) !important; }
+.tool-trace-dark details > div > div { background: rgba(16, 12, 9, 0.42) !important; border-color: rgba(245, 226, 199, 0.07) !important; }
+.tool-trace-dark details > div > div span { color: #f3e7d3 !important; }
+.tool-trace-dark pre { color: rgba(243, 231, 211, 0.7) !important; }
+
+.echo-side-markdown-dark { color: #f3e7d3; }
+.echo-side-markdown-dark h3, .echo-side-markdown-dark h4, .echo-side-markdown-dark h5 { color: #f6ead8 !important; font-family: "Songti SC", "STSong", serif; }
+.echo-side-markdown-dark blockquote { color: #f3e7d3 !important; background: rgba(217, 119, 87, 0.14); border-radius: 0 8px 8px 0; padding: 8px 11px; }
+.echo-side-markdown-dark strong { color: #ffd9c4 !important; }
+.echo-side-markdown-dark code { background: rgba(255, 240, 218, 0.09) !important; color: #f6bd9f !important; }
+.echo-side-markdown-dark pre { background: rgba(10, 7, 5, 0.36) !important; color: #f3e7d3 !important; }
+.echo-side-markdown-dark a { color: #f4a283 !important; }
+
+.echo-hover-tools { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-3px); transition: opacity .18s ease, transform .18s ease, visibility .18s; }
+.echo-hover-zone:hover .echo-hover-tools, .echo-hover-tools:focus-within { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+.echo-rail-theme [data-testid="briefing-theme-toggle"] { border-color: transparent !important; border-radius: 8px !important; background: transparent !important; }

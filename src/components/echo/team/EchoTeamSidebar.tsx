@@ -15,11 +15,8 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const runningByKey = useEchoTeamStore(s => s.runningByKey)
   const selectTarget = useEchoTeamStore(s => s.selectTarget)
   const openEditor = useEchoTeamStore(s => s.openEditor)
-  const setLocalSearchOpen = useEchoTeamStore(s => s.setLocalSearchOpen)
   const init = useEchoTeamStore(s => s.init)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
-  const currentTab = useEchoStore(s => s.tab)
-  const [codexOk, setCodexOk] = useState<boolean | null>(null)
   const sessionsMeta = useEchoStore(s => s.sessionsMeta)
   const [legacyOpen, setLegacyOpen] = useState(false)
   const [historyMeta, setHistoryMeta] = useState<EchoSessionMeta | null>(null)
@@ -27,8 +24,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   useEffect(() => {
     void init()
-    if (typeof ipc.echoTeamCodexStatus === 'function') void ipc.echoTeamCodexStatus().then(r => setCodexOk(r.installed)).catch(() => setCodexOk(false))
-  }, [init, currentTab])
+  }, [init])
 
   const mainAgent = agents.find(a => a.isMain) || agents[0]
   const members = agents.filter(a => a.id !== mainAgent?.id)
@@ -124,22 +120,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
 
-      <div className="mt-auto pt-4 px-1 space-y-2">
-        <button
-          type="button"
-          data-testid="echo-team-local-search-btn"
-          title="只读检索 Codex / Claude / DSH / Pi 四家历史会话，不接管原会话"
-          onClick={() => setLocalSearchOpen(true)}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs border cursor-pointer ${isAcademic ? 'border-parchment/20 text-parchment/80 bg-white/5 hover:bg-white/10' : 'border-black/10 text-[#4b4741] bg-white/60 hover:bg-white'}`}
-        >
-          <span>🔍 本机历史会话搜索</span>
-          <span className="text-[10px] opacity-75">外部只读</span>
-        </button>
-        <div className={`px-2 text-[10.5px] flex items-center gap-1.5 ${isAcademic ? 'text-parchment/45' : 'text-[#a49e94]'}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${codexOk === null ? 'bg-[#c8c2b8]' : codexOk ? 'bg-[#7fa68c]' : 'bg-[#d0a24a]'}`} />
-          {codexOk === null ? '检测本机 Codex 中…' : codexOk ? 'Codex harness 已就绪（独立环境）' : '未检测到 Codex CLI'}
-        </div>
-      </div>
+      <div className="mt-auto" />
 
       <AgentEditorModal />
       <LocalSearchModal />

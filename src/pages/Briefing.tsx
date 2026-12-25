@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '@/store'
-import { SurfaceBackground } from '@/components/SurfaceBackground'
+import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
 import { BriefingReaderControls } from '@/components/briefing/BriefingReaderControls'
 import { BriefingSourceSidebar } from '@/components/BriefingSourceSidebar'
@@ -93,14 +93,7 @@ export function Briefing() {
       className={`relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-white'}`}
       style={pageStyle}
     >
-      {isAcademic && <SurfaceBackground surface="briefing" />}
-      {isAcademic && (
-        <div
-          data-testid="briefing-dark-overlay"
-          className="fixed inset-0 z-[1] bg-[#0c0806]/[0.72] pointer-events-none"
-          aria-hidden="true"
-        />
-      )}
+      {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="briefing-dark-overlay" />}
 
       {!immersive && (
         <BriefingSourceSidebar

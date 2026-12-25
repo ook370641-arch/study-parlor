@@ -4,6 +4,11 @@ import type {
   EchoAgentProfile, EchoTeamArtifactMeta, EchoTeamSnapshot, EchoTeamStreamEvent,
   EchoTeamThreadView, TeamRoomItem,
 } from '@shared/echo'
+import {
+  appendNewTabInSet, closeSideTabInSet, getTargetTabSet,
+  openSideTabInSet, updateSideTabMetaInSet,
+  type EchoSideTab, type EchoSideTabsByTarget,
+} from '@/lib/echo-side-tabs'
 
 export type TeamPrivateTab = 'chat' | 'work' | 'artifacts' | 'memory'
 
@@ -24,6 +29,8 @@ type EchoTeamState = {
   preview: { title: string; content: string } | null
   editorOpen: { agent: EchoAgentProfile | null } | null
   localSearchOpen: boolean
+  sidePanelOpen: boolean
+  sideTabsByTarget: EchoSideTabsByTarget
 
   init: () => Promise<void>
   dispose: () => void
@@ -45,11 +52,22 @@ type EchoTeamState = {
   closePreview: () => void
   insertQuotedReference: (text: string) => void
   setLocalSearchOpen: (open: boolean) => void
+  setSidePanelOpen: (open: boolean) => void
+  openSideTab: (target: string, tab: EchoSideTab) => void
+  openNewSideTab: (target: string) => void
+  activateSideTab: (target: string, key: string) => void
+  closeSideTab: (target: string, key: string) => void
+  updateSideTabMeta: (target: string, key: string, patch: Record<string, unknown>) => void
   clearError: () => void
 }
 
 let unsubscribe: (() => void) | null = null
 let initPromise: Promise<void> | null = null
+
+const SIDE_PANEL_STORAGE_KEY = 'studyparlor.echo.sidePanelOpen'
+function readInitialSidePanelOpen(): boolean {
+  try { return globalThis.localStorage?.getItem(SIDE_PANEL_STORAGE_KEY) !== '0' } catch { return true }
+}
 
 function sortRoomItems(list: TeamRoomItem[]): TeamRoomItem[] {
   return [...list].sort((a, b) => a.seq - b.seq)
@@ -72,6 +90,8 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   preview: null,
   editorOpen: null,
   localSearchOpen: false,
+  sidePanelOpen: readInitialSidePanelOpen(),
+  sideTabsByTarget: {},
 
   init: async () => {
     if (initPromise) return initPromise
@@ -199,8 +219,6 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
         return {
           agents,
           editorOpen: null,
-          activeTarget: r.agent!.isMain ? s.activeTarget : r.agent!.id,
-          privateTab: 'chat',
         }
       })
     }
@@ -243,5 +261,30 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   }),
 
   setLocalSearchOpen: (open) => set({ localSearchOpen: open }),
+  setSidePanelOpen: (open) => {
+    try { globalThis.localStorage?.setItem(SIDE_PANEL_STORAGE_KEY, open ? '1' : '0') } catch { /* ignore */ }
+    set({ sidePanelOpen: open })
+  },
+  openSideTab: (target, tab) => set(s => {
+    const cur = getTargetTabSet(s.sideTabsByTarget, target)
+    const next = openSideTabInSet(cur, tab)
+    return { sideTabsByTarget: { ...s.sideTabsByTarget, [target]: next }, sidePanelOpen: true }
+  }),
+  openNewSideTab: (target) => set(s => {
+    const cur = getTargetTabSet(s.sideTabsByTarget, target)
+    return { sideTabsByTarget: { ...s.sideTabsByTarget, [target]: appendNewTabInSet(cur) }, sidePanelOpen: true }
+  }),
+  activateSideTab: (target, key) => set(s => {
+    const cur = getTargetTabSet(s.sideTabsByTarget, target)
+    return { sideTabsByTarget: { ...s.sideTabsByTarget, [target]: { ...cur, activeKey: key } } }
+  }),
+  closeSideTab: (target, key) => set(s => {
+    const cur = getTargetTabSet(s.sideTabsByTarget, target)
+    return { sideTabsByTarget: { ...s.sideTabsByTarget, [target]: closeSideTabInSet(cur, key) } }
+  }),
+  updateSideTabMeta: (target, key, patch) => set(s => {
+    const cur = getTargetTabSet(s.sideTabsByTarget, target)
+    return { sideTabsByTarget: { ...s.sideTabsByTarget, [target]: updateSideTabMetaInSet(cur, key, patch) } }
+  }),
   clearError: () => set({ error: null }),
 }))

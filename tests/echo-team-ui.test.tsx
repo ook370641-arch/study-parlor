@@ -58,6 +58,8 @@ vi.mock('@/lib/ipc', () => ({
     echoTeamListArtifacts: vi.fn(async () => []),
     echoTeamReadFile: (...a: unknown[]) => openArtifactMock(...(a as [])),
     echoTeamOpenDir: vi.fn(async () => {}),
+    echoLocalSearch: vi.fn(async () => ({ items: [], indexedFiles: 0 })),
+    echoLocalSearchPreview: vi.fn(async () => ({ title: '', messages: [] })),
     echoTeamCodexStatus: vi.fn(async () => ({ installed: true, codexHome: '/tmp', authPresent: true })),
     echoTeamModels: vi.fn(async () => ({ models: [] })),
     echoAnswerClarify: vi.fn(async () => ({ ok: true })),
@@ -79,6 +81,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
       initialized: false, agents: [], roomItems: [], privateThreads: {}, runningByKey: {},
       artifacts: {}, memoryFiles: {}, activeTarget: 'room', privateTab: 'chat',
       draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false,
+      sidePanelOpen: true, sideTabsByTarget: {},
     })
     sendMock.mockClear()
     mockBriefingTheme = 'newspaper'
@@ -92,7 +95,8 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     expect(chip.className).toContain('bg-[#c96445]')
   })
 
-  it('委派气泡有超大实心 @资料专家 徽标，主助理气泡也有 @ 高亮', () => {
+  it('委派在群聊里收成紧凑 @ 提示，点开后在右侧标签展示完整结果，成员回复用气泡分隔', () => {
+    mockBriefingTheme = 'academic'
     const items: TeamRoomItem[] = [
       { id: 'u1', seq: 1, createdAt: 1, kind: 'user', authorName: '你', text: '帮我整理' },
       {
@@ -104,42 +108,49 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
         id: 'a1', seq: 3, createdAt: 3, kind: 'agent', authorId: 'main-assistant', authorName: '主助理',
         text: '我已请 @资料专家 核对完成，结论是注意力是交换来的。', status: 'done',
       },
+      { id: 'a2', seq: 4, createdAt: 4, kind: 'agent', authorId: 'main-assistant', authorName: '主助理', text: '第二条成员气泡。', status: 'done' },
     ]
     act(() => { useEchoTeamStore.setState({ roomItems: items }) })
     render(<EchoTeamRoomMain />)
     const card = screen.getByTestId('echo-team-delegation-card')
-    expect(card).toBeTruthy()
-    const bigBadge = screen.getByTestId(`echo-delegation-mention-d1`)
-    expect(bigBadge.textContent).toBe('@资料专家')
-    // 主助理正文中的 @资料专家 也高亮成胶囊
+    expect(screen.getByTestId('echo-delegation-mention-d1').textContent).toBe('@资料专家')
+    // 主对话不再内联大段委派回答，保留成员气泡
+    expect(card.textContent).not.toContain('找到了 4 处原话')
     const inlineChips = screen.getAllByTestId('echo-inline-mention')
     expect(inlineChips.some(el => el.textContent === '@资料专家')).toBe(true)
+    expect(screen.getAllByTestId('echo-agent-bubble').length).toBeGreaterThanOrEqual(2)
+    fireEvent.click(screen.getByTestId('echo-delegation-open-d1'))
+    expect(screen.getByTestId('echo-side-panel').textContent).toContain('找到了 4 处原话')
+    mockBriefingTheme = 'newspaper'
   })
 
-  it('store 事件流实时追加与更新房间条目、切换左栏固定窗口展示产物/记忆页签', async () => {
+  it('store 事件流实时更新委派条目；私聊窗口无旧子页签，右侧概览标签读取真实产物与记忆', async () => {
+    openArtifactMock.mockResolvedValue({ content: '# 产物正文' } as never)
     render(<><EchoTeamSidebar /><EchoTeamRoomMain /></>)
     expect(screen.getByTestId('echo-team-room-btn')).toBeTruthy()
-    expect(screen.getByTestId(`echo-team-agent-item-agent-lib`)).toBeTruthy()
+    expect(screen.getByTestId('echo-team-agent-item-agent-lib')).toBeTruthy()
 
     const item: TeamRoomItem = { id: 'd-live', seq: 1, createdAt: Date.now(), kind: 'delegation', authorName: '资料专家', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: '测试任务', text: '', status: 'running' }
     act(() => { teamEventCb?.({ type: 'room_item', item }) })
-    expect(screen.getByTestId(`echo-delegation-mention-d-live`).textContent).toBe('@资料专家')
-
+    expect(screen.getByTestId('echo-delegation-mention-d-live').textContent).toBe('@资料专家')
     act(() => { teamEventCb?.({ type: 'room_item_update', item: { ...item, status: 'done', text: '完成结论' } }) })
-    expect(screen.getByText('完成结论')).toBeTruthy()
+    expect(screen.getByTestId('echo-team-delegation-card').textContent).not.toContain('完成结论')
+    fireEvent.click(screen.getByTestId('echo-delegation-open-d-live'))
+    await screen.findByText('完成结论')
 
-    // 切到资料专家固定窗口并查看产物与记忆页签
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
     expect(screen.getByTestId('echo-team-agent-main')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-team-subtab-artifacts'))
-    const cardTitle = screen.getByText(/主题报告\.md/)
-    expect(cardTitle).toBeTruthy()
-    fireEvent.click(cardTitle)
-    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByTestId('echo-team-subtab-artifacts')).toBeNull()
+    expect(screen.getByTestId('echo-side-group-artifacts')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-artifact-主题报告.md'))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(openArtifactMock).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'artifacts', name: '主题报告.md' })
+    expect(screen.getByTestId('echo-side-file-content').textContent).toContain('产物正文')
 
-    fireEvent.click(screen.getByTestId('echo-team-subtab-memory'))
-    expect(screen.getByTestId('echo-private-memory-tab')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
+    expect(screen.getByTestId('echo-side-group-memory')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-memory-topic.md'))
+    expect(openArtifactMock).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'memory', name: 'topic.md' })
   })
 
   it('Composer 可通过 @ 菜单添加成员胶囊并发送 mentionAgentIds', async () => {
