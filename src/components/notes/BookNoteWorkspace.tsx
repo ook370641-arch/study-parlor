@@ -217,13 +217,12 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
               <style>{`
-                [data-testid="book-material-note-content"] .md-body { font-size: clamp(14px, calc(var(--briefing-body-size, 19px) * 0.55), 17px) !important; line-height: 1.65 !important; color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
-                [data-testid="book-material-note-content"] .md-body p,
-                [data-testid="book-material-note-content"] .md-body li { color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
-                [data-testid="book-material-note-content"] .md-body h1 { font-size: 20px !important; font-weight: 700; line-height: 1.35; }
-                [data-testid="book-material-note-content"] .md-body h2 { font-size: 18px !important; font-weight: 700; line-height: 1.4; }
-                [data-testid="book-material-note-content"] .md-body h3 { font-size: 16px !important; font-weight: 600; line-height: 1.45; }
-                [data-testid="book-material-note-content"] .md-body blockquote p { color: ${isAcademic ? '#d8c3a5' : '#4a3f37'} !important; }
+                [data-testid="book-material-note-content"], [data-testid="book-material-note-content"] .md-body { font-size: 15px !important; line-height: 1.65 !important; color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
+                [data-testid="book-material-note-content"] p, [data-testid="book-material-note-content"] li, [data-testid="book-material-note-content"] span { font-size: 15px !important; line-height: 1.65 !important; color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
+                [data-testid="book-material-note-content"] h1 { font-size: 19px !important; font-weight: 700; line-height: 1.35; }
+                [data-testid="book-material-note-content"] h2 { font-size: 17px !important; font-weight: 700; line-height: 1.4; }
+                [data-testid="book-material-note-content"] h3 { font-size: 16px !important; font-weight: 600; line-height: 1.45; }
+                [data-testid="book-material-note-content"] blockquote p { font-size: 15px !important; color: ${isAcademic ? '#d8c3a5' : '#4a3f37'} !important; }
               `}</style>
               {mode === 'note' && (!selectedNote ? (
                 <div className={`py-12 text-center ${mutedClass}`}>这一章还没有主笔记</div>
