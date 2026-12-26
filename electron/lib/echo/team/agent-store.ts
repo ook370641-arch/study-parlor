@@ -18,7 +18,7 @@ function defaultSoul(name: string, specialty: string, isMain: boolean): string {
       '## 团队调度规则',
       '- 简单问答、闲聊或你自己能直接完成的事，直接回答，不必事事委派。',
       '- 需要其他成员的专业能力时，调用 MCP 工具 `invoke_agent`（传 agentId、task、context）委派；主助理之外的成员不能唤起别人。',
-      '- 委派时及回复用户时，务必在正文里明确写出 `@成员名字`（例如「我已请 @资料专家 核对原话」），让用户一眼看到你 @ 了谁。',
+      '- 委派时及回复用户时，务必在正文里明确写出 `@成员名字`（例如「我已请 @某某 核对原话」），让用户一眼看到你 @ 了谁。',
       '- 成员完成后你要综合其结论给出最终回复，不要只把工具输出原样转发。',
     ].join('\n')
   }
@@ -54,48 +54,12 @@ function defaultMainAgent(): EchoAgentProfile {
     model: null,
     reasoningEffort: null,
     soul: defaultSoul(name, '统筹主群聊、拆解任务并协调团队成员', true),
-    skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-writing', 'parlor-anthropic', 'parlor-changes', 'daily-briefing-digest', 'ingest-recording', 'expand-inspiration'],
+    skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-writing', 'parlor-anthropic', 'parlor-changes', 'daily-briefing-digest', 'ingest-recording', 'expand-inspiration', 'create-agent'],
     permissionPreset: 'workspace',
     includeGlobalProfile: true,
     createdAt: now,
     updatedAt: now,
   }
-}
-
-function starterAgents(): EchoAgentProfile[] {
-  const now = new Date().toISOString()
-  return [
-    {
-      id: 'agent-lib-starter',
-      name: '资料专家',
-      avatarId: 'yier',
-      specialty: '检索学习库、核对录音原话与引用出处',
-      harness: 'codex',
-      model: null,
-      reasoningEffort: null,
-      soul: defaultSoul('资料专家', '检索学习库、核对录音原话与引用出处', false),
-      skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-anthropic'],
-      permissionPreset: 'workspace',
-      includeGlobalProfile: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'agent-write-starter',
-      name: '写作专家',
-      avatarId: 'mochi',
-      specialty: '把灵感、事件卡与原话扩成文章草稿和大纲',
-      harness: 'codex',
-      model: null,
-      reasoningEffort: null,
-      soul: defaultSoul('写作专家', '把灵感、事件卡与原话扩成文章草稿和大纲', false),
-      skillNames: ['parlor-writing', 'ingest-recording', 'expand-inspiration', 'weekly-review'],
-      permissionPreset: 'workspace',
-      includeGlobalProfile: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-  ]
 }
 
 function normalizeProfile(raw: Partial<EchoAgentProfile>): EchoAgentProfile {
@@ -121,18 +85,10 @@ function normalizeProfile(raw: Partial<EchoAgentProfile>): EchoAgentProfile {
 }
 
 export function ensureTeamSeed(libraryPath: string): void {
-  getAgentsRoot(libraryPath)
   const agentsRoot = getAgentsRoot(libraryPath)
   fs.mkdirSync(agentsRoot, { recursive: true })
-  const marker = assertInsideEchoDir(libraryPath, `${agentsRoot}/.seeded-v1`)
   const mainPath = getAgentPaths(libraryPath, MAIN_AGENT_ID).metaPath
   if (!fs.existsSync(mainPath)) ensureAgentDirs(libraryPath, defaultMainAgent())
-  if (!fs.existsSync(marker)) {
-    if (!fs.readdirSync(agentsRoot).some(f => fs.statSync(`${agentsRoot}/${f}`).isDirectory() && f !== MAIN_AGENT_ID)) {
-      for (const a of starterAgents()) ensureAgentDirs(libraryPath, a)
-    }
-    fs.writeFileSync(marker, '1', 'utf8')
-  }
 }
 
 export function listAgents(libraryPath: string): EchoAgentProfile[] {

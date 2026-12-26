@@ -16,7 +16,7 @@ import {
   appendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread,
   toThreadView, listAgentArtifacts, type TeamThreadRecord,
 } from './team-storage'
-import { materializeThreadSkills } from './skills-mounter'
+import { materializeThreadSkills, teamSkillNamesForAgent, TEAM_CREATE_AGENT_SKILL } from './skills-mounter'
 import { extractTextMentionIds } from './mention-parser'
 import { buildAgentDeveloperInstructions } from './team-instructions'
 import { ApprovalBroker, mapApprovalLabelToDecision } from './approval-broker'
@@ -60,6 +60,7 @@ export class EchoTeamEngine {
   private clients = new Map<string, ClientHolder>()
   private clientCreateLocks = new Map<string, Promise<ClientHolder>>()
   private activeTurns = new Map<string, { controller: AbortController; scopeKey: string }>()
+  private nonInteractiveThreadIds = new Set<string>()
   private delegationCounts = new Map<string, { count: number; max: number }>()
   private threadMcpTokens = new Map<string, string>()
   private savedInTurn = new Map<string, string[]>()
@@ -233,6 +234,8 @@ export class EchoTeamEngine {
     }
     const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
     const config: Record<string, unknown> = {
+      // 允许 Codex 原生 request_user_input（message_user 命名空间）在 Default 模式下向模型开放，用于 GUI 卡片确认建 Agent
+      'features.default_mode_request_user_input': true,
       [`mcp_servers.${MCP_SERVER_KEY}.command`]: process.execPath,
       [`mcp_servers.${MCP_SERVER_KEY}.args`]: [resolveMcpServerScript()],
       [`mcp_servers.${MCP_SERVER_KEY}.enabled`]: true,
@@ -360,7 +363,7 @@ export class EchoTeamEngine {
     const writableRoots = agent.permissionPreset === 'readonly'
       ? [p.artifactsDir, p.memoryDir] // readonly sandbox 下仍允许通过 Echo MCP 写记忆/产物（MCP 独立校验）
       : [p.dir]
-    const skills = materializeThreadSkills(lib, threadRecord.id, agent.skillNames)
+    const skills = materializeThreadSkills(lib, threadRecord.id, teamSkillNamesForAgent(agent.skillNames))
 
     await this.bridge.start()
     const holder = await this.getClientHolder(threadRecord.id, workspaceCwd, agent, skills.rootDir)
@@ -392,8 +395,12 @@ export class EchoTeamEngine {
     } else if (skills.rootDir) {
       devInstructions += '\n\n# 专有技能\n当前未勾选额外专有技能，使用 Echo 检索与 Codex 原生能力即可。'
     }
+    if (skills.names.includes(TEAM_CREATE_AGENT_SKILL)) {
+      devInstructions += '\n\n# 新成员创建硬约束（create-agent 技能）\n- 发现值得独立负责的领域或用户想建 Agent 时：未获用户明确授权，先调用原生 `request_user_input` 弹 GUI 确认卡（question 写清名字/专长/职责，options 固定为「确认创建」「暂不创建」），仅当用户选「确认创建」后才调用 MCP `create_agent`；用户当前消息直接要求创建时可直接调用。\n- 主动事件或 `invoke_agent` 委派子任务等非交互轮严禁创建 Agent；创建成功后用 `@成员名字` 告知用户已进左侧列表并可点进私聊。'
+    }
 
     try {
+      if (opts.nonInteractive) this.nonInteractiveThreadIds.add(threadRecord.id)
       opts.callbacks.onStart?.({} as EchoTurn)
       const res = await runCodexTurn({
         client: holder.client,
@@ -430,6 +437,7 @@ export class EchoTeamEngine {
       opts.callbacks.onDone?.(failedTurn, '')
       return { finalText: '', turn: failedTurn, status: 'error' }
     } finally {
+      this.nonInteractiveThreadIds.delete(threadRecord.id)
       this.broker.cancelScope(scopeKey)
       this.activeTurns.delete(`thread:${threadRecord.id}`)
       holder.runningCount = Math.max(0, holder.runningCount - 1)
@@ -690,6 +698,50 @@ export class EchoTeamEngine {
     if (name === 'invoke_agent') {
       if (ctx.role !== 'main') return textRes('权限拒绝：只有主助理可以唤起其他成员。', true)
       return this.invokeMemberFromMain(ctx, args, textRes)
+    }
+
+    if (name === 'create_agent') {
+      if (this.nonInteractiveThreadIds.has(ctx.threadKey)) {
+        return textRes('拒绝创建：当前是非交互轮（主动事件或委派子任务），必须在与用户的直接对话中获得确认后才能创建 Agent。', true)
+      }
+      if (ctx.disabledTools.includes('create_agent')) return textRes('create_agent 工具当前已被停用', true)
+      const agentName = String(args.name || '').trim()
+      const specialty = String(args.specialty || '').trim()
+      if (!agentName) return textRes('name 不能为空（请提供新成员名字）', true)
+      if (!specialty) return textRes('specialty 不能为空（请写清该成员负责的独立领域/专长）', true)
+      const enabledSkillNames = new Set(listSkills(lib).filter(s => s.enabled).map(s => s.name))
+      const skillNames = Array.from(new Set(
+        (Array.isArray(args.skillNames) ? args.skillNames : []).map(String).filter(n => enabledSkillNames.has(n) && n !== TEAM_CREATE_AGENT_SKILL),
+      ))
+      const allowedAvatars = new Set(['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng'])
+      const avatarId = allowedAvatars.has(String(args.avatarId)) ? String(args.avatarId) : undefined
+      const permissionPreset = args.permissionPreset === 'readonly' || args.permissionPreset === 'trusted-workspace' ? args.permissionPreset : 'workspace'
+      const soul = typeof args.soul === 'string' && args.soul.trim() ? args.soul : undefined
+
+      const r = await this.upsertAgent({
+        name: agentName,
+        specialty,
+        skillNames,
+        permissionPreset,
+        ...(soul ? { soul } : {}),
+        ...(avatarId ? { avatarId } : {}),
+      })
+      if (!r.ok || !r.agent) return textRes(`创建成员失败：${r.error || '未知错误'}`, true)
+
+      const agent = r.agent
+      // upsertAgent 已广播最新 agents 列表；补齐私聊线程文件与私聊/右栏初始化事件，保证私聊入口立即可点
+      const privateThread = getTeamThread(lib, privateThreadIdFor(agent.id), { agentId: agent.id, scope: 'private', title: `${agent.name} 私聊` })
+      saveTeamThread(lib, privateThread)
+      this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(privateThread) })
+      this.emitArtifacts(agent.id)
+      this.emitMemoryFiles(agent.id)
+      return textRes({
+        ok: true,
+        agentId: agent.id,
+        name: agent.name,
+        specialty: agent.specialty,
+        message: `已创建成员「${agent.name}」（agentId=${agent.id}），已实时出现在左侧成员列表并开通一对一私聊入口。请在回复正文中明确写出 @${agent.name} 告知用户已就位。`,
+      })
     }
 
     if (name === 'save_memory_note') {
@@ -1007,7 +1059,7 @@ export class EchoTeamEngine {
     const t = getTeamThread(lib, threadId, { agentId: isRoom ? MAIN_AGENT_ID : target, scope: isRoom ? 'room' : 'private', title: '' })
     if (!t.externalThreadId) return { ok: false, error: '当前会话尚未开始，无需压缩' }
     try {
-      const holder = await this.getClientHolder(threadId, getAgentPaths(lib, t.agentId).workspaceDir, getAgent(lib, t.agentId) || listAgents(lib)[0], materializeThreadSkills(lib, threadId, listAgents(lib).find(a => a.id === t.agentId)?.skillNames || []).rootDir)
+      const holder = await this.getClientHolder(threadId, getAgentPaths(lib, t.agentId).workspaceDir, getAgent(lib, t.agentId) || listAgents(lib)[0], materializeThreadSkills(lib, threadId, teamSkillNamesForAgent(listAgents(lib).find(a => a.id === t.agentId)?.skillNames)).rootDir)
       await holder.client.request('thread/compact/start', { threadId: t.externalThreadId }, 120_000)
       return { ok: true }
     } catch (e) {

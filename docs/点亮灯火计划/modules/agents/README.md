@@ -14,11 +14,13 @@ verified: 2026-12-26
   - `workspace/`（工作区 cwd）、`artifacts/`（产物空间）、`memory/`（记忆空间）。
 - 主群卡片、消息序号与 thread 本地状态在 `<学习库>/点亮灯火/rooms/` 与 `<学习库>/点亮灯火/team-threads/`。Agent 配置和会话均随学习库走，不再依赖用户级目录存放 Echo 会话配置。
 
-## 2. 权限、技能与默认成员
+## 2. 权限、技能与默认成员（D32）
 
-- 主助理固定存在（`main-assistant`），只有主助理拥有 `invoke_agent`；子 Agent 不能互叫或反向唤起主助理。用户 @ 具体成员时直接唤起对应成员，不经过主助理。
-- 每 Agent 通过 `skillNames` 勾选技能子集；`materializeThreadSkills` 只把启用且选中的技能写进该线程的库内技能目录。新建主助理默认包含 5 个领域上下文技能 + 新 `parlor-changes`、`daily-briefing-digest` + 录音整理与灵感技能。
-- 已持久化的老主助理 `agent.json` 不会强行覆盖用户改过的 `skillNames`；主动事件 prompt 会显式给出本轮可用的变更/diff 工具用法，因此旧主助理同样能完成变更研判，也可在成员编辑器里勾选新技能。
+- 主助理固定存在（`main-assistant`）且不可删除，只有主助理拥有 `invoke_agent`；子 Agent 不能互叫或反向唤起主助理。用户 @ 具体成员时直接唤起对应成员，不经过主助理。
+- **不预置其他成员**：`ensureTeamSeed` 只初始化 `main-assistant`，原 `starterAgents()`（资料专家 / 写作专家）与 `.seeded-v1` 逻辑已移除；已落盘的存量成员保留不自动删，用户可在编辑器手动删除或对话中建新成员。
+- 每 Agent 通过 `skillNames` 勾选技能子集；Team 线程物化前统一经 `teamSkillNamesForAgent` 附带内置基建技能 `create-agent`，再交 `materializeThreadSkills` 写入启用且选中的技能（不修改用户 `agent.json` 的勾选值，技能页手动停用 `create-agent` 仍会阻止物化）。新建主助理默认 `skillNames` 也含 `create-agent`。
+- 已持久化的老主助理 `agent.json` 不会被重写 `skillNames`（运行期物化自动附带 `create-agent`），其他勾选保持不变。
+- **对话动态创建成员**：新增 Team MCP 工具 `create_agent`（对 `main` 与 `member` 开放，供主群与私聊确认后执行），调用 `upsertAgent` 落盘 `agent.json` / `SOUL.md` / `MEMORY.md` 后广播 `agents`、`thread_update`（私聊初始化）、`artifacts`、`memory_files` 事件，前端 `echo-team` store 实时刷新列表并立即可点进私聊。创建流程遵循 `create-agent` 技能：独立领域提议或对话直建、默认先经 Codex 原生 `request_user_input`（`message_user` 命名空间）弹 GUI 确认卡（「确认创建」/「暂不创建」）；Echo 线程 config 注入 `'features.default_mode_request_user_input': true` 保证 Default 模式向模型开放该工具；非交互轮（主动事件/委派子任务）由 `team-engine.ts` 在服务端按 `nonInteractiveThreadIds` 硬拒绝。
 
 ## 3. 原始方案文档
 
@@ -31,3 +33,4 @@ verified: 2026-12-26
 | 编号 | 日期 | 决策内容 | 关键约束 / 理由 | 影响范围 |
 | --- | --- | --- | --- | --- |
 | D23（已锁定） | 12-24 | **拟议：外接本机 harness 替代自研 Agent loop，做「主助理掌管群聊 + 新增 Agent 固定窗口」的 Agent Team**：第一期运行只做 Codex `app-server`（独立 `CODEX_HOME` 与用户个人 Codex 隔离）；主助理和用户可 @/唤起成员，仅主助理有 `invoke_agent` 委派工具，子 Agent 不互唤；Codex 内部 subagent 信任 Codex 自管不限制；每 Agent 独立 workspace/产物/记忆空间与专有技能（与原生工具技能去重）；四家本机历史只读搜索（Q6B 只搜看引用）；删除自研 loop、保留记忆/技能底座 | 用户已选定方案 1（明牌群聊+委派可见），补充硬要求：主助理在聊天气泡里必须明确显示醒目的 `@成员名`，让用户一眼看到艾特了谁。执行环境：分支 `codex/echo-agent-team`、worktree `../study-parlor-worktrees/echo-agent-team`；全代码开发中 | 待用户选定方案并回复 `确认执行`/`按此实施` 后才建 worktree 改代码；尚未拍板前不改现行代码状态 |
+| D32（已锁定） | 12-26 | **不预置 Agent + 技能化对话创建（GUI 确认卡方案）**：初始仅保留主助理，移除资料专家/写作专家自动种入；`create-agent` 做成内置技能并实时挂载；用户也可直接对话要求建 Agent；创建后实时进左侧列表、注册进团队并展示私聊入口 | 用户明确选「备选」GUI 卡片确认（比纯对话确认更便捷）；确认复用 Codex 原生 `request_user_input` 与现有 `ClarifyInline` 澄清卡（`确认创建` / `暂不创建` 按钮），未选确认或非交互轮绝不创建；存量成员不静默删除；`invoke_agent` 仍严格只归主助理 | `agent-store.ts`、`builtin-skills.ts`、`mcp/tools-defs.ts`、`skills-mounter.ts`、`team-engine.ts`、`team-instructions.ts`、`tool-defs.ts` |

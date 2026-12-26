@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { ensureTeamSeed, listAgents, upsertAgent, deleteAgent, getAgentMemoryBundle, MAIN_AGENT_ID } from '@electron/lib/echo/team/agent-store'
 import { getAgentPaths } from '@electron/lib/echo/team/paths'
-import { materializeThreadSkills } from '@electron/lib/echo/team/skills-mounter'
+import { materializeThreadSkills, teamSkillNamesForAgent } from '@electron/lib/echo/team/skills-mounter'
+import { listSkills } from '@electron/lib/echo/skills'
 
 describe('Agent Team 仓库与三空间红线', () => {
   let lib: string, runtimeDir: string, prevRuntime: string | undefined
@@ -21,12 +22,13 @@ describe('Agent Team 仓库与三空间红线', () => {
     fs.rmSync(runtimeDir, { recursive: true, force: true })
   })
 
-  it('首次初始化主助理与两个起始成员，三空间目录齐全且不写学习库原目录', () => {
+  it('首次初始化只有主助理、不预置其他成员，三空间目录齐全且不写学习库原目录', () => {
     fs.mkdirSync(path.join(lib, 'notes'), { recursive: true })
     ensureTeamSeed(lib)
     const agents = listAgents(lib)
     expect(agents[0].id).toBe(MAIN_AGENT_ID)
-    expect(agents.some(a => a.name === '资料专家')).toBe(true)
+    expect(agents).toHaveLength(1)
+    expect(agents.some(a => a.name === '资料专家' || a.name === '写作专家')).toBe(false)
     for (const a of agents) {
       const p = getAgentPaths(lib, a.id)
       expect(fs.existsSync(p.workspaceDir)).toBe(true)
@@ -40,6 +42,7 @@ describe('Agent Team 仓库与三空间红线', () => {
 
   it('重名拒绝（大小写不敏感）与主助理删除保护', () => {
     ensureTeamSeed(lib)
+    upsertAgent(lib, { name: '资料专家' })
     expect(() => upsertAgent(lib, { name: '资料专家' })).toThrow(/已被/)
     expect(() => upsertAgent(lib, { name: '资料专家' })).toThrow()
     expect(() => upsertAgent(lib, { name: ' 资料专家 ' })).toThrow()
@@ -52,9 +55,9 @@ describe('Agent Team 仓库与三空间红线', () => {
     const custom = upsertAgent(lib, { name: '记账助手', specialty: '整理账目', skillNames: ['parlor-books'], permissionPreset: 'workspace' })
     const p1 = getAgentPaths(lib, custom.id)
     fs.writeFileSync(p1.memoryIndexPath, '# 记账助手记忆\n- 喜欢按周汇总\n', 'utf8')
-    const libAgent = listAgents(lib).find(a => a.name === '资料专家')!
+    const other = upsertAgent(lib, { name: '资料检索员', specialty: '查资料' })
     expect(getAgentMemoryBundle(lib, custom.id)).toContain('喜欢按周汇总')
-    expect(getAgentMemoryBundle(lib, libAgent.id)).not.toContain('喜欢按周汇总')
+    expect(getAgentMemoryBundle(lib, other.id)).not.toContain('喜欢按周汇总')
 
     // 在 skills/ 放一个未勾选技能，确认物化时不包含它
     const unselected = path.join(lib, '点亮灯火', 'skills', 'unselected-skill')
@@ -66,6 +69,17 @@ describe('Agent Team 仓库与三空间红线', () => {
     expect(fs.existsSync(path.join(mat.rootDir, 'parlor-books', 'SKILL.md'))).toBe(true)
     expect(fs.existsSync(path.join(mat.rootDir, 'unselected-skill'))).toBe(false)
     expect(fs.existsSync(path.join(mat.rootDir, 'parlor-notes'))).toBe(false)
+  })
+
+  it('内置 create-agent 技能通过校验，团队物化辅助函数对所有角色附带且不篡改 skillNames', () => {
+    const skill = listSkills(lib).find(s => s.name === 'create-agent')
+    expect(skill).toBeTruthy()
+    expect(skill?.enabled).toBe(true)
+    expect(skill?.tools).toContain('create_agent')
+
+    const input = ['parlor-books']
+    expect(teamSkillNamesForAgent(input).sort()).toEqual(['create-agent', 'parlor-books'])
+    expect(input).toEqual(['parlor-books'])
   })
 })
 

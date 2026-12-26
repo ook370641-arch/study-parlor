@@ -1,9 +1,17 @@
 import { test, expect } from '../fixtures/electron'
 import { enterEcho } from '../helpers/echo-common'
+import type { Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const fakeCodex = path.resolve(process.cwd(), 'tests/fixtures/fake-codex-app-server.mjs')
+
+async function seedLibAgent(window: Page): Promise<void> {
+  await window.evaluate(async () => {
+    await window.api.echoTeamUpsertAgent({ id: 'agent-lib-starter', name: '资料专家', specialty: '检索学习库、核对录音原话与引用出处', skillNames: ['parlor-notes'] })
+  })
+  await expect(window.getByTestId('echo-team-agent-item-agent-lib-starter')).toBeVisible()
+}
 
 test.use({
   extraEnv: async ({ testConfigDir }, use) => {
@@ -28,7 +36,11 @@ test.use({
 test('1. 方案 1：主群聊委派气泡明确 @ 对应成员、新增 Agent 固定窗口与三空间页签', async ({ window }) => {
   await enterEcho(window)
   await expect(window.getByTestId('echo-team-room-btn')).toBeVisible()
-  await expect(window.getByTestId('echo-team-agent-item-agent-lib-starter')).toBeVisible()
+  // 不预置资料专家/写作专家：初始只有主助理一个成员
+  await expect(window.locator('[data-testid^="echo-team-agent-item-"]')).toHaveCount(1)
+  await expect(window.getByTestId('echo-team-agent-item-agent-lib-starter')).toHaveCount(0)
+
+  await seedLibAgent(window)
 
   await window.getByTestId('echo-team-add-agent').click()
   await expect(window.getByTestId('echo-agent-editor-modal')).toBeVisible()
@@ -84,6 +96,7 @@ test('2. Codex 审批请求在 Echo 弹卡：允许回 accept、拒绝回 declin
 
 test('3. 用户直接 @ 只叫被点名成员；左侧私聊窗口独立上下文不污染主群聊', async ({ window }) => {
   await enterEcho(window)
+  await seedLibAgent(window)
   await window.getByTestId('echo-team-mention-btn').click()
   await window.getByTestId('echo-team-mention-pick-agent-lib-starter').click()
   await expect(window.getByTestId('echo-composer-mention-chip-agent-lib-starter')).toBeVisible()
@@ -132,4 +145,31 @@ test('5. 本机历史会话搜索：磁盘 Codex JSONL → 检索命中 → 预�
   await window.getByTestId('echo-local-search-quote-side').click()
   await expect(window.getByTestId('echo-quoted-ref-chip-0')).toContainText('灯火回声暗号')
   await expect(window.getByTestId('echo-team-composer-input')).not.toHaveValue(/reference_from_local_history/)
+})
+
+test('6. 不预置成员；GUI 确认卡点「暂不创建」与「确认创建」，新成员实时进列表并可直接进私聊', async ({ window }) => {
+  await enterEcho(window)
+  await expect(window.locator('[data-testid^="echo-team-agent-item-"]')).toHaveCount(1)
+
+  await window.getByTestId('echo-team-composer-input').fill('触发GUI确认建成员')
+  await window.getByTestId('echo-team-send').click()
+  const card1 = window.locator('[data-testid="echo-team-clarify-card"]').filter({ hasText: '投资研究员' }).first()
+  await expect(card1).toBeVisible({ timeout: 20000 })
+  await card1.getByRole('button', { name: '暂不创建' }).click()
+  await expect(window.getByTestId('echo-team-stream').getByText('已取消创建：暂不创建').first()).toBeVisible({ timeout: 20000 })
+  await expect(window.locator('[data-testid^="echo-team-agent-item-"]')).toHaveCount(1)
+
+  await window.getByTestId('echo-team-composer-input').fill('再次触发GUI确认建成员')
+  await window.getByTestId('echo-team-send').click()
+  const card2 = window.locator('[data-testid="echo-team-clarify-card"] button:not([disabled])').filter({ hasText: '确认创建' }).first()
+  await expect(card2).toBeVisible({ timeout: 20000 })
+  await card2.click()
+  await expect(window.getByTestId('echo-team-stream').getByText(/@投资研究员 已就位/).first()).toBeVisible({ timeout: 20000 })
+
+  const newItem = window.locator('[data-testid^="echo-team-agent-item-"]').filter({ hasText: '投资研究员' }).first()
+  await expect(newItem).toBeVisible({ timeout: 10000 })
+  await expect(window.locator('[data-testid^="echo-team-agent-item-"]')).toHaveCount(2)
+  await newItem.click()
+  await expect(window.getByTestId('echo-team-agent-main')).toBeVisible()
+  await expect(window.getByTestId('echo-private-chat-stream')).toBeVisible()
 })
