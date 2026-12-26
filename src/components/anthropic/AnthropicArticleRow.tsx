@@ -175,15 +175,13 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
               无配图
             </div>
           )}
-          {recent && <span data-testid="blog-recent-tag" className="absolute -right-1 -top-1 rounded bg-ember px-1 py-0.5 text-[8px] font-semibold leading-none text-white shadow-sm">NEW</span>}
+          {recent && <span data-testid="blog-recent-tag" className="absolute -right-1 -top-1 rounded bg-[#a63f22] px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-white shadow-sm">NEW</span>}
         </div>
 
         <div className="flex-1 min-w-0">
           <h3
             data-testid="anthropic-article-title"
-            className={`font-serif transition-colors line-clamp-2 ${
-              importing ? '' : 'group-hover:line-clamp-none'
-            } ${titleColor} ${titleHover}`}
+            className={`font-serif transition-colors line-clamp-2 ${titleColor} ${titleHover}`}
             style={{ fontSize: 'var(--briefing-list-title-size)' }}
           >
             {article.title}
@@ -193,15 +191,17 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             {importing && (
               <span
                 className={`min-w-0 truncate ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}
-                style={{ fontSize: 'var(--briefing-list-meta-size)' }}
+                style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}
               >导入中…</span>
             )}
             {section && (
               <span
                 data-testid="anthropic-section-tag"
-                className="inline-block min-w-0 truncate px-1 py-0.5 rounded-full border text-[9px]"
+                className="inline-block shrink-0 max-w-full truncate px-1 py-0.5 rounded-full border text-[11px] leading-tight"
                 title={section.label}
-                style={{ borderColor: `${section.color}66`, color: section.color }}
+                style={isAcademic
+                  ? { borderColor: `${section.color}80`, backgroundColor: `${section.color}24`, color: '#f0bfa8' }
+                  : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14`, color: '#5c4f44' }}
               >
                 {section.label}
               </span>
@@ -210,10 +210,17 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
               <span
                 data-testid="blog-rec-badge"
                 role="button"
+                tabIndex={0}
                 title={`来自第 ${recBatch} 批推荐，点击查看推荐页`}
                 onClick={(e) => { e.stopPropagation(); e.preventDefault(); openRecommendView(recBatch) }}
-                className="inline-block shrink-0 px-2 py-0.5 rounded-full border border-ember/40 text-ember cursor-pointer"
-                style={{ fontSize: 'var(--briefing-list-meta-size)' }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  openRecommendView(recBatch)
+                }}
+                className={`inline-block shrink-0 px-2 py-0.5 rounded-full border border-ember/40 cursor-pointer ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}
+                style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}
               >
                 ◆{recBatch}
               </span>
@@ -221,8 +228,8 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             {article.local === 'constitution' && (
               <span
                 data-testid="anthropic-constitution-pill"
-                className={`inline-block px-2 py-0.5 rounded-full border text-[10px] ${
-                  isAcademic ? 'border-ember/40 text-ember' : 'border-[#6b5d52]/40 text-[#6b5d52]'
+                className={`inline-block px-2 py-0.5 rounded-full border text-[11px] ${
+                  isAcademic ? 'border-ember/40 text-ember' : 'border-[#6b5d52]/40 text-[#5c4f44]'
                 }`}
               >
                 交互报告

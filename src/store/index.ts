@@ -245,6 +245,7 @@ type AppStore = {
   setBriefingTheme: (theme: BriefingTheme) => Promise<void>
   increaseBriefingFontSize: () => Promise<void>
   decreaseBriefingFontSize: () => Promise<void>
+  adjustBriefingUIFontSize: (delta: 1 | -1) => Promise<void>
   increaseStudyFontSize: () => Promise<void>
   decreaseStudyFontSize: () => Promise<void>
 
@@ -1363,6 +1364,18 @@ export const useStore = create<AppStore>((set, get) => ({
     if (prev === current) return
     set({ writingUIFontSize: prev })
     await ipc.patchState({ writingUIFontSize: prev } as Partial<StateJson>)
+  },
+
+  // 界面字号全局旋钮：步进 writingUIFontSize 并同步学习库档位 studyFontSize，单次落盘。
+  adjustBriefingUIFontSize: async (delta: 1 | -1) => {
+    const { nextFontSize, prevFontSize } = await import('@/lib/briefing-font-size')
+    const { studyFontSizeForUi } = await import('@/lib/study-font-size')
+    const current = get().writingUIFontSize
+    const next = delta > 0 ? nextFontSize(current) : prevFontSize(current)
+    if (next === current) return
+    const studyNext = studyFontSizeForUi(next)
+    set({ writingUIFontSize: next, studyFontSize: studyNext })
+    await ipc.patchState({ writingUIFontSize: next, studyFontSize: studyNext } as Partial<StateJson>)
   },
 
   replaceWritingCodeblockCollapsed: (filePath, hashes) => {

@@ -35,7 +35,7 @@ export function Quote({ surface }: Props) {
           >
             {"“"}{quote.text}{"”"}
           </div>
-          <div className={`mt-1 inline-flex items-center gap-2 font-sans text-[10px] ${isAcademic ? 'text-parchment/50' : 'text-[#1a1a1a]/50'}`}>
+          <div className={`mt-1 inline-flex items-center gap-2 font-sans text-xs ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>
             <span data-testid="quote-meta">
               {"—"} {quote.author}
               {quote.source && (
@@ -47,7 +47,7 @@ export function Quote({ surface }: Props) {
             </span>
             <button
               onClick={refresh}
-              className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${isAcademic ? 'text-parchment/40 hover:text-ember' : 'text-[#1a1a1a]/40 hover:text-[#1a1a1a]'} transition-opacity`}
+              className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#5c5046] hover:text-[#1a1a1a]'} transition-opacity`}
               data-testid="quote-refresh-button"
               title="换一句"
             >

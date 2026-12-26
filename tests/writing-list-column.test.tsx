@@ -33,9 +33,9 @@ describe('WritingListColumn', () => {
 
   it('switch indicator moves with active tab', () => {
     render(<WritingListColumn theme="academic" />)
-    expect(screen.getByTestId('writing-list-tab-articles').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId('writing-list-tab-articles').getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByTestId('writing-list-tab-repository'))
-    expect(screen.getByTestId('writing-list-tab-repository').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId('writing-list-tab-repository').getAttribute('aria-selected')).toBe('true')
   })
 
   it('uses dark text classes in newspaper theme', () => {

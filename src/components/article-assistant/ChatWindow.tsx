@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store'
-import { ANNOTATION_NOTE_SIZES, ANNOTATION_UI_SIZES } from '@/lib/briefing-font-size'
+import { ANNOTATION_UI_SIZES } from '@/lib/briefing-font-size'
+import { CHAT_RAIL_FONT_SCALE } from '@/lib/assistant-md-components'
 import { DemoInfoButton, DemoNotePopover } from '@/components/demo/DemoNotePopover'
 import type { DemoNote } from '@/lib/demo-notes'
 import { ResizeHandles } from './ResizeHandles'
@@ -23,7 +24,9 @@ export function ChatWindow() {
   const setAssistantFloatingFrame = useStore((s) => s.setAssistantFloatingFrame)
   const setAssistantSelection = useStore((s) => s.setAssistantSelection)
   const briefingFontSize = useStore((s) => s.briefingFontSize)
-  const bodySize = ANNOTATION_NOTE_SIZES[briefingFontSize]
+  const theme = useStore((s) => s.briefingTheme) === 'newspaper' ? 'newspaper' : 'academic'
+  const isAcademic = theme === 'academic'
+  const bodySize = CHAT_RAIL_FONT_SCALE.body
   const uiSmall = ANNOTATION_UI_SIZES[briefingFontSize].small
 
   const [input, setInput] = useState('')
@@ -100,8 +103,8 @@ export function ChatWindow() {
       data-chat-window
       data-testid="article-assistant-chat-window"
       className={placement === 'sidebar'
-        ? 'relative flex h-full min-h-0 w-full flex-col bg-[#1a1512]'
-        : 'fixed z-50 flex flex-col border border-parchment/20 bg-[#1a1512] shadow-2xl rounded-sm'}
+        ? `chat-window-shell ${isAcademic ? 'bg-[#1a1512] text-parchment' : 'chat-window-newspaper bg-[#faf8f5] text-[#1a1a1a]'} relative flex h-full min-h-0 w-full flex-col`
+        : `chat-window-shell ${isAcademic ? 'border-parchment/20 bg-[#1a1512] text-parchment' : 'chat-window-newspaper border-[#d8d0c4] bg-[#faf8f5] text-[#1a1a1a]'} fixed z-50 flex flex-col rounded-sm border shadow-2xl`}
       style={placement === 'sidebar' ? undefined : {
         width: Math.max(MIN_W, frame.width),
         height: Math.max(MIN_H, frame.height),
@@ -111,12 +114,18 @@ export function ChatWindow() {
         top: frame.y,
       }}
     >
+      <style>{`
+        .chat-window-shell button[data-testid="demo-info-annotation"] { color: ${isAcademic ? '#e8d5b7' : '#4a4038'} !important; }
+        .chat-window-newspaper [class*="text-parchment"] { color: #2a2420 !important; }
+        .chat-window-newspaper [class*="border-parchment"] { border-color: rgba(26,26,26,0.14) !important; }
+        .chat-window-newspaper [class*="bg-parchment"] { background-color: rgba(26,26,26,0.05) !important; }
+      `}</style>
       {/* Title bar - draggable */}
       <div
-        className={`h-9 flex items-center justify-between px-3 border-b border-parchment/10 select-none shrink-0 ${placement === 'floating' ? 'cursor-move' : ''}`}
+        className={`flex shrink-0 select-none items-center border-b ${placement === 'sidebar' ? 'h-8 justify-end px-3' : 'h-9 justify-between px-3'} ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} ${placement === 'floating' ? 'cursor-move' : ''}`}
         onPointerDown={placement === 'floating' ? handleDragStart : undefined}
       >
-        <span className="tracking-[0.2em] text-parchment/80 font-serif" style={{ fontSize: uiSmall }}>旁读 · MARGIN</span>
+        <span data-testid="assistant-chat-title" className={placement === 'sidebar' ? 'sr-only' : `font-serif ${isAcademic ? 'text-parchment/85' : 'text-[#2a2420]'}`} style={{ fontSize: uiSmall }}>旁读</span>
         <div className="flex items-center gap-1">
           <span ref={annoInfoRef} className="contents">
             <DemoInfoButton
@@ -124,6 +133,7 @@ export function ChatWindow() {
               testId="demo-info-annotation"
               size="icon"
               label="旁注和聊天框有什么不同，它怎么工作"
+              theme={theme}
               active={openNote === 'annotation'}
               onClick={() => setOpenNote((v) => (v === 'annotation' ? null : 'annotation'))}
             />
@@ -131,17 +141,18 @@ export function ChatWindow() {
           <button
             type="button"
             data-testid="assistant-placement-toggle"
-            className="text-parchment/45 hover:text-parchment/80 px-1"
+            className={`flex h-7 w-7 items-center justify-center rounded ${isAcademic ? 'text-parchment/80 hover:bg-parchment/10 hover:text-parchment' : 'text-[#3f372f] hover:bg-black/5 hover:text-[#1a1a1a]'}`}
             onClick={() => setAssistantPlacement(placement === 'floating' ? 'sidebar' : 'floating')}
             aria-label={placement === 'floating' ? '停靠到侧栏' : '弹出为浮窗'}
             title={placement === 'floating' ? '停靠到侧栏' : '弹出为浮窗'}
           >
-            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.4">
               {placement === 'floating' ? <path d="M3 4h14v12H3zM11 4v12" /> : <path d="M7 4H3v12h4M11 10h6m-2-2 2 2-2 2" />}
             </svg>
           </button>
           <button
-            className="text-parchment/60 hover:text-ember text-sm leading-none px-1"
+            type="button"
+            className={`flex h-7 w-7 items-center justify-center rounded text-sm leading-none ${isAcademic ? 'text-parchment/85 hover:bg-parchment/10 hover:text-ember' : 'text-[#3f372f] hover:bg-black/5 hover:text-[#8a3a3a]'}`}
             onClick={toggleAssistantOpen}
             aria-label="关闭"
           >
@@ -153,31 +164,31 @@ export function ChatWindow() {
       <DemoNotePopover noteId={openNote} anchorRef={annoInfoRef} onClose={() => setOpenNote(null)} />
 
       {searchError && !searchErrorDismissed && (
-        <div data-testid="assistant-search-error" className="mx-2 mt-2 flex items-center gap-2 rounded border border-ember/40 bg-ember/10 px-2 py-1 text-parchment/80 shrink-0" style={{ fontSize: uiSmall }}>
+        <div data-testid="assistant-search-error" className={`mx-2 mt-2 flex shrink-0 items-center gap-2 rounded border px-2 py-1 ${isAcademic ? 'border-ember/40 bg-ember/10 text-parchment/90' : 'border-[#a63f22]/35 bg-[#f7e8e1] text-[#5c2414]'}`} style={{ fontSize: uiSmall }}>
           <span className="flex-1">网络搜索失败，本次回复未联网</span>
-          <button data-testid="assistant-search-error-dismiss" aria-label="关闭搜索失败提示" className="text-parchment/50 hover:text-ember leading-none" onClick={() => setSearchErrorDismissed(true)}>✕</button>
+          <button data-testid="assistant-search-error-dismiss" aria-label="关闭搜索失败提示" className={`flex h-6 w-6 items-center justify-center leading-none ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4f352b] hover:text-[#8a3a3a]'}`} onClick={() => setSearchErrorDismissed(true)}>✕</button>
         </div>
       )}
 
       {/* Messages area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: bodySize }}>
         {!hasMessages && (
-          <div className="text-parchment/40 text-center mt-8" style={{ fontSize: uiSmall }}>
+          <div className={`mt-8 text-center ${isAcademic ? 'text-parchment/80' : 'text-[#4f463e]'}`} style={{ fontSize: uiSmall }}>
             直接提问即可；需要学习引导、最新资料或相关博客时，我会自动处理。
           </div>
         )}
 
-        <ChatMessageList messages={session.messages} streaming={session.streaming} briefingFontSize={briefingFontSize} />
+        <ChatMessageList messages={session.messages} streaming={session.streaming} briefingFontSize={briefingFontSize} fontScale={CHAT_RAIL_FONT_SCALE} />
 
         {session.streaming && !session.searchLoading && (
-          <div className="text-parchment/50 animate-pulse" style={{ fontSize: uiSmall }}>思考中…</div>
+          <div className={`animate-pulse ${isAcademic ? 'text-parchment/80' : 'text-[#4f463e]'}`} style={{ fontSize: uiSmall }}>思考中…</div>
         )}
         {session.searchLoading && session.streaming && (
-          <div className="text-parchment/50 animate-pulse" style={{ fontSize: uiSmall }}>搜索并思考中…</div>
+          <div className={`animate-pulse ${isAcademic ? 'text-parchment/80' : 'text-[#4f463e]'}`} style={{ fontSize: uiSmall }}>搜索并思考中…</div>
         )}
 
         {showError && (
-          <div className="text-ember/80" style={{ fontSize: uiSmall }}>
+          <div className={isAcademic ? 'text-ember' : 'text-[#9a3b24]'} style={{ fontSize: uiSmall }}>
             回复失败
             <button
               className="ml-2 underline hover:text-ember"
@@ -193,7 +204,7 @@ export function ChatWindow() {
       {session.pendingSelection && (
         <div
           data-testid="pending-selection"
-          className="relative mx-2 mb-1 border-l-2 border-ember bg-ember/10 p-2 pr-6 text-parchment/80 rounded-r shrink-0"
+          className={`relative mx-2 mb-1 shrink-0 rounded-r border-l-2 border-ember bg-ember/10 p-2 pr-7 ${isAcademic ? 'text-parchment/90' : 'text-[#2a2420]'}`}
           style={{ fontSize: uiSmall }}
         >
           <div className="opacity-60 mb-1">你选中了：</div>
@@ -201,7 +212,7 @@ export function ChatWindow() {
           <button
             data-testid="selection-cancel-btn"
             aria-label="取消选中"
-            className="absolute top-1 right-1 text-parchment/50 hover:text-ember leading-none"
+            className={`absolute right-1 top-1 flex h-5 w-5 items-center justify-center leading-none ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4f463e]'}`}
             onClick={() => setAssistantSelection('')}
           >
             ✕
@@ -210,11 +221,15 @@ export function ChatWindow() {
       )}
 
       {/* Input area：input(min-w-0) 可收缩，发送(shrink-0) 常驻。 */}
-      <div className="p-2 border-t border-parchment/10 flex items-center gap-1.5 shrink-0">
+      <div
+        data-testid="article-assistant-composer"
+        className={`flex shrink-0 items-center gap-1.5 ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} border-t ${placement === 'sidebar' ? 'px-3 pt-2 pb-16' : 'py-2 pl-2 pr-14'}`}
+      >
         <input
           data-testid="article-assistant-input"
-          className="flex-1 min-w-0 bg-[#0c0806] border border-parchment/20 rounded px-2 py-1 text-parchment/90 placeholder:text-parchment/40 outline-none focus:border-ember/50"
-          style={{ fontSize: bodySize }}
+          aria-label="旁读提问输入"
+          className={`h-10 min-w-0 w-full flex-1 rounded border px-2 text-ellipsis outline-none ${isAcademic ? 'border-parchment/25 bg-[#0c0806] text-parchment placeholder:text-parchment/60 focus:border-ember' : 'border-[#c9c0b4] bg-white text-[#1a1a1a] placeholder:text-[#5c5046] focus:border-[#8a3a3a]'}`}
+          style={{ fontSize: '15px', lineHeight: 'normal' }}
           placeholder="提问，或说“带我学懂这篇”……"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -231,8 +246,8 @@ export function ChatWindow() {
         >
           <button
             data-testid="article-assistant-thinking-btn"
-            className={`relative px-1.5 py-1 rounded text-sm transition-colors duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${
-              thinkingEffort !== 'off' ? 'text-sky-400' : 'text-parchment/40 hover:text-parchment/70'
+            className={`relative flex h-8 min-w-8 items-center justify-center rounded px-1 text-sm transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed ${
+              thinkingEffort !== 'off' ? (isAcademic ? 'text-sky-400' : 'text-sky-700') : (isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4f463e] hover:text-[#1a1a1a]')
             }`}
             onClick={cycleAssistantThinkingEffort}
             disabled={session.streaming || session.searchLoading}
@@ -248,7 +263,7 @@ export function ChatWindow() {
         {session.streaming ? (
           <button
             data-testid="article-assistant-stop-btn"
-            className="shrink-0 text-ember hover:text-ember/80 whitespace-nowrap px-1"
+            className={`min-h-8 shrink-0 whitespace-nowrap rounded px-1.5 ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#9a3b24]'}`}
             style={{ fontSize: uiSmall }}
             onClick={abortAssistantStream}
           >
@@ -257,7 +272,7 @@ export function ChatWindow() {
         ) : (
           <button
             data-testid="article-assistant-send-btn"
-            className="shrink-0 text-parchment/80 hover:text-ember whitespace-nowrap px-1"
+            className={`min-h-8 min-w-11 shrink-0 whitespace-nowrap rounded px-1.5 font-medium ${isAcademic ? 'text-parchment hover:bg-ember/15 hover:text-ember' : 'text-[#2a2420] hover:bg-black/5 hover:text-[#8a3a3a]'}`}
             style={{ fontSize: uiSmall }}
             onClick={() => handleSend()}
           >

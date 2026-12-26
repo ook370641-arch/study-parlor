@@ -15,16 +15,19 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
 import { updateNotesArchived } from './note-archive'
+import { NOTE_CATEGORY_LABELS, NOTE_SORT_LABELS } from './NotesShelf'
 
 function urlSlug(url: string): string {
   return url.split('/').pop() || 'note'
 }
 
-const OPTION_CLASS = 'bg-[#2a1f1a] text-[#e8d5b7]'
-
 /** 主区专辑墙：无打开笔记时的笔记主页。排序/分类与第二列封面行共享 store 状态。 */
-export function NotesWall() {
+export function NotesWall({ showFilters = true }: { showFilters?: boolean }) {
   const notesList = useStore(s => s.notesList)
+  const briefingTheme = useStore(s => s.briefingTheme)
+  const isAcademic = briefingTheme !== 'newspaper'
+  const optionClass = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-white text-[#2a2420]'
+  const selectClass = `text-[1em] border rounded px-1.5 py-1 ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
   const notesCategory = useStore(s => s.notesCategory)
   const setNotesCategory = useStore(s => s.setNotesCategory)
   const notesSortBy = useStore(s => s.notesSortBy)
@@ -69,17 +72,25 @@ export function NotesWall() {
         scrimStyle={{ background: 'linear-gradient(180deg, rgba(20,12,8,0) 40%, rgba(20,12,8,.88))' }}
         footerClassName="p-2.5"
         titleClassName="text-[1em] text-[#f0e2c8] line-clamp-2"
-        meta={<div className="mt-1 text-[0.833em] text-parchment/60">{rating > 0 ? '★'.repeat(rating) : '未评'}</div>}
+        meta={(
+          <div className="mt-1 space-y-1.5">
+            <div className="text-[0.833em] text-parchment/75">{rating > 0 ? '★'.repeat(rating) : '未评'}</div>
+            {item.kind === 'book' && (
+              <div data-testid={`note-wall-chapter-${slug}`} className="pointer-events-auto relative z-20 w-full max-w-full" onClick={event => event.stopPropagation()}>
+                <BookChapterSelect group={item} onPick={(path) => { void selectWritingFile(path) }} fontSize="0.833em" className="w-full max-w-full" />
+              </div>
+            )}
+          </div>
+        )}
         hoverMeta={typeof entry.wordCount === 'number' ? <span data-testid={`note-wall-word-count-${slug}`}>{entry.wordCount.toLocaleString('zh-CN')} 字</span> : undefined}
         topRight={(
-          <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-            {item.kind === 'book' && <BookChapterSelect group={item} onPick={(path) => { void selectWritingFile(path) }} fontSize="0.833em" className="max-w-[45%]" />}
+          <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
             <PinToggleButton
               testId={`pin-note-wall-${slug}`}
               title={item.kind === 'book' ? item.book : entry.meta.title}
               pinned={contentPins.notes.includes(pinKey)}
               onToggle={() => { void useStore.getState().toggleContentPin('notes', pinKey) }}
-              className="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="bg-black/45 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             />
             <button
               type="button"
@@ -88,7 +99,7 @@ export function NotesWall() {
               title={entry.meta.archived_at ? '恢复笔记' : '归档笔记'}
               disabled={archivingKey === item.key}
               onClick={event => { event.stopPropagation(); void toggleArchived() }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/35 text-xs text-parchment/70 opacity-0 transition-opacity hover:text-parchment group-hover:opacity-100 group-focus-within:opacity-100"
+              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/45 text-xs text-parchment/85 opacity-0 transition-opacity hover:text-parchment group-hover:opacity-100 group-focus-within:opacity-100"
             >{entry.meta.archived_at ? '↩' : '📦'}</button>
             <button
               type="button"
@@ -96,12 +107,12 @@ export function NotesWall() {
               aria-label={`删除《${entry.meta.title}》`}
               title="删除笔记"
               onClick={event => { event.stopPropagation(); setPendingDelete(entry) }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/35 text-xs text-red-200/70 opacity-0 transition-opacity hover:text-red-200 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="inline-flex h-6 w-6 items-center justify-center rounded bg-black/45 text-xs text-red-200 opacity-0 transition-opacity hover:text-red-100 group-hover:opacity-100 group-focus-within:opacity-100"
             >🗑</button>
           </div>
         )}
         topLeft={!noteCoverImage(coverEntry, articleMetaCache, blogArticles) ? (
-          <NoteCoverGenerator entry={entry} fillCover className="absolute left-2 top-2 z-10" />
+          <NoteCoverGenerator entry={entry} fillCover className="absolute left-2 top-2 z-20 !min-h-[28px] !bg-[#1a1512] text-parchment hover:text-parchment" />
         ) : undefined}
       />
     )
@@ -110,36 +121,35 @@ export function NotesWall() {
 
   return (
     <AlbumWall domain="notes" testId="notes-wall" style={{ fontSize: uiSize }}>
-      <div className="flex items-center gap-2 pb-5">
-        <select
-          data-testid="notes-wall-category-select"
-          aria-label="筛选笔记来源"
-          value={notesCategory}
-          onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
-          className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-1 outline-none"
-        >
-          <option className={OPTION_CLASS} value="all">全部来源</option>
-          <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
-          <option className={OPTION_CLASS} value="book">书籍</option>
-          <option className={OPTION_CLASS} value="web">网页</option>
-          <option className={OPTION_CLASS} value="unknown">未知</option>
-          <option className={OPTION_CLASS} value="archived">已归档</option>
-        </select>
-        <select
-          data-testid="notes-wall-sort-select"
-          aria-label="排序笔记"
-          value={notesSortBy}
-          onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
-          className="bg-[#2a1f1a] text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-1 outline-none"
-        >
-          <option className={OPTION_CLASS} value="source">按类型</option>
-          <option className={OPTION_CLASS} value="time">最新收录</option>
-          <option className={OPTION_CLASS} value="rating">按评分</option>
-        </select>
-      </div>
+      {showFilters && (
+        <div className="flex items-center gap-2 pb-5">
+          <select
+            data-testid="notes-wall-category-select"
+            aria-label="筛选笔记来源"
+            value={notesCategory}
+            onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
+            className={selectClass}
+          >
+            {(Object.keys(NOTE_CATEGORY_LABELS) as NoteCategory[]).map(key => (
+              <option key={key} className={optionClass} value={key}>{NOTE_CATEGORY_LABELS[key]}</option>
+            ))}
+          </select>
+          <select
+            data-testid="notes-wall-sort-select"
+            aria-label="排序笔记"
+            value={notesSortBy}
+            onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
+            className={selectClass}
+          >
+            {(Object.keys(NOTE_SORT_LABELS) as NoteSortBy[]).map(key => (
+              <option key={key} className={optionClass} value={key}>{NOTE_SORT_LABELS[key]}</option>
+            ))}
+          </select>
+        </div>
+      )}
       {sorted.length === 0 && notesList !== null ? (
         <div data-testid="notes-wall-empty" className="flex h-[calc(100%-3rem)] items-center justify-center px-6">
-          <p className="text-center text-parchment/40 text-[1em]">
+          <p className={`text-center text-[1em] ${isAcademic ? 'text-parchment/50' : 'text-[#5c5046]'}`}>
             {notesCategory === 'all' ? '书架还空着——点左侧「导入已读」把读过的文章放上架' : '该分类下暂无笔记'}
           </p>
         </div>

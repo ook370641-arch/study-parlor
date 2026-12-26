@@ -22,13 +22,13 @@ describe('BlogFilterTabs', () => {
     render(<IndependentFilters />)
 
     fireEvent.click(screen.getByTestId('wall-view-all'))
-    expect(screen.getByTestId('wall-view-all')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('list-view-mine')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('wall-view-all')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('list-view-mine')).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'research' } })
     expect(screen.getByTestId('list-source-select')).toHaveValue('research')
     expect(screen.getByTestId('wall-source-select')).toHaveValue('all')
-    expect(screen.getByTestId('wall-view-all')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('wall-view-all')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('我的/全部与来源下拉框同排，不显示固定来源标签', () => {
@@ -36,7 +36,7 @@ describe('BlogFilterTabs', () => {
 
     const filters = screen.getByTestId('list-blog-filter-tabs')
     expect(filters).toHaveClass('flex', 'items-center')
-    expect(screen.getByTestId('list-view-mine')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('list-view-mine')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('list-view-filter-row')).toHaveAttribute('role', 'tablist')
     expect(screen.getByTestId('list-source-select')).toHaveValue('all')
     expect(screen.getByTestId('list-source-all')).toBeInTheDocument()

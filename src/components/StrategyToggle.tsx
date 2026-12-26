@@ -23,25 +23,33 @@ export function StrategyToggle() {
 
   const meta = STRATEGY_META[inspirationStrategy]
   const borderColor = meta.color + '80' // 50% opacity
+  const fullName = `${meta.label}（${inspirationStrategy}）`
+  const fullDescription = `当前推荐策略：${fullName}。点击切换到下一策略`
 
   return (
     <div data-testid="strategy-toggle" className="relative">
       <button
+        type="button"
         onClick={cycle}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className="w-5 h-5 flex items-center justify-center rounded text-[10px] font-sans font-medium transition-all"
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+        aria-label={`推荐策略：${fullName}，点击切换`}
+        className="h-7 min-h-7 w-auto min-w-7 px-2 flex items-center justify-center rounded text-xs font-sans font-medium whitespace-nowrap transition-all"
         style={{
           color: meta.color,
           border: `1px solid ${hovered ? meta.color : borderColor}`,
         }}
-        title="切换推荐策略"
+        title={fullDescription}
       >
-        {inspirationStrategy}
+        <span>{inspirationStrategy}</span>
+        <span className="ml-1">{meta.label}</span>
       </button>
+      <span role="status" aria-live="polite" className="sr-only">当前推荐策略：{meta.label}</span>
       {hovered && (
-        <div className={`absolute right-0 top-7 z-20 whitespace-nowrap ${isAcademic ? 'bg-ink/90 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} border rounded px-2 py-1`}>
-          <span className={`text-[10px] ${isAcademic ? 'text-parchment/60' : 'text-[#555]'} font-sans`}>
+        <div role="tooltip" className={`pointer-events-none absolute right-0 top-8 z-20 whitespace-nowrap ${isAcademic ? 'bg-ink/95 border-slate/40' : 'bg-white border-[#1a1a1a]/12'} border rounded px-2 py-1`}>
+          <span className={`text-xs ${isAcademic ? 'text-parchment/85' : 'text-[#4a3f37]'} font-sans`}>
             当前策略: {inspirationStrategy} {meta.label} · 点击切换
           </span>
         </div>

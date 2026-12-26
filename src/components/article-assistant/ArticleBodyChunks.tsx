@@ -4,6 +4,7 @@ import { splitArticleIntoChunks } from '@/lib/article-chunks'
 import { isSelectionActiveIn } from '@/lib/selection-busy'
 import type { ArticleAssistantChunk } from '@shared/index'
 import type { TermDef } from '@/components/md/rehypeTermHighlight'
+import { useStore } from '@/store'
 
 const StableMarkdownRenderer = memo(MarkdownRenderer)
 
@@ -75,6 +76,8 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
   const { containerRef, applied } = useDeferredGuideView(chunks, terms)
   const articleChunks = useMemo(() => splitArticleIntoChunks(content, applied.chunks.map((c) => c.heading)), [content, applied.chunks])
   const isAcademic = theme !== 'newspaper'
+  const storeTheme = useStore(s => s.briefingTheme)
+  const labelAcademic = isAcademic && storeTheme !== 'newspaper'
 
   if (articleChunks.length === 1 && !articleChunks[0].heading) {
     return (
@@ -102,8 +105,16 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
             {chunk.heading && (
               <div
                 data-testid="article-chunk-plaque"
-                className="flex items-center gap-2 mb-2 cursor-pointer select-none"
+                role="button"
+                tabIndex={0}
+                className="mb-2 flex cursor-pointer select-none items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ember/70"
                 onClick={(e) => {
+                  e.stopPropagation()
+                  onChunkClick?.(guideIndex)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
                   e.stopPropagation()
                   onChunkClick?.(guideIndex)
                 }}
@@ -112,7 +123,7 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
                 <span className="text-ember text-sm leading-none">
                   ❧<span className="text-xs align-top">{headingIndex}</span>
                 </span>
-                <span className="text-ember text-sm tracking-[0.2em]" style={{ fontVariant: 'small-caps' }}>
+                <span className={`${labelAcademic ? 'text-ember' : 'text-[#8a3a22]'} text-sm tracking-[0.12em]`} style={{ fontVariant: 'small-caps' }}>
                   {chunk.heading}
                 </span>
                 <span className="flex-1 border-t border-ember/40" />

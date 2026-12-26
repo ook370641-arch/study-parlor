@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { ArticleAssistantBlogCard, ArticleAssistantMessage, ArticleAssistantToolActivity, BriefingFontSize } from '@shared/index'
-import { createAssistantMdComponents } from '@/lib/assistant-md-components'
+import { createAssistantMdComponents, type AssistantFontScale } from '@/lib/assistant-md-components'
 import { ANNOTATION_UI_SIZES } from '@/lib/briefing-font-size'
 import { useStore } from '@/store'
 
@@ -10,6 +10,7 @@ interface Props {
   messages: ArticleAssistantMessage[]
   streaming: boolean
   briefingFontSize: BriefingFontSize
+  fontScale?: AssistantFontScale
 }
 
 // CommonMark 不会把「全角标点 + ** + 中文」识别为闭合粗体；仅在渲染时补分隔空格。
@@ -82,8 +83,8 @@ function RelatedBlogCards({ cards, fontSize }: { cards: ArticleAssistantBlogCard
   )
 }
 
-export const ChatMessageList = memo(function ChatMessageList({ messages, streaming, briefingFontSize }: Props) {
-  const mdComponents = useMemo(() => createAssistantMdComponents(briefingFontSize), [briefingFontSize])
+export const ChatMessageList = memo(function ChatMessageList({ messages, streaming, briefingFontSize, fontScale }: Props) {
+  const mdComponents = useMemo(() => createAssistantMdComponents(briefingFontSize, fontScale ? { fontScale } : undefined), [briefingFontSize, fontScale])
   const uiSmall = ANNOTATION_UI_SIZES[briefingFontSize].small
   return (
     <>

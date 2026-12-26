@@ -29,8 +29,8 @@ export function Briefing() {
   const theme = useStore((s) => s.briefingTheme)
   const fontSize = useStore((s) => s.briefingFontSize)
   const writingUISize = useStore((s) => s.writingUIFontSize)
-  const increaseWritingUI = useStore((s) => s.increaseWritingUIFontSize)
-  const decreaseWritingUI = useStore((s) => s.decreaseWritingUIFontSize)
+  const increaseBriefingFontSize = useStore((s) => s.increaseBriefingFontSize)
+  const decreaseBriefingFontSize = useStore((s) => s.decreaseBriefingFontSize)
   const htmlDeleteMode = useStore((s) => s.htmlDeleteMode)
   const source = useStore((s) => s.briefingSource)
   const writingTab = useStore((s) => s.writingListTab)
@@ -43,7 +43,9 @@ export function Briefing() {
   })
   const immersive = useStore((s) => s.immersiveMode)
   const exitImmersiveMode = useStore((s) => s.exitImmersiveMode)
-  const [dateColumnCollapsed, setDateColumnCollapsed] = useState(false)
+  const [dateColumnCollapsed, setDateColumnCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('briefing-list-collapsed') === '1' } catch { return false }
+  })
   const sidebarCollapsed = useStore((s) => s.briefingSidebarCollapsed)
   const toggleSidebar = useStore((s) => s.toggleBriefingSidebar)
   const studySelectedDirName = useStore((s) => s.studySelectedDirName)
@@ -82,14 +84,22 @@ export function Briefing() {
     '--briefing-body-weight': String(bodyStyle.weight),
     '--briefing-heading-size': headingStyle.size,
     '--briefing-heading-weight': String(headingStyle.weight),
-    '--briefing-list-title-size': BRIEFING_LIST_STYLES[fontSize].title,
-    '--briefing-list-meta-size': BRIEFING_LIST_STYLES[fontSize].meta,
+    '--briefing-list-title-size': BRIEFING_LIST_STYLES[writingUISize].title,
+    '--briefing-list-meta-size': BRIEFING_LIST_STYLES[writingUISize].meta,
     '--briefing-quote-size': BRIEFING_QUOTE_SIZES[fontSize],
   } as React.CSSProperties
+
+  const toggleDateColumnCollapsed = () => {
+    const next = !dateColumnCollapsed
+    setDateColumnCollapsed(next)
+    try { window.localStorage.setItem('briefing-list-collapsed', next ? '1' : '0') } catch { /* 忽略隐私模式写入失败 */ }
+  }
+  const writingListTitle = writingTab === 'articles' ? '文章' : writingTab === 'repository' ? '仓库' : '笔记'
 
   return (
     <div
       data-testid="briefing-page"
+      data-briefing-theme={theme}
       className={`relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-white'}`}
       style={pageStyle}
     >
@@ -112,10 +122,10 @@ export function Briefing() {
           {source === 'writing' && !immersive && (
             <BriefingListColumn
               collapsed={dateColumnCollapsed}
-              onToggle={() => setDateColumnCollapsed((c) => !c)}
+              onToggle={toggleDateColumnCollapsed}
               theme={theme}
               width={64}
-              title="文章"
+              title={writingListTitle}
             >
               <WritingListColumn theme={theme} collapsed={dateColumnCollapsed} />
             </BriefingListColumn>
@@ -130,21 +140,21 @@ export function Briefing() {
               <main className="relative z-[5] flex-1 min-h-0">
                 <BriefingReaderControls
                   theme={theme}
-                  fontSize={writingUISize}
-                  onDecrease={() => void decreaseWritingUI()}
-                  onIncrease={() => void increaseWritingUI()}
+                  fontSize={fontSize}
+                  onDecrease={() => void decreaseBriefingFontSize()}
+                  onIncrease={() => void increaseBriefingFontSize()}
                   swapTestId="briefing-swap-painting-button"
                   fontTestIdPrefix="writing-ui"
                   disabled={htmlDeleteMode}
                   disabledTitle="删除模式下不可调整字号"
-                  label="界面字号"
+                  label="阅读字号"
                   belowTopNav={bookNoteOpen}
                 />
                 {(() => {
                   const openRoot = writingFilePath ? writingRootOf(writingFilePath) : null
                   const tabRoot = writingTab === 'articles' ? 'writing' : writingTab === 'repository' ? 'repository' : 'notes'
                   const hasMatchingDocument = openRoot === tabRoot
-                  if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall />
+                  if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall showFilters={false} />
                   return hasMatchingDocument && !writingWallVisible[tabRoot]
                     ? <WritingBoard />
                     : <WritingWall root={tabRoot} theme={theme} />

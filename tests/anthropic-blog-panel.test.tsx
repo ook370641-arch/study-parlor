@@ -91,20 +91,19 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.getByTestId('briefing-list-column')).toBeInTheDocument()
   })
 
-  it('第二列与专辑墙的视图和来源筛选分别作用于自己的文章', () => {
+  it('第二列统一筛选列表与专辑墙，专辑墙不重复渲染筛选栏', () => {
     render(<AnthropicBlogPanel theme="academic" />)
 
-    fireEvent.click(screen.getByTestId('wall-view-all'))
-    expect(screen.getByTestId('blog-wall-card-old-1')).toBeInTheDocument()
-    expect(screen.queryByTestId('anthropic-article-row')).not.toBeInTheDocument()
-    expect(screen.getByTestId('list-view-mine')).toHaveAttribute('aria-pressed', 'true')
-
+    expect(screen.queryByTestId('wall-view-all')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('wall-source-select')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('list-view-all'))
+    expect(screen.getByTestId('blog-wall-card-old-1')).toBeInTheDocument()
     expect(screen.getAllByTestId('anthropic-article-row').length).toBeGreaterThan(0)
-    fireEvent.change(screen.getByTestId('wall-source-select'), { target: { value: 'research' } })
+    expect(screen.getByTestId('list-view-all')).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'research' } })
     expect(screen.queryByTestId('blog-wall-card-old-1')).not.toBeInTheDocument()
-    expect(screen.getAllByTestId('anthropic-article-row').length).toBeGreaterThan(0)
-    expect(screen.getByTestId('list-source-select')).toHaveValue('all')
+    expect(screen.getByTestId('list-source-select')).toHaveValue('research')
   })
 
   it('列表文章导入等待期间显示原有橙色脉冲和导入中文案', async () => {
@@ -125,7 +124,6 @@ describe('AnthropicBlogPanel', () => {
     const savedSection = screen.getByTestId('blog-collection-section')
     const pendingSavedVisible = within(savedSection).queryAllByTestId('anthropic-article-row')
       .some(candidate => candidate.textContent?.includes('Old Article'))
-    fireEvent.click(screen.getByTestId('wall-view-mine'))
     const pendingWallCard = screen.queryByTestId('blog-wall-card-old-1')
     const wallAnimation = pendingWallCard?.style.animation
     finishImport({ ok: false, code: 'network-error', message: '测试结束' })
@@ -175,7 +173,7 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.getAllByTestId('anthropic-article-row').length).toBeGreaterThan(0)
   })
 
-  it('专辑墙三组使用独立筛选与折叠，并复用共享排序 action', () => {
+  it('专辑墙分组折叠独立，筛选与第二列同步并复用共享排序 action', () => {
     const reorderBlog = vi.fn()
     useStore.setState({
       anthropicBlogCache: {
@@ -207,10 +205,10 @@ describe('AnthropicBlogPanel', () => {
     expect(screen.queryByTestId('blog-wall-card-read')).not.toBeInTheDocument()
     expect(screen.getByTestId('blog-read-card-read')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByTestId('wall-source-select'), { target: { value: 'research' } })
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'research' } })
     expect(screen.queryByTestId('blog-wall-card-saved')).not.toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-card-favorite')).toBeInTheDocument()
-    expect(screen.getByTestId('blog-saved-card-saved')).toBeInTheDocument()
+    expect(screen.queryByTestId('blog-saved-card-saved')).not.toBeInTheDocument()
 
     fireEvent.drop(screen.getByTestId('wall-group-header-read'), {
       dataTransfer: { types: ['application/x-blog-group'], getData: () => 'saved' },
@@ -478,18 +476,18 @@ describe('AnthropicBlogPanel', () => {
 
     const mine = screen.getByTestId('list-view-mine')
     const all = screen.getByTestId('list-view-all')
-    expect(mine).toHaveAttribute('aria-pressed', 'true')
-    expect(all).toHaveAttribute('aria-pressed', 'false')
+    expect(mine).toHaveAttribute('aria-selected', 'true')
+    expect(all).toHaveAttribute('aria-selected', 'false')
     expect(webTitles()).toEqual(['Saved Eng', 'Saved Res'])
     expect(screen.queryByText("Claude's Constitution · 可视化双语读本")).not.toBeInTheDocument()
 
     fireEvent.change(chip('engineering'), { target: { value: 'engineering' } })
-    expect(mine).toHaveAttribute('aria-pressed', 'true')
+    expect(mine).toHaveAttribute('aria-selected', 'true')
     expect(chip('engineering')).toHaveValue('engineering')
     expect(webTitles()).toEqual(['Saved Eng'])
 
     fireEvent.click(all)
-    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(all).toHaveAttribute('aria-selected', 'true')
     expect(chip('engineering')).toHaveValue('engineering')
     expect(webTitles()).toEqual(['Saved Eng', 'Unsaved Eng'])
 
@@ -579,7 +577,7 @@ describe('AnthropicBlogPanel', () => {
     expect(labels).toEqual(expect.arrayContaining(['Engineering', 'Institute', 'Research', 'Alignment']))
     // institute 色签走 LEGACY_SECTION_META
     const instTag = tags.find((t) => t.textContent === 'Institute')!
-    expect(instTag).toHaveStyle({ color: '#8a9a5b' })
+    expect(instTag).toHaveStyle({ color: '#f0bfa8' })
   })
 
   it('已保存文章行显示已读按钮，点击调用 markRead', async () => {
@@ -765,9 +763,9 @@ describe('AnthropicBlogPanel', () => {
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
 
-    fireEvent.change(screen.getByTestId('wall-source-select'), { target: { value: 'engineering' } })
+    fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'engineering' } })
     fireEvent.click(screen.getByTestId('blog-rec-batch-2'))
-    expect(screen.getByTestId('wall-source-select')).toHaveValue('engineering')
+    expect(screen.getByTestId('list-source-select')).toHaveValue('engineering')
   })
 
   it('第二列切到全部后仍固定展示推荐运行阶段并允许取消', () => {

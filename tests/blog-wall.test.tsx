@@ -117,7 +117,7 @@ describe('BlogWall', () => {
     expect(screen.getByTestId('blog-wall-cover-fallback-read')).toBeInTheDocument()
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.sanity.io/images/a.jpg?w=512&q=75&auto=format')
     expect(screen.queryByTestId('blog-wall-article-handle-saved')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /文章/ }).filter(card => card.getAttribute('data-testid')?.startsWith('blog-wall-card-')).map(card => card.getAttribute('data-testid'))).toEqual([
+    expect(Array.from(document.querySelectorAll('[data-testid^="blog-wall-card-"]')).map(card => card.getAttribute('data-testid'))).toEqual([
       'blog-wall-card-saved', 'blog-wall-card-read', 'blog-wall-card-favorite',
     ])
     fireEvent.click(screen.getByTestId('blog-wall-card-saved'))

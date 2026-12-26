@@ -20,12 +20,12 @@ test.describe('@p2 writing list column', () => {
 
     const repoTab = window.locator(SELECTORS.writing.listTabRepository)
     await expect(repoTab).toHaveText('仓库')
-    await expect(repoTab).toHaveAttribute('aria-pressed', 'false')
-    await expect(window.locator(SELECTORS.writing.listTabArticles)).toHaveAttribute('aria-pressed', 'true')
+  await expect(repoTab).toHaveAttribute('aria-selected', 'false')
+  await expect(window.locator(SELECTORS.writing.listTabArticles)).toHaveAttribute('aria-selected', 'true')
 
     await repoTab.click()
-    await expect(repoTab).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.locator(SELECTORS.writing.listTabArticles)).toHaveAttribute('aria-pressed', 'false')
+  await expect(repoTab).toHaveAttribute('aria-selected', 'true')
+  await expect(window.locator(SELECTORS.writing.listTabArticles)).toHaveAttribute('aria-selected', 'false')
   })
 
   test('collapsed column renders empty content', async ({ window, testLibraryPath }) => {

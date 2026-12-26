@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { MarkdownRenderer } from '@/components/md/MarkdownRenderer'
 import { SVGRenderer } from '@/components/SVGRenderer'
+import { useStore } from '@/store'
 
-type Props = { dirName: string; sessionNumber: number; fileName: string; title: string; version?: number }
+type Props = { dirName: string; sessionNumber: number; fileName: string; title: string; version?: number; hideHeader?: boolean }
 
-export function SessionFileContent({ dirName, sessionNumber, fileName, title, version = 0 }: Props) {
+export function SessionFileContent({ dirName, sessionNumber, fileName, title, version = 0, hideHeader = false }: Props) {
+  const theme = useStore(state => state.briefingTheme)
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<{ loading: boolean; content: string | null; mimeType: string; error: string | null }>({
     loading: true, content: null, mimeType: 'text/markdown', error: null,
@@ -30,5 +32,10 @@ export function SessionFileContent({ dirName, sessionNumber, fileName, title, ve
   if (!state.content) return <div data-testid="session-file-empty" className="p-8 text-center opacity-60">这份文件没有正文。</div>
   if (fileName.endsWith('.svg')) return <SVGRenderer source={state.content} />
   if (state.mimeType.startsWith('image/')) return <img src={`data:${state.mimeType};base64,${state.content}`} alt={title} />
-  return <div className="study-session-file briefing-article-body px-8"><MarkdownRenderer content={state.content} fileName={fileName} /></div>
+  const isAcademic = theme !== 'newspaper'
+  return (
+    <div className={`study-session-file briefing-article-body px-8 py-4 ${isAcademic ? '' : 'briefing-body-newspaper'}`}>
+      <MarkdownRenderer content={state.content} fileName={fileName} hideHeader={hideHeader} />
+    </div>
+  )
 }

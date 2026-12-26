@@ -150,21 +150,21 @@ test.describe('@p1 Anthropic 博客五来源（Task 8 验收）', () => {
 
       // Mine 保留来源筛选：已保存组只显示 engineering 的已导入文章
       await window.locator(SEL.filterMine).click()
-      await expect(window.locator(SEL.filterMine)).toHaveAttribute('aria-pressed', 'true')
-      await expect(window.locator(SEL.filterAll)).toHaveAttribute('aria-pressed', 'false')
+      await expect(window.locator(SEL.filterMine)).toHaveAttribute('aria-selected', 'true')
+      await expect(window.locator(SEL.filterAll)).toHaveAttribute('aria-selected', 'false')
       await expect(window.locator(SELECTORS.briefing.anthropicConstitutionPill)).toHaveCount(0)
       await expect(await visibleTitles(window)).toEqual(['E2E Eng A'])
       await expect(window.locator('[data-testid="list-source-select"]')).toHaveValue('engineering')
 
       // mine 态切换来源不改变视图；切回 All 后来源仍保留
       await window.locator('[data-testid="list-source-select"]').selectOption('product')
-      await expect(window.locator(SEL.filterMine)).toHaveAttribute('aria-pressed', 'true')
+      await expect(window.locator(SEL.filterMine)).toHaveAttribute('aria-selected', 'true')
       await expect(await visibleTitles(window)).toEqual([])
 
       await window.locator(SEL.filterAll).click()
       await expect(await visibleTitles(window)).toEqual(['E2E Prod A', 'E2E Prod B'])
       await window.locator('[data-testid="list-source-select"]').selectOption('all')
-      await expect(window.locator(SEL.filterAll)).toHaveAttribute('aria-pressed', 'true')
+      await expect(window.locator(SEL.filterAll)).toHaveAttribute('aria-selected', 'true')
       await expect(rows).toHaveCount(12)
     })
 

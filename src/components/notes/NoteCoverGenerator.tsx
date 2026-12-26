@@ -12,7 +12,7 @@ export function NoteCoverGenerator({ entry, className = '', fillCover = false }:
       hasCover={!!entry.coverUrl}
       subject="笔记"
       testIdPrefix="note-cover"
-      className={className}
+      className={`!text-[11px] !min-h-[28px] ${className}`}
       fillCover={fillCover}
       onGenerate={async () => (await ipc.notesGenerateCovers({ path: entry.path })).candidates}
       onSave={async design => {

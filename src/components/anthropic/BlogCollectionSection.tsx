@@ -40,6 +40,16 @@ const EMPTY_TEXT: Record<BlogMineGroup, string> = {
 const ARTICLE_MIME = 'application/x-blog-article'
 const GROUP_MIME = 'application/x-blog-group'
 
+export function isMissingFileError(err: unknown): boolean {
+  if (!err) return false
+  if (typeof err === 'string') return /\bENOENT\b|no such file or directory|not found|不存在|已被删除/i.test(err)
+  if (typeof err !== 'object') return false
+  const record = err as { code?: unknown; message?: unknown; error?: unknown }
+  if (typeof record.code === 'string' && record.code.toUpperCase() === 'ENOENT') return true
+  const text = [record.message, record.error].filter((v): v is string => typeof v === 'string').join(' ')
+  return /\bENOENT\b|no such file or directory|not found|不存在|已被删除/i.test(text)
+}
+
 function formatDate(iso: string | null | undefined) {
   if (!iso) return '未知日期'
   try {
@@ -67,7 +77,7 @@ function CardThumb({ imageUrl, isAcademic, recent }: { imageUrl?: string | null;
       {imageUrl
         ? <img src={imageUrl} alt="" className="h-14 w-14 rounded object-cover" loading="lazy" decoding="async" />
         : <div className={`flex h-14 w-14 items-center justify-center rounded text-xs ${isAcademic ? 'bg-parchment/10 text-parchment/40' : 'bg-[#e8e4de] text-[#6b5d52]/60'}`}>无配图</div>}
-      {recent && <span data-testid="blog-recent-tag" className="absolute -right-1 -top-1 rounded bg-ember px-1 py-0.5 text-[8px] font-semibold leading-none text-white shadow-sm">NEW</span>}
+      {recent && <span data-testid="blog-recent-tag" className="absolute -right-1 -top-1 rounded bg-[#a63f22] px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-white shadow-sm">NEW</span>}
     </div>
   )
 }
@@ -91,17 +101,31 @@ export function BlogCollectionSection({
   const [draggingArticleUrl, setDraggingArticleUrl] = useState<string | null>(null)
   const [dragOverArticleUrl, setDragOverArticleUrl] = useState<string | null>(null)
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
-  const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
+  const muted = isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'
   const pinnedArticles = sourceMode ? [] : globalPinnedItems(order.groups.flatMap(group => groups[group]), contentPins, 'blogArticles', article => blogPinKey(article.url))
   const normalGroups = Object.fromEntries(order.groups.map(group => [group, normalItems(groups[group], contentPins, 'blogArticles', article => blogPinKey(article.url))])) as Record<BlogMineGroup, AnthropicArticleMeta[]>
   const groupOf = (article: AnthropicArticleMeta) => order.groups.find(group => groups[group].some(item => item.url === article.url)) ?? 'saved'
 
   const openMarkedFile = async (article: AnthropicArticleMeta, onGone: () => Promise<void>, message: string) => {
+    let result: unknown
     try {
-      await ipc.readMd(article.filePath ?? '')
-    } catch {
-      showToast(message)
-      await onGone()
+      result = await ipc.readMd(article.filePath ?? '')
+    } catch (err) {
+      if (isMissingFileError(err)) {
+        showToast(message)
+        await onGone()
+      } else {
+        showToast('无法读取本地文件（可能正被占用或暂无权限），请重试')
+      }
+      return
+    }
+    if (result && typeof result === 'object' && (result as { ok?: unknown }).ok === false) {
+      if (isMissingFileError(result)) {
+        showToast(message)
+        await onGone()
+      } else {
+        showToast('无法读取本地文件（可能正被占用或暂无权限），请重试')
+      }
       return
     }
     onOpenArticle(article)
@@ -217,7 +241,7 @@ export function BlogCollectionSection({
                   {collection.history[0].picks?.length ?? 0} 篇推荐 · {formatDate(collection.history[0].generatedAt)}
                 </span>
               </span>
-              <span className="text-ember">›</span>
+              <span className={`flex h-7 w-7 items-center justify-center text-lg ${isAcademic ? 'text-parchment/85' : 'text-[#5c4f44]'}`}>›</span>
             </button>
           ) : (
             <p className={`py-2 ${muted}`} style={{ fontSize: listStyles.meta }}>暂无推荐记录，点右上角生成第一批。</p>
@@ -244,7 +268,7 @@ export function BlogCollectionSection({
             data-order={normalGroups[group].map(article => article.url).join(',')}
             className="mt-1.5 space-y-1.5">
             {!sourceMode && normalGroups[group].length === 0 && (!recommendRunning || group !== 'favorite') && (
-              <p data-testid={group === 'favorite' ? 'blog-collection-empty' : `blog-${group}-empty`} className={muted} style={{ fontSize: listStyles.meta }}>{EMPTY_TEXT[group]}</p>
+              <p data-testid={group === 'favorite' ? 'blog-collection-empty' : `blog-${group}-empty`} className={muted} style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}>{EMPTY_TEXT[group]}</p>
             )}
             {normalGroups[group].map(article => renderCard(group, article))}
           </div>
@@ -275,12 +299,12 @@ function ReadCard({ entry, article, inCollection, isAcademic, titleSize, imageUr
         <div className="min-w-0 flex-1">
           <button type="button" data-testid={`blog-read-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
-            style={{ fontSize: titleSize }}><span className="line-clamp-2 group-hover:line-clamp-none">{entry.title}</span></button>
+            style={{ fontSize: titleSize }}><span className="line-clamp-2">{entry.title}</span></button>
           <div className="mt-1 flex min-w-0 items-center gap-1">
             {section && <span data-testid={`blog-read-source-${entry.sourceUrl}`}
-              className="inline-block min-w-0 truncate rounded-full border px-1 py-0.5 text-[9px]"
+              className="inline-block shrink-0 max-w-full truncate rounded-full border px-1 py-0.5 text-[11px] leading-tight"
               title={section.label}
-              style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
+              style={isAcademic ? { borderColor: `${section.color}80`, backgroundColor: `${section.color}24`, color: '#f0bfa8' } : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14`, color: '#5c4f44' }}>{section.label}</span>}
             <BlogCardActions article={article} inCollection={inCollection} isRead onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
               onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
           </div>
@@ -315,15 +339,16 @@ function CollectionCard({ entry, article, isAcademic, titleSize, metaSize, image
         <div className="min-w-0 flex-1">
           <button type="button" data-testid={`blog-collection-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
-            style={{ fontSize: titleSize }}><span className="line-clamp-2 group-hover:line-clamp-none">{entry.title}</span></button>
+            style={{ fontSize: titleSize }}><span className="line-clamp-2">{entry.title}</span></button>
           <div className="mt-1 flex min-w-0 items-center gap-1">
             {entry.origin === 'recommend' && <button type="button" data-testid={`blog-collection-reason-${entry.sourceUrl}`} onClick={onToggleReason}
-              className="inline-flex shrink-0 items-center justify-center rounded-full border border-ember/40 px-1 py-0.5 text-[10px] leading-none text-ember hover:bg-ember/10"
+              aria-label="推荐理由"
+              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border px-1 text-xs leading-none hover:bg-ember/10 ${isAcademic ? 'border-ember/40 text-ember' : 'border-[#9a3b24]/40 text-[#9a3b24]'}`}
               title="推荐理由">&#128161;</button>}
             {section && <span data-testid={`blog-collection-source-${entry.sourceUrl}`}
-              className="inline-block min-w-0 truncate rounded-full border px-1 py-0.5 text-[9px]"
+              className="inline-block shrink-0 max-w-full truncate rounded-full border px-1 py-0.5 text-[11px] leading-tight"
               title={section.label}
-              style={{ borderColor: `${section.color}66`, color: section.color }}>{section.label}</span>}
+              style={isAcademic ? { borderColor: `${section.color}80`, backgroundColor: `${section.color}24`, color: '#f0bfa8' } : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14`, color: '#5c4f44' }}>{section.label}</span>}
             <BlogCardActions article={article} inCollection isRead={isRead} onToggleCollection={onToggleCollection} onToggleRead={onToggleRead}
               onRequestDelete={onRemove} theme={isAcademic ? 'academic' : 'newspaper'} />
           </div>

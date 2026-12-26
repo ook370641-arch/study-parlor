@@ -39,10 +39,10 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
   const showToast = useStore(s => s.showToast)
   const appendWritingOrder = useStore(s => s.appendWritingOrder)
 
-  const tabIdle = isAcademic ? 'text-parchment/50 hover:text-parchment/70' : 'text-[#6b5d52]/70 hover:text-[#6b5d52]'
+  const tabIdle = isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4a3f37] hover:text-[#1a1a1a]'
   const borderCol = isAcademic ? 'border-parchment/15' : 'border-[#c9c3b8]'
   const primaryAction = isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'
-  const secondaryAction = isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'
+  const secondaryAction = isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#3a2f27] hover:text-[#8a3a3a]'
 
   const [prompt, setPrompt] = useState<PromptState | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -144,6 +144,17 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
     if (state.writingFile) await state.selectWritingFile(null)
   }
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, current: 'articles' | 'repository' | 'notes') => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const tabs = ['articles', 'repository', 'notes'] as const
+    const delta = e.key === 'ArrowRight' ? 1 : -1
+    const next = tabs[(tabs.indexOf(current) + delta + tabs.length) % tabs.length]
+    void handleTabClick(next)
+    const nextEl = e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-testid="writing-list-tab-${next}"]`)
+    nextEl?.focus()
+  }
+
   const handleRefreshRepo = async () => {
     const before = new Set(collectWritingPaths(useStore.getState().writingTree?.repository))
     setScanning(true)
@@ -165,12 +176,14 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
           <button
             key={t}
             role="tab"
-            aria-pressed={tab === t}
+            aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
             data-testid={`writing-list-tab-${t}`}
             onClick={() => { void handleTabClick(t) }}
+            onKeyDown={(e) => handleTabKeyDown(e, t)}
             className={`flex-1 py-1.5 transition-colors ${
               tab === t
-                ? isAcademic ? 'bg-ember/20 text-ember' : 'bg-[#1a1a1a] text-white'
+                ? isAcademic ? 'bg-[#f6e3d3] text-[#a84326]' : 'bg-[#1a1a1a] text-white'
                 : tabIdle
             }`}
             style={{ fontSize: 'var(--writing-ui-size)' }}
@@ -201,10 +214,10 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
         ) : (
           <div>
             <div className="p-2 flex gap-2 text-xs">
-              <button data-testid="writing-repo-new-file" title="新建文章" aria-label="新建文章" className={`px-1 text-xs ${primaryAction}`} onClick={() => startInlineNew({ root: 'repository', dir: '', value: '' })} style={{ fontSize: 'var(--writing-ui-size)' }}>＋</button>
-              <button data-testid="writing-import-files" title="导入文件…" aria-label="导入文件…" className={`px-1 text-xs ${primaryAction}`} onClick={handleImportFiles} style={{ fontSize: 'var(--writing-ui-size)' }}>⬆</button>
-              <button data-testid="writing-repo-new-folder" title="新建分组" aria-label="新建分组" className={`px-1 text-xs ${secondaryAction}`} onClick={handleCreateRepoFolder} style={{ fontSize: 'var(--writing-ui-size)' }}>🗀</button>
-              <button data-testid="writing-repo-refresh" title="重新扫描仓库（外部移入的文件）" aria-label="重新扫描仓库（外部移入的文件）" disabled={scanning} onClick={handleRefreshRepo} className={`px-1 text-xs ${scanning ? 'opacity-40 cursor-wait' : ''} ${secondaryAction}`} style={{ fontSize: 'var(--writing-ui-size)' }}>⟳</button>
+              <button data-testid="writing-repo-new-file" title="新建文章" aria-label="新建文章" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${primaryAction}`} onClick={() => startInlineNew({ root: 'repository', dir: '', value: '' })} style={{ fontSize: 'var(--writing-ui-size)' }}>＋</button>
+              <button data-testid="writing-import-files" title="导入文件…" aria-label="导入文件…" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${primaryAction}`} onClick={handleImportFiles} style={{ fontSize: 'var(--writing-ui-size)' }}>⬆</button>
+              <button data-testid="writing-repo-new-folder" title="新建分组" aria-label="新建分组" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${secondaryAction}`} onClick={handleCreateRepoFolder} style={{ fontSize: 'var(--writing-ui-size)' }}>🗀</button>
+              <button data-testid="writing-repo-refresh" title="重新扫描仓库（外部移入的文件）" aria-label="重新扫描仓库（外部移入的文件）" disabled={scanning} onClick={handleRefreshRepo} className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${scanning ? 'opacity-40 cursor-wait' : ''} ${secondaryAction}`} style={{ fontSize: 'var(--writing-ui-size)' }}>⟳</button>
             </div>
             <WritingTree
               root="repository"

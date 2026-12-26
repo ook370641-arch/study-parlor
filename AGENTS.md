@@ -131,7 +131,12 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 - `src/pages/Settings.tsx` 是三栏外壳：左栏复用 `BriefingSourceSidebar` 保留「写作 / 博客 / 书籍」来源，中栏复用 `BriefingListColumn`（标题「设置」）合并展示「常规 / 卷宗 / 扩展」及其子导航，右栏由 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` 承载内容；点击来源返回对应简报页。
 - 常规子页固定为「AI 与搜索 / 界面与画作 / 学习库与归档」；扩展含「我的语言 / 自选配图 / 本地 Agent 打通」，原扩展学习库说明并入「学习库与归档」。
 - 主页只保留设置入口；简报原烛光位置改为设置入口。设置页不再提供「返回夜话」按钮，通过来源栏返回简报、通过封面按钮返回封面。旧 `profile` / `extension` 独立路由已移除。
-- 设置页右上角保留换画，版式切换替换为界面字号的 `− / +`，与写作页共用 `writingUIFontSize` 并直接缩放设置页文字；学习墙改用 `studyFontSize` 控制学习第二列与正文，正式 Study 页仍保留版式切换。
+- 设置页右上角保留换画，版式切换替换为界面字号的 `− / +`，与写作页共用 `writingUIFontSize` 并直接缩放设置页文字；学习第二列与界面控件跟随界面字号（`studyFontSize` 随 `writingUIFontSize` 同步），正式 Study 页仍保留版式切换。
+
+### 夜航简报双字号与主题约束（2026-12-27）
+
+- **双字号旋钮**：夜航简报只保留「阅读字号」（`briefingFontSize`，驱动博客/书籍/写作/笔记正文与标题、学习报告正文）与「界面字号」（`writingUIFontSize` 并同步 `studyFontSize`，驱动列表、树、工具栏等 UI）两个旋钮；右上 `BriefingReaderControls` 并排显示「阅读」「界面」两组步进器（阅读对沿用原 `-font-size-*` testid，界面对用 `-ui-font-*` testid），列表标题与 meta 由 `--briefing-list-title-size` / `--briefing-list-meta-size` 驱动。写作列表列头随 `文章/仓库/笔记` 动态显示，列表栏收起状态存 localStorage 持久化。笔记仍保留在写作内（`文章/仓库/笔记`），不单列来源。
+- **双主题硬约束**：`NotesShelf`/`NoteRow`/`NoteMetaHeader`、写作工具栏、博客列表分组头、聊天面板与下拉弹层必须按 `briefingTheme` 分支颜色，禁止 `void theme` 或硬编码浅色字；`BriefingListColumn` 报纸浅底显式设深字色作为子元素兜底色。 笔记来源/排序筛选只在 `NotesShelf` 一处渲染（`NotesWall` 经 `showFilters={false}` 关闭重复筛选），选项标签共用常量。右侧 280–360px 窄栏内的导读/笔记预览/聊天气泡使用独立受限字号（约 14–18px，聊天气泡 15px 且 h1>h2>h3>正文），不直接继承主阅读区 33px 正文；`BriefingReaderControls` 外层及画名标签不拦截点击（`pointer-events-none` + 画名绝对定位出流）。
 - 烛光随行及其光层、开关和专属样式已移除；移除墓碑见 `docs/superpowers/plans/2026-11-11-settings-center.md` 与共享 spec。
 
 ### 会话生命周期 (`src/lib/`)
@@ -208,7 +213,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 ### 学习来源（2026-11-21）
 
 - 夜航简报现有四来源：学习 / 写作 / Anthropic 博客 / 书籍；学习位于首位。学习图标使用金／橙／玫红渐变「书页烛火」线性 SVG，由打开的书页与上方烛火组成，不含光晕或火星，普通、选中与折叠态均保留彩色，不再使用黑白 `✦` 字符。`briefingSource` 持久化，封面「夜航简报」恢复上次来源，无合法历史回退写作；「点亮灯火」保留原位但仅 `aria-disabled`，不再进入旧首页。学术主题的来源选中态统一使用 ember 暖色文字、浅底与左边线，折叠后来源列及当前图标仍保留。
-- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，与正文共用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签）。每个非空分组均可有推荐卡；推荐与主题共用同一多列容器，推荐卡固定为一个主题行高且标题／钩子单行截断，窄屏占满内容区，宽屏与主题单列等宽，不独占一行留下右侧空白。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作，不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
+- 学习来源使用 `StudySourcePanel`（可收起分组／主题／session 树，分组默认收起以区别于学习墙，界面控件用 `STUDY_FONT_STYLES` 档位）+ `StudyWall`（页头 `h1` 与分组 `h2` 层级、页头单一「ⓘ说明」菜单收纳复习与图表说明、分组前的独立意外之径、分组内推荐与主题／session 列表墙）+ `StudyTopicBoard`（历史 session 与报告／对话／图表／寓言／复习页签，报告正文用 `var(--briefing-body-size)` 阅读字号且报告页不重复铺大标题）。每个非空分组均可有推荐卡；推荐与主题共用同一多列容器，推荐卡固定为一个主题行高且标题／钩子单行截断，窄屏占满内容区，宽屏与主题单列等宽，不独占一行留下右侧空白。主题标题与 chevron 只展开／收起 session；续谈、重命名、归档保持主题级，session 行固定「报告｜图表｜寓言｜复习／复检记录｜注销」五项操作（未生成的图表／寓言用虚线弱化表示生成动作，「注销」显示文字并保留确认弹窗），不展示对话或待复习／已复习状态。置顶与普通主题在宽屏均为双列，展开后的 session 历史同样在主题内部双列排列，窄屏回退单列。报告、对话、寓言等文字产物与其他阅读正文一样使用可用宽度，不再限为 720px／600px 居中窄栏，产物滚动条仅滚动时短暂显示。分组指南纳入设置的信息说明开关；推荐策略入口位于页头下方独立行，不与右上工具重叠。旧 `Home`、`StudyLibrary`、`SessionViewer`、`GroupRibbon` 已移除，主题不再分页。
 - 新建、重命名、解散分组，主题继续、复习、重命名、归档，后台归档占位与报告，图表／寓言生成和卫星拖拽均沿用原 IPC 与文件格式；归档主题不进入树或墙，仍在设置中恢复。
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
@@ -248,8 +253,8 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **原封面（2026-11-24）**：PDF 导入后完整渲染第 1 页为 `cover.png`，`book.json.cover` 记录 `{ file, sourcePage }`；已有 PDF 书在书籍或笔记列表加载时补齐，失败不阻断导入或阅读。书籍列显示 40×56 缩略图，无封面不占位；书籍笔记优先使用对应 PDF 原封面，不再为其提供重新生成入口。Markdown 文档序列没有 PDF，不生成原封面。
 - **正文重建（parserVersion 6）**: `itemsToRows` 保留每行的 `y/h/x0/x1` → `rowsToBlocks` 按行距/字号/首行缩进判段与标题层级 → `blocksToMarkdown` 输出 `##`/`###`；左边距取多数正文行起点，编号或字母列表先合并局部缩进续行。高置信度的顶部 `Figure` 图题会渲染为 `assets/*.png`，章节只保存相对路径，BookReader 展示时经既有资产 IPC 加载，旁读与复制仍使用原始 Markdown。低置信度版式保留原文字层。
 - **重解析**: `books:reparse` 先精确比较新旧章节标题，不一致则拒绝并保留旧书；一致时原子替换正文，并原样回迁 `.assistant.md`、`.annotations.md`、`.guide.md` 与其他用户文件，保留封面、全书导读和笔记关联；`book.json` 与已有图片资产也纳入失败回滚。重解析、全书导读和封面回填共用按书写入锁，批量迁移同时检查开发版与安装版进程。`parserVersion < 6` 的旧书在书架显示「重新解析」。除 JTBD 外的批量迁移使用 `scripts/reparse-books-safely.ts <学习库> --apply`，仅在 Study Parlor 未运行时执行，逐书核对笔记目录哈希，Markdown 书与目录变化书跳过。
-- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化；书卡不重复展示全书导读摘要；无独立 chevron 列，点击其他书卡会选中并展开，点击当前书卡折叠／展开，各书展开状态保留；有无封面使用同高内容区，标题最多两行；章节直接附属书卡、不显示目录标题行或分区染色，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 以规范化书目录为 key、每书只保存当前章节的滚动位置，旧全局单槽在启动时迁入所属书，划词备注/五色高亮与博客共用 `ArticleAnnotations`
-- **导读**: 全书导读只传目录不传正文（prompt `electron/prompts/book-overview.md`，装配在 `llm-tasks.ts` 的 `buildBookOverviewPrompt`，缓存进 `book.json`）；章节导读 prompt `electron/prompts/book-guide-v2.md`，无缓存时右栏显示手动「生成导读」入口，打开章节或切换页签不自动调用模型；生成动画提供取消，中断规划/搜索/写作且不保存半成品
+- **渲染**: `src/components/books/`（BookPanel / BookListColumn（书卡任意区域长按 200ms 即可拖拽排序、卡内移动不取消计时，顺序由 `booksOrder` 持久化，卡片另提供可聚焦 `⋯` 上移／下移菜单；展开章节列表限高独立滚动但仍直接附属书卡；书卡不重复展示全书导读摘要；无独立 chevron 列，点击其他书卡会选中并展开，点击当前书卡折叠／展开，各书展开状态保留；有无封面使用同高内容区，标题最多两行；章节直接附属书卡、不显示目录标题行或分区染色，章节行 hover 显示完整标题；圆点标记最近阅读，非空普通笔记与 AI 笔记在章节行末分别显示 `●` / `✦`，AI 标识优先） / BookReader）；store 字段 `booksList` / `activeBookDir` / `activeBookToc` / `activeChapter`；`booksLastChapters` 按书恢复最近章节并滚动定位，`booksLastChapter` 保留全局最近阅读，`bookScrollMemory` 以规范化书目录为 key、每书只保存当前章节的滚动位置，旧全局单槽在启动时迁入所属书，划词备注/五色高亮与博客共用 `ArticleAnnotations`
+- **导读**: 全书导读只传目录不传正文（prompt `electron/prompts/book-overview.md`，装配在 `llm-tasks.ts` 的 `buildBookOverviewPrompt`，缓存进 `book.json`）；生成后书卡显示「查看全书导读」，点击在书籍主区概览面板阅读全文（书卡内仍不重复铺导读摘要）；章节导读 prompt `electron/prompts/book-guide-v2.md`，无缓存时右栏显示手动「生成导读」入口，打开章节或切换页签不自动调用模型；生成动画提供取消，中断规划/搜索/写作且不保存半成品
 - **类型**: `BriefingSourceId` 含 `'book'`；`NoteSource` 含 `'book'`，`NoteMeta.book` / `chapter` 记书名与章节（笔记按书聚合）
 - **记录**: `docs/superpowers/specs/2026-11-23-book-pdf-cover-design.md`（原封面 current）；`docs/superpowers/specs/2026-10-27-books-source-design.md` + 同名 plan（historical）；章节聚合与笔记封面通用机制见 `docs/superpowers/specs/2026-11-02-notes-annotations-and-covers-design.md`（current）
 

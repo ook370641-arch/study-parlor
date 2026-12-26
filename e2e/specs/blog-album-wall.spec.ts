@@ -44,12 +44,12 @@ test.describe('博客专辑墙与对应笔记', () => {
     await gotoBlog(window)
 
     await expect(window.locator('[data-testid="blog-wall"]')).toBeVisible()
-    await window.locator('[data-testid="wall-view-all"]').click()
+    await window.locator('[data-testid="list-view-all"]').click()
     await expect(window.locator('[data-testid="blog-wall-sort-select"]')).toHaveValue('newest')
     await window.locator('[data-testid="blog-wall-sort-select"]').selectOption('oldest')
-    await window.locator('[data-testid="wall-source-select"]').selectOption('research')
+    await window.locator('[data-testid="list-source-select"]').selectOption('research')
     await expect(window.locator(`[data-testid="blog-wall-card-${aUrl}"]`)).toHaveCount(0)
-    await window.locator('[data-testid="wall-source-select"]').selectOption('all')
+    await window.locator('[data-testid="list-source-select"]').selectOption('all')
 
     await window.locator(`[data-testid="blog-wall-card-${aUrl}"]`).click()
     await expect(window.locator(SELECTORS.briefing.anthropicArticleReader)).toBeVisible()
@@ -63,19 +63,19 @@ test.describe('博客专辑墙与对应笔记', () => {
     await expect(window.locator(SELECTORS.briefing.anthropicArticleReader)).toHaveCount(0)
   })
 
-  test('我的三组独立筛选、折叠、长按排序与重启持久化', async ({ window, testLibraryPath, testConfigDir }) => {
+  test('我的三组统一筛选、分组折叠、长按排序与重启持久化', async ({ window, testLibraryPath, testConfigDir }) => {
     const { aUrl, bUrl } = seedArticles(testLibraryPath, testConfigDir)
     await gotoBlog(window)
 
-    await expect(window.locator('[data-testid="list-view-mine"]')).toHaveAttribute('aria-pressed', 'true')
-    await window.locator('[data-testid="wall-view-all"]').click()
-    await expect(window.locator('[data-testid="list-view-mine"]')).toHaveAttribute('aria-pressed', 'true')
-    await window.locator('[data-testid="wall-source-select"]').selectOption('research')
-    await expect(window.locator('[data-testid="list-source-select"]')).toHaveValue('all')
-    await expect(window.locator('[data-testid="blog-list-saved-order"]')).toHaveAttribute('data-order', `${aUrl},${bUrl}`)
+    await expect(window.locator('[data-testid="list-view-mine"]')).toHaveAttribute('aria-selected', 'true')
+    await window.locator('[data-testid="list-view-all"]').click()
+    await expect(window.locator('[data-testid="list-view-all"]')).toHaveAttribute('aria-selected', 'true')
+    await window.locator('[data-testid="list-source-select"]').selectOption('research')
+    await expect(window.locator('[data-testid="list-source-select"]')).toHaveValue('research')
+    await expect(window.locator(`[data-testid="blog-list-saved-order"]`)).not.toHaveAttribute('data-order', `${aUrl},${bUrl}`)
 
-    await window.locator('[data-testid="wall-source-select"]').selectOption('all')
-    await window.locator('[data-testid="wall-view-mine"]').click()
+    await window.locator('[data-testid="list-source-select"]').selectOption('all')
+    await window.locator('[data-testid="list-view-mine"]').click()
     const wall = window.locator('[data-testid="blog-wall"]')
     const wallFavorite = wall.locator('[data-group-section="favorite"]')
     await expect(wallFavorite.locator('[data-testid="blog-recommendation-tools"]')).toBeVisible()
@@ -149,7 +149,7 @@ test.describe('博客专辑墙与对应笔记', () => {
   test('排序下拉框在学术版和报纸版使用对应底色与文字色', async ({ window, testLibraryPath, testConfigDir }) => {
     seedArticles(testLibraryPath, testConfigDir)
     await gotoBlog(window)
-    await window.locator('[data-testid="wall-view-all"]').click()
+    await window.locator('[data-testid="list-view-all"]').click()
     const select = window.locator('[data-testid="blog-wall-sort-select"]')
     const option = select.locator('option[value="newest"]')
     await expect(select).toHaveCSS('background-color', 'rgb(42, 31, 26)')

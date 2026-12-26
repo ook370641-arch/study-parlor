@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { BookNoteWorkspace } from '@/components/notes/BookNoteWorkspace'
 import { NoteBoard } from '@/components/notes/NoteBoard'
 import { useStore } from '@/store'
@@ -49,7 +49,7 @@ beforeEach(() => {
   }))
   useStore.setState({
     booksList: [book], notesList: [whole, chapterOne, chapterTwo], briefingTheme: 'academic', immersiveMode: false,
-    writingUIFontSize: 'base',
+    writingUIFontSize: 'base', briefingFontSize: 'base',
     writingFile: { path: whole.path, body: '整书正文', kind: 'md', dirty: false, saving: 'idle' },
     articleAssistantGuideWidth: 320, articleAssistantGuideCollapsed: false,
     setArticleAssistantGuideWidth: vi.fn(), setArticleAssistantGuideCollapsed: vi.fn(),
@@ -117,28 +117,30 @@ describe('书籍笔记统一工作区', () => {
     expect(screen.queryByText('短全书导读内容')).toBeNull()
   })
 
-  it('右侧导读和章节笔记跟随笔记页字号，并使用同一正文排版', async () => {
-    useStore.setState({ writingUIFontSize: 'xl' })
+  it('右侧笔记正文跟随阅读字号，导读正文使用受限预览字号', async () => {
+    useStore.setState({ writingUIFontSize: 'sm', briefingFontSize: 'xl' })
     const screen = render(<BookNoteWorkspace entry={whole}><div /></BookNoteWorkspace>)
 
     const noteContent = await screen.findByTestId('book-material-note-content')
     expect(screen.getByTestId('book-note-workspace').style.getPropertyValue('--briefing-body-size')).toBe('23px')
-    expect(noteContent.style.fontSize).toBe('var(--writing-body-size)')
+    expect(noteContent.style.fontSize).toContain('clamp(')
     expect(noteContent).toHaveClass('briefing-body-academic')
 
     fireEvent.click(screen.getByTestId('book-material-tab-guide'))
     const guide = await screen.findByTestId('book-material-guide-content')
-    expect((guide.firstElementChild as HTMLElement).style.fontSize).toBe('calc(var(--briefing-body-size, 19px) - 2px)')
+    expect((guide.firstElementChild as HTMLElement).style.fontSize).toBe('clamp(14px, calc(var(--briefing-body-size, 19px) - 4px), 18px)')
   })
 
-  it('顶部显示目录章节序号，并提供独立的左右横滑按钮', async () => {
+  it('顶部章节使用单行中文标题不重复堆叠编号，并提供独立的左右横滑按钮', async () => {
     const screen = render(<BookNoteWorkspace entry={whole}><div /></BookNoteWorkspace>)
 
-    expect(await screen.findByText('第 1 章')).toBeVisible()
-    expect(screen.getByText('第 2 章')).toBeVisible()
+    await screen.findByTestId('book-note-top-new-chapters/03-conclusion.md')
+    const nav = screen.getByRole('navigation', { name: '书籍笔记章节' })
+    expect(within(nav).getByText('第一章')).toBeVisible()
+    expect(within(nav).getByText('第二章')).toBeVisible()
+    expect(screen.queryByText('WHOLE BOOK')).toBeNull()
     expect(screen.queryByText('CHAPTER NOTE')).toBeNull()
 
-    const nav = screen.getByRole('navigation', { name: '书籍笔记章节' })
     const scrollBy = vi.fn()
     Object.assign(nav, { scrollBy })
     fireEvent.click(screen.getByRole('button', { name: '向左滑动章节' }))
@@ -154,7 +156,7 @@ describe('书籍笔记统一工作区', () => {
     const screen = render(<BookNoteWorkspace entry={whole}><div /></BookNoteWorkspace>)
 
     const conclusion = await screen.findByTestId('book-note-top-new-chapters/03-conclusion.md')
-    expect(conclusion).toHaveTextContent('第 3 章')
+    expect(conclusion).toHaveAttribute('title', '第 3 章 · Conclusion')
     expect(conclusion).toHaveTextContent('Conclusion')
     fireEvent.click(conclusion)
 

@@ -18,6 +18,7 @@ beforeEach(() => {
     writingFile: { path: 'notes/a.md', body: '# 正文', kind: 'md', dirty: false, saving: 'idle' },
     aiNoteGenerations: {},
     updateWritingBody: vi.fn(), saveWritingFile: vi.fn(),
+    briefingTheme: 'academic', briefingFontSize: 'base',
   })
 })
 
@@ -29,8 +30,8 @@ describe('NoteBoard 阅读室', () => {
     fireEvent.click(getByTestId('note-back-to-wall'))
     expect(spy).toHaveBeenCalled()
   })
-  it('正文与写作页共享宽度和字号设置', () => {
-    useStore.setState({ writingUIFontSize: 'xl' })
+  it('正文字号跟随阅读字号而非界面字号，并保持宽排版', () => {
+    useStore.setState({ writingUIFontSize: 'sm', briefingFontSize: 'xl' })
     const { getByTestId } = render(<NoteBoard />)
     const board = getByTestId('note-board')
     expect(board.style.getPropertyValue('--writing-body-size')).toBe('23px')

@@ -37,8 +37,9 @@ describe('BriefingListColumn', () => {
     expect(screen.getByTestId('inside').parentElement).toHaveStyle({ scrollbarGutter: 'stable' })
   })
 
-  it('does not render the title text while collapsed', () => {
+  it('renders a vertical title label on the collapsed strip', () => {
     renderColumn(true)
-    expect(screen.queryByText('书架')).not.toBeInTheDocument()
+    expect(screen.getByTestId('briefing-list-collapsed-label')).toHaveTextContent('书架')
+    expect(screen.getByTestId('briefing-list-collapsed-label').className).toContain('[writing-mode:vertical-rl]')
   })
 })

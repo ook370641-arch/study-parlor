@@ -36,14 +36,14 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
   }, [menu])
 
   const actionClass = (active = false) => `inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded transition-colors ${
-    active ? 'text-ember' : isAcademic ? 'text-parchment/30 hover:text-ember' : 'text-[#6b5d52]/40 hover:text-ember'
+    active ? 'text-ember' : isAcademic ? 'text-parchment/75 hover:text-ember' : 'text-[#4f443b] hover:text-[#8a3a3a]'
   }`
 
   if (article.local && !onToggleCollection && !onToggleRead && !onRequestDelete) return null
 
   return (
     <div data-testid={`${testIdPrefix}-actions-${article.url}`}
-      className={className ?? "ml-auto flex h-7 shrink-0 flex-nowrap items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>
+      className={className ?? `absolute bottom-2.5 right-2.5 z-10 ml-auto flex h-7 shrink-0 flex-nowrap items-center gap-1 rounded-md border px-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${isAcademic ? 'border-parchment/15 bg-[#2a1f1a]/95' : 'border-[#d0c8bc] bg-white/95'}`}>
       {archived ? (
         <button type="button" data-testid={`${testIdPrefix}-restore-${article.url}`} title="恢复" aria-label="恢复"
           onClick={event => { event.stopPropagation(); void restoreBlogArticle(article.url) }} className={actionClass()}>
@@ -53,6 +53,7 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
         className={`h-7 w-7 ${pinClassName}`} />}
       {!archived && onToggleRead && (
         <button type="button" data-testid={`blog-read-toggle-${article.url}`} aria-pressed={isRead}
+          aria-label={isRead ? '取消已读' : '标为已读'}
           title={isRead ? '已读（点击取消）' : '标为已读'} onClick={event => { event.stopPropagation(); onToggleRead() }} className={actionClass(isRead)}>
           <BookIcon active={isRead} />
         </button>
@@ -68,11 +69,11 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
       )}
       {menu && createPortal(
         <div data-testid="anthropic-row-menu" onClick={event => event.stopPropagation()}
-          className="fixed z-50 rounded border border-parchment/20 bg-ink py-1 text-xs shadow-lg"
+          className={`fixed z-50 rounded border py-1 text-xs shadow-lg ${isAcademic ? 'border-parchment/20 bg-ink text-parchment' : 'border-[#d0c8bc] bg-white text-[#2a2420]'}`}
           style={{ left: menu.x, top: menu.y, width: 112 }}>
           {!archived && onToggleCollection && (
             <button type="button" data-testid={`blog-favorite-toggle-${article.url}`} aria-pressed={inCollection}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-parchment/80 hover:bg-parchment/10"
+              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left ${isAcademic ? 'text-parchment/90 hover:bg-parchment/10' : 'text-[#2a2420] hover:bg-black/5'}`}
               onClick={() => { setMenu(null); onToggleCollection() }}>
               <BookmarkIcon active={inCollection} />
               {inCollection ? '取消收藏' : '收藏'}
@@ -80,11 +81,11 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
           )}
           {!archived && !article.local && (
             <button type="button" data-testid={`${testIdPrefix}-archive-${article.url}`}
-              className="block w-full px-3 py-1.5 text-left text-parchment/80 hover:bg-parchment/10"
+              className={`block w-full px-3 py-1.5 text-left ${isAcademic ? 'text-parchment/90 hover:bg-parchment/10' : 'text-[#2a2420] hover:bg-black/5'}`}
               onClick={() => { setMenu(null); void archiveBlogArticle(article) }}>归档</button>
           )}
           {onRequestDelete && <button type="button" data-testid={`${testIdPrefix}-delete-${article.url}`}
-            className="block w-full px-3 py-1.5 text-left text-red-400 hover:bg-parchment/10"
+            className={`block w-full px-3 py-1.5 text-left ${isAcademic ? 'text-red-400 hover:bg-parchment/10' : 'text-[#9b2c2c] hover:bg-black/5'}`}
             onClick={() => { setMenu(null); onRequestDelete() }}>删除</button>}
         </div>,
         document.body

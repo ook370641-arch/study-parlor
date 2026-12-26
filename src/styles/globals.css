@@ -9,7 +9,9 @@
   ::-webkit-scrollbar-thumb:hover { @apply bg-slate/70; }
 
   :focus-visible {
-    @apply outline-none ring-1 ring-ember/60 ring-offset-2 ring-offset-ink;
+    /* 2px 实色描边：在深色墨底约 4.1:1、白色/报纸浅底约 4.5:1，且不改 box-shadow 不覆盖按钮 ring 工具类 */
+    outline: 2px solid #c45332;
+    outline-offset: 2px;
   }
 }
 

@@ -39,6 +39,7 @@ class GutterInsertView {
     this.plus.dataset.testid = 'writing-gutter-plus'
     this.plus.textContent = '+'
     this.plus.title = '插入块(列表/表格/标题/代码块)'
+    this.plus.setAttribute('aria-label', '插入块')
     this.plus.className = 'writing-handle-btn'
     this.plus.style.display = 'none'
     this.plus.addEventListener('mousedown', e => { e.preventDefault(); this.toggleMenu() })

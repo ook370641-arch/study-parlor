@@ -9,10 +9,26 @@ import { PinnedSection } from '@/components/PinnedSection'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
 
-const OPTION_CLASS = 'bg-[#2a1f1a] text-[#e8d5b7]'
+export const NOTE_CATEGORY_LABELS: Record<NoteCategory, string> = {
+  all: '全部来源',
+  anthropic: 'Anthropic',
+  book: '书籍',
+  web: '网页',
+  unknown: '未知',
+  archived: '已归档',
+}
 
-export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newspaper' }) {
-  void theme // 配色与 parchment 色系保持一致，theme 签名保留
+export const NOTE_SORT_LABELS: Record<NoteSortBy, string> = {
+  source: '按类型',
+  time: '最新收录',
+  rating: '按评分',
+}
+
+export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspaper' }) {
+  const storeTheme = useStore(s => s.briefingTheme)
+  const isAcademic = (themeProp ?? storeTheme) !== 'newspaper'
+  const optionClass = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-white text-[#2a2420]'
+  const selectClass = `text-[1em] border rounded px-1.5 py-0.5 ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
   const notesList = useStore(s => s.notesList)
   const notesSortBy = useStore(s => s.notesSortBy)
   const setNotesSortBy = useStore(s => s.setNotesSortBy)
@@ -54,39 +70,38 @@ export function NotesShelf({ theme = 'academic' }: { theme?: 'academic' | 'newsp
       <div className="flex items-center gap-2 px-3 pt-2">
         <select
           data-testid="notes-category-select"
+          aria-label="筛选笔记来源"
           value={notesCategory}
           onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
-          className="bg-[#2a1f1a] text-[1em] text-parchment/80 border border-parchment/20 rounded px-1.5 py-0.5 outline-none"
+          className={selectClass}
         >
-          <option className={OPTION_CLASS} value="all">全部</option>
-          <option className={OPTION_CLASS} value="anthropic">Anthropic</option>
-          <option className={OPTION_CLASS} value="book">书籍</option>
-          <option className={OPTION_CLASS} value="web">网页</option>
-          <option className={OPTION_CLASS} value="unknown">未知</option>
-          <option className={OPTION_CLASS} value="archived">已归档</option>
+          {(Object.keys(NOTE_CATEGORY_LABELS) as NoteCategory[]).map(key => (
+            <option key={key} className={optionClass} value={key}>{NOTE_CATEGORY_LABELS[key]}</option>
+          ))}
         </select>
         <button data-testid="notes-new-button" onClick={() => setNewNote({ step: 'title' })}
-          className="ml-auto text-[1em] text-parchment border border-ember/50 bg-ember/15 rounded px-2 py-0.5">
+          className={`ml-auto min-h-[28px] rounded border px-2 py-0.5 text-[1em] ${isAcademic ? 'text-parchment border-ember/50 bg-ember/15' : 'text-[#2a1f1a] border-[#b89f8d] bg-ember/15'}`}>
           ＋ 新笔记
         </button>
       </div>
       <div className="flex items-center gap-2 px-3 pt-1.5 pb-1">
         <button data-testid="notes-import-button" title="导入已读" aria-label="导入已读"
           onClick={() => { void importReadNotesAction() }}
-          className="text-[1em] text-parchment/60 hover:text-parchment border border-parchment/20 rounded px-1.5 py-0.5">
+          className={`inline-flex min-h-[30px] min-w-[32px] items-center justify-center rounded border px-1.5 py-0.5 text-[1em] ${isAcademic ? 'text-parchment/85 hover:text-parchment border-parchment/25' : 'text-[#2a2420] hover:text-[#1a1512] border-[#c9c0b4] bg-white'}`}>
           ⬆
         </button>
         <select data-testid="notes-sort-select" value={notesSortBy}
+          aria-label="排序笔记"
           onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
-          className="bg-[#2a1f1a] text-[1em] text-parchment/60 border border-parchment/20 rounded px-1.5 py-0.5 outline-none">
-          <option className={OPTION_CLASS} value="source">类型</option>
-          <option className={OPTION_CLASS} value="time">时间</option>
-          <option className={OPTION_CLASS} value="rating">星标</option>
+          className={selectClass}>
+          {(Object.keys(NOTE_SORT_LABELS) as NoteSortBy[]).map(key => (
+            <option key={key} className={optionClass} value={key}>{NOTE_SORT_LABELS[key]}</option>
+          ))}
         </select>
       </div>
       <div className="px-1.5 pb-3">
         {sorted.length === 0 && notesList !== null && (
-          <div data-testid="notes-empty" className="px-3 py-6 text-center text-[1em] text-parchment/40">
+          <div data-testid="notes-empty" className={`px-3 py-6 text-center text-[1em] ${isAcademic ? 'text-parchment/50' : 'text-[#5c5046]'}`}>
             {notesCategory === 'all' ? '书架还空着——点「导入已读」把读过的文章放上架' : '该分类下暂无笔记'}
           </div>
         )}

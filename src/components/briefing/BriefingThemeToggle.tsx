@@ -12,12 +12,14 @@ export function BriefingThemeToggle() {
 
   return (
     <button
+      type="button"
       data-testid="briefing-theme-toggle"
       onClick={handleClick}
+      aria-label={isAcademic ? '切换报纸版式' : '切换学术版式'}
       className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
         isAcademic
-          ? 'border-parchment/25 text-parchment/50 hover:text-parchment hover:border-parchment/40'
-          : 'border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a]'
+          ? 'border-parchment/25 text-parchment/80 hover:text-parchment hover:border-parchment/40'
+          : 'border-[#2a1f1a]/25 text-[#4a3f37] hover:text-[#1a1a1a]'
       }`}
       title={isAcademic ? '切换报纸版式' : '切换学术版式'}
     >

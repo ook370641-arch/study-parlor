@@ -703,3 +703,26 @@
 .briefing-body-newspaper .md-body li > strong:first-child {
   color: #d97757;
 }
+
+/* ===== Newspaper link & small ember text contrast (>= 4.5:1 on white) ===== */
+.briefing-body-newspaper .md-body a,
+.briefing-body-newspaper .md-body a:link,
+.briefing-body-newspaper .md-body a:visited {
+  color: #9a3b24;
+}
+
+.briefing-body-newspaper .md-body a:hover {
+  color: #7c2d18;
+}
+
+.briefing-body-newspaper .text-ember {
+  color: #9a3b24 !important;
+}
+
+.briefing-body-newspaper .md-body li > strong:first-child {
+  color: #9a3b24;
+}
+
+[data-briefing-theme="newspaper"] .writing-editor-root .ProseMirror a {
+  color: #9a3b24 !important;
+}

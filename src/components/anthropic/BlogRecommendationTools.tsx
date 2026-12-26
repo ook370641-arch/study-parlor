@@ -10,10 +10,10 @@ export function BlogRecommendationTools({ theme = 'academic', showStart = false 
   const startBlogRecommend = useStore(state => state.startBlogRecommend)
   const cancelBlogRecommend = useStore(state => state.cancelBlogRecommend)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const buttonClass = `flex h-[26px] w-[26px] items-center justify-center rounded border transition-colors ${
+  const buttonClass = `flex h-7 w-7 items-center justify-center rounded border transition-colors ${
     isAcademic
       ? 'border-ember/40 text-ember hover:bg-ember/10'
-      : 'border-[#6b5d52]/40 text-[#6b5d52] hover:bg-[#6b5d52]/10'
+      : 'border-[#6b5d52]/40 text-[#4f443b] hover:bg-[#6b5d52]/10'
   }`
 
   return (
@@ -29,6 +29,7 @@ export function BlogRecommendationTools({ theme = 'academic', showStart = false 
             type="button"
             data-testid="blog-recommend-button"
             title={recommendRunning ? '取消推荐' : '重新推荐'}
+            aria-label={recommendRunning ? '取消推荐' : '重新推荐'}
             onClick={() => recommendRunning ? void cancelBlogRecommend() : setDialogOpen(true)}
             className={buttonClass}
           >

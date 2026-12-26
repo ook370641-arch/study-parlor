@@ -115,9 +115,10 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         bg: 'border border-parchment/15 rounded-xl',
         border: '',
         headerText: 'text-parchment',
-        toggle: 'text-parchment/60 hover:text-parchment',
-        active: 'bg-ember/10 text-ember',
-        inactive: 'text-parchment/70 hover:bg-[rgba(232,213,183,0.06)]',
+        text: 'text-parchment',
+        toggle: 'text-parchment/80 hover:text-parchment',
+        active: 'bg-[#f6e3d3] text-[#a84326]',
+        inactive: 'text-parchment/80 hover:bg-[rgba(232,213,183,0.06)]',
         headerBorder: 'border-b border-[rgba(232,213,183,0.18)]',
         railBorder: 'border-t border-[rgba(232,213,183,0.18)]',
       }
@@ -125,14 +126,15 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         bg: 'bg-[#e8e4de]',
         border: 'border-r border-[#c9c3b8]',
         headerText: 'text-[#2a1f1a]',
-        toggle: 'text-[#2a1f1a]/60 hover:text-[#2a1f1a]',
+        text: 'text-[#1a1a1a]',
+        toggle: 'text-[#4a3f37] hover:text-[#1a1a1a]',
         active: 'bg-[#8a3a3a]/10 text-[#8a3a3a]',
         inactive: 'text-[#2a1f1a]/70 hover:bg-[rgba(0,0,0,0.04)]',
         headerBorder: 'border-b border-[#c9c3b8]',
         railBorder: 'border-t border-[#c9c3b8]',
       }
 
-  const base = `w-full border-l-[3px] border-transparent text-left py-2 transition-colors flex items-center gap-3 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:underline focus-visible:underline-offset-4 ${collapsed ? 'justify-center px-2' : 'px-3'} ${collapsed ? '' : 'rounded'}`
+  const base = `w-full border-l-[3px] border-transparent text-left py-2 transition-colors flex items-center gap-3 ${collapsed ? 'justify-center px-2' : 'px-3'} ${collapsed ? '' : 'rounded'}`
 
   const navItems = [
     {
@@ -164,15 +166,16 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
   return (
     <aside
       data-testid="briefing-source-sidebar"
-      className={`h-full flex flex-col transition-[width] duration-200 ease-out ${collapsed ? 'w-14 overflow-hidden' : 'w-40'} ${themeClasses.bg} ${themeClasses.border} z-[5]`}
+      className={`h-full flex flex-col transition-[width] duration-200 ease-out ${collapsed ? 'w-14 overflow-hidden' : 'w-40'} ${themeClasses.bg} ${themeClasses.border} ${themeClasses.text} z-[5]`}
     >
       <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 py-4 ${themeClasses.headerBorder}`}>
         {!collapsed && <span className={`text-sm font-serif ${themeClasses.headerText}`}>来源</span>}
         <button
           data-testid="briefing-sidebar-toggle"
           onClick={onToggle}
-          className={themeClasses.toggle}
-          title={collapsed ? '展开' : '折叠'}
+          aria-label={collapsed ? '展开来源栏' : '折叠来源栏'}
+          className={`w-7 h-7 min-w-[28px] min-h-[28px] rounded-full inline-flex items-center justify-center text-xs transition-colors ${themeClasses.toggle}`}
+          title={collapsed ? '展开来源栏' : '折叠来源栏'}
         >
           {collapsed ? '▶' : '◀'}
         </button>
@@ -189,6 +192,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
               key={item.id}
               data-testid={item.testId}
               aria-current={isCurrent ? 'page' : undefined}
+              aria-label={item.label}
               onClick={() => void handleNavClick(item.id)}
               className={`${base} ${isActive ? `${themeClasses.active} ${
                 isAcademic
@@ -210,7 +214,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         <button type="button" data-testid="briefing-settings-button" aria-label="设置"
           disabled={currentPage === 'settings'}
           onClick={() => void withStudySaved(() => goto('settings'))}
-          className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${isAcademic ? 'border-parchment/25 text-parchment/50 hover:text-parchment' : 'border-[#2a1f1a]/25 text-[#2a1f1a]/50'}`}
+          className={`w-8 h-8 min-w-[32px] min-h-[32px] rounded-full border flex items-center justify-center transition-colors ${isAcademic ? 'border-parchment/25 text-parchment/80 hover:text-parchment' : 'border-[#2a1f1a]/25 text-[#4a3f37] hover:text-[#1a1a1a]'}`}
           title="设置">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
         </button>
@@ -218,11 +222,12 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
         {/* Painting plate — academic only */}
         {isAcademic && painting && (
           <button type="button" data-testid="painting-plate-toggle" aria-pressed={plate}
+            aria-label="并置画框"
             onClick={() => void togglePlate()}
             className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
               plate
                 ? 'border-ember/60 text-ember bg-ember/10'
-                : 'border-parchment/25 text-parchment/50'
+                : 'border-parchment/25 text-parchment/80'
             }`}
             title="并置画框">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -241,7 +246,7 @@ export function BriefingSourceSidebar({ collapsed, onToggle, theme, onSourceSele
           aria-label="返回封面"
           onClick={() => void withStudySaved(() => goto('cover'))}
           className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
-            isAcademic ? 'border-parchment/25 text-parchment/50 hover:text-parchment hover:border-parchment/40' : 'border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a]'
+            isAcademic ? 'border-parchment/25 text-parchment/80 hover:text-parchment hover:border-parchment/40' : 'border-[#2a1f1a]/25 text-[#4a3f37] hover:text-[#1a1a1a]'
           }`}
           title="返回封面"
         >

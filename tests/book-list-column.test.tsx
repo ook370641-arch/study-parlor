@@ -172,15 +172,15 @@ describe('BookListColumn 书籍条目', () => {
     })
     render(<BookListColumn theme="academic" />)
     fireEvent.click(screen.getByTestId('book-card-1'))
-    expect(await screen.findByText('1. Old Chapter')).toBeTruthy()
+    expect(await screen.findByText('Old Chapter')).toBeTruthy()
     fireEvent.click(screen.getByTestId('book-card-0'))
 
     act(() => useStore.setState({
       booksList: useStore.getState().booksList.map(book => book.dir === 'book-b' ? { ...book, parserVersion: 4 } : book),
     }))
 
-    expect(await screen.findByText('1. New Chapter')).toBeTruthy()
-    expect(screen.queryByText('1. Old Chapter')).toBeNull()
+    expect(await screen.findByText('New Chapter')).toBeTruthy()
+    expect(screen.queryByText('Old Chapter')).toBeNull()
     expect(mockIpc.booksChapters).toHaveBeenCalledTimes(2)
   })
 
@@ -201,16 +201,16 @@ describe('BookListColumn 书籍条目', () => {
     })
     render(<BookListColumn theme="academic" />)
     fireEvent.click(screen.getByTestId('book-card-1'))
-    expect(await screen.findByText('1. Old Chapter')).toBeTruthy()
+    expect(await screen.findByText('Old Chapter')).toBeTruthy()
     fireEvent.click(screen.getByTestId('book-card-0'))
     const removedBook = useStore.getState().booksList[1]
 
     act(() => useStore.setState({ booksList: [useStore.getState().booksList[0]] }))
     act(() => useStore.setState({ booksList: [...useStore.getState().booksList, removedBook] }))
 
-    expect(screen.queryByText('1. Old Chapter')).toBeNull()
+    expect(screen.queryByText('Old Chapter')).toBeNull()
     fireEvent.click(screen.getByTestId('book-card-1'))
-    expect(await screen.findByText('1. New Chapter')).toBeTruthy()
+    expect(await screen.findByText('New Chapter')).toBeTruthy()
   })
 
   it('切换选中书籍后保留各书目录的展开与手动折叠状态', () => {
