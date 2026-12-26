@@ -15,7 +15,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 **时间范围**：2026-12-22 至 2027-01-05。第一期已完成合并并推送远程；后续按「第二期对话页 → 第三期素材页 → 第四期配置页」逐页精修。
 
-- 实时进度总控：`docs/点亮灯火计划/项目总控.md`（**只写进度/里程碑**，不登记决策表；详细 WBS/范围/风险在 `docs/点亮灯火计划/delivery/v1-plan-and-risks.md`，日志在 `docs/点亮灯火计划/delivery/progress-log.md`）。**产品/技术决策写进归属模块 `README.md` 的决策表**，不在总控或根 README 重复。
+- 实时进度总控：`docs/点亮灯火计划/项目总控.md`（只写进度/里程碑；详细 WBS/范围/风险与日志在 `docs/点亮灯火计划/delivery/`）。普通改动不维护决策表；只有下述 L2 不可逆决策才在归属模块 `README.md` 留短决策块。
 - 模块文档地图：`docs/点亮灯火计划/README.md`（按 runtime/conversation/agents/skills/materials/settings 分模块；旧拆分文件路径已删除）；产品/界面基准 `docs/点亮灯火计划/modules/conversation/prd-conversation.md` 与 `docs/点亮灯火计划/modules/settings/prd-product-and-compat.md`；真实参考原图在 `docs/点亮灯火计划/ref-screenshots/`，第一期实机验收截图在 `docs/点亮灯火计划/verification-screenshots/`。
 - 代码入口：封面「点亮灯火」→ `src/pages/Echo.tsx`（3 标签 `对话/素材/配置`），状态 `src/store/echo.ts`；主进程核心在 `electron/lib/echo/` 与 `electron/ipc/echo.ts`。
 - 核心红线与现行底座（D28–D31）：绝不回写 `notes/` 等原笔记正文；学习库内写 `<学习库>/点亮灯火/`，并允许维护用户明确授权的跨模块共享 `<学习库>/.catalog.json`（与夜航简报共用统一摘要库）和 `<学习库>/.briefing-changes/`（共享变更/快照）；ASR Key 仍加密存 `~/.studyparlor/asr-key.enc`。Agent 配置/记忆/会话、Team 原生 `CODEX_HOME` 与技能物化均在学习库内。现行对话走 Codex `app-server`（`electron/lib/echo/team/`），技能按 Codex 原生 `SKILL.md` 按需加载；A 社抓取与每日轮询共用 `electron/lib/anthropic-refresh.ts`，手动博客动作只更新摘要/diff 不自动唤醒模型；录音文件就绪与轮询非空变更作为 `kind=event` 卡片进主群并触发主助理非交互回复（审批自动拒绝）。详见 `docs/点亮灯火计划/modules/skills/README.md` 与 `docs/点亮灯火计划/modules/skills/triggers-and-agent-events.md`。
@@ -90,7 +90,7 @@ node scripts/e2e-changed.js                    # 仅列出（不执行）
 npm run test:e2e                               # 全量（仅用户明确要求时）
 ```
 
-> E2E 跑 `out/` 构建产物：`e2e-changed.js --run` 自动先构建；手动 `npx playwright test` 前须先 `npx electron-vite build`（详见 `.claude/rules/e2e.md` §11）。并行 workers 已配置。
+> E2E 跑 `out/` 构建产物：`e2e-changed.js --run` 自动先构建；手动 `npx playwright test` 前须先 `npx electron-vite build`。并行 workers 已配置。
 
 **单元测试同理**：改哪个文件就跑哪个测试，不跑 `npx vitest run`。改 3 个以内文件时手动指定路径。
 
@@ -236,7 +236,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - **专辑墙视图**: 文章／仓库固定使用响应式双列列表（窄屏单列），顶级分组、子分组与文件列表用逐级减弱的圆角容器、底色和字号区分层级；字数／类型和修改时间位于标题下方，有封面时显示缩略图（无封面的 Markdown 不占位），不显示文件路径，保留删除，不提供卡片切换或封面生成入口；博客与笔记继续使用卡片。
 - **持久化**: `state.json` 字段 `writingFontSize`/`writingTone`/`writingWallViewMode`/`assistantSearchEnabled`/`assistantThinkingEffort` 等
 - **全文复制**: 写作与笔记编辑器通过共享 `CopyFullTextButton` 复制当前完整 Markdown 正文；书籍章节与博客阅读器使用同一入口，图标位于右上常驻阅读工具栏的换画按钮右侧（报纸版式无换画时为最左），正文标题区不再重复显示。
-- **设计基准**: 编辑器行为改动前先读 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`
+- **行为基准**: 编辑器行为以当前代码与 `tests/writing-*.test.ts` 为准；旧设计快照（如 `docs/superpowers/specs/2026-08-11-writing-paste-and-formatting-design.md`）仅作按需参考，不作改动前强制阅读项
 
 ### 书籍来源（简报第三来源，2026-10-27 上线）
 
@@ -279,16 +279,18 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 ## 画作策展（Pictures 画库）
 
-事实源 `docs/superpowers/plans/paintings-collection-draft-2026-09-28.md`（图源坑/批次史/风格总结），规则 `.claude/rules/paintings-curation.md`；脚本序列：`curation-fetch.cjs`（唯一下载通道）→ `wikiart-batchN.cjs`/`dl-tmdb.cjs` → `assemble-bN.cjs` → `curation-gallery.cjs` → 用户导出 selection.json → `curation-merge.cjs`。
+脚本序列：`curation-fetch.cjs`（唯一图源获取通道）→ `wikiart-batchN.cjs`/`dl-tmdb.cjs` → `assemble-bN.cjs` → `curation-gallery.cjs` → 用户导出 selection.json → `curation-merge.cjs`。批次历史可参考 `docs/superpowers/plans/paintings-collection-draft-2026-09-28.md`，无需先读外部 rules 文件。
 
-## 文档库（docs/）阅读与维护协议
+## 轻规格开发协议（SDD 最小集；本仓库覆盖插件 skill 默认流程）
 
-文档分三层：**现状层**（本文件 + `.claude/rules/`）→ **索引层**（`docs/README.md`）→ **历史层**（`docs/superpowers/{plans,specs}/`，220+ 份时间点快照）。
+事实源优先级：**代码类型/schema 与可执行测试 > 模块现行 README > 历史 spec/plan 快照**。Codex 运行时不会自动读取 `.claude/rules/`，因此本文件自带全部 SDD 规则，不依赖跳转 rules 文件。
 
-- **默认历史原则**：无 `status` frontmatter 的文档一律是历史快照，禁止当作当前状态引用；当前状态唯一权威 = 本文件 + `.claude/rules/` + 代码。
-- **入口是 `docs/README.md`**：按功能域定位（现状一句话 + current/removed/planned/superseded 指针 + 历史链），只精读 `status: current` 或域内最新文档，不通读。
-- **维护义务（功能交付的一部分）**：功能落地/设计推翻/功能移除后，必须同步更新 `docs/README.md` 对应功能域与相关 frontmatter（状态标记规则见该文件「维护协议」一节；强制条目 `.claude/rules/feature-development.md` §14）。移除功能时原则上保留移除计划文档作**墓碑**；但点亮灯火 2026-12-26 模块化重构经用户明确要求采用无损拆分搬移并删除旧文档路径（内容全部迁入新模块文件、不留双份，见 `docs/点亮灯火计划/README.md`）。
-- 提交前跑 `npm run docs:check`（frontmatter 合法性 / 指针存在性 / 索引可达性 / 文档引用完整性），错误清零才算交付。
+- **L0 默认档（bug、小优化、可逆 UI/逻辑改动）**：**不写 spec、plan 或审批文档，不新建 `.md` 设计稿，不更新 `docs/README.md`**。直接 TDD（复现/行为测试 → 最小实现 → 定向测试）。历史 spec 仅在用户点名或代码/测试无法说明关键行为时按需参考。
+- **L1 跨模块或新交互**：确有歧义或多方取舍时才在对话里给 ≤8 行方案（UI 出口、边界、验收测试），方案正文不写文件。用户已明确授权自主推进（如「看下 bug」「几个一起修」「一口气做了」「其他同意，去做吧」）时，视为已批准 L0/L1 方案，直接做完汇报，不中途停等审批。
+- **L2 不可逆/高代价决策（存储与迁移、权限安全、运行时选型、核心数据契约）**：只写 ≤1 页短决策块到**归属模块 README**（结论、为什么、非目标、回退代价）；不另建 spec+plan 对、不抄字段表、不重复登记到总控或根 README。
+- **Skill 选择覆盖规则**：L0/L1 和明确授权自主推进的批次任务，**不要调用 `superpowers:brainstorming` 或 `superpowers:writing-plans` 等会触发生产文档与停等审批的插件 skill**——只要不调用，其内部 HARD-GATE 就不会进入上下文。仅当用户显式点名这些 skill，或明确要求「先写 spec / plan 文档再实现」时才调用。TDD 测试先行纪律保留，但不强制产出独立 plan 文件。
+- **历史文档冻结**：`docs/superpowers/` 与 `docs/README.md` 功能域索引视为历史档案。功能交付不强制改旧 spec `status`、不补墓碑、不补索引/历史链、不给新文档加 frontmatter。只有当你发现某旧文档正在误导本次改动时才顺手处理。
+- **门禁与止损**：跑 `npm run docs:check` 仅校验显式 status 格式、显式指针目标和 `AGENTS.md` 引用的文档路径有效性，**不校验索引覆盖**。非用户主动要求的文档治理不得单独占用实现轮次；若连续两轮在搬目录/改状态/同步索引而功能无进展，立即停止文档治理回到代码。
 
 ## 关键配置
 

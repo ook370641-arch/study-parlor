@@ -15,7 +15,9 @@
 | `superseded` | 被后续文档取代 | `superseded-by`（新文档路径） | `specs/2026-06-21-writer-quotes-design.md` |
 | `historical` | 已按本文档实施的历史记录（**默认值，可省略**） | — | 其余全部 |
 
-校验：`npm run docs:check`（frontmatter 合法性 / 指针存在性 / 索引可达性 / **历史链全量覆盖** / AGENTS.md 与 rules 的文档引用完整性）。加 `--strict` 连警告也算失败。
+校验：`npm run docs:check`（仅检查显式 status 格式、显式 `superseded-by/removal` 指针目标存在性，以及 `AGENTS.md` / rules 里的文档引用路径不断链；**不再检查索引可达性或历史链覆盖**）。
+
+> **2026-12-26 起本文件冻结为历史索引**：新功能或 bug 交付不再强制更新本文件的功能域现状/历史链；新文档不强制加 frontmatter；未标 `status` 的文档一律按时间点快照理解。点亮灯火的现行模块地图见 `docs/点亮灯火计划/README.md`。
 
 ---
 

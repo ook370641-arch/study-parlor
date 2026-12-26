@@ -102,7 +102,7 @@ paths:
 
 **Why:** The first version sets the quality floor; later patches are more expensive.
 
-- Before writing code, publish the checklist: empty data, failure/partial failure, old-data compatibility, persistence, cancel/timeout, theme/setting changes, packaged runtime.
+- Encode empty data, failure/partial failure, old-data compatibility, persistence, cancel/timeout, theme/setting changes, and packaged-runtime checks into tests first; only L2 cross-module changes need a short chat risk summary before coding.
 - Decide the mock vs. real-API strategy up front.
 - Treat missing checklist items as unfinished work before merging.
 - Source: feature-development.md §11
@@ -111,8 +111,8 @@ paths:
 
 **Why:** 多次出现功能做完但没有可见入口（写作助手只有 24px 竖条、删除藏右键无发现性），用户以为功能不存在。
 
-- 每个新功能在 spec 中必须声明其 UI 入口（按钮/菜单/面板/竖签），并给出收起态与展开态两种形态。
-- 入口必须有 `data-testid` 并出现在至少一个 e2e 断言中（证明运行时真的渲染）。
+- 每个新功能必须有可见 UI 入口（按钮/菜单/面板/竖签）与明确收起/展开形态；不强制为此新建 spec 文档。
+- 入口必须有 `data-testid`，并至少有一个可见性测试断言（组件 `toBeVisible` 或经用户授权运行的定向 e2e 断言，按改动风险选择）。
 - 入口的可见性不得依赖隐式知识（如「知道要右键」「知道边缘有条缝」）；隐藏式交互（右键菜单、拖拽）只能作为辅助路径，不能是唯一路径。
 - Source: docs/superpowers/specs/2026-07-24-ui-polish-batch-design.md（写作助手无 UI 出口问题）
 
@@ -124,17 +124,14 @@ paths:
 - 编辑器链路：`src/components/writing/` + `src/lib/milkdown-*.ts` + `electron/lib/writing-*.ts`；行为变化后跑对应 `tests/writing-*.test.ts`（定向，不全量）。
 - Source: 2026-10-03 用户要求把写作链路与标准留进 rules。
 
-## 14. 文档状态与索引随交付同步
+## 14. 轻量文档纪律（不再强制同步索引）
 
-**Why:** 文档库默认是时间点快照；功能落地/推翻/移除后不回写状态，未来 agent 会把旧 spec 当现状、甚至复活已删功能（求职/前沿/拾贝与健身两次移除均已发生此风险）。
+**Why:** 文档同步一旦成为每次交付义务，就会演变为搬目录/改状态的文档税；代码与测试才是当前行为事实源。
 
-- 功能落地后：更新 `docs/README.md` 对应功能域的「现状」与历史链；spec/plan 默认 historical（免标）。
-- 设计被后续文档推翻：旧 spec 标 `status: superseded` + `superseded-by` 指向新 spec。
-- 功能移除：保留/补写移除计划作墓碑（参照 `docs/superpowers/plans/2026-10-08-remove-three-sources.md`）；相关旧 spec/plan 标 `status: removed` + `removal` 指向墓碑，禁止裸删。
-- 未动工的新设计：spec + plan 标 `status: planned`，防止被当成已实现。
-- 文档被钦定为设计基准：标 `status: current` + `verified`（随大版本复核日期）。
-- 交付前跑 `npm run docs:check`，错误清零。
-- Source: 2026-10-27 文档库整理方案（用户定调：开发完代码必须维护 docs/README.md）。
+- L0/L1 功能、bug 与小优化默认不写新 spec/plan，不更新 `docs/README.md` 索引或历史链，不改旧文档 status，不强制写移除墓碑。
+- 只有 L2 不可逆决策在归属模块 README 写 ≤1 页短决策块；代码能表达的字段/schema 不抄进散文。
+- 仅当旧文档正在误导本次代码修改时顺手修正或标记；`npm run docs:check` 只查格式、指针与引用路径完整性。
+- Source: 2026-12-26 用户确认升级极简 SDD（与根 AGENTS.md「轻规格开发协议」一致）。
 
 ## Example: error handling
 
