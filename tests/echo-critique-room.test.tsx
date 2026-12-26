@@ -219,8 +219,8 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
       const input = screen.getByTestId('echo-team-composer-input') as HTMLTextAreaElement
       fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', isComposing: false })
       const hint = await screen.findByTestId('echo-send-busy-hint')
-      expect(hint.textContent).toContain('草稿已为你保留')
-      expect(hint.textContent).toContain('正在回复')
+      expect(hint.textContent).toContain('草稿已保留')
+      expect(hint.textContent).toContain('当前回复尚未结束')
       expect(input.value).toBe('还没发出去的草稿')
       expect(sendMock).not.toHaveBeenCalled()
     })

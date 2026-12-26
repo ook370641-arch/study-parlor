@@ -21,6 +21,7 @@ export type RecordingMaterial = {
   status: MaterialStatus
   progressText?: string
   errorMessage?: string
+  errorDetail?: string
   provider: string
   model: string
   summary?: string
@@ -116,7 +117,7 @@ export type TraceBlock =
   | { kind: 'reasoning'; text: string }
   | { kind: 'assistant_text'; text: string }
   | { kind: 'tool_group'; id: string; items: ToolTraceItem[] }
-  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string; canceled?: boolean; approval?: boolean }
+  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string; canceled?: boolean; approval?: boolean; timeout?: boolean }
 
 export type EchoTurn = {
   id: string
@@ -461,6 +462,7 @@ export interface EchoIpcMethods {
   echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>
   echoLocalAsrStatus: () => Promise<EchoLocalAsrStatus>
+  echoLocalAsrPrepare: () => Promise<{ ok: boolean; status?: EchoLocalAsrStatus; error?: string }>
   echoGetAudioInsights: (materialId: string) => Promise<AudioInsightReport | null>
   echoGenerateAudioInsights: (materialId: string) => Promise<AudioInsightReport>
   echoListenAudioSegment: (a: EchoListenAudioSegmentArgs) => Promise<EchoListenAudioSegmentResult>
@@ -478,6 +480,6 @@ export interface EchoIpcMethods {
   echoTeamModels: () => Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }>
   echoOnTeamEvent: (cb: (e: EchoTeamStreamEvent) => void) => () => void
   echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => Promise<EchoLocalSearchResponse>
-  echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource }) => Promise<{ messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean }>
+  echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource; query?: string }) => Promise<{ messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean; hitIndex?: number }>
   echoLocalSearchReindex: () => Promise<{ ok: boolean }>
 }

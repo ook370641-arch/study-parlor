@@ -34,12 +34,27 @@ function ToolRow({ t, disabled }: { t: EchoToolDescriptor; disabled: boolean }) 
     <div className={`flex items-center justify-between py-2.5 border-b ${surf.divider} last:border-b-0`}>
       <div>
         <div className={`text-[13px] ${surf.text}`}>{t.label}</div>
-        <div className={`text-[11px] font-mono ${surf.muted}`}>{t.name}</div>
+        <div className={`text-xs font-mono ${surf.muted}`}>{t.name}</div>
       </div>
       <Switch checked={!disabled} onClick={() => void useEchoStore.getState().toggleTool(t.name)} testId={`echo-tool-switch-${t.name}`} label={`工具开关：${t.label}`} />
     </div>
   )
 }
+
+type ToolGroupKey = 'read' | 'write' | 'collab'
+const TOOL_GROUP_META: { key: ToolGroupKey; label: string }[] = [
+  { key: 'read', label: '读取与检索' },
+  { key: 'write', label: '素材理解与写入' },
+  { key: 'collab', label: '协作与成员' },
+]
+
+function toolGroupKey(name: string): ToolGroupKey {
+  if (name === 'listen_audio_segment' || name === 'get_audio_insights' || name.startsWith('save_')) return 'write'
+  if (/^(get|search|read|list)_/.test(name)) return 'read'
+  return 'collab'
+}
+
+const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function SkillsTab() {
   const skills = useEchoStore(s => s.skills)
@@ -180,6 +195,8 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
   const [recentChanges, setRecentChanges] = useState<BriefingChangeEvent[]>([])
   const [diffMap, setDiffMap] = useState<Record<string, string>>({})
   const [syncBusy, setSyncBusy] = useState(false)
+  const modalRef = useRef<HTMLDivElement | null>(null)
+  const previewTriggerRef = useRef<HTMLElement | null>(null)
 
   const refreshSyncData = async () => {
     if (typeof ipc.echoBriefingSyncStatus !== 'function' || typeof ipc.echoBriefingChanges !== 'function') return
@@ -218,15 +235,54 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
     await refreshSyncData()
   }
 
+  const openPreview = async () => {
+    previewTriggerRef.current = document.activeElement as HTMLElement | null
+    const r = await ipc.echoPromptPreview(useEchoStore.getState().session?.id)
+    setPreview({ systemPrompt: r.systemPrompt, estimatedTokens: r.estimatedTokens })
+  }
+  const closePreview = () => setPreview(null)
+
   useEffect(() => {
     if (!preview) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null) }
+    modalRef.current?.querySelector<HTMLButtonElement>('[data-testid="echo-prompt-preview-close"]')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setPreview(null)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previewTriggerRef.current?.focus()
+    }
   }, [preview])
+
+  const onModalKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      closePreview()
+      return
+    }
+    if (e.key !== 'Tab') return
+    const focusables = Array.from(modalRef.current?.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE) ?? [])
+    if (!focusables.length) { e.preventDefault(); return }
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    const active = document.activeElement
+    if (e.shiftKey && (active === first || !modalRef.current?.contains(active))) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && (active === last || !modalRef.current?.contains(active))) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
 
   const disabledTools = settings?.disabledTools ?? []
   const disabledDomains = settings?.disabledDomains ?? []
+  const enabledToolCount = tools.filter(t => !disabledTools.includes(t.name)).length
+  const toolGroups = TOOL_GROUP_META.map(g => ({ ...g, items: tools.filter(t => toolGroupKey(t.name) === g.key) })).filter(g => g.items.length > 0)
 
   return (
     <div className="grid grid-cols-2 gap-8 items-start">
@@ -236,7 +292,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
           <button
             type="button"
             data-testid="echo-prompt-preview-btn"
-            onClick={async () => { const r = await ipc.echoPromptPreview(useEchoStore.getState().session?.id); setPreview({ systemPrompt: r.systemPrompt, estimatedTokens: r.estimatedTokens }) }}
+            onClick={() => void openPreview()}
             className={`text-xs font-medium rounded-full px-3 py-1 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#262421] bg-white border-black/10 hover:bg-[#f5f1ea]'}`}
           >预览组装全文</button>
         </div>
@@ -278,6 +334,15 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
             </div>
           ))}
         </div>
+        <div data-testid="echo-context-summary-card" style={surf.cardStyle} className={`mt-4 rounded-xl p-4 shadow-sm ${surf.cardClass}`}>
+          <div className={`text-xs font-semibold mb-2 ${surf.text}`}>当前组装概况</div>
+          <div className={`text-xs leading-relaxed space-y-1 ${surf.sub}`}>
+            <div>启用检索来源 {ECHO_DOMAIN_OPTIONS.length - disabledDomains.length} / {ECHO_DOMAIN_OPTIONS.length}</div>
+            <div>启用工具 {enabledToolCount} / {tools.length}</div>
+            <div>基础规则 {baseDraft.length} 字</div>
+          </div>
+          <button type="button" data-testid="echo-context-summary-preview-btn" onClick={() => void openPreview()} className={`mt-3 text-xs rounded-full px-3 py-1.5 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#262421] bg-white border-black/10 hover:bg-[#f5f1ea]'}`}>查看实际发送的系统提示词</button>
+        </div>
       </div>
 
       <div>
@@ -285,7 +350,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
         <div style={surf.cardStyle} className={`rounded-xl px-4 mb-6 shadow-sm ${surf.cardClass}`}>
           {ECHO_DOMAIN_OPTIONS.map(d => (
             <div key={d.key} className={`flex items-center justify-between py-2.5 border-b ${surf.divider} last:border-b-0`}>
-              <div><div className={`text-[13px] ${surf.text}`}>{d.label}</div><div className={`text-[11px] ${surf.muted}`}>{d.sublabel}</div></div>
+              <div><div className={`text-[13px] ${surf.text}`}>{d.label}</div><div className={`text-xs ${surf.muted}`}>{d.sublabel}</div></div>
               <Switch checked={!disabledDomains.includes(d.key)} onClick={() => void toggleDomain(d.key)} testId={`echo-domain-switch-${d.key}`} label={`检索范围：${d.label}`} />
             </div>
           ))}
@@ -296,7 +361,11 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
           <div className="flex items-center justify-between">
             <div>
               <div className="text-[13px] font-medium">每日同步变更摘要</div>
-              <div className={`text-[11px] ${surf.muted}`}>与夜航简报共用学习库 .catalog.json；自动补跑错过的到点任务</div>
+              <div className={`text-xs ${surf.muted}`}>将沿用夜航简报共享摘要库中的现成摘要；自动补跑错过的到点任务</div>
+              <details className={`mt-1 text-xs ${surf.muted}`}>
+                <summary className="cursor-pointer select-none">技术细节</summary>
+                <div>共享摘要库文件：<code className="font-mono">.catalog.json</code></div>
+              </details>
             </div>
             <Switch
               checked={syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)}
@@ -324,7 +393,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
             <Switch checked={settings?.recordingEventTriggerEnabled !== false} onClick={() => void saveSetting({ recordingEventTriggerEnabled: settings?.recordingEventTriggerEnabled === false })} testId="echo-recording-event-trigger-switch" label="录音就绪时发主群聊 Agent 事件" />
           </div>
           <div className="flex items-center justify-between pt-1">
-            <span className={`text-[11px] ${surf.muted}`}>
+            <span className={`text-xs ${surf.muted}`}>
               {syncStatus?.lastResult?.error ? `上次同步失败：${syncStatus.lastResult.error}` : syncStatus?.lastSuccessAt ? `上次成功 ${new Date(syncStatus.lastSuccessAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · ${syncStatus.lastResult?.baseline ? '已建基线' : `${syncStatus.lastResult?.changeCount ?? 0} 项变更`}` : '尚未完成首次同步'}
             </span>
             <button
@@ -340,7 +409,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
           </div>
           {recentChanges.length > 0 && (
             <div className={`pt-2 border-t space-y-1.5 ${surf.divider}`} data-testid="echo-briefing-recent-changes">
-              <div className={`text-[11px] ${surf.muted}`}>最近变更（摘要库与 Agent 共享，diff 可查）</div>
+              <div className={`text-xs ${surf.muted}`}>最近变更（摘要库与 Agent 共享，diff 可查）</div>
               {recentChanges.map(e => (
                 <div key={e.eventId} className="text-xs">
                   <button
@@ -368,16 +437,36 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
         </div>
 
         <div className={`mb-3 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>工具开关</div>
-        <div style={surf.cardStyle} className={`rounded-xl px-4 grid grid-cols-2 gap-x-6 shadow-sm ${surf.cardClass}`}>
-          {tools.map(t => <ToolRow key={t.name} t={t} disabled={disabledTools.includes(t.name)} />)}
+        <div className="space-y-3">
+          {toolGroups.map(g => (
+            <details key={g.key} open data-testid={`echo-tool-group-${g.key}`} style={surf.cardStyle} className={`rounded-xl px-4 py-2 shadow-sm ${surf.cardClass}`}>
+              <summary className={`cursor-pointer select-none py-2 text-xs font-semibold flex items-center justify-between ${surf.text}`}>
+                <span>{g.label}</span>
+                <span className={`font-normal ${surf.muted}`}>{g.items.length} 项</span>
+              </summary>
+              <div>{g.items.map(t => <ToolRow key={t.name} t={t} disabled={disabledTools.includes(t.name)} />)}</div>
+            </details>
+          ))}
         </div>
       </div>
 
       {preview && createPortal(
-        <div data-testid="echo-prompt-preview-modal" className="fixed inset-0 z-[60] bg-black/40 text-[#262421] flex items-center justify-center p-8" onClick={() => setPreview(null)}>
-          <div className="bg-white text-[#262421] rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-auto p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-3"><b className="text-sm text-[#262421]">实际发送的系统提示词预览（估算 {preview.estimatedTokens} tokens，未发请求）</b><button type="button" data-testid="echo-prompt-preview-close" onClick={() => setPreview(null)} className="text-xs text-[#4b4741] font-medium bg-transparent border-none cursor-pointer">关闭 ✕</button></div>
-            <pre className="whitespace-pre-wrap text-xs text-[#4b4741] bg-[#faf9f6] rounded-xl p-4 font-sans leading-relaxed">{preview.systemPrompt}</pre>
+        <div data-testid="echo-prompt-preview-modal" className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-8" onClick={closePreview}>
+          <div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="echo-prompt-preview-title"
+            style={surf.cardStyle}
+            className={`${isAcademic ? surf.cardClass : 'bg-[#faf8f4] border border-solid border-black/10'} text-[#262421] rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-auto p-6 shadow-2xl`}
+            onClick={e => e.stopPropagation()}
+            onKeyDown={onModalKeyDown}
+          >
+            <div className="flex justify-between items-center mb-3">
+              <b id="echo-prompt-preview-title" className={`text-sm font-semibold ${isAcademic ? 'text-[#f3e7d3]' : 'text-[#262421]'}`}>实际发送的系统提示词预览（估算 {preview.estimatedTokens} tokens，未发请求）</b>
+              <button type="button" data-testid="echo-prompt-preview-close" aria-label="关闭" onClick={closePreview} className={`text-xs font-medium bg-transparent border-none cursor-pointer px-2 py-1 rounded ${isAcademic ? 'text-[#f3e7d3] hover:bg-white/10' : 'text-[#4b4741] hover:bg-black/5'}`}>关闭 ✕</button>
+            </div>
+            <pre className={`whitespace-pre-wrap text-xs rounded-xl p-4 font-sans leading-relaxed ${isAcademic ? 'bg-black/25 text-[#f3e7d3]' : 'bg-[#f1eee8] text-[#262421]'}`}>{preview.systemPrompt}</pre>
           </div>
         </div>,
         document.body,

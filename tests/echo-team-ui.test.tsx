@@ -93,7 +93,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     render(<div><MentionText text="我先请 @资料专家 核对，然后汇总。" names={['资料专家', '主助理']} /></div>)
     const chip = screen.getByTestId('echo-inline-mention')
     expect(chip.textContent).toBe('@资料专家')
-    expect(chip.className).toContain('bg-[#c96445]')
+    expect(chip.className).toContain('bg-[#a84627]')
   })
 
   it('委派在群聊里收成紧凑 @ 提示，点开后在右侧标签展示完整结果，成员回复用气泡分隔', () => {

@@ -18,27 +18,40 @@ export function TeamConfigTab() {
   const [preset, setPreset] = useState<EchoPermissionPreset>(settings?.teamDefaultPermissionPreset ?? 'workspace')
   const [msg, setMsg] = useState('')
   const [status, setStatus] = useState<{ text: string; kind: 'ok' | 'warn' | 'err' | 'info' } | null>(null)
+  const [savedForm, setSavedForm] = useState(() => ({
+    cmd: (settings?.teamCodexCommand ?? '').trim(),
+    maxDel: String(settings?.teamMaxDelegationsPerTurn ?? 6),
+    preset: settings?.teamDefaultPermissionPreset ?? 'workspace',
+  }))
+  const isDirty = cmd.trim() !== savedForm.cmd || maxDel.trim() !== savedForm.maxDel || preset !== savedForm.preset
 
   const save = async () => {
+    const normalizedMax = String(Math.min(12, Math.max(2, Number(maxDel) || 6)))
     const next = await ipc.echoSettingsSave({
       teamCodexCommand: cmd.trim(),
-      teamMaxDelegationsPerTurn: Math.min(12, Math.max(2, Number(maxDel) || 6)),
+      teamMaxDelegationsPerTurn: Number(normalizedMax),
       teamDefaultPermissionPreset: preset,
     })
     useEchoStore.setState({ settings: next })
+    setMaxDel(normalizedMax)
+    setSavedForm({ cmd: cmd.trim(), maxDel: normalizedMax, preset })
     setMsg('已保存 Agent Team 运行配置')
   }
 
   const testCodex = async () => {
-    setStatus({ kind: 'info', text: '正在检测 Codex app-server 连接…' })
-    await save()
-    const st = await ipc.echoTeamCodexStatus()
-    if (!st.installed) {
-      setStatus({ kind: 'err', text: `✗ 未检测到可用的 Codex CLI（期望命令：${cmd || '自动探测 codex'}）${st.error ? `：${st.error}` : ''}` })
-    } else if (!st.authPresent) {
-      setStatus({ kind: 'warn', text: `⚠ Codex CLI 可连接，但缺少登录凭证（Echo 专属会话配置目录下未找到 auth.json）。请先在终端运行 codex login 完成登录后再开始对话。命令：${st.resolvedCommand || ''}；目录：${st.codexHome}` })
-    } else {
-      setStatus({ kind: 'ok', text: `✓ Codex 连接与登录凭证均已就绪（命令：${st.resolvedCommand}；Echo 专属会话配置目录：${st.codexHome}）` })
+    setMsg('')
+    setStatus({ kind: 'info', text: '正在检测已保存配置的 Codex 连接…' })
+    try {
+      const st = await ipc.echoTeamCodexStatus()
+      if (!st.installed) {
+        setStatus({ kind: 'err', text: `测试失败：未检测到可用的 Codex CLI${st.error ? `（${st.error}）` : ''}，请确认已安装或保存正确的命令路径。` })
+      } else if (!st.authPresent) {
+        setStatus({ kind: 'warn', text: `测试未通过：Codex 可连接，但缺少登录凭证（Echo 专属会话目录下未找到登录文件）。请先在本机终端完成 codex login 后再开始对话。` })
+      } else {
+        setStatus({ kind: 'ok', text: '测试通过：本机 Codex 连接与登录凭证均已就绪。' })
+      }
+    } catch (e) {
+      setStatus({ kind: 'err', text: `测试失败：${(e as Error)?.message || '无法连接本机 Codex，请稍后重试'}` })
     }
   }
 
@@ -49,23 +62,29 @@ export function TeamConfigTab() {
       <div style={surf.cardStyle} className={`rounded-xl p-5 space-y-4 ${surf.cardClass}`}>
         <div className="flex items-center justify-between">
           <div>
-            <div className={`text-sm font-semibold ${surf.text}`}>Codex Harness（第一期唯一运行后端）</div>
-            <div className={`text-xs mt-1 ${surf.sub}`}>所有 Agent 通过本机 <code className={codeCls}>codex app-server</code> 运行，会话写入 Echo 专属会话配置目录（CODEX_HOME），不进入你的个人 Codex 会话列表。</div>
+            <div className={`text-sm font-semibold ${surf.text}`}>本机 Codex 运行环境</div>
+            <div className={`text-xs mt-1 ${surf.sub}`}>所有 Agent 通过本机 Codex 运行，会话写入 Echo 专属会话目录，不进入你的个人 Codex 会话列表。</div>
           </div>
           <button type="button" data-testid="echo-team-test-codex" onClick={() => void testCodex()} className={`px-3.5 py-1.5 rounded-full text-xs border-none cursor-pointer shrink-0 ${surf.primaryBtn}`}>测试 Codex 连接</button>
         </div>
+        <details className={`text-xs ${surf.sub}`}>
+          <summary className="cursor-pointer select-none">技术细节</summary>
+          <div className={`mt-2 leading-relaxed ${surf.muted}`}>
+            运行方式：本机 <code className={codeCls}>codex app-server</code>；会话目录：<code className={codeCls}>CODEX_HOME</code>（即 Echo 专属会话配置目录（CODEX_HOME）），与个人 Codex 配置隔离。
+          </div>
+        </details>
         <label className="block">
           <div className={`text-xs mb-1 ${surf.muted}`}>Codex 命令或路径覆盖（留空自动探测 PATH 中的 <code className={codeCls}>codex</code>）</div>
-          <input data-testid="echo-team-codex-cmd-input" value={cmd} onChange={e => setCmd(e.target.value)} placeholder="codex 命令或完整路径（如 codex.cmd）" className={`w-full rounded-lg px-3 py-2 text-xs font-mono ${surf.inputClass}`} />
+          <input data-testid="echo-team-codex-cmd-input" value={cmd} onChange={e => { setCmd(e.target.value); setMsg('') }} placeholder="codex 命令或完整路径（如 codex.cmd）" className={`w-full rounded-lg px-3 py-2 text-xs font-mono ${surf.inputClass}`} />
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className="block">
             <div className={`text-xs mb-1 ${surf.muted}`}>主助理单轮最大委派次数（防不停派单）</div>
-            <input type="number" min={2} max={12} value={maxDel} onChange={e => setMaxDel(e.target.value)} className={`w-full rounded-lg px-3 py-2 text-xs ${surf.inputClass}`} />
+            <input type="number" min={2} max={12} value={maxDel} onChange={e => { setMaxDel(e.target.value); setMsg('') }} className={`w-full rounded-lg px-3 py-2 text-xs ${surf.inputClass}`} />
           </label>
           <label className="block">
             <div className={`text-xs mb-1 ${surf.muted}`}>新成员默认权限档位</div>
-            <select value={preset} onChange={e => setPreset(e.target.value as EchoPermissionPreset)} className={`w-full rounded-lg px-3 py-2 text-xs ${surf.inputClass}`}>
+            <select value={preset} onChange={e => { setPreset(e.target.value as EchoPermissionPreset); setMsg('') }} className={`w-full rounded-lg px-3 py-2 text-xs ${surf.inputClass}`}>
               <option value="workspace">工作区可写 + 越界审批（推荐）</option>
               <option value="readonly">只读检索</option>
               <option value="trusted-workspace">工作区可写 + 不弹审批</option>
@@ -87,8 +106,9 @@ export function TeamConfigTab() {
           <button type="button" data-testid="echo-team-config-save" onClick={() => void save()} className={`px-4 py-1.5 rounded-full text-xs border-none cursor-pointer ${surf.primaryBtn}`}>保存配置</button>
           {msg && <span className={`text-xs ${isAcademic ? 'text-[#9ed1b1]' : 'text-[#4d7f62]'}`}>{msg}</span>}
         </div>
+        {isDirty && <div data-testid="echo-team-test-dirty-note" className={`text-xs ${surf.muted}`}>表单有未保存修改，本次测试针对已保存的配置</div>}
         {status && (
-          <div data-testid="echo-team-test-status" className={`text-xs rounded-lg p-3 border break-words leading-relaxed ${status.kind === 'ok' ? 'bg-[#f2f8f4] border-[#b7dbc5] text-[#2f6b49]' : status.kind === 'warn' ? 'bg-[#fff8e8] border-[#ebd296] text-[#8a5b12]' : status.kind === 'err' ? 'bg-[#fdf1ef] border-[#f0c4bd] text-[#a43124]' : 'bg-white border-black/10 text-[#4b4741]'}`}>{status.text}</div>
+          <div data-testid="echo-team-test-status" className={`text-xs rounded-lg p-3 border border-solid break-words leading-relaxed ${status.kind === 'ok' ? 'bg-[#f2f8f4] border-[#b7dbc5] text-[#2f6b49]' : status.kind === 'warn' ? 'bg-[#fff8e8] border-[#ebd296] text-[#8a5b12]' : status.kind === 'err' ? 'bg-[#fdf1ef] border-[#f0c4bd] text-[#a43124]' : 'bg-white border-black/10 text-[#4b4741]'}`}>{status.text}</div>
         )}
       </div>
 
@@ -103,7 +123,7 @@ export function TeamConfigTab() {
           ))}
         </div>
         <div className={`mt-3 text-xs ${surf.muted}`}>
-          成员的新增、编辑、工作区/产物/记忆查看都在对话页左侧固定窗口管理。
+          成员的新增、编辑、工作区/产物/记忆查看都在对话页左侧成员栏或右侧「成员与设置」管理。
           <button type="button" onClick={() => { setConfigSubTab('team'); setTab('chat') }} className={`ml-1 bg-transparent border-none cursor-pointer ${surf.accent}`}>前往对话页 ›</button>
         </div>
       </div>

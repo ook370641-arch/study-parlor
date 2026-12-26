@@ -22,8 +22,8 @@ function isApprovalBlock(b: ClarifyBlock): boolean {
 
 const APPROVAL_ACTIONS: { decision: ApprovalDecision; label: string; desc: string; pref: number }[] = [
   { decision: 'accept', label: '本次允许', desc: '仅放行这一次操作', pref: 0 },
-  { decision: 'decline', label: '拒绝', desc: '不执行此操作但继续当前对话', pref: 2 },
   { decision: 'acceptForSession', label: '本会话允许', desc: '本轮会话内同类操作自动允许', pref: 1 },
+  { decision: 'decline', label: '拒绝', desc: '不执行此操作但继续当前对话', pref: 2 },
   { decision: 'cancel', label: '中止本轮', desc: '立即停止当前这一轮回复', pref: 3 },
 ]
 
@@ -44,6 +44,7 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
   const cardRef = useRef<HTMLDivElement | null>(null)
   const done = b.answered !== undefined
   const canceled = Boolean(b.canceled)
+  const settled = done || canceled
   const disabled = done || canceled || busy
   const approval = isApprovalBlock(b)
 
@@ -55,9 +56,13 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const surfaceStyle: React.CSSProperties = isAcademic
-    ? { backgroundColor: 'rgba(27,20,14,0.92)', color: '#f3e7d3', borderColor: 'rgba(217,119,87,0.38)' }
-    : { backgroundColor: '#fffdf9', color: '#29231d', borderColor: 'rgba(231,165,140,0.65)' }
+  const surfaceStyle: React.CSSProperties = settled
+    ? isAcademic
+      ? { backgroundColor: 'rgba(27,20,14,0.66)', color: '#d8cfc4', borderColor: 'rgba(245,226,199,0.16)' }
+      : { backgroundColor: '#f5f1ea', color: '#5f5952', borderColor: 'rgba(74,52,32,0.14)' }
+    : isAcademic
+      ? { backgroundColor: 'rgba(27,20,14,0.92)', color: '#f3e7d3', borderColor: '#e07a52' }
+      : { backgroundColor: '#fffdf9', color: '#29231d', borderColor: '#e07a52' }
   const descColor = isAcademic ? 'text-[#f3e7d3]/80' : 'text-[#5f5952]'
   const errColor = isAcademic ? 'text-[#f4a283]' : 'text-[#a63a22]'
   const primaryBtn = 'bg-[#a84627] text-white border border-[#a84627] hover:bg-[#933c20] cursor-pointer disabled:opacity-50'
@@ -96,7 +101,8 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
 
   const usedIndices = new Set<number>()
   const actionTestId = (label: string, pref: number) => {
-    const found = b.options.findIndex(o => o.label === label)
+    const exact = b.options.findIndex(o => o.label === label)
+    const found = exact >= 0 ? exact : label === '本次允许' ? b.options.findIndex(o => o.label.includes('本次允许')) : -1
     let idx = found >= 0 && !usedIndices.has(found) ? found : -1
     if (idx < 0) {
       idx = pref
@@ -109,97 +115,130 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
 
   const cleanQuestion = b.question.replace(/^(?:\u{1F510}|\u{1F4DD})\s*/u, '')
   const questionLines = cleanQuestion.split('\n')
+  const questionNode = (
+    <div className="text-[12.5px] font-medium leading-relaxed">
+      {questionLines.map((line, i) => {
+        const pathMatch = line.match(/^(目录|路径)[:：]\s*(.+)$/)
+        if (pathMatch) {
+          const fullPath = pathMatch[2].trim()
+          const shortP = compactPath(fullPath)
+          return (
+            <div key={i} className={`mt-1 text-xs font-normal ${descColor}`}>
+              <span title={fullPath}>{pathMatch[1]}：{shortP}</span>
+              {shortP !== fullPath && (
+                <details className="mt-0.5">
+                  <summary className={`cursor-pointer text-[11px] ${descColor}`}>查看完整路径</summary>
+                  <div className={`mt-1 text-xs break-all ${descColor}`}>{fullPath}</div>
+                </details>
+              )}
+            </div>
+          )
+        }
+        return <div key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? '' : `mt-1 text-xs font-normal ${descColor}`}`}>{line}</div>
+      })}
+    </div>
+  )
+  const cancelAction = actionIds.find(a => a.decision === 'cancel')!
 
   return (
-    <div ref={cardRef} data-testid="echo-team-clarify-card" style={surfaceStyle} className="mt-2 rounded-xl border p-3 shadow-sm">
-      <div className="text-[12.5px] font-medium leading-relaxed">
-        {questionLines.map((line, i) => {
-          const pathMatch = line.match(/^(目录|路径)[:：]\s*(.+)$/)
-          if (pathMatch) {
-            const fullPath = pathMatch[2].trim()
-            const shortP = compactPath(fullPath)
-            return (
-              <div key={i} className={`mt-1 text-xs font-normal ${descColor}`}>
-                <span title={fullPath}>{pathMatch[1]}：{shortP}</span>
-                {shortP !== fullPath && (
-                  <details className="mt-0.5">
-                    <summary className={`cursor-pointer text-[11px] ${descColor}`}>查看完整路径</summary>
-                    <div className={`mt-1 text-xs break-all ${descColor}`}>{fullPath}</div>
-                  </details>
-                )}
-              </div>
-            )
-          }
-          return <div key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? '' : `mt-1 text-xs font-normal ${descColor}`}`}>{line}</div>
-        })}
-      </div>
-
-      {done ? (
-        <div className={`mt-2 text-xs ${isAcademic ? 'text-[#91c49f]' : 'text-[#3f7254]'}`}>已回复：{b.answered}</div>
-      ) : canceled ? (
-        <div className={`mt-2 text-xs ${descColor}`}>已随本轮结束取消</div>
-      ) : approval ? (
-        <div className="mt-2.5 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            {actionIds.slice(0, 2).map(a => (
-              <div key={a.decision}>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  data-testid={a.testId}
-                  onClick={() => void submitApproval(a.decision)}
-                  className={`w-full px-3 py-1.5 rounded-lg text-xs font-medium ${a.decision === 'accept' ? primaryBtn : isAcademic ? 'bg-white/[0.06] text-[#f3e7d3] border border-[#e7a58c]/45 hover:bg-white/[0.12] cursor-pointer disabled:opacity-50' : 'bg-white text-[#29231d] border border-[#a84627]/45 hover:bg-[#f7efe7] cursor-pointer disabled:opacity-50'}`}
-                >{a.label}</button>
-                <div className={`mt-1 text-[11px] leading-snug ${descColor}`}>{a.desc}</div>
-              </div>
-            ))}
+    <div
+      ref={cardRef}
+      data-testid="echo-team-clarify-card"
+      style={surfaceStyle}
+      className={settled
+        ? 'mt-2 rounded-xl border p-3 opacity-85 shadow-none transition-opacity'
+        : 'mt-2 rounded-xl border-[1.5px] border-[#e07a52] p-3 shadow-md'}
+    >
+      {settled ? (
+        <div>
+          <div className={`flex items-center justify-between gap-2 text-[11px] font-medium ${descColor}`}>
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 bg-black/5">
+              <span className={`w-1.5 h-1.5 rounded-full ${done ? (isAcademic ? 'bg-[#91c49f]' : 'bg-[#3f7254]') : 'bg-[#8c8379]'}`} />
+              {done ? '已处理' : '已关闭'}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
-            {actionIds.slice(2).map(a => (
-              <div key={a.decision} className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  data-testid={a.testId}
-                  onClick={() => void submitApproval(a.decision)}
-                  className={a.decision === 'cancel'
-                    ? `bg-transparent border-none underline underline-offset-2 cursor-pointer text-xs px-0 py-0.5 disabled:opacity-50 ${isAcademic ? 'text-[#e7a58c]' : 'text-[#7c4a35]'}`
-                    : `px-2.5 py-1 rounded-lg text-xs font-medium ${secondaryBtn}`}
-                >{a.label}</button>
-                <span className={`text-[11px] ${descColor}`}>{a.desc}</span>
-              </div>
-            ))}
-          </div>
-          {errorMsg && <div data-testid="echo-approval-error" role="alert" className={`text-xs ${errColor}`}>{errorMsg}</div>}
-        </div>
-      ) : (
-        <div className="mt-2.5 space-y-2">
-          {b.options.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {b.options.map((o, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  disabled={disabled}
-                  data-testid={`echo-team-clarify-opt-${i}`}
-                  onClick={() => void submitClarify(o.label)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${i === 0 ? primaryBtn : secondaryBtn}`}
-                >{o.label}</button>
-              ))}
+          {done && <div className={`mt-1.5 text-xs font-semibold ${isAcademic ? 'text-[#b9d8c4]' : 'text-[#3f7254]'}`}>已回复：{b.answered}</div>}
+          {canceled && (
+            <div className={`mt-1.5 text-xs font-medium ${descColor}`}>
+              {b.timeout ? (approval ? '超时未作答，已按拒绝处理' : '超时未作答，已跳过') : '已随本轮结束取消'}
             </div>
           )}
-          <div className="flex gap-2">
-            <input
-              value={free}
-              onChange={e => setFree(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submitClarify(free) }}
-              placeholder={b.options.length ? '或输入补充说明…' : '输入你的回答…'}
-              className={`flex-1 text-xs px-2.5 py-1.5 rounded-lg border outline-none ${isAcademic ? 'bg-black/25 text-[#f3e7d3] placeholder:text-[#f3e7d3]/70 border-white/20' : 'bg-white text-[#29231d] placeholder:text-[#6f6a62] border-black/20'}`}
-            />
-            <button type="button" disabled={disabled || !free.trim()} onClick={() => void submitClarify(free)} className={`px-3 py-1 rounded-lg text-xs border-none cursor-pointer disabled:opacity-40 ${primaryBtn}`}>回复</button>
-          </div>
-          {errorMsg && <div data-testid="echo-clarify-error" role="alert" className={`text-xs ${errColor}`}>{errorMsg}</div>}
+          <details className="mt-2 text-xs">
+            <summary className={`cursor-pointer text-[11px] ${descColor}`}>查看问题与选项详情</summary>
+            <div className={`mt-1.5 pt-1.5 border-t ${isAcademic ? 'border-white/10' : 'border-black/10'}`}>
+              {questionNode}
+              {b.options.length > 0 && <div className={`mt-1.5 text-[11px] ${descColor}`}>选项：{b.options.map(o => o.label).join(' / ')}</div>}
+            </div>
+          </details>
         </div>
+      ) : (
+        <>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span data-testid="echo-approval-pending-badge" className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${isAcademic ? 'bg-[#e07a52]/20 text-[#f5b092]' : 'bg-[#fbece5] text-[#9e3e20]'}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#e07a52]" />
+              待你决定{approval ? ' · 正在等待审批' : ''}
+            </span>
+          </div>
+          {questionNode}
+          {approval ? (
+            <div className="mt-2.5 space-y-2">
+              <div data-testid="echo-approval-grid" className="grid grid-cols-2 gap-2.5">
+                {actionIds.slice(0, 3).map((a, cellIdx) => (
+                  <div key={a.decision} className={`min-w-0 ${cellIdx === 2 ? 'col-span-2' : ''}`}>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      data-testid={a.testId}
+                      aria-describedby={`${b.id}-desc-${a.decision}`}
+                      onClick={() => void submitApproval(a.decision)}
+                      className={`w-full min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium ${a.decision === 'accept' ? primaryBtn : secondaryBtn}`}
+                    >{a.label}</button>
+                    <div id={`${b.id}-desc-${a.decision}`} className={`mt-1 text-[11px] leading-snug ${descColor}`}>{a.desc}</div>
+                  </div>
+                ))}
+              </div>
+              <div data-testid="echo-approval-cancel-row" className={`flex items-center justify-between gap-3 border-t pt-2 mt-1 ${isAcademic ? 'border-white/10' : 'border-black/10'}`}>
+                <span className={`text-[11px] leading-snug ${descColor}`}>{cancelAction.desc}</span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  data-testid={cancelAction.testId}
+                  onClick={() => void submitApproval(cancelAction.decision)}
+                  className={`min-h-[32px] px-2 py-1 inline-flex items-center rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50 ${isAcademic ? 'bg-white/[0.04] text-[#f2b09c] border border-white/20 hover:bg-white/[0.08]' : 'bg-transparent text-[#8c3b25] border border-black/15 hover:bg-black/[0.04]'}`}
+                >{cancelAction.label}</button>
+              </div>
+              {errorMsg && <div data-testid="echo-approval-error" role="alert" className={`text-xs ${errColor}`}>{errorMsg}</div>}
+            </div>
+          ) : (
+            <div className="mt-2.5 space-y-2">
+              {b.options.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {b.options.map((o, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={disabled}
+                      data-testid={`echo-team-clarify-opt-${i}`}
+                      onClick={() => void submitClarify(o.label)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${i === 0 ? primaryBtn : secondaryBtn}`}
+                    >{o.label}</button>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  value={free}
+                  onChange={e => setFree(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submitClarify(free) }}
+                  placeholder={b.options.length ? '或输入补充说明…' : '输入你的回答…'}
+                  className={`flex-1 text-xs px-2.5 py-1.5 rounded-lg border outline-none ${isAcademic ? 'bg-black/25 text-[#f3e7d3] placeholder:text-[#f3e7d3]/70 border-white/20' : 'bg-white text-[#29231d] placeholder:text-[#6f6a62] border-black/20'}`}
+                />
+                <button type="button" disabled={disabled || !free.trim()} onClick={() => void submitClarify(free)} className={`px-3 py-1 rounded-lg text-xs border-none cursor-pointer disabled:opacity-40 ${primaryBtn}`}>回复</button>
+              </div>
+              {errorMsg && <div data-testid="echo-clarify-error" role="alert" className={`text-xs ${errColor}`}>{errorMsg}</div>}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

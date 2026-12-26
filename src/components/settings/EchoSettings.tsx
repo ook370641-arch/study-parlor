@@ -3,10 +3,16 @@ import { ipc } from '@/lib/ipc'
 import { Button } from '@/components/Button'
 import { useStore } from '@/store'
 import { getEchoSurface } from '@/lib/echo-surface'
-import type { EchoSettings, EchoAsrPublicSettings, EchoLocalAsrStatus } from '@shared/echo'
+import type { EchoSettings, EchoAsrPublicSettings, EchoLocalAsrStatus, EchoIpcMethods } from '@shared/echo'
 import { DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL, SENSEVOICE_LICENSE_URL } from '@shared/echo'
 
 type Props = { section: 'service' | 'storage'; embedded?: boolean }
+
+const cleanLocalDetail = (detail: string) => detail
+  .replace(/[^。]*prepare-local-asr\.cjs[^。]*。?/g, '可点击下方「安装本地模型」自动准备模型。')
+  .replace(/\bnode\s+[^\s。]*prepare-local-asr\.cjs[^\s。]*/gi, '「安装本地模型」')
+  .replace(/\s+/g, ' ')
+  .trim()
 
 export function EchoSettings({ section, embedded = false }: Props) {
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
@@ -20,7 +26,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const subBoxCls = isDark ? 'bg-white/[0.05] border border-white/10 text-[#d8c9b2]' : 'bg-[#faf8f4] border border-[#e8e2d8] text-[#6f6a62]'
   const txt = surf.text
   const sub = isDark ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'
-  const muted = isDark ? 'text-[#d8c9b2]' : 'text-[#8b857c]'
+  const muted = isDark ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'
   const errCls = isDark ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'
 
   const [, setSt] = useState<EchoSettings | null>(null)
@@ -33,6 +39,8 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [asrChoice, setAsrChoice] = useState<'local' | 'dashscope'>('local')
   const [preselectHint, setPreselectHint] = useState(false)
   const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
+  const [installing, setInstalling] = useState(false)
+  const [installError, setInstallError] = useState('')
   const [baseUrl, setBaseUrl] = useState(DASHSCOPE_DEFAULT_API_BASE)
   const [asrModel, setAsrModel] = useState(DASHSCOPE_DEFAULT_ASR_MODEL)
   const [dashscopeWorkspaceId, setDashscopeWorkspaceId] = useState('')
@@ -82,7 +90,10 @@ export function EchoSettings({ section, embedded = false }: Props) {
     } catch (e) { setErr((e as Error)?.message || '保存失败') }
   }
 
+  const localSaveBlocked = asrChoice === 'local' && localStatus !== null && !localStatus.ready
+
   const saveAsr = async (): Promise<EchoAsrPublicSettings | null> => {
+    if (localSaveBlocked) return null
     try {
       setErr('')
       const saved = await ipc.echoAsrSettingsSave({
@@ -103,6 +114,31 @@ export function EchoSettings({ section, embedded = false }: Props) {
     setAsrStatus(asrChoice === 'local' ? '正在自检本地语音组件…' : '正在测试连接…')
     const r = await ipc.echoAsrTest()
     setAsrStatus(r.message)
+  }
+
+  const installLocalAsr = async () => {
+    if (installing) return
+    setInstallError('')
+    setInstalling(true)
+    try {
+      const prepare = (ipc as unknown as Partial<EchoIpcMethods>).echoLocalAsrPrepare
+      if (typeof prepare !== 'function') {
+        setInstallError('当前环境不支持自动安装，请重启应用或稍后重试')
+        return
+      }
+      const r = await prepare()
+      if (r?.ok && r.status) {
+        setLocalStatus(r.status)
+        setAsrStatus('')
+        setInstallError('')
+      } else {
+        setInstallError(cleanLocalDetail(r?.error || '安装未完成，请检查网络后重试'))
+      }
+    } catch {
+      setInstallError('安装未完成，请检查网络后重试')
+    } finally {
+      setInstalling(false)
+    }
   }
 
   const selectedCfg = llmOpts.options.find(o => o.id === cfgId)
@@ -171,7 +207,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className={`text-xs font-semibold ${txt}`}>本地离线转写</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e8f3ec] text-[#3f7a52]">免费 · 内置</span>
+                  <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${isDark ? 'bg-white/10 text-[#a8d5b8]' : 'bg-[#eef0ea] text-[#3f5c49]'}`}>免费离线</span>
                 </div>
                 <div className={`text-[11px] leading-relaxed ${sub}`}>无需 API Key，录音不出电脑。只出文字和时间戳，不分说话人。</div>
               </button>
@@ -185,7 +221,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className={`text-xs font-semibold ${txt}`}>阿里云百炼</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#f4ece2] text-[#8a5a2b]">分清说话人</span>
+                  <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f4ece2] text-[#6e441f]'}`}>分清说话人</span>
                 </div>
                 <div className={`text-[11px] leading-relaxed ${sub}`}>自动标出说话人 1 / 2 和语气听感报告，需要一个百炼 API Key。</div>
               </button>
@@ -194,13 +230,22 @@ export function EchoSettings({ section, embedded = false }: Props) {
             {asrChoice === 'local' ? (
               <div className="space-y-3" data-testid="echo-local-panel">
                 <div className={`${subBoxCls} rounded-lg p-3 space-y-1.5 text-xs leading-relaxed`} data-testid="echo-local-summary">
-                  <div className={`${txt} font-medium`}>装上就能用，完全离线免费</div>
+                  <div className={`${txt} font-medium`}>{localStatus?.ready === false ? '本地引擎内置 · 模型权重待准备' : '装上就能用，完全离线免费'}</div>
                   <div>· <span className={`${txt}`}>适合</span>：播客、课程、会议录音快速转成带时间戳的文字稿，时长不限、不收任何费用。</div>
                   <div>· <span className={`${txt}`}>做不到</span>：本地模式不分「说话人 1 / 2」，也不生成语气、笑声等听感报告；需要这些功能切到「阿里云百炼」即可。</div>
                   <div className={`text-[11px] ${localStatus?.ready === false ? errCls : (isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]')}`} data-testid="echo-local-status-detail">
-                    {localStatus ? localStatus.detail : '正在检查本地模型组件…'}
+                    {localStatus ? cleanLocalDetail(localStatus.detail) : '正在检查本地模型组件…'}
                   </div>
                 </div>
+                {localStatus?.ready === false && (
+                  <div className="space-y-2">
+                    <button type="button" data-testid="echo-local-asr-install-btn" disabled={installing} onClick={() => void installLocalAsr()} className={`text-xs px-4 py-2 rounded-full border-none cursor-pointer disabled:opacity-60 ${surf.primaryBtn}`}>
+                      {installing ? '正在安装本地模型…' : '安装本地模型'}
+                    </button>
+                    {installing && <div role="status" className={`text-xs ${sub}`}>正在准备本地离线模型，首次需下载模型权重，请稍候…</div>}
+                    {installError && <div data-testid="echo-local-asr-install-error" className={`text-xs ${errCls}`}>{installError}</div>}
+                  </div>
+                )}
                 <div className={`flex items-center justify-between text-[11px] ${muted}`}>
                   <span>本地识别基于阿里 SenseVoice 开源模型与 sherpa-onnx</span>
                   <button type="button" data-testid="echo-open-sensevoice-license" onClick={() => void ipc.openExternal(SENSEVOICE_LICENSE_URL)} className={`underline underline-offset-2 bg-transparent border-none cursor-pointer p-0 ${isDark ? 'text-[#f2a487]' : 'text-[#8a5a2b]'}`}>
@@ -208,9 +253,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
                   </button>
                 </div>
                 <details data-testid="echo-local-advanced" className={`pt-2.5 border-t text-[11px] ${isDark ? 'border-white/10 text-[#d8c9b2]' : 'border-black/10 text-[#6f6a62]'}`}>
-                  <summary className="cursor-pointer select-none">技术细节与开源信息（已内置，一般不用看）</summary>
+                  <summary className="cursor-pointer select-none">技术细节与开源信息（本地运行，一般不用看）</summary>
                   <div className="mt-2.5 space-y-1.5 leading-relaxed">
-                    <div>· 识别模型：SenseVoiceSmall INT8（228MB，随安装包内置），由 sherpa-onnx（Apache-2.0）在本机 CPU 上运行。</div>
+                    <div>· 识别模型：SenseVoiceSmall INT8（约 228MB），由 sherpa-onnx（Apache-2.0）在本机 CPU 上运行。</div>
                     <div>· 转写原理：先用语音活动检测按说话停顿切句，再逐句识别，句子带真实起止时间戳。</div>
                     <div>· 模型目录：<span className="font-mono break-all">{localStatus?.modelDir || '随安装包内置'}</span></div>
                     <div>· 模型权重遵循 FunASR 模型开源协议 v1.1（署名作者：阿里巴巴达摩院 FunAudioLLM，保留模型名 SenseVoice）；协议文本与第三方许可已随安装包附在模型目录 licenses 下。</div>
@@ -284,9 +329,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
               <div className="flex flex-col items-end gap-1 shrink-0">
                 <div className="flex gap-2">
                   <button type="button" data-testid="echo-asr-test-btn" onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrChoice === 'local' ? '测试本地组件' : '测试连接'}</button>
-                  <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" onClick={() => void saveAsr()}>保存</Button>
+                  <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" disabled={localSaveBlocked} onClick={() => void saveAsr()} className={localSaveBlocked ? 'opacity-50 cursor-not-allowed' : ''}>保存</Button>
                 </div>
-                <span className={`text-[11px] ${muted}`}>保存语音识别设置（不影响模型选择）</span>
+                <span className={`text-[11px] ${localSaveBlocked ? sub : muted}`}>{localSaveBlocked ? '本地模型就绪后才能保存本地转写' : '保存语音识别设置（不影响模型选择）'}</span>
               </div>
             </div>
           </div>
@@ -329,7 +374,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
               <li>
                 <span className="font-semibold">复制 sk- 开头的密钥并粘贴回本页</span><br />
                 粘贴到「百炼 API Key」输入框 → 点击「保存」。密钥通过系统安全加密存储在本机，不会回显明文，也不会发给模型以外的任何服务。<br />
-                <span className="text-[#8b857c]">提醒：请勿把 Key 发给他人或贴到聊天对话里。</span>
+                <span className="text-[#6f6a62]">提醒：请勿把 Key 发给他人或贴到聊天对话里。</span>
               </li>
               <li>
                 <span className="font-semibold">点击「测试连接」确认可用</span><br />

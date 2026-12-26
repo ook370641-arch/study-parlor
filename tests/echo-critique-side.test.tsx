@@ -287,6 +287,10 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       const toggle = screen.getByTestId('echo-side-panel-toggle')
       expect(plus.nextElementSibling).toBe(toggle)
 
+      const strip = document.querySelector('[data-testid="echo-side-panel"] .overflow-x-auto') as HTMLElement
+      Object.defineProperty(strip, 'scrollWidth', { value: 1200, configurable: true })
+      Object.defineProperty(strip, 'clientWidth', { value: 320, configurable: true })
+      fireEvent(window, new Event('resize'))
       const overflowBtn = screen.getByTestId('echo-side-tab-overflow')
       expect(overflowBtn).toBeVisible()
       expect(overflowBtn.className).toContain('shrink-0')
@@ -303,7 +307,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       const nonActiveClose = screen.getByRole('button', { name: `关闭标签 ${tabTitles[0]}` })
       expect(getComputedStyle(nonActiveClose).display).not.toBe('none')
       expect(nonActiveClose.className).not.toContain('hidden')
-      expect(nonActiveClose.className).toContain('opacity-0')
+      expect(nonActiveClose.className).toContain('opacity-60')
       expect(nonActiveClose.className).toContain('group-hover:opacity-100')
       expect(nonActiveClose.className).toContain('group-focus-within:opacity-100')
       expect(nonActiveClose.className).toContain('focus-visible:opacity-100')

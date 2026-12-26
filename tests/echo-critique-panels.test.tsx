@@ -27,7 +27,7 @@ vi.mock('@/lib/ipc', () => ({
     echoToolsList: vi.fn(), echoSettingsGet: vi.fn(), echoSettingsSave: vi.fn(), echoLlmOptions: vi.fn(),
     echoBriefingSyncStatus: vi.fn(), echoBriefingSyncNow: vi.fn(), echoBriefingChanges: vi.fn(), echoBriefingDiff: vi.fn(),
     echoAsrSettingsGet: vi.fn(), echoAsrSettingsSave: vi.fn(), echoAsrTest: vi.fn(), echoHealthCheck: vi.fn(),
-    echoLocalAsrStatus: vi.fn(), llmConfigList: vi.fn(), getPathForFile: vi.fn(),
+    echoLocalAsrStatus: vi.fn(), echoLocalAsrPrepare: vi.fn(), llmConfigList: vi.fn(), getPathForFile: vi.fn(),
     echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, codexHome: '/tmp/echo', authPresent: true, resolvedCommand: 'codex' }),
     echoTeamSend: vi.fn().mockResolvedValue({ ok: true }), echoOnTeamEvent: vi.fn(() => () => {}),
     openExternal: vi.fn(),
@@ -282,7 +282,7 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(screen.queryByTestId('echo-base-prompt-dirty')).toBeNull()
   })
 
-  it('F44 + F45: 本地模型未就绪提示不劝保存且不泄露 node 命令；显示真实全局模型名并删 hidden input', async () => {
+  it('F44 + F45: 本地模型未就绪禁保存且不泄露 node 命令，安装就绪后可保存；显示真实全局模型名并删 hidden input', async () => {
     render(<div className="echo-embedded-settings"><EchoSettings section="service" /></div>)
     await waitFor(() => expect(screen.getByTestId('echo-local-status-detail')).toHaveTextContent('本地模型文件不完整'))
     expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('本地离线模型尚未就绪，请先安装本地模型，或选择其他语音识别方式后再保存')
@@ -290,7 +290,19 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(document.body.textContent).not.toContain('prepare-local-asr.cjs')
 
     fireEvent.click(screen.getByTestId('echo-asr-choice-local'))
-    fireEvent.click(screen.getByTestId('echo-asr-save-btn'))
+    const saveBtn = screen.getByTestId('echo-asr-save-btn') as HTMLButtonElement
+    expect(saveBtn).toBeDisabled()
+    expect(screen.getByText('本地模型就绪后才能保存本地转写')).toBeVisible()
+    fireEvent.click(saveBtn)
+    expect(ipc.echoAsrSettingsSave).not.toHaveBeenCalled()
+
+    vi.mocked((ipc as unknown as { echoLocalAsrPrepare: ReturnType<typeof vi.fn> }).echoLocalAsrPrepare).mockResolvedValueOnce({
+      ok: true,
+      status: { ready: true, detail: '本地模型已就绪', modelDir: '/m', missing: [], modelName: 'SenseVoice', license: 'l', nativeAddonLoaded: true },
+    })
+    fireEvent.click(screen.getByTestId('echo-local-asr-install-btn'))
+    await waitFor(() => expect(saveBtn).toBeEnabled())
+    fireEvent.click(saveBtn)
     await waitFor(() => expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('配置已保存'))
 
     expect(screen.getByText(/使用夜航简报的全局模型/)).toHaveTextContent('使用夜航简报的全局模型（当前：kimi-k3.1-pro）')

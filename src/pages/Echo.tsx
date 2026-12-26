@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
@@ -26,6 +26,8 @@ export function Echo() {
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [dragOver, setDragOver] = useState(false)
+  const sourceCloseBtnRef = useRef<HTMLButtonElement | null>(null)
+  const sourcePrevFocusRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     void useEchoStore.getState().init()
@@ -35,10 +37,16 @@ export function Echo() {
 
   useEffect(() => {
     if (!sourceDrawer) return
+    sourcePrevFocusRef.current = document.activeElement as HTMLElement | null
+    sourceCloseBtnRef.current?.focus?.()
     const t = window.setTimeout(() => {
-      document.querySelector('[data-echo-source-hl="1"]')?.scrollIntoView({ block: 'center' })
+      document.querySelector('[data-echo-source-hl="1"]')?.scrollIntoView?.({ block: 'center' })
     }, 60)
-    return () => window.clearTimeout(t)
+    return () => {
+      window.clearTimeout(t)
+      const prev = sourcePrevFocusRef.current
+      if (prev && prev.isConnected && typeof prev.focus === 'function') prev.focus()
+    }
   }, [sourceDrawer])
 
   useEffect(() => {
@@ -155,13 +163,13 @@ export function Echo() {
 
       {sourceDrawer && createPortal(
         <div className="fixed inset-0 z-[65] bg-black/35" onClick={closeSource}>
-          <div className="absolute right-0 top-0 bottom-0 w-[380px] max-w-[92vw] bg-white text-[#262421] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} data-testid="echo-source-drawer">
+          <div role="dialog" aria-modal="true" aria-label={sourceDrawer.title || '来源原文'} className="absolute right-0 top-0 bottom-0 w-[380px] max-w-[92vw] bg-white text-[#262421] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} data-testid="echo-source-drawer">
             <div className="px-5 py-4 border-b border-black/10 flex items-start justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-[#262421]">{sourceDrawer.title}</div>
                 <div className="text-[11px] text-[#8b857c] mt-0.5">逐句转写原文 · 高亮行为引用的原话位置</div>
               </div>
-              <button type="button" data-testid="echo-source-close" onClick={closeSource} className="text-xs text-[#4b4741] bg-transparent border-none cursor-pointer px-1.5 py-0.5">关闭 ✕</button>
+              <button ref={sourceCloseBtnRef} type="button" aria-label="关闭来源原文" data-testid="echo-source-close" onClick={closeSource} className="text-xs text-[#4b4741] bg-transparent border-none cursor-pointer px-1.5 py-0.5">关闭 ✕</button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
               {sourceDrawer.text.split('\n').map((line, i) => {

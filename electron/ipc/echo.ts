@@ -14,7 +14,7 @@ import { IngestEngine } from '../lib/echo/ingest'
 import { transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-volc'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
-import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr } from '../lib/echo/local-sherpa-asr'
+import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
 import { getTeamEngine } from '../lib/echo/team/team-engine'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
@@ -461,6 +461,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       })
     },
     echoLocalAsrStatus: () => getLocalAsrStatus(),
+    echoLocalAsrPrepare: () => prepareLocalAsrModel({ appPath: process.cwd() }),
     echoTeamSnapshot: () => team().getSnapshot(),
     echoTeamUpsertAgent: (a: Partial<import('@shared/echo').EchoAgentProfile> & { name: string }) => team().upsertAgent(a),
     echoTeamDeleteAgent: (a: { agentId: string }) => team().removeAgent(String(a?.agentId || '')),
@@ -478,7 +479,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoTeamCodexStatus: () => team().codexStatus(),
     echoTeamModels: () => team().listModels(),
     echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => localSearch.search(a),
-    echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource }) => localSearch.preview(a.filePath, a.source),
+    echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource; query?: string }) => localSearch.preview(a.filePath, a.source, a.query),
     echoLocalSearchReindex: async () => { await localSearch.ensureIndexed(true); return { ok: true } },
     echoHealthCheck: async () => {
       const lib = cfg.libraryPath

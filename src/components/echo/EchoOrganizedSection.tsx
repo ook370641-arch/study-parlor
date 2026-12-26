@@ -51,7 +51,7 @@ function CardDetail({ card }: { card: EchoEventCard }) {
             {card.quoteRefs.map((q, i) => (
               <div key={`q-${i}`} className="flex items-start justify-between gap-3">
                 <blockquote className="m-0 pl-3 border-l-2 border-black/10 text-[#4b4741] flex-1">
-                  “{q.quote}”{typeof q.startSec === 'number' ? <span className="text-[11px] text-[#8b857c] ml-2">{fmtClock(q.startSec)}</span> : null}
+                  “{q.quote}”{typeof q.startSec === 'number' ? <span className="text-[11px] text-[#6f6a62] ml-2">{fmtClock(q.startSec)}</span> : null}
                 </blockquote>
                 {card.recordingId && (
                   <button
@@ -67,7 +67,7 @@ function CardDetail({ card }: { card: EchoEventCard }) {
         </div>
       )}
       {card.ignoredSummary && (
-        <div className="text-[#8b857c]">忽略说明：{card.ignoredSummary}</div>
+        <div className="text-[#6f6a62]">忽略说明：{card.ignoredSummary}</div>
       )}
       {card.draftMarkdown && (
         <div className="whitespace-pre-wrap rounded-lg bg-[#f3f0ea] p-3 text-[#4b4741]">{card.draftMarkdown}</div>
@@ -93,11 +93,11 @@ export function EchoOrganizedSection() {
     <section className="mt-8" data-testid="echo-organized-section">
       <div className="flex items-center justify-between px-1 mb-3">
         <div className={`text-xs font-medium ${isAcademic ? 'text-parchment/90' : 'text-[#6f6a62]'}`}>整理产出（卡片与待办）</div>
-        <button type="button" data-testid="echo-organized-refresh" onClick={() => void refreshOrganized()} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#8b857c] hover:text-[#262421]'}`}>刷新</button>
+        <button type="button" data-testid="echo-organized-refresh" onClick={() => void refreshOrganized()} className={`text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}>刷新</button>
       </div>
 
       {cards.length === 0 && todos.length === 0 ? (
-        <div className={`px-1 py-3 text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#8b857c]'}`} data-testid="echo-organized-empty">
+        <div className={`px-1 py-3 text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`} data-testid="echo-organized-empty">
           还没有整理产出。在素材行点「整理成卡」，或在对话里让 Echo 整理录音，生成的待办与事件卡会出现在这里。
         </div>
       ) : (
@@ -121,9 +121,9 @@ export function EchoOrganizedSection() {
                       <div className="flex-1 min-w-0">
                         <div className={`text-[13px] leading-relaxed ${t.done ? 'line-through text-[#9a948b]' : 'text-[#262421]'}`} data-testid={`echo-todo-text-${t.id}`}>{t.text}</div>
                         {(src || t.remind_at) && (
-                          <div className="flex items-center gap-3 mt-1 text-[11px] text-[#8b857c]">
+                          <div className="flex items-center gap-3 mt-1 text-[11px] text-[#6f6a62]">
                             {src && t.source_recording_id && (
-                              <button type="button" data-testid={`echo-todo-source-${t.id}`} onClick={() => void openMaterialChat(t.source_recording_id!)} className="bg-transparent border-none p-0 text-[#8b857c] hover:text-[#c96445] cursor-pointer truncate">
+                              <button type="button" data-testid={`echo-todo-source-${t.id}`} onClick={() => void openMaterialChat(t.source_recording_id!)} className="bg-transparent border-none p-0 text-[#6f6a62] hover:text-[#a84627] cursor-pointer truncate">
                                 来源：{src}
                               </button>
                             )}
@@ -155,7 +155,7 @@ export function EchoOrganizedSection() {
                       >
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-[13px] font-medium text-[#262421]">
-                            <span className="text-[11px] font-normal text-[#8b857c] mr-2">{c.category === 'event' ? '事件卡' : '灵感卡'}</span>
+                            <span className="text-[11px] font-normal text-[#6f6a62] mr-2">{c.category === 'event' ? '事件卡' : '灵感卡'}</span>
                             {c.title}
                           </span>
                           <span className="text-xs text-[#9a948b] shrink-0">{open ? '▾' : '›'}</span>

@@ -345,7 +345,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
             onMutate,
           })
           if (args.signal.aborted || answer === '__CANCELED__') throw new Error('用户中止了提问')
-          answers[String(q.id || `q${i}`)] = { answers: [answer] }
+          answers[String(q.id || `q${i}`)] = answer === '__TIMEOUT_SKIP__' ? { answers: [] } : { answers: [answer] }
         }
         return { answers }
       }
@@ -369,6 +369,9 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
       })
       if (args.signal.aborted || ans === '__CANCELED__') {
         return isPermApproval ? { permissions: {}, scope: 'turn' } : { decision: 'cancel' }
+      }
+      if (ans === '__TIMEOUT_SKIP__') {
+        return isPermApproval ? { permissions: {}, scope: 'turn' } : { decision: 'decline' }
       }
       if (isPermApproval) {
         const d = mapApprovalLabelToDecision(ans)

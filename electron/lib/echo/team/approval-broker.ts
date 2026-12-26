@@ -56,8 +56,9 @@ export class ApprovalBroker {
         if (!cur) return
         this.pending.delete(callId)
         cur.block.canceled = true
+        cur.block.timeout = true
         cur.onMutate()
-        resolve('（用户未在时限内回答，按跳过处理）')
+        resolve('__TIMEOUT_SKIP__')
       }, this.timersMs)
       timer.unref?.()
       this.pending.set(callId, { callId, scopeKey: opts.scopeKey, kind: opts.kind, block, onMutate: opts.onMutate, resolve, timer })

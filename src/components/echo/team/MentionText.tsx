@@ -25,7 +25,7 @@ export function MentionText({ text, names, className = '' }: { text: string; nam
       <span
         key={`m-${m.index}-${m[1]}`}
         data-testid="echo-inline-mention"
-        className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[0.92em] font-semibold bg-[#c96445] text-white shadow-sm align-baseline"
+        className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[0.92em] font-semibold bg-[#a84627] text-white shadow-sm align-baseline"
       >
         @{m[1]}
       </span>,
@@ -40,7 +40,7 @@ export function BigMentionBadge({ name, testId }: { name: string; testId?: strin
   return (
     <span
       data-testid={testId || 'echo-big-mention-badge'}
-      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#c96445] text-white text-[14px] font-bold tracking-wide shadow-sm"
+      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#a84627] text-white text-[14px] font-bold tracking-wide shadow-sm"
     >
       <span className="opacity-80 text-[12px] font-medium">@</span>{name}
     </span>
@@ -58,7 +58,7 @@ function highlightMentions(children: ReactNode, names: string[], keyPrefix: stri
     while ((m = re.exec(children))) {
       if (m.index > last) out.push(children.slice(last, m.index))
       out.push(
-        <span key={`${keyPrefix}-m-${m.index}`} data-testid="echo-inline-mention" className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[0.88em] font-semibold bg-[#c96445] text-white shadow-sm align-baseline">
+        <span key={`${keyPrefix}-m-${m.index}`} data-testid="echo-inline-mention" className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[0.88em] font-semibold bg-[#a84627] text-white shadow-sm align-baseline">
           @{m[1]}
         </span>,
       )

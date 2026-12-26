@@ -2,16 +2,44 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { useEchoStore } from '@/store/echo'
+import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
-import { ECHO_AVATARS } from '../EchoAvatar'
-import type { EchoPermissionPreset } from '@shared/echo'
+import { getEchoSurface } from '@/lib/echo-surface'
+import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
+import type { EchoAgentProfile, EchoPermissionPreset } from '@shared/echo'
+
+const EFFORT_LABELS: Record<string, string> = { low: '低', medium: '中', high: '高', max: '极高' }
+
+type EditorFields = {
+  name: string; avatarId: string; specialty: string; soul: string; model: string; effort: string
+  permissionPreset: EchoPermissionPreset; includeGlobalProfile: boolean; skillNames: string[]
+}
+function fieldsFromAgent(a: EchoAgentProfile | null): EditorFields {
+  return {
+    name: a?.name ?? '', avatarId: a?.avatarId ?? 'bubu', specialty: a?.specialty ?? '',
+    soul: a?.soul ?? '', model: a?.model ?? '', effort: a?.reasoningEffort ?? '',
+    permissionPreset: a?.permissionPreset ?? 'workspace', includeGlobalProfile: a?.includeGlobalProfile ?? Boolean(a?.isMain),
+    skillNames: a ? [...a.skillNames] : ['parlor-notes', 'parlor-books'],
+  }
+}
+function serializeFields(f: EditorFields): string {
+  return JSON.stringify({ ...f, skillNames: [...f.skillNames].sort() })
+}
+function getFocusable(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(
+    el => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true' && (el as HTMLInputElement).type !== 'hidden',
+  )
+}
 
 export function AgentEditorModal() {
   const editorOpen = useEchoTeamStore(s => s.editorOpen)
+  const isOpen = Boolean(editorOpen)
   const close = useEchoTeamStore(s => s.closeEditor)
   const upsert = useEchoTeamStore(s => s.upsertAgent)
   const del = useEchoTeamStore(s => s.deleteAgent)
   const skills = useEchoStore(s => s.skills)
+  const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const surface = getEchoSurface(isAcademic)
   const [models, setModels] = useState<{ id: string; label: string; efforts: string[]; defaultEffort?: string }[]>([])
 
   const cur = editorOpen?.agent ?? null
@@ -27,30 +55,55 @@ export function AgentEditorModal() {
   const [err, setErr] = useState('')
   const [confirmDel, setConfirmDel] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [modelFilter, setModelFilter] = useState('')
   const [modelHighlight, setModelHighlight] = useState(0)
   const modelComboRef = useRef<HTMLDivElement | null>(null)
+  const modalCardRef = useRef<HTMLDivElement | null>(null)
+  const initialFieldsRef = useRef<string>(serializeFields(fieldsFromAgent(null)))
+
+  const isDirty = serializeFields({
+    name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames,
+  }) !== initialFieldsRef.current
 
   useEffect(() => {
     if (!editorOpen) return
-    const a = editorOpen.agent
-    setName(a?.name ?? '')
-    setAvatarId(a?.avatarId ?? 'bubu')
-    setSpecialty(a?.specialty ?? '')
-    setSoul(a?.soul ?? '')
-    setModel(a?.model ?? '')
-    setEffort(a?.reasoningEffort ?? '')
-    setPermissionPreset(a?.permissionPreset ?? 'workspace')
-    setIncludeGlobalProfile(a?.includeGlobalProfile ?? Boolean(a?.isMain))
-    setSkillNames(a ? [...a.skillNames] : ['parlor-notes', 'parlor-books'])
+    const f = fieldsFromAgent(editorOpen.agent)
+    initialFieldsRef.current = serializeFields(f)
+    setName(f.name)
+    setAvatarId(f.avatarId)
+    setSpecialty(f.specialty)
+    setSoul(f.soul)
+    setModel(f.model)
+    setEffort(f.effort)
+    setPermissionPreset(f.permissionPreset)
+    setIncludeGlobalProfile(f.includeGlobalProfile)
+    setSkillNames(f.skillNames)
     setErr('')
     setConfirmDel(false)
+    setSaving(false)
+    setShowDiscardConfirm(false)
     setModelOpen(false)
     setModelFilter('')
     setModelHighlight(0)
     void Promise.resolve(typeof ipc.echoTeamModels === 'function' ? ipc.echoTeamModels() : { models: [] }).then(r => setModels(r?.models || [])).catch(() => {})
   }, [editorOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const prevActive = document.activeElement as HTMLElement | null
+    const t = window.setTimeout(() => {
+      const root = modalCardRef.current
+      if (!root) return
+      const firstField = (root.querySelector('[data-testid="echo-agent-name-input"]:not([disabled])') as HTMLElement | null) || getFocusable(root)[0]
+      firstField?.focus()
+    }, 0)
+    return () => {
+      window.clearTimeout(t)
+      if (prevActive && prevActive.isConnected && typeof prevActive.focus === 'function') prevActive.focus()
+    }
+  }, [isOpen])
 
   useEffect(() => {
     if (!modelOpen) return
@@ -61,6 +114,20 @@ export function AgentEditorModal() {
     return () => document.removeEventListener('mousedown', onDocDown)
   }, [modelOpen])
 
+  useEffect(() => {
+    if (!editorOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      if (modelOpen) { setModelOpen(false); return }
+      if (isDirty) { setShowDiscardConfirm(true); return }
+      close()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [editorOpen, modelOpen, isDirty, close])
+
   if (!editorOpen) return null
   const isMain = Boolean(cur?.isMain)
   const q = modelFilter.trim().toLowerCase()
@@ -68,6 +135,14 @@ export function AgentEditorModal() {
   const selectedModelInfo = models.find(m => m.id === model.trim())
   const baseEfforts = selectedModelInfo && selectedModelInfo.efforts?.length ? selectedModelInfo.efforts : ['low', 'medium', 'high']
   const effortOptions = Array.from(new Set([...baseEfforts, ...(effort && !baseEfforts.includes(effort) ? [effort] : [])]))
+
+  const inputCls = `w-full rounded-lg border px-3 py-2 text-xs outline-none disabled:opacity-60 ${isAcademic ? 'bg-black/25 text-[#f3e7d3] border-white/15 placeholder:text-parchment/50' : 'bg-white text-[#262421] border-black/15'}`
+  const labelCls = `${surface.muted} mb-1 block`
+
+  const requestClose = () => {
+    if (isDirty) setShowDiscardConfirm(true)
+    else close()
+  }
 
   const chooseModel = (id: string) => {
     setModel(id)
@@ -81,65 +156,100 @@ export function AgentEditorModal() {
     if (!name.trim()) { setErr('请填写成员名字'); return }
     setSaving(true)
     setErr('')
-    const ok = await upsert({
-      ...(cur?.id ? { id: cur.id } : {}),
-      ...(cur?.isMain ? { isMain: true } : {}),
-      name: name.trim(),
-      avatarId,
-      specialty: specialty.trim(),
-      ...(soul.trim() ? { soul: soul.trim() } : {}),
-      harness: 'codex',
-      model: model.trim() || null,
-      reasoningEffort: effort.trim() || null,
-      permissionPreset,
-      includeGlobalProfile,
-      skillNames,
-    })
-    setSaving(false)
-    if (!ok) setErr(useEchoTeamStore.getState().error || '保存失败（名字不能与其他成员重复）')
-    else useEchoTeamStore.getState().clearError()
+    try {
+      const ok = await upsert({
+        ...(cur?.id ? { id: cur.id } : {}),
+        ...(cur?.isMain ? { isMain: true } : {}),
+        name: name.trim(),
+        avatarId,
+        specialty: specialty.trim(),
+        ...(soul.trim() ? { soul: soul.trim() } : {}),
+        harness: 'codex',
+        model: model.trim() || null,
+        reasoningEffort: effort.trim() || null,
+        permissionPreset,
+        includeGlobalProfile,
+        skillNames,
+      })
+      setSaving(false)
+      const currentSerialized = serializeFields({ name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames })
+      initialFieldsRef.current = currentSerialized
+      if (!ok) {
+        setErr(useEchoTeamStore.getState().error || '保存失败（名字不能与其他成员重复）')
+        return
+      }
+      useEchoTeamStore.getState().clearError()
+      useEchoTeamStore.getState().closeEditor()
+      useStore.getState().showToast?.('✓ 已保存成员设置')
+    } catch (e) {
+      setSaving(false)
+      initialFieldsRef.current = serializeFields({ name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames })
+      setErr((e as Error)?.message || '保存失败（名字不能与其他成员重复）')
+    }
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={close}>
+    <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={requestClose}>
       <div
+        ref={modalCardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="echo-agent-editor-title"
         data-testid="echo-agent-editor-modal"
-        className="bg-[#fdfcf9] rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 shadow-2xl text-[#262421] [&_input]:text-[#262421] [&_select]:text-[#262421] [&_textarea]:text-[#262421]"
+        style={surface.cardStyle || { backgroundColor: '#fffdf9' }}
+        className={`${surface.cardClass} rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 shadow-2xl ${surface.text}`}
         onClick={e => e.stopPropagation()}
+        onKeyDown={e => {
+          if (e.key !== 'Tab' || !modalCardRef.current) return
+          const items = getFocusable(modalCardRef.current)
+          if (!items.length) return
+          const first = items[0], last = items[items.length - 1]
+          const active = document.activeElement
+          if (e.shiftKey) {
+            if (active === first || !modalCardRef.current.contains(active)) { e.preventDefault(); last.focus() }
+          } else if (active === last || !modalCardRef.current.contains(active)) {
+            e.preventDefault()
+            first.focus()
+          }
+        }}
       >
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-base font-semibold m-0">{cur ? (isMain ? '设置主助理' : '编辑团队成员') : '新增团队成员'}</h3>
-            <p className="text-[11px] text-[#6f6a62] mt-1 mb-0">成员完整配置：名字、专长、模型与思考强度、权限、技能与 SOUL 人设</p>
+            <h3 id="echo-agent-editor-title" className={`text-base font-semibold m-0 ${surface.text}`}>{cur ? (isMain ? '设置主助理' : '编辑团队成员') : '新增团队成员'}</h3>
+            <p className={`text-[11px] mt-1 mb-0 ${surface.muted}`}>成员完整配置：名字、专长、模型与思考强度、权限、技能与人设</p>
           </div>
-          <button type="button" onClick={close} className="text-sm text-[#6f6a62] bg-transparent border-none cursor-pointer">✕</button>
+          <button type="button" aria-label="关闭" onClick={requestClose} className={`text-sm bg-transparent border-none cursor-pointer ${surface.muted}`}>✕</button>
         </div>
 
         <div className="space-y-4 text-xs">
           <div className="grid grid-cols-2 gap-4">
             <label className="block">
-              <div className="text-[#6f6a62] mb-1">名字（群内唯一，用户用 @名字 点名）</div>
-              <input data-testid="echo-agent-name-input" value={name} onChange={e => setName(e.target.value)} disabled={isMain} placeholder="如：代码专家" className="w-full rounded-lg border border-black/15 px-3 py-2 bg-white text-xs disabled:opacity-60" />
+              <div className={labelCls}>名字（群内唯一，用户用 @名字 点名）</div>
+              <input data-testid="echo-agent-name-input" value={name} onChange={e => setName(e.target.value)} disabled={isMain} placeholder="如：代码专家" className={inputCls} />
             </label>
             <label className="block">
-              <div className="text-[#6f6a62] mb-1">专长（注入人设，帮主助理决定什么时候委派它）</div>
-              <input data-testid="echo-agent-specialty-input" value={specialty} onChange={e => setSpecialty(e.target.value)} placeholder="如：写代码、查文献、整理采访稿" className="w-full rounded-lg border border-black/15 px-3 py-2 bg-white text-xs" />
+              <div className={labelCls}>专长（注入人设，帮主助理决定什么时候委派它）</div>
+              <input data-testid="echo-agent-specialty-input" value={specialty} onChange={e => setSpecialty(e.target.value)} placeholder="如：写代码、查文献、整理采访稿" className={inputCls} />
             </label>
           </div>
 
           <div>
-            <div className="text-[#6f6a62] mb-1.5">头像</div>
-            <div className="flex gap-2">
+            <div className={`${surface.muted} mb-1.5`}>头像</div>
+            <div className="flex gap-2 flex-wrap">
               {ECHO_AVATARS.map(a => (
-                <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} title={a.label} className={`px-2 py-1 rounded-lg border text-xs cursor-pointer ${avatarId === a.id ? 'border-[#c96445] bg-[#fbece5] font-medium' : 'border-black/10 bg-white'}`}>{a.label.slice(0, 2)}</button>
+                <button
+                  key={a.id} type="button" onClick={() => setAvatarId(a.id)} title={a.label}
+                  aria-label={a.label} aria-pressed={avatarId === a.id}
+                  className={`rounded-full p-0.5 border-2 cursor-pointer ${isAcademic ? 'bg-white/5' : 'bg-transparent'} ${avatarId === a.id ? 'border-[#d97757]' : 'border-transparent'}`}
+                ><EchoAvatar id={a.id} size={32} /></button>
               ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-[#f7f4ee] p-3 border border-black/5">
+          <div className={`grid grid-cols-2 gap-4 rounded-xl p-3 ${surface.innerClass}`}>
             <label className="block">
-              <div className="text-[#6f6a62] mb-1">运行 harness</div>
-              <select value="codex" disabled className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs">
+              <div className={labelCls}>运行 harness</div>
+              <select value="codex" disabled className={inputCls}>
                 <option value="codex">Codex（本机 codex app-server）</option>
                 <option disabled>Claude Code（后续开放）</option>
                 <option disabled>DSH（后续开放）</option>
@@ -147,18 +257,18 @@ export function AgentEditorModal() {
               </select>
             </label>
             <label className="block">
-              <div className="text-[#6f6a62] mb-1">权限档位（沙箱边界在服务端强制）</div>
-              <select data-testid="echo-agent-permission-select" value={permissionPreset} onChange={e => setPermissionPreset(e.target.value as EchoPermissionPreset)} className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs">
+              <div className={labelCls}>权限档位（沙箱边界在服务端强制）</div>
+              <select data-testid="echo-agent-permission-select" value={permissionPreset} onChange={e => setPermissionPreset(e.target.value as EchoPermissionPreset)} className={inputCls}>
                 <option value="readonly">只读检索（不写文件，可读 Echo 记忆资料）</option>
                 <option value="workspace">工作区可写 + 越界审批（默认推荐）</option>
                 <option value="trusted-workspace">工作区可写 + 不弹命令审批（仍限目录白名单）</option>
               </select>
             </label>
             <div className="block" ref={modelComboRef}>
-              <div className="text-[#6f6a62] mb-1">模型（留空跟随 Codex 默认）</div>
+              <div className={labelCls}>模型（留空跟随 Codex 默认）</div>
               <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setModelOpen(false) }}>
                 <input
-                  data-testid="echo-agent-model-input" role="combobox" aria-expanded={modelOpen} aria-controls="echo-agent-model-listbox"
+                  data-testid="echo-agent-model-input" role="combobox" aria-label="成员模型" aria-expanded={modelOpen} aria-controls="echo-agent-model-listbox"
                   aria-autocomplete="list" autoComplete="off"
                   value={model}
                   onChange={e => { setModel(e.target.value); setModelFilter(e.target.value); setModelOpen(true); setModelHighlight(0) }}
@@ -176,19 +286,15 @@ export function AgentEditorModal() {
                       e.preventDefault()
                       e.stopPropagation()
                       chooseModel(filteredModels[modelHighlight].id)
-                    } else if (e.key === 'Escape' && modelOpen) {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      setModelOpen(false)
                     }
                   }}
-                  placeholder="Codex 默认模型" className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs"
+                  placeholder="Codex 默认模型" className={inputCls}
                 />
                 {modelOpen && (
                   <ul
                     role="listbox" id="echo-agent-model-listbox" data-testid="echo-agent-model-options"
                     onMouseDown={e => e.preventDefault()}
-                    className="absolute left-0 right-0 top-full z-50 mt-1 m-0 p-1 list-none max-h-48 overflow-auto rounded-lg border border-black/15 bg-white shadow-lg"
+                    className={`absolute left-0 right-0 top-full z-50 mt-1 m-0 p-1 list-none max-h-48 overflow-auto rounded-lg border shadow-lg ${isAcademic ? 'bg-[#211811] border-white/15 text-[#f3e7d3]' : 'bg-white border-black/15 text-[#262421]'}`}
                   >
                     {filteredModels.map((m, idx) => (
                       <li
@@ -197,21 +303,21 @@ export function AgentEditorModal() {
                         onMouseEnter={() => setModelHighlight(idx)}
                         onMouseDown={e => e.preventDefault()}
                         onClick={() => chooseModel(m.id)}
-                        className={`px-2 py-1.5 rounded cursor-pointer text-xs flex items-center justify-between gap-2 ${idx === modelHighlight ? 'bg-[#fbece5] text-[#262421]' : 'bg-white text-[#262421]'}`}
+                        className={`px-2 py-1.5 rounded cursor-pointer text-xs flex items-center justify-between gap-2 ${idx === modelHighlight ? (isAcademic ? 'bg-[#3a281d] text-[#f3e7d3]' : 'bg-[#fbece5] text-[#262421]') : (isAcademic ? 'bg-[#211811] text-[#f3e7d3]' : 'bg-white text-[#262421]')}`}
                       >
-                        <span>{m.label}</span><span className="text-[11px] text-[#6f6a62]">{m.id}</span>
+                        <span>{m.label}</span><span className={`text-[11px] ${surface.muted}`}>{m.id}</span>
                       </li>
                     ))}
-                    {filteredModels.length === 0 && <li className="px-2 py-2 text-[11px] text-[#6f6a62]">无匹配模型，可直接输入模型名</li>}
+                    {filteredModels.length === 0 && <li className={`px-2 py-2 text-[11px] ${surface.muted}`}>无匹配模型，可直接输入模型名</li>}
                   </ul>
                 )}
               </div>
             </div>
             <label className="block">
-              <div className="text-[#6f6a62] mb-1">思考强度（留空跟随模型默认）</div>
-              <select data-testid="echo-agent-effort-select" value={effort} onChange={e => setEffort(e.target.value)} className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs">
+              <div className={labelCls}>思考强度（留空跟随模型默认）</div>
+              <select data-testid="echo-agent-effort-select" value={effort} onChange={e => setEffort(e.target.value)} className={inputCls}>
                 <option value="">跟随模型默认</option>
-                {effortOptions.map(v => <option key={v} value={v}>{v}</option>)}
+                {effortOptions.map(v => <option key={v} value={v}>{EFFORT_LABELS[v] || v}</option>)}
               </select>
             </label>
           </div>
@@ -222,25 +328,35 @@ export function AgentEditorModal() {
           </label>
 
           <div>
-            <div className="text-[#6f6a62] mb-1.5">专有技能（只给这个 Agent 挂载勾选的 Echo 技能，停用技能不会带入）</div>
-            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto bg-white rounded-xl border border-black/10 p-2.5">
+            <div className={`${surface.muted} mb-1.5`}>专有技能（只给这个 Agent 挂载勾选的 Echo 技能，停用技能不会带入）</div>
+            <div className={`grid grid-cols-2 gap-2 max-h-40 overflow-y-auto rounded-xl p-2.5 ${surface.innerClass}`}>
               {skills.map(s => (
                 <label key={s.name} className={`flex items-start gap-2 p-1.5 rounded-lg cursor-pointer ${!s.enabled ? 'opacity-50' : ''}`} title={s.description}>
                   <input type="checkbox" disabled={!s.enabled} checked={skillNames.includes(s.name)} onChange={() => toggleSkill(s.name)} className="mt-0.5" />
-                  <span className="leading-snug">{s.title}<span className="block text-[11px] text-[#6f6a62]">{s.name}</span></span>
+                  <span className="leading-snug">{s.title}<span className={`block text-[11px] ${surface.muted}`}>{s.name}</span></span>
                 </label>
               ))}
             </div>
           </div>
 
           <label className="block">
-            <div className="text-[#6f6a62] mb-1">人设 / 做事规则（写入该 Agent 的 SOUL.md）</div>
-            <textarea value={soul} onChange={e => setSoul(e.target.value)} rows={5} placeholder="留空则使用默认人设模板" className="w-full rounded-xl border border-black/15 px-3 py-2 bg-white text-xs leading-relaxed" />
+            <div className={labelCls}>人设与工作准则（写入该 Agent 的 SOUL.md）</div>
+            <textarea value={soul} onChange={e => setSoul(e.target.value)} rows={5} placeholder="留空则使用默认人设模板" className={`${inputCls} rounded-xl leading-relaxed`} />
           </label>
+
+          {showDiscardConfirm && (
+            <div role="alert" className={`flex items-center justify-between gap-3 flex-wrap rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}>
+              <span>有未保存的修改，确定放弃吗？</span>
+              <div className="flex gap-2">
+                <button type="button" data-testid="echo-agent-discard-confirm" onClick={() => close()} className="px-3 py-1 rounded-full text-xs bg-[#b04a3a] text-white border-none cursor-pointer">放弃修改</button>
+                <button type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
+              </div>
+            </div>
+          )}
 
           {err && <div data-testid="echo-agent-editor-error" className="text-xs text-[#b04a3a] bg-[#faf0ed] rounded-lg px-3 py-2">{err}</div>}
 
-          <div className="flex items-center justify-between pt-2 border-t border-black/10">
+          <div className={`flex items-center justify-between pt-2 border-t ${surface.divider}`}>
             <div>
               {cur && !isMain && (
                 confirmDel
@@ -249,8 +365,8 @@ export function AgentEditorModal() {
               )}
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={close} className="px-4 py-2 rounded-full text-xs bg-transparent border border-black/15 cursor-pointer">取消</button>
-              <button type="button" data-testid="echo-agent-save" disabled={saving} onClick={() => void save()} className="px-5 py-2 rounded-full text-xs bg-[#262421] text-white border-none cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
+              <button type="button" onClick={requestClose} className={`px-4 py-2 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>取消</button>
+              <button type="button" data-testid="echo-agent-save" disabled={saving} onClick={() => void save()} className="px-5 py-2 rounded-full text-xs bg-[#a84627] text-white border-none cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
             </div>
           </div>
         </div>

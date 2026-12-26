@@ -11,7 +11,7 @@ const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{1,60}$/
 function defaultSoul(name: string, specialty: string, isMain: boolean): string {
   if (isMain) {
     return [
-      `# ${name} · 主助理`,
+      `# ${name} · 掌管`,
       '你掌管点亮灯火的主群聊，负责理解用户意图、拆解任务、协调团队成员并最终给出清晰汇总。',
       `你的专长：${specialty || '统筹全局、整合信息、直接回答'}`,
       '',

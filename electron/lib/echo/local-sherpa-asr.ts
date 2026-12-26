@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { OfflineRecognizer, Vad } from 'sherpa-onnx-node'
 import type { EchoLocalAsrStatus, TranscriptSegment } from '../../../src/types/echo'
@@ -92,7 +92,7 @@ export function getLocalAsrStatus(opts: { modelDir?: string; sherpaModule?: Sher
       modelName: LOCAL_ASR_MODEL_LABEL,
       license: 'SenseVoice 模型权重遵循 FunASR 模型开源协议 v1.1（免费使用，保留模型名与阿里达摩院出处）',
       nativeAddonLoaded: false,
-      detail: `本地模型文件不完整（缺 ${missing.join('、')}）。安装包正式版已内置模型；开发模式请先运行 node scripts/prepare-local-asr.cjs。`,
+      detail: `本地模型文件不完整（缺 ${missing.join('、')}）。安装包正式版已内置模型；当前环境可点击「安装本地模型」自动准备。`,
     }
   }
   try {
@@ -115,9 +115,79 @@ export function getLocalAsrStatus(opts: { modelDir?: string; sherpaModule?: Sher
       modelName: LOCAL_ASR_MODEL_LABEL,
       license: 'SenseVoice 模型权重遵循 FunASR 模型开源协议 v1.1',
       nativeAddonLoaded: false,
-      detail: `本地推理组件加载失败：${(err as Error)?.message || '未知错误'}`,
+      detail: '本地推理组件加载失败，请确认应用已完整安装并重启后重试',
     }
   }
+}
+
+type PrepareLocalAsrResult = { ok: boolean; status?: EchoLocalAsrStatus; error?: string }
+let inflightPrepareLocalAsr: Promise<PrepareLocalAsrResult> | null = null
+
+function runLocalAsrPrepareScript(script: string, modelDir?: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [script], {
+      env: {
+        ...process.env,
+        ...(modelDir ? { ECHO_LOCAL_ASR_MODEL_DIR: modelDir } : {}),
+        ELECTRON_RUN_AS_NODE: '1',
+      },
+      timeout: 15 * 60 * 1000,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    }, err => { if (err) reject(err); else resolve() })
+  })
+}
+
+function cleanPrepareError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '')
+  const firstLine = (raw.split(/\r?\n/)[0] || '')
+    .replace(/[a-z]:\\[^\s，。；;）)]*/gi, '[本地路径]')
+    .replace(/\/(?:users|private|tmp|var)\/[^\s，。；;）)]*/gi, '[本地路径]')
+    .replace(/0x[0-9a-f]+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 110)
+  return `本地模型准备未完成：${firstLine || '执行模型准备脚本失败'}`.slice(0, 140)
+}
+
+export function prepareLocalAsrModel(opts: {
+  appPath?: string
+  scriptPath?: string
+  runner?: (script: string) => Promise<void>
+  modelDir?: string
+} = {}): Promise<PrepareLocalAsrResult> {
+  if (inflightPrepareLocalAsr) return inflightPrepareLocalAsr
+  const task = (async (): Promise<PrepareLocalAsrResult> => {
+    const currentStatus = () => getLocalAsrStatus({ modelDir: opts.modelDir })
+    const initial = currentStatus()
+    if (initial.ready) return { ok: true, status: initial }
+    let script: string | null = null
+    if (opts.scriptPath) {
+      script = fs.existsSync(opts.scriptPath) ? opts.scriptPath : null
+    } else {
+      const candidates = [
+        ...(opts.appPath ? [path.join(opts.appPath, 'scripts', 'prepare-local-asr.cjs')] : []),
+        path.resolve(process.cwd(), 'scripts', 'prepare-local-asr.cjs'),
+      ]
+      script = candidates.find(p => fs.existsSync(p)) || null
+    }
+    if (!script) {
+      return { ok: false, status: initial, error: '当前安装包未附带模型准备脚本，请从完整安装包重新安装或手动放置模型文件' }
+    }
+    try {
+      const runner = opts.runner || ((s: string) => runLocalAsrPrepareScript(s, opts.modelDir))
+      await runner(script)
+      const status = currentStatus()
+      return status.ready ? { ok: true, status } : { ok: false, status, error: status.detail }
+    } catch (err) {
+      return { ok: false, status: currentStatus(), error: cleanPrepareError(err) }
+    }
+  })()
+  const shared = task.finally(() => {
+    if (inflightPrepareLocalAsr === shared) inflightPrepareLocalAsr = null
+  })
+  inflightPrepareLocalAsr = shared
+  return shared
 }
 
 export type ParsedWavHeader = {

@@ -64,7 +64,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
           data-testid="echo-team-add-agent"
           title="新增 Agent"
           onClick={() => openEditor(null)}
-          className={`bg-transparent border-none cursor-pointer text-xs font-medium ${isAcademic ? 'text-parchment/75 hover:text-ember' : 'text-[#c96445]'}`}
+          className={`bg-transparent border-none cursor-pointer text-xs font-medium ${isAcademic ? 'text-[#f0a082] hover:text-parchment' : 'text-[#a84627]'}`}
         >＋ 新增</button>
       </div>
 

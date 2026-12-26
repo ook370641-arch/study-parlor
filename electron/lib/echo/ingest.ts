@@ -5,6 +5,7 @@ import type { RecordingMaterial, TranscriptData, TranscriptSegment } from '@shar
 import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readJsonSafe, writeJsonAtomic } from './storage'
 import { buildSegmentsFromText, cleanSegments, transcriptToMarkdown, type RawAsrResult } from './asr'
 import { getFixtureData } from './fixtures'
+import { classifyIngestFailure } from './ingest-error'
 
 type JobKind = 'audio' | 'fixture' | 'text'
 type QueueJob = { materialId: string; kind: JobKind; fixtureKind?: 'meeting' | 'cafe'; presetText?: string; sourcePath?: string }
@@ -249,7 +250,7 @@ export class IngestEngine {
     const job = this.meta.get(id)
     if (!m || !job) throw new Error('找不到可重试的任务记录（重启后的音频任务请重新拖入原文件）')
     if (this.queue.some(j => j.materialId === id) || this.activeId === id) return
-    this.patch(id, { status: 'queued', errorMessage: undefined, progressText: '重新排队中' })
+    this.patch(id, { status: 'queued', errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
     this.queue.push(job)
     this.pump()
   }
@@ -271,7 +272,7 @@ export class IngestEngine {
       let model = ''
       let mp3Path = ''
       if (job.kind === 'audio') {
-        this.patch(m.id, { status: 'transcoding', progressText: '音频转码中（16kHz 单声道）' })
+        this.patch(m.id, { status: 'transcoding', progressText: '音频转码中（16kHz 单声道）', errorMessage: undefined, errorDetail: undefined })
         mp3Path = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${m.id}-16k.mp3`))
         const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal)
         const mp3Final = converted || mp3Path
@@ -340,7 +341,7 @@ export class IngestEngine {
       } catch {
         // 降级保留默认概览，不阻塞 ready
       }
-      this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined })
+      this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined, errorDetail: undefined })
       if (job.kind === 'audio' && this.deps.afterTranscript) {
         const current = this.listMaterials().find(x => x.id === m.id)
         if (current && !ctl.signal.aborted) {
@@ -356,11 +357,12 @@ export class IngestEngine {
       }
     } catch (err) {
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'
-      this.patch(job.materialId, {
-        status: aborted ? 'canceled' : 'failed',
-        progressText: aborted ? '已取消' : undefined,
-        errorMessage: aborted ? undefined : (err as Error)?.message || '转写失败',
-      })
+      if (aborted) {
+        this.patch(job.materialId, { status: 'canceled', progressText: '已取消', errorMessage: undefined, errorDetail: undefined })
+      } else {
+        const f = classifyIngestFailure(err)
+        this.patch(job.materialId, { status: 'failed', progressText: f.message, errorMessage: f.message, errorDetail: f.detail })
+      }
     } finally {
       this.activeCtl = null
       this.activeId = null

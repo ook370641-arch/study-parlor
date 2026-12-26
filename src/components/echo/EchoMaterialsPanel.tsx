@@ -8,6 +8,7 @@ import type { RecordingMaterial, TranscriptData, EchoIpcMethods } from '@shared/
 import { EchoOrganizedSection } from './EchoOrganizedSection'
 
 const fmtDur = (sec: number) => sec ? `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒` : ''
+const actionBtnCls = 'inline-flex items-center justify-center min-h-[30px] px-2 leading-none rounded-md bg-transparent border-none cursor-pointer'
 const materialOpenCache = new Set<string>()
 const materialScrollCache = new Map<string, number>()
 
@@ -30,6 +31,10 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const progressPct = typeof rawProgress === 'number' && Number.isFinite(rawProgress)
     ? Math.round(Math.min(1, Math.max(0, rawProgress > 1 ? rawProgress / 100 : rawProgress)) * 100)
     : null
+  const rawErr = m.errorMessage?.trim() ?? ''
+  const cleanMessageFromProps = rawErr.length > 0 && rawErr.length < 200 && !rawErr.includes('\n') && !/Error opening|\[in#|0x/i.test(rawErr)
+  const failurePrimary = cleanMessageFromProps ? rawErr : '音频转码失败：文件可能损坏或格式不支持'
+  const failureDetail = m.errorDetail || (!cleanMessageFromProps ? rawErr : '')
 
   const toggleOpen = async () => {
     const next = !open
@@ -97,33 +102,43 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                     : <div className={`w-full h-full rounded animate-pulse ${isDark ? 'bg-[#f2a487]/45' : 'bg-[#c96445]/40'}`} />}
                 </div>
               </div>
-            ) : m.status === 'failed' ? (
-              <div className={`text-xs mt-1 ${isDark ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{m.errorMessage || '转写失败'}</div>
-            ) : m.status === 'canceled' ? (
+            ) : m.status === 'failed' ? null : m.status === 'canceled' ? (
               <div className={`text-xs mt-1 ${s.sub}`}>{m.errorMessage || '已取消，可点击重试或删除'}</div>
             ) : (
               <div className={`text-xs mt-1 leading-relaxed line-clamp-2 ${s.sub}`}>{m.summary || '转写已就绪，点开可查看逐句原文。'}</div>
             )}
           </button>
+          {m.status === 'failed' && (
+            <div className="mt-1.5" data-testid={`echo-material-error-${m.id}`}>
+              <p data-testid={`echo-material-error-primary-${m.id}`} className={`text-xs m-0 leading-relaxed ${isDark ? 'text-[#ffb4a2]' : 'text-[#b04a3a]'}`}>{failurePrimary}</p>
+              <div className={`text-xs mt-1 ${s.sub}`}>{failurePrimary.includes('建议') ? '若文件已损坏，可删除后重新导入正确文件。' : '建议重新导出为 MP3/M4A/WAV 后重试；若文件已损坏，可删除后重新导入正确文件。'}</div>
+              {failureDetail && (
+                <details className="mt-1.5">
+                  <summary className={`cursor-pointer text-xs select-none ${s.muted}`}>技术详情</summary>
+                  <pre className={`mt-1 mb-0 p-2 rounded-md text-[11px] overflow-auto whitespace-pre-wrap break-all ${s.innerClass}`}>{failureDetail}</pre>
+                </details>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between mt-2">
             <div className={`text-[11px] ${s.muted}`}>
-              {m.provider === 'fixture' ? '示例转写' : m.provider === 'text' || m.sourceType === 'text' ? '文字导入（纯文字无原声）' : m.provider} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
+              {m.provider === 'fixture' ? '示例转写' : m.provider === 'text' || m.sourceType === 'text' ? '文字导入（纯文字无原声）' : m.provider === 'asr' ? '接口转写' : m.provider} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs">
               {isWorking ? (
-                <button type="button" data-testid={`echo-material-cancel-${m.id}`} onClick={() => void cancelMaterial(m.id)} className={`bg-transparent border-none cursor-pointer ${s.muted}`}>取消</button>
+                <button type="button" data-testid={`echo-material-cancel-${m.id}`} onClick={() => void cancelMaterial(m.id)} className={`${actionBtnCls} ${s.muted}`}>取消</button>
               ) : (
                 <>
                   {m.status === 'failed' || m.status === 'canceled' ? (
-                    <button type="button" data-testid={`echo-material-retry-${m.id}`} onClick={() => void retryMaterial(m.id)} className={`font-medium bg-transparent border-none cursor-pointer ${s.accent}`}>重试</button>
+                    <button type="button" data-testid={`echo-material-retry-${m.id}`} onClick={() => void retryMaterial(m.id)} className={`font-medium ${actionBtnCls} ${s.accent}`}>重试</button>
                   ) : (
                     <>
-                      <button type="button" data-testid={`echo-material-open-${m.id}`} onClick={() => void toggleOpen()} className={`font-medium bg-transparent border-none cursor-pointer ${s.sub}`}>{open ? '收起原文' : '看逐句转写'}</button>
-                      <button type="button" data-testid={`echo-material-organize-${m.id}`} onClick={() => void organizeMaterial(m.id)} className={`bg-transparent border-none cursor-pointer ${s.muted}`}>整理成卡</button>
-                      <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className={`font-medium bg-transparent border-none cursor-pointer ${s.accent}`}>聊聊这段 →</button>
+                      <button type="button" data-testid={`echo-material-open-${m.id}`} onClick={() => void toggleOpen()} className={`${actionBtnCls} ${s.sub}`}>{open ? '收起原文' : '看逐句转写'}</button>
+                      <button type="button" data-testid={`echo-material-organize-${m.id}`} onClick={() => void organizeMaterial(m.id)} className={`${actionBtnCls} ${s.sub}`}>整理成卡</button>
+                      <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className={`font-medium ${actionBtnCls} ${s.accent}`}>聊聊这段 →</button>
                     </>
                   )}
-                  <button type="button" data-testid={`echo-material-delete-${m.id}`} aria-label="删除素材" onClick={() => { setConfirmDel(v => !v); setDelErr('') }} className={`text-[11px] bg-transparent border-none cursor-pointer underline-offset-2 hover:underline ${s.muted}`}>删除</button>
+                  <button type="button" data-testid={`echo-material-delete-${m.id}`} aria-label="删除素材" onClick={() => { setConfirmDel(v => !v); setDelErr('') }} className={`${actionBtnCls} underline-offset-2 hover:underline ${s.muted}`}>删除</button>
                 </>
               )}
             </div>
@@ -150,7 +165,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               useEchoStore.getState().setTab('chat')
               window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-testid="echo-team-composer-input"]')?.focus(), 80)
             }}
-            className={`bg-transparent border-none cursor-pointer font-medium ${isDark ? 'text-[#f2a487]' : 'text-[#9c3f1e]'}`}
+            className={`inline-flex items-center min-h-[30px] px-2 bg-transparent border-none cursor-pointer font-medium ${isDark ? 'text-[#f2a487]' : 'text-[#9c3f1e]'}`}
           >去对话 →</button>
         </div>
       )}
@@ -232,6 +247,17 @@ export function EchoMaterialsPanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [textOpen])
 
+  useEffect(() => {
+    const consumeFlag = () => {
+      try { sessionStorage.removeItem('sp.echo.openTextImport') } catch { /* ignore */ }
+      setTextOpen(true)
+      window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="echo-materials-import-title"]')?.focus(), 60)
+    }
+    try { if (sessionStorage.getItem('sp.echo.openTextImport') === '1') consumeFlag() } catch { /* ignore */ }
+    window.addEventListener('echo:open-material-text-import', consumeFlag)
+    return () => window.removeEventListener('echo:open-material-text-import', consumeFlag)
+  }, [])
+
   const busy = materials.filter(m => ['queued', 'transcoding', 'transcribing', 'summarizing'].includes(m.status))
   const attention = materials.filter(m => m.status === 'failed' || m.status === 'canceled')
   const ready = materials.filter(m => m.status === 'ready')
@@ -248,6 +274,16 @@ export function EchoMaterialsPanel() {
           <button type="button" data-testid="echo-materials-import-text-btn" onClick={() => setTextOpen(v => !v)} className={`text-xs rounded-full px-3 py-1.5 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#5f5952] bg-[#faf8f4] border-black/10'}`}>导入转写文字</button>
         </div>
 
+        <details data-testid="echo-materials-action-guide" className={`mb-4 text-xs ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>
+          <summary className={`cursor-pointer text-xs select-none ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>「引用 / 挂载 / 整理成卡 / 聊聊这段」有什么区别？</summary>
+          <div style={surf.cardStyle} className={`mt-2 rounded-xl px-4 py-3 space-y-1.5 leading-relaxed ${isAcademic ? 'border border-solid border-white/10' : 'bg-[#faf8f4] border border-solid border-black/5 text-[#4b4741]'}`}>
+            <div><b>引用</b>：只把选中的那句原话（带出处和时间）放进当前对话的引用 chip，可继续挑多句再一起发送。</div>
+            <div><b>挂载</b>：把整段转写临时挂到输入框随下一条消息一起交给 Agent，不生成卡片。</div>
+            <div><b>整理成卡</b>：让 Agent 从录音提炼事件卡和待办，保存在下方「整理产出」。</div>
+            <div><b>聊聊这段</b>：直接挂载这段录音并切到对话开始讨论。</div>
+          </div>
+        </details>
+
         <div
           data-testid="echo-materials-dropzone"
           onDragOver={e => e.preventDefault()}
@@ -261,7 +297,7 @@ export function EchoMaterialsPanel() {
           </div>
           <div className={`flex flex-wrap items-center justify-start gap-2 ${hasMaterials ? '' : 'mt-4'}`}>
             <button type="button" data-testid="echo-materials-pick-audio" onClick={() => void pickAudio()} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.primaryBtn} border-none cursor-pointer`}>选择音频文件</button>
-            <button type="button" data-testid="echo-materials-mic-btn" onClick={() => void startMic()} className={`${hasMaterials ? 'text-xs px-3 py-1.5' : 'text-xs px-4 py-2'} rounded-full border-none cursor-pointer ${recording ? 'bg-[#c96445] text-white' : surf.secondaryBtn}`}>{recording ? '■ 结束并转写' : '录一段录音'}</button>
+            <button type="button" data-testid="echo-materials-mic-btn" onClick={() => void startMic()} className={`${hasMaterials ? 'text-xs px-3 py-1.5' : 'text-xs px-4 py-2'} rounded-full border-none cursor-pointer ${recording ? 'bg-[#a84627] text-white' : surf.secondaryBtn}`}>{recording ? '■ 结束并转写' : '录一段录音'}</button>
             <button type="button" data-testid="echo-materials-fixture" onClick={() => void useFixture('meeting')} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none cursor-pointer`}>载入示例会议</button>
             <button type="button" data-testid="echo-materials-fixture-cafe" onClick={() => void useFixture('cafe')} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none cursor-pointer`}>载入示例咖啡馆</button>
           </div>

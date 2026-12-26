@@ -45,7 +45,7 @@ type EchoTeamState = {
   respondApproval: (callId: string, decision: 'accept' | 'acceptForSession' | 'decline' | 'cancel') => Promise<void>
   upsertAgent: (input: Partial<EchoAgentProfile> & { name: string }) => Promise<boolean>
   deleteAgent: (agentId: string) => Promise<void>
-  openEditor: (agent: EchoAgentProfile | null) => void
+  openEditor: (agent: EchoAgentProfile | null, draftOverride?: Partial<EchoAgentProfile>) => void
   closeEditor: () => void
   openArtifact: (agentId: string, name: string) => Promise<void>
   openMemoryFile: (agentId: string, name: string, isIndex?: boolean) => Promise<void>
@@ -239,7 +239,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     }))
   },
 
-  openEditor: (agent) => set({ editorOpen: { agent } }),
+  openEditor: (agent, draftOverride) => set({ editorOpen: { agent: agent && draftOverride ? ({ ...agent, ...draftOverride } as EchoAgentProfile) : (agent ? { ...agent } : null) } }),
   closeEditor: () => set({ editorOpen: null }),
 
   openArtifact: async (agentId, name) => {

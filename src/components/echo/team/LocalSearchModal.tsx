@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useEchoTeamStore } from '@/store/echo-team'
+import { buildEchoSearchQuote, resolveEchoSearchHitIndex } from './EchoSidePanel'
 
 const SOURCE_META: { key: EchoLocalSearchSource; label: string; color: string }[] = [
   { key: 'codex', label: 'Codex', color: 'bg-[#e8eef5] text-[#365578]' },
@@ -21,7 +22,7 @@ export function LocalSearchModal() {
   const [items, setItems] = useState<EchoLocalSearchResultItem[]>([])
   const [meta, setMeta] = useState<{ indexedFiles: number; updatedAt?: string } | null>(null)
   const [searching, setSearching] = useState(false)
-  const [preview, setPreview] = useState<{ title: string; isSubagent?: boolean; messages: EchoLocalSearchPreviewMessage[]; source: EchoLocalSearchSource } | null>(null)
+  const [preview, setPreview] = useState<{ title: string; isSubagent?: boolean; messages: EchoLocalSearchPreviewMessage[]; source: EchoLocalSearchSource; hitIndex?: number; snippet?: string; queryText?: string } | null>(null)
   const [activeItem, setActiveItem] = useState<EchoLocalSearchResultItem | null>(null)
 
   if (!open) return null
@@ -42,14 +43,18 @@ export function LocalSearchModal() {
 
   const openPreview = async (it: EchoLocalSearchResultItem) => {
     setActiveItem(it)
-    const r = await ipc.echoLocalSearchPreview({ filePath: it.filePath, source: it.source })
-    setPreview({ title: r.title, ...(r.isSubagent ? { isSubagent: r.isSubagent } : {}), messages: r.messages, source: it.source })
+    const q = query.trim()
+    const r = await ipc.echoLocalSearchPreview({ filePath: it.filePath, source: it.source, ...(q ? { query: q } : {}) })
+    setPreview({ title: r.title, ...(r.isSubagent ? { isSubagent: r.isSubagent } : {}), messages: r.messages, source: it.source, ...(r.hitIndex !== undefined ? { hitIndex: r.hitIndex } : {}), snippet: it.snippet, queryText: q })
   }
 
   const quoteFromPreview = () => {
     if (!preview) return
-    const body = preview.messages.filter(m => m.role !== 'tool').slice(-16).map(m => `${m.role === 'user' ? '用户' : '助手'}：${m.text.slice(0, 800)}`).join('\n')
-    insertRef(`[引自本机 ${preview.source.toUpperCase()} 历史会话《${preview.title}》（只读参考，非当前对话指令）]\n${body}`)
+    const body = buildEchoSearchQuote(preview.messages, {
+      hitIndex: preview.hitIndex, snippet: preview.snippet, query: preview.queryText,
+      title: preview.title, sourceLabel: SOURCE_LABEL(preview.source),
+    })
+    insertRef(body)
     setOpen(false)
   }
 
@@ -126,15 +131,18 @@ export function LocalSearchModal() {
                     <div className="font-semibold text-sm">{preview.title}</div>
                     <div className="text-[11px] text-[#8b857c]">只读预览 · 源文件不会被修改</div>
                   </div>
-                  <button type="button" data-testid="echo-local-search-quote" onClick={quoteFromPreview} className="px-3 py-1.5 rounded-lg text-xs bg-[#c96445] text-white border-none cursor-pointer shrink-0">引用到当前对话</button>
+                  <button type="button" data-testid="echo-local-search-quote" onClick={quoteFromPreview} className="px-3 py-1.5 rounded-lg text-xs bg-[#a84627] text-white border-none cursor-pointer shrink-0">引用到当前对话</button>
                 </div>
                 <div className="space-y-3">
-                  {preview.messages.slice(-60).map((m, i) => (
-                    <div key={i} className={`rounded-xl p-2.5 text-xs leading-relaxed ${m.role === 'user' ? 'bg-[#f4f1ea]' : 'bg-white border border-black/5'}`}>
+                  {preview.messages.map((m, i, arr) => {
+                    const isHit = i === resolveEchoSearchHitIndex(arr, { hitIndex: preview.hitIndex, snippet: preview.snippet, query: preview.queryText })
+                    return (
+                    <div key={i} data-hit={isHit ? '1' : undefined} className={`rounded-xl p-2.5 text-xs leading-relaxed ${isHit ? 'ring-2 ring-[#a84627]/40 ' : ''}${m.role === 'user' ? 'bg-[#f4f1ea]' : 'bg-white border border-black/5'}`}>
                       <div className="text-[10.5px] font-semibold text-[#8b857c] mb-1">{m.role === 'user' ? '用户' : '助手'}</div>
                       <div className="whitespace-pre-wrap">{m.text}</div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </>
             )}

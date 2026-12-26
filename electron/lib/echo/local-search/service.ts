@@ -204,7 +204,7 @@ export class LocalSearchService {
     }
   }
 
-  preview(filePath: string, source: EchoLocalSearchSource): { messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean } {
+  preview(filePath: string, source: EchoLocalSearchSource, query?: string): { messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean; hitIndex?: number } {
     const full = path.resolve(filePath)
     if (!this.allowedRoots().some(root => full.startsWith(root + path.sep))) {
       throw new Error('禁止读取本机搜索允许目录之外的路径')
@@ -212,10 +212,29 @@ export class LocalSearchService {
     const text = readDecompressedUtf8(full)
     const parsed = parseSessionFileForPreview(text, full, source)
     if (!parsed) return { messages: [], title: path.basename(filePath) }
-    return {
-      messages: parsed.messages.filter(m => m.role === 'user' || m.role === 'assistant').slice(-120),
+    const all = parsed.messages.filter(m => m.role === 'user' || m.role === 'assistant')
+    const base = {
       title: parsed.title,
       ...(parsed.isSubagent ? { isSubagent: true } : {}),
+    }
+    const q = query?.trim()
+    if (!q) return { ...base, messages: all.slice(-120) }
+    const qLow = q.toLowerCase()
+    const words = qLow.split(/\s+/).filter(w => w && !w.startsWith('repo:') && !w.startsWith('path:'))
+    let idx = all.findIndex(m => m.text.toLowerCase().includes(qLow))
+    if (idx < 0 && words.length) {
+      idx = all.findIndex(m => {
+        const low = m.text.toLowerCase()
+        return words.every(w => low.includes(w))
+      })
+    }
+    const anchor = idx >= 0 ? idx : all.length - 1
+    const start = Math.max(0, anchor - 8)
+    const winStart = Math.max(0, Math.min(start, all.length - 24))
+    return {
+      ...base,
+      messages: all.slice(winStart, winStart + 24),
+      ...(idx >= 0 && all.length ? { hitIndex: idx - winStart } : {}),
     }
   }
 
