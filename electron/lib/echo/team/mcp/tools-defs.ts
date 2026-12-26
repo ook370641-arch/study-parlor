@@ -1,3 +1,5 @@
+import type { EchoToolDescriptor } from '@shared/echo'
+
 export type McpToolDef = {
   name: string
   description: string
@@ -168,5 +170,35 @@ export const INVOKE_AGENT_TOOL: McpToolDef = {
 
 export function toolsForRole(role: 'main' | 'member', disabledTools: string[] = []): McpToolDef[] {
   const base = ECHO_MCP_BASE_TOOLS.filter(t => !disabledTools.includes(t.name))
-  return role === 'main' ? [...base, INVOKE_AGENT_TOOL] : base
+  if (role === 'main' && !disabledTools.includes(INVOKE_AGENT_TOOL.name)) return [...base, INVOKE_AGENT_TOOL]
+  return base
+}
+
+const TEAM_TOOL_LABELS: Record<string, string> = {
+  get_transcript: '读取录音转写',
+  search_echo: '搜录音与事件',
+  save_event_card: '保存事件整理卡',
+  save_todos: '保存待办',
+  search_parlor_context: '检索学习库',
+  read_parlor_items: '读学习库原文',
+  list_briefing_changes: '查简报与文件变更',
+  get_briefing_diff: '读变更前后 diff',
+  get_audio_insights: '读取声学洞察报告',
+  listen_audio_segment: '复听原声片段',
+  save_memory_note: '写入长期记忆',
+  save_artifact: '保存 Agent 产物',
+  invoke_agent: '委派团队成员',
+}
+
+const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact'])
+
+export function getTeamEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
+  return [...ECHO_MCP_BASE_TOOLS, INVOKE_AGENT_TOOL].map(t => ({
+    name: t.name,
+    label: TEAM_TOOL_LABELS[t.name] || t.name,
+    description: t.description,
+    risk: TEAM_WRITE_TOOLS.has(t.name) ? 'write-own' : 'read',
+    parameters: t.inputSchema,
+    enabled: !disabledTools.includes(t.name),
+  }))
 }

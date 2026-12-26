@@ -1,7 +1,7 @@
 import type { EchoAgentProfile } from '@shared/echo'
 import { withProfilePrompt } from '../../profile-prompt'
 import { loadProfile } from '../../library-data'
-import { SAFETY_PROMPT } from '../prompt-builder'
+import { SAFETY_PROMPT, readBasePromptOverride } from '../prompt-builder'
 import { getAgentMemoryBundle } from './agent-store'
 
 export type InstructionScope = 'private' | 'room'
@@ -13,6 +13,11 @@ export function buildAgentDeveloperInstructions(
 ): string {
   const memory = getAgentMemoryBundle(libraryPath, agent.id)
   const parts: string[] = []
+  parts.push(`# 当前身份\n你是「${agent.name}」。`)
+  const customBase = readBasePromptOverride(libraryPath)
+  if (customBase?.trim()) {
+    parts.push(`# 基础角色与整理规则（用户自定义）\n${customBase.trim()}`)
+  }
 
   if (agent.isMain) {
     const roster = opts.allAgents

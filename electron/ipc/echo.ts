@@ -25,8 +25,10 @@ import { sanitizeAgentHistory } from '../../src/lib/echo-context'
 import { resolveEchoCreds, makeTestWavBuffer } from '../lib/echo/creds'
 import { getEchoModelCatalog, lookupModelCapability } from '../lib/echo/model-catalog'
 import { createLlmConfigActions } from '../lib/llm-configs'
-import { getPromptBundle, saveBasePrompt, resetBasePrompt, buildTurnMessages } from '../lib/echo/prompt-builder'
-import { getEchoToolDescriptors } from '../lib/echo/tool-defs'
+import { getPromptBundle, saveBasePrompt, resetBasePrompt } from '../lib/echo/prompt-builder'
+import { getTeamEchoToolDescriptors } from '../lib/echo/team/mcp/tools-defs'
+import { buildAgentDeveloperInstructions } from '../lib/echo/team/team-instructions'
+import { listAgents } from '../lib/echo/team/agent-store'
 import {
   ensureMainSession, listSessionMetas, getSession, saveSession, createSession, renameSession, deleteSession,
 } from '../lib/echo/session-store'
@@ -181,30 +183,6 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     return saveSession(lib, fixed)
   }
 
-  const buildMaterialExtra = (lib: string, session: EchoSession | undefined): string | undefined => {
-    const ids = session?.materialIds ?? (session?.recordingId ? [session.recordingId] : [])
-    if (!ids.length) return undefined
-    const lines = [
-      '# 当前会话挂载的录音素材',
-      '用户可能围绕以下素材提问：回答具体原话与事实细节前请调用 get_transcript（recording_id 用下面给出的 ID）查询原文，不要只凭概览编造；涉及语气、情绪、停顿、现场氛围等非文字信息时，若声学报告已生成可调用 get_audio_insights 读取，或用 listen_audio_segment 切听目标秒数区间。',
-    ]
-    for (const id of ids.slice(0, 4)) {
-      const m = getEngine().listMaterials().find(x => x.id === id)
-      if (!m) continue
-      const ready = m.status === 'ready'
-      const statusText = ready ? '转写已就绪' : `转写处理中（${m.progressText || m.status}），暂不要反复调用 get_transcript`
-      const insText = m.audioInsightsStatus === 'ready'
-        ? '声学报告已生成，可用 get_audio_insights 读取'
-        : m.audioInsightsStatus === 'pending'
-          ? '声学报告正在后台生成中'
-          : m.audioInsightsStatus === 'failed'
-            ? `声学报告生成失败${m.audioInsightsError ? `（${m.audioInsightsError}）` : ''}，可改用 listen_audio_segment`
-            : '声学报告未生成，如需听感细节可用 listen_audio_segment 切片段复听'
-      lines.push(`- 素材ID（recording_id）：${m.id}｜标题：${m.title}｜时长：${m.durationSec}秒｜状态：${statusText}｜${insText}｜概览：${m.summary || '（暂无概览）'}`)
-    }
-    return lines.length > 2 ? lines.join('\n') : undefined
-  }
-
   const credsForLibrary = (lib: string, settings: EchoSettings) => {
     const st = getCurrentState()
     return resolveEchoCreds(st.llmConfigs ?? [], st.activeLlmConfigId, settings, m => lookupModelCapability(lib, m))
@@ -241,12 +219,12 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         if (res.canceled || !res.filePaths.length) return { materialIds: [], canceled: true }
         filePaths = res.filePaths
       }
-      const list = getEngine().enqueuePaths(filePaths, 'pick')
-      return { materialIds: list.map(m => m.id) }
+      const report = getEngine().enqueuePathsWithReport(filePaths, 'pick')
+      return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
     },
     echoIngestPaths: (paths: string[]) => {
-      const list = getEngine().enqueuePaths(paths, 'drop')
-      return { materialIds: list.map(m => m.id) }
+      const report = getEngine().enqueuePathsWithReport(Array.isArray(paths) ? paths : [], 'drop')
+      return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
     },
     echoIngestBytes: (data: number[], ext: string, title?: string) => {
       const m = getEngine().enqueueBytes(new Uint8Array(data), ext, title)
@@ -255,6 +233,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoImportTranscriptText: (text: string, title?: string) => getEngine().importText(text, title),
     echoUseFixture: (kind: 'meeting' | 'cafe') => getEngine().useFixture(kind),
     echoCancelIngest: (materialId: string) => { getEngine().cancel(materialId) },
+    echoDeleteMaterial: (materialId: string) => getEngine().deleteMaterial(materialId),
     echoRetryIngest: (materialId: string) => { getEngine().retry(materialId) },
     echoGetTranscript: (materialId: string) => getEngine().getTranscript(materialId),
     echoListCards: () => {
@@ -323,13 +302,18 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoPromptResetBase: () => { resetBasePrompt(cfg.libraryPath); return getPromptBundle(cfg.libraryPath) },
     echoPromptPreview: (sessionId?: string) => {
       const lib = cfg.libraryPath
-      const session = sessionId ? (getSession(lib, sessionId) ?? ensureMainSession(lib)) : ensureMainSession(lib)
-      const extra = buildMaterialExtra(lib, session)
-      const messages = buildTurnMessages(lib, session, '', { systemExtra: extra })
-      const chars = JSON.stringify(messages).length
-      return { systemPrompt: String(messages[0]?.content ?? ''), messages, estimatedTokens: Math.round(chars / 1.5) }
+      const allAgents = listAgents(lib)
+      const agent = allAgents.find(a => a.id === sessionId) || allAgents.find(a => a.isMain) || allAgents[0]
+      const systemPrompt = agent
+        ? buildAgentDeveloperInstructions(lib, agent, { scope: agent.isMain ? 'room' : 'private', allAgents })
+        : ''
+      const messages = [
+        { role: 'system' as const, content: systemPrompt },
+        { role: 'user' as const, content: '（预览示例）请帮我整理最近一段录音的结论与待办。' },
+      ]
+      return { systemPrompt, messages, estimatedTokens: Math.round(systemPrompt.length / 1.5) }
     },
-    echoToolsList: () => getEchoToolDescriptors(readEchoSettings(cfg.libraryPath).disabledTools),
+    echoToolsList: () => getTeamEchoToolDescriptors(readEchoSettings(cfg.libraryPath).disabledTools),
     echoSettingsGet: () => readEchoSettings(cfg.libraryPath),
     echoSettingsSave: (partial: Partial<EchoSettings>) => saveEchoSettings(cfg.libraryPath, partial),
     echoBriefingSyncStatus: () => getBriefingSyncService(cfg.libraryPath).getStatus(),

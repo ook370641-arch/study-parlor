@@ -78,7 +78,10 @@ export class EchoTeamEngine {
     maxDelegationsPerTurn?: number
   }) {
     this.broker = new ApprovalBroker()
-    this.bridge = new EchoMcpBridge({ onCall: (ctx, name, args) => this.handleMcpCall(ctx, name, args) })
+    this.bridge = new EchoMcpBridge({
+      onCall: (ctx, name, args) => this.handleMcpCall(ctx, name, args),
+      getDisabledTools: () => readEchoSettings(this.opts.libraryPath).disabledTools || [],
+    })
     // 重启恢复：中断时为 running、尚未消费为 queued 的事件卡都重新排队；按 eventId 幂等，不新建重复卡。
     const persisted = listRoomItems(this.opts.libraryPath)
     for (const item of persisted) {
@@ -230,6 +233,8 @@ export class EchoTeamEngine {
       })
       token = registered.token
       this.threadMcpTokens.set(threadKey, token)
+    } else {
+      this.bridge.updateDisabledTools(token, disabledTools)
     }
     const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
     const config: Record<string, unknown> = {
@@ -938,13 +943,14 @@ export class EchoTeamEngine {
   respondApproval(callId: string, input?: { decision?: string; answer?: string }): { ok: boolean } {
     const pending = this.broker.listPending().find(p => p.callId === callId)
     if (!pending) return { ok: false }
-    let answer = input?.answer || ''
-    if (input?.decision) {
+    if (input?.decision !== undefined) {
       const labelMap: Record<string, string> = { accept: '本次允许', acceptForSession: '本会话允许', decline: '拒绝', cancel: '中止本轮' }
-      answer = labelMap[input.decision] || input.decision
+      const label = Object.prototype.hasOwnProperty.call(labelMap, input.decision) ? labelMap[input.decision] : ''
+      if (!label) return { ok: false }
+      return { ok: this.broker.answer(callId, label) }
     }
-    void mapApprovalLabelToDecision
-    return { ok: this.broker.answer(callId, answer || '本次允许') }
+    if (typeof input?.answer !== 'string' || !input.answer) return { ok: false }
+    return { ok: this.broker.answer(callId, input.answer) }
   }
 
   async listModels(): Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }> {
@@ -970,7 +976,7 @@ export class EchoTeamEngine {
             ...(m.defaultReasoningEffort ? { defaultEffort: String(m.defaultReasoningEffort) } : {}),
           })),
         }
-      } finally { client.close() }
+      } finally { await client.close() }
     } catch {
       return { models: [] }
     }
@@ -984,15 +990,20 @@ export class EchoTeamEngine {
       homePath = prepared.codexHome
       const settings = readEchoSettings(lib)
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
         command: resolved.program,
         prefixArgs: resolved.prefixArgs,
         args: ['app-server', '--listen', 'stdio://'],
-        env: { CODEX_HOME: prepared.codexHome, PATH: getHydratedPathEnv() },
+        env: {
+          CODEX_HOME: prepared.codexHome,
+          PATH: getHydratedPathEnv(),
+          ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+        },
       })
       try {
         await client.request('model/list', { limit: 1 }, 5_000).catch(() => null)
-      } finally { client.close() }
+      } finally { await client.close() }
       return { installed: true, resolvedCommand: resolved.program, codexHome: prepared.codexHome, authPresent: prepared.authPresent }
     } catch (err) {
       const st = { codexHome: homePath, authPresent: fs.existsSync(path.join(homePath, 'auth.json')) }

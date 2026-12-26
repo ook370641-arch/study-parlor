@@ -4,7 +4,6 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { ipc } from '@/lib/ipc'
-import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 import { EchoAvatar } from '../EchoAvatar'
 import { MentionText, MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
@@ -15,9 +14,25 @@ function textOfBlocks(turn: EchoTurn): string {
   return turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<typeof b, { kind: 'assistant_text' }>).text).join('')
 }
 function shortWorkTitle(item: TeamRoomItem): string {
-  const clean = (item.task || item.text || '协作记录').replace(/[《》「」"“”‘’，。、\s]/g, '')
-  return clean.length > 6 ? `${clean.slice(0, 5)}…` : clean
+  return (item.task || item.text || '协作记录').replace(/\s+/g, ' ').trim() || '协作记录'
 }
+function quotedExcerpt(raw: string): string {
+  let body = (raw.split(/\n+（来源：/)[0] ?? raw).trim()
+  if (body.startsWith('引用：')) body = body.slice(3).trim()
+  if (/^\[引自/.test(body)) {
+    const lines = body.split('\n')
+    body = (lines.slice(1).join('\n') || lines[0] || '').trim()
+  }
+  body = body.replace(/\s+/g, ' ').trim()
+  if (!body || /^\[引自/.test(body)) body = raw.replace(/\s+/g, ' ').trim()
+  return body.length > 56 ? `${body.slice(0, 56)}…` : body
+}
+const FILE_ICON = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+)
+const WAVE_ICON = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg>
+)
 function formatTime(ts?: number): string {
   if (!ts) return ''
   try { return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) } catch { return '' }
@@ -39,11 +54,11 @@ export function EchoTeamRoomMain() {
   const materials = useEchoStore(s => s.materials)
   const currentTab = useEchoStore(s => s.tab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
-  const writingUIFontSize = useStore(s => s.writingUIFontSize)
 
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
   const [materialMenuOpen, setMaterialMenuOpen] = useState(false)
   const [memberMenuOpen, setMemberMenuOpen] = useState(false)
+  const [sendBusyHint, setSendBusyHint] = useState<string | null>(null)
   const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(null)
   const [eventDiffs, setEventDiffs] = useState<Record<string, string>>({})
   const codexMissing = codexInfo ? !codexInfo.installed : false
@@ -59,6 +74,7 @@ export function EchoTeamRoomMain() {
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
   const mainAgent = agents.find(a => a.isMain) || agents[0]
+  const nonMainCount = mainAgent ? agents.filter(a => a.id !== mainAgent.id).length : agents.length
   const clusterMembers = mainAgent ? [mainAgent, ...agents.filter(a => a.id !== mainAgent.id)].slice(0, 4) : agents.slice(0, 4)
   const overflowCount = Math.max(0, agents.length - clusterMembers.length)
 
@@ -70,6 +86,7 @@ export function EchoTeamRoomMain() {
 
   useEffect(() => {
     setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false)
+    setSendBusyHint(null)
   }, [activeTarget])
   useEffect(() => {
     if (!mentionMenuOpen && !materialMenuOpen && !memberMenuOpen) return
@@ -94,9 +111,19 @@ export function EchoTeamRoomMain() {
   }, [roomItems, privateThreads, activeTarget])
 
   const doSend = async () => {
-    if (running || !draft.trim()) return
+    if (!draft.trim()) return
+    const busyText = isRoom ? '主群聊正在回复，草稿已为你保留，可稍后再发或点停止' : `${currentAgent?.name || '成员'}正在回复，草稿已为你保留，可稍后再发或点停止`
+    if (running) {
+      setSendBusyHint(busyText)
+      return
+    }
     const st = useEchoTeamStore.getState()
-    await st.send({ ...(mountedMaterialId ? { materialId: mountedMaterialId } : {}) })
+    const ok: unknown = await st.send({ ...(mountedMaterialId ? { materialId: mountedMaterialId } : {}) })
+    if (ok === false) {
+      setSendBusyHint(busyText)
+      return
+    }
+    setSendBusyHint(null)
     if (!useEchoTeamStore.getState().error) useEchoStore.getState().unmountMaterial?.()
   }
 
@@ -125,43 +152,37 @@ export function EchoTeamRoomMain() {
   } : { backgroundColor: '#ead9cb', border: '1px solid rgba(160,90,60,0.12)', color: '#2e241d', borderRadius: '18px 18px 5px 18px' }
 
   const renderBubble = (content: React.ReactNode, key: string) => (
-    <div key={key} data-testid="echo-agent-bubble" className="max-w-[86%] px-4 py-3 text-[14px] leading-relaxed" style={bubbleStyle()}>{content}</div>
+    <div key={key} data-testid="echo-agent-bubble" className="max-w-[86%] px-4 py-3 leading-relaxed" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
   )
   const renderTurnContent = (turn: EchoTurn | undefined, fallbackText: string, keyPrefix: string) => {
-    if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} />, `${keyPrefix}-fb`) : null
+    if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fb`) : null
     const blocks = turn.blocks || []
     const nodes: React.ReactNode[] = []
-    let pending: EchoTurn['blocks'] = []
-    const flush = (pos: number) => {
-      if (!pending.length) return
-      const group = pending
-      pending = []
-      nodes.push(<div key={`${keyPrefix}-trace-${pos}`} className="max-w-[88%]"><ToolTraceSummary turn={{ ...turn, blocks: group }} dark={isAcademic} /></div>)
+    const processBlocks = blocks.filter(b => b.kind !== 'assistant_text')
+    const textBlocks = blocks.filter(b => b.kind === 'assistant_text')
+    if (processBlocks.length > 0) {
+      nodes.push(<div key={`${keyPrefix}-trace`} className="max-w-[88%]"><ToolTraceSummary turn={{ ...turn, blocks: processBlocks }} dark={isAcademic} /></div>)
     }
-    blocks.forEach((b, i) => {
-      if (b.kind === 'assistant_text') {
-        flush(i)
-        if (b.text.trim()) nodes.push(renderBubble(<MentionMarkdown text={b.text} names={allNames} dark={isAcademic} />, `${keyPrefix}-txt-${i}`))
-      } else pending.push(b)
+    textBlocks.forEach((b, i) => {
+      if (b.text.trim()) nodes.push(renderBubble(<MentionMarkdown text={b.text} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-txt-${i}`))
     })
-    flush(blocks.length)
-    if (!nodes.length && fallbackText) nodes.push(renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} />, `${keyPrefix}-fallback`))
+    if (!nodes.length && fallbackText) nodes.push(renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fallback`))
     return nodes
   }
 
   const renderUserItem = (item: TeamRoomItem) => (
     <div key={item.id} className="flex flex-col items-end gap-1" data-testid={`echo-room-item-${item.id}`}>
-      <div className={`text-[10.5px] pr-1 ${isAcademic ? 'text-parchment/40' : 'text-[#9b9287]'}`}>{formatTime(item.createdAt)}</div>
-      <div className="max-w-[68%] px-4 py-2.5 text-[14px] leading-relaxed" style={userBubbleStyle()}><MentionText text={item.text || ''} names={allNames} /></div>
+      <div data-testid="echo-room-item-time" className={`text-[11px] pr-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</div>
+      <div className="max-w-[68%] px-4 py-2.5 leading-relaxed" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}><MentionText text={item.text || ''} names={allNames} /></div>
     </div>
   )
   const renderDelegationItem = (item: TeamRoomItem) => (
     <div key={item.id} className="pl-11" data-testid="echo-team-delegation-card" data-item-id={item.id}>
       <button type="button" onClick={() => openWorkInSide(item)} data-testid={`echo-delegation-open-${item.id}`} title="在右侧侧栏查看任务、工具轨迹与完整结果" className={`max-w-full inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] border-none cursor-pointer ${isAcademic ? 'bg-black/20 text-parchment/65 hover:bg-white/10' : 'bg-black/[0.045] text-[#5f5348] hover:bg-black/[0.08]'}`}>
-        <span className="text-ember">↳</span>
-        <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className="font-semibold text-[#f2a487]">@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 16)}</span>
-        <span className={`shrink-0 text-[10px] ${item.status === 'done' ? 'text-[#91c49f]' : 'text-[#f0a082]'}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
-        <span className="text-ember shrink-0">详情 ›</span>
+        <span className={`shrink-0 ${isAcademic ? 'text-ember' : 'text-[#a84627]'}`}>↳</span>
+        <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 16)}</span>
+        <span className={`shrink-0 text-[11px] ${item.status === 'done' ? (isAcademic ? 'text-[#91c49f]' : 'text-[#3f7254]') : (isAcademic ? 'text-[#f0a082]' : 'text-[#8a4a2e]')}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
+        <span className={`shrink-0 ${isAcademic ? 'text-ember' : 'text-[#8a4a2e]'}`}>详情 ›</span>
       </button>
     </div>
   )
@@ -171,7 +192,7 @@ export function EchoTeamRoomMain() {
       <div className="flex-1 min-w-0 flex flex-col gap-2">
         <div className="flex items-center gap-2 px-1">
           <span className={`text-[12.5px] font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{item.authorName}</span>
-          <span className={`text-[10.5px] ${isAcademic ? 'text-parchment/40' : 'text-[#9b9287]'}`}>{formatTime(item.createdAt)}</span>
+          <span data-testid="echo-room-item-time" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</span>
           {item.status === 'running' && <span className="text-[11px] text-[#e07c58] animate-pulse">正在回复…</span>}
         </div>
         {renderTurnContent(item.childTurn, item.text || '', item.id)}
@@ -179,7 +200,7 @@ export function EchoTeamRoomMain() {
         {item.artifactNames && item.artifactNames.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-1">
             {item.artifactNames.map(n => (
-              <button key={n} type="button" onClick={() => openArtifactInSide(item.authorId || mainAgent?.id || '', n)} className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f5c5ab]' : 'bg-[#c96445]/10 text-[#9e4226]'}`}>📄 {n}</button>
+              <button key={n} type="button" onClick={() => openArtifactInSide(item.authorId || mainAgent?.id || '', n)} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f5c5ab]' : 'bg-[#c96445]/10 text-[#9e4226]'}`}>{FILE_ICON} {n}</button>
             ))}
           </div>
         )}
@@ -267,7 +288,7 @@ export function EchoTeamRoomMain() {
               <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
               </span>
-              <span className={`text-[11px] ${isAcademic ? 'text-parchment/45' : 'text-[#8b7b6b]'}`}>{Math.max(1, agents.length)} 位成员</span>
+              <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
             </div>
           ) : (
             <div className="flex items-center gap-2 min-w-0 text-xs">
@@ -303,15 +324,15 @@ export function EchoTeamRoomMain() {
           {memberMenuOpen && (
             <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`absolute right-14 top-12 w-[300px] rounded-2xl p-3 z-40 shadow-2xl ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
               <div className="flex items-center justify-between px-1.5 pb-2">
-                <span className="text-xs font-semibold">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/45' : 'text-[#8b7b6b]'}`}>{agents.length} 位</span></span>
-                <button type="button" onClick={() => openAgentEditInSide(undefined, true)} className="text-[11px] text-ember bg-transparent border-none cursor-pointer">＋ 管理/新增</button>
+                <span className="text-xs font-semibold">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{agents.length} 位</span></span>
+                <button type="button" onClick={() => openAgentEditInSide(undefined, true)} className={`text-[11px] bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>
               </div>
               {agents.map(a => (
                 <div key={a.id} className={`flex items-center gap-2.5 px-1.5 py-2 rounded-xl ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.04]'}`}>
                   <EchoAvatar id={a.avatarId} size={30} />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-semibold truncate">{a.name}{a.isMain && <span className="ml-1.5 text-[10px] font-normal text-[#f0a082]">掌管</span>}</div>
-                    <div className={`text-[10.5px] truncate ${isAcademic ? 'text-parchment/45' : 'text-[#8b7b6b]'}`}>{a.specialty}</div>
+                    <div className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</div>
                   </div>
                   {a.isMain
                     ? <button type="button" onClick={() => openAgentEditInSide(a.id)} className={`px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/70 hover:bg-white/10' : 'text-[#6f6256]'}`}>设置</button>
@@ -342,7 +363,7 @@ export function EchoTeamRoomMain() {
                 </div>
               )}
               {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
-                <div key={item.id} className={`text-center text-xs ${isAcademic ? 'text-parchment/45' : 'text-[#9b9287]'}`}>{item.text}</div>
+                <div key={item.id} className={`text-center text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{item.text}</div>
               ))}
             </div>
           ) : (
@@ -357,11 +378,16 @@ export function EchoTeamRoomMain() {
               <button type="button" onClick={() => useEchoTeamStore.getState().clearError()} className="bg-transparent border-none text-inherit cursor-pointer">✕</button>
             </div>
           )}
+          {sendBusyHint && (
+            <div data-testid="echo-send-busy-hint" role="status" className={`max-w-[860px] mx-auto mb-2 rounded-xl text-xs px-3 py-2 ${isAcademic ? 'bg-[#d97757]/15 text-[#f3c4ae]' : 'bg-[#fff3e8] text-[#8a3b22]'}`}>
+              {sendBusyHint}
+            </div>
+          )}
           {(mentionIds.length > 0 || mountedMaterialId || quotedRefs.length > 0) && (
             <div className="max-w-[860px] mx-auto mb-2 flex flex-wrap gap-2">
               {quotedRefs.map((q, qi) => (
                 <span key={`qr-${qi}`} data-testid={`echo-quoted-ref-chip-${qi}`} title={q} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs max-w-[420px] ${isAcademic ? 'bg-white/10 text-parchment/80' : 'bg-[#efe7db] text-[#5f4a3c]'}`}>
-                  <span className="truncate">引用：{q.replace(/\s+/g, ' ').slice(0, 48)}{q.length > 48 ? '…' : ''}</span>
+                  <span className="truncate">{quotedExcerpt(q)}</span>
                   <button type="button" data-testid={`echo-quoted-ref-remove-${qi}`} aria-label="移除引用" onClick={() => useEchoTeamStore.getState().removeQuotedReference(activeTarget, qi)} className="bg-transparent border-none text-inherit cursor-pointer leading-none">×</button>
                 </span>
               ))}
@@ -376,7 +402,7 @@ export function EchoTeamRoomMain() {
               })}
               {mountedMaterialId && (
                 <span data-testid="echo-mounted-line" className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f5b79c]' : 'bg-[#fbece5] text-[#b44e2d]'}`}>
-                  🎙 正在聊《{mountedMaterialTitle || materials.find(m => m.id === mountedMaterialId)?.title || '这段录音'}》
+                  {WAVE_ICON} <span>正在聊《{mountedMaterialTitle || materials.find(m => m.id === mountedMaterialId)?.title || '这段录音'}》</span>
                   <button type="button" aria-label="取消挂载" onClick={() => useEchoStore.getState().unmountMaterial?.()} className="bg-transparent border-none text-inherit cursor-pointer leading-none">×</button>
                 </span>
               )}
@@ -388,13 +414,13 @@ export function EchoTeamRoomMain() {
               data-testid="echo-team-composer-input" value={draft} onChange={e => useEchoTeamStore.getState().setDraft(activeTarget, e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void doSend() } }}
               rows={3} placeholder={isRoom ? '在群里说话，输入 @名字 直接点名成员…' : `给 ${currentAgent?.name || '成员'} 发私聊…（Enter 发送，Shift+Enter 换行）`}
-              style={{ fontSize: WRITING_UI_STYLES[writingUIFontSize || 'base'] }}
-              className={`w-full bg-transparent border-none outline-none resize-none leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/35' : 'text-[#262421] placeholder:text-[#9b9287]'}`}
+              style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}
+              className={`w-full bg-transparent border-none outline-none resize-none leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
             />
             <div className="flex items-center justify-between mt-1.5 relative">
               <div className="flex items-center gap-1.5 relative">
-                <button type="button" data-testid="echo-team-mount-material-btn" aria-label="录音素材" title="录音素材" onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/70 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <button type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音转写" title="挂载已有录音转写" onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
                 </button>
                 {isRoom && (
                   <button type="button" data-testid="echo-team-mention-btn" aria-label="@ 成员" title="点名成员" onClick={() => { setMentionMenuOpen(v => !v); setMaterialMenuOpen(false) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer text-sm font-semibold ${isAcademic ? 'bg-transparent text-[#f2a487] hover:bg-white/10' : 'bg-transparent text-[#b44e2d] hover:bg-black/5'}`}>@</button>
@@ -403,16 +429,16 @@ export function EchoTeamRoomMain() {
                   <div data-echo-composer-popover="1" data-testid="echo-team-mention-menu" className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 space-y-0.5 ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}>
                     {agents.filter(a => isRoom || a.id !== activeTarget).map(a => (
                       <button key={a.id} type="button" data-testid={`echo-team-mention-pick-${a.id}`} onClick={() => { useEchoTeamStore.getState().toggleMention(activeTarget, a.id); setMentionMenuOpen(false) }} className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer text-left ${isAcademic ? 'text-parchment hover:bg-white/10' : 'text-[#262421] hover:bg-[#f7f4ee]'}`}>
-                        <span className="shrink-0 whitespace-nowrap font-medium">@{a.name}</span><span className={`truncate ml-auto min-w-0 text-[11px] ${isAcademic ? 'text-parchment/45' : 'text-[#8b7b6b]'}`}>{a.specialty}</span>
+                        <span className="shrink-0 whitespace-nowrap font-medium">@{a.name}</span><span className={`truncate ml-auto min-w-0 text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</span>
                       </button>
                     ))}
                   </div>
                 )}
                 {materialMenuOpen && (
                   <div data-echo-composer-popover="1" className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 max-h-56 overflow-y-auto ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}>
-                    {materials.filter(m => m.status === 'ready').length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/45' : 'text-[#9b9287]'}`}>还没有已转写完成的录音素材</div>}
+                    {materials.filter(m => m.status === 'ready').length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音素材</div>}
                     {materials.filter(m => m.status === 'ready').map(m => (
-                      <button key={m.id} type="button" onClick={() => { useEchoStore.getState().mountMaterial?.(m.id); setMaterialMenuOpen(false) }} className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${isAcademic ? 'text-parchment hover:bg-white/10' : 'hover:bg-[#f7f4ee]'}`}>🎙 {m.title}</button>
+                      <button key={m.id} type="button" onClick={() => { useEchoStore.getState().mountMaterial?.(m.id); setMaterialMenuOpen(false) }} className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment hover:bg-white/10' : 'text-[#262421] hover:bg-[#f7f4ee]'}`}>{WAVE_ICON}<span className="truncate">挂载转写：{m.title}</span></button>
                     ))}
                   </div>
                 )}
@@ -420,7 +446,7 @@ export function EchoTeamRoomMain() {
               {running ? (
                 <button type="button" data-testid="echo-team-stop" aria-label="停止本轮" onClick={() => void useEchoTeamStore.getState().stop()} className="w-8 h-8 rounded-full border-none cursor-pointer bg-[#b04a3a] text-white flex items-center justify-center text-xs">■</button>
               ) : (
-                <button type="button" data-testid="echo-team-send" aria-label="发送" title="发送" disabled={!draft.trim()} onClick={() => void doSend()} className={`w-8 h-8 rounded-full border-none flex items-center justify-center text-sm cursor-pointer disabled:opacity-40 ${draft.trim() ? 'bg-[#d97757] text-white' : isAcademic ? 'bg-white/10 text-parchment/50' : 'bg-black/10 text-[#6f6256]'}`}>↑</button>
+                <button type="button" data-testid="echo-team-send" aria-label="发送" title="发送" disabled={!draft.trim()} onClick={() => void doSend()} className={`w-8 h-8 rounded-full border-none flex items-center justify-center text-sm cursor-pointer disabled:opacity-40 ${draft.trim() ? 'bg-[#a84627] text-white' : isAcademic ? 'bg-white/10 text-parchment/60' : 'bg-black/10 text-[#6f6256]'}`}>↑</button>
               )}
             </div>
           </div>

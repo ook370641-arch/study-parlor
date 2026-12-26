@@ -37,6 +37,11 @@ export function readBasePrompt(libraryPath: string): string {
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : DEFAULT_BASE_PROMPT
 }
 
+export function readBasePromptOverride(libraryPath: string): string | null {
+  const p = basePromptPath(libraryPath)
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null
+}
+
 export function saveBasePrompt(libraryPath: string, content: string): void {
   const p = basePromptPath(libraryPath)
   fs.mkdirSync(path.dirname(p), { recursive: true })

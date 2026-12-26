@@ -116,7 +116,7 @@ export type TraceBlock =
   | { kind: 'reasoning'; text: string }
   | { kind: 'assistant_text'; text: string }
   | { kind: 'tool_group'; id: string; items: ToolTraceItem[] }
-  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string; canceled?: boolean }
+  | { kind: 'clarify'; id: string; callId: string; question: string; options: { label: string; description?: string }[]; answered?: string; canceled?: boolean; approval?: boolean }
 
 export type EchoTurn = {
   id: string
@@ -415,12 +415,13 @@ export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
   echoOpenFolder: () => Promise<void>
   echoListMaterials: () => Promise<RecordingMaterial[]>
-  echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; canceled?: boolean }>
-  echoIngestPaths: (paths: string[]) => Promise<{ materialIds: string[] }>
+  echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  echoIngestPaths: (paths: string[]) => Promise<{ materialIds: string[]; failed?: { path: string; reason: string }[] }>
   echoIngestBytes: (data: number[], ext: string, title?: string) => Promise<{ materialIds: string[] }>
   echoImportTranscriptText: (text: string, title?: string) => Promise<RecordingMaterial>
   echoUseFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial>
   echoCancelIngest: (materialId: string) => Promise<void>
+  echoDeleteMaterial: (materialId: string) => Promise<{ ok: boolean; error?: string }>
   echoRetryIngest: (materialId: string) => Promise<void>
   echoGetTranscript: (materialId: string) => Promise<TranscriptData | null>
   echoListCards: () => Promise<EchoEventCard[]>

@@ -183,6 +183,7 @@ export const ipc = {
   get echoImportTranscriptText() { return ensure().echoImportTranscriptText },
   get echoUseFixture() { return ensure().echoUseFixture },
   get echoCancelIngest() { return ensure().echoCancelIngest },
+  get echoDeleteMaterial() { return ensure().echoDeleteMaterial },
   get echoRetryIngest() { return ensure().echoRetryIngest },
   get echoGetTranscript() { return ensure().echoGetTranscript },
   get echoListCards() { return ensure().echoListCards },

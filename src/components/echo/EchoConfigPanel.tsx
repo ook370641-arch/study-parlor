@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ipc } from '@/lib/ipc'
 import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
+import { getEchoSurface } from '@/lib/echo-surface'
 import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
 import type { EchoSkillMeta, EchoToolDescriptor, EchoBriefingSyncStatus, EchoSettings } from '@shared/echo'
 import type { BriefingChangeEvent } from '@shared/briefing'
 import { TeamConfigTab } from './team/TeamConfigTab'
 
-function Switch({ checked, onClick, testId }: { checked: boolean; onClick: () => void; testId: string }) {
+function Switch({ checked, onClick, testId, label }: { checked: boolean; onClick: () => void; testId: string; label: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       data-testid={testId}
       onClick={onClick}
       className={`w-8 h-5 rounded-full relative transition-colors border-none cursor-pointer ${checked ? 'bg-[#86b397]' : 'bg-[#d8d4cc]'}`}
@@ -26,13 +28,15 @@ function Switch({ checked, onClick, testId }: { checked: boolean; onClick: () =>
 }
 
 function ToolRow({ t, disabled }: { t: EchoToolDescriptor; disabled: boolean }) {
+  const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const surf = getEchoSurface(isAcademic)
   return (
-    <div className="flex items-center justify-between py-2.5 border-b border-black/5 last:border-b-0">
+    <div className={`flex items-center justify-between py-2.5 border-b ${surf.divider} last:border-b-0`}>
       <div>
-        <div className="text-[13px] text-[#262421]">{t.label}</div>
-        <div className="text-[11px] font-mono text-[#a49e94]">{t.name}</div>
+        <div className={`text-[13px] ${surf.text}`}>{t.label}</div>
+        <div className={`text-[11px] font-mono ${surf.muted}`}>{t.name}</div>
       </div>
-      <Switch checked={!disabled} onClick={() => void useEchoStore.getState().toggleTool(t.name)} testId={`echo-tool-switch-${t.name}`} />
+      <Switch checked={!disabled} onClick={() => void useEchoStore.getState().toggleTool(t.name)} testId={`echo-tool-switch-${t.name}`} label={`工具开关：${t.label}`} />
     </div>
   )
 }
@@ -40,6 +44,7 @@ function ToolRow({ t, disabled }: { t: EchoToolDescriptor; disabled: boolean }) 
 function SkillsTab() {
   const skills = useEchoStore(s => s.skills)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const surf = getEchoSurface(isAcademic)
   const saveSkill = useEchoStore(s => s.saveSkill)
   const resetSkill = useEchoStore(s => s.resetSkill)
   const createSkillItem = useEchoStore(s => s.createSkillItem)
@@ -68,66 +73,78 @@ function SkillsTab() {
     <div className="grid grid-cols-[1.1fr_1fr] gap-8">
       <div>
         <div className="flex justify-between items-center mb-3">
-          <span className={`text-xs ${isAcademic ? 'text-parchment/65' : 'text-[#8b857c]'}`}>共 {skills.length} 个技能 · 自定义保存在专属目录</span>
+          <span className={`text-xs ${isAcademic ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>共 {skills.length} 个技能 · 自定义保存在专属目录</span>
           <button type="button" data-testid="echo-skill-create-toggle" onClick={() => setCreating(v => !v)} className={`text-xs bg-transparent cursor-pointer border-none ${isAcademic ? 'text-parchment/85 hover:text-ember' : 'text-[#5f5952]'}`}>+ 新建技能</button>
         </div>
         {creating && (
-          <div className="mb-3 flex gap-2 bg-[#faf8f4] p-3 rounded-xl border border-black/5">
-            <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className="flex-1 text-xs text-[#262421] border border-black/15 rounded px-2 py-1 bg-white focus:ring-0 focus:ring-offset-0" />
-            <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className="text-xs px-3 py-1 rounded bg-[#262421] text-white border-none">创建</button>
+          <div style={surf.cardStyle} className={`mb-3 flex gap-2 p-3 rounded-xl ${surf.cardClass}`}>
+            <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className={`flex-1 text-xs rounded px-2 py-1 focus:ring-0 focus:ring-offset-0 ${surf.inputClass}`} />
+            <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className={`text-xs px-3 py-1 rounded border-none cursor-pointer ${surf.primaryBtn}`}>创建</button>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          {skills.map(s => (
-            <div
-              key={s.name}
-              data-testid={`echo-skill-card-${s.name}`}
-              onClick={() => { setSelected(s.name); setEditing(false); setErr('') }}
-              className={`rounded-xl p-3.5 cursor-pointer border transition-colors ${cur?.name === s.name ? 'bg-white border-[#c96445]/60 shadow-sm' : 'bg-[#faf8f4] border-black/5 hover:bg-white'}`}
-            >
-              <div className="flex justify-between text-[11px] text-[#9a948b]">
-                <span>{s.type === 'task' ? '整理模板' : '上下文技能'}</span>
-                <span className={`w-1.5 h-1.5 rounded-full ${s.enabled ? 'bg-[#86b397]' : 'bg-[#d0ccc4]'}`} />
+          {skills.map(sk => {
+            const selectedCard = cur?.name === sk.name
+            const selectCard = () => { setSelected(sk.name); setEditing(false); setErr('') }
+            return (
+              <div
+                key={sk.name}
+                role="button"
+                tabIndex={0}
+                aria-pressed={selectedCard}
+                data-testid={`echo-skill-card-${sk.name}`}
+                onClick={selectCard}
+                onKeyDown={e => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectCard() }
+                }}
+                style={isAcademic ? { ...surf.cardStyle, borderColor: selectedCard ? 'rgba(242,164,135,0.6)' : 'rgba(245,226,199,0.10)' } : undefined}
+                className={`rounded-xl p-3.5 cursor-pointer border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/60 ${isAcademic ? 'shadow-sm' : selectedCard ? 'bg-white border-[#c96445]/60 shadow-sm' : 'bg-[#faf8f4] border-black/5 hover:bg-white'}`}
+              >
+                <div className={`flex justify-between text-[11px] ${surf.muted}`}>
+                  <span>{sk.type === 'task' ? '整理模板' : '上下文技能'}</span>
+                  <span className={`w-1.5 h-1.5 rounded-full ${sk.enabled ? 'bg-[#86b397]' : 'bg-[#d0ccc4]'}`} />
+                </div>
+                <div className={`text-[13.5px] font-semibold mt-1.5 ${surf.text}`}>{sk.title}</div>
+                <div className={`text-xs mt-1 leading-relaxed line-clamp-2 ${surf.sub}`}>{sk.description}</div>
               </div>
-              <div className="text-[13.5px] font-semibold text-[#262421] mt-1.5">{s.title}</div>
-              <div className="text-xs text-[#7c766d] mt-1 leading-relaxed line-clamp-2">{s.description}</div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
 
       {cur && (
-        <div className="rounded-xl bg-[#faf8f4] border border-black/5 p-5 self-start shadow-sm">
-          <div className="text-[11px] text-[#9a948b]">{cur.type === 'task' ? '整理模板' : '上下文技能'} · {cur.name}{cur.overridden ? ' · 已自定义' : ''}</div>
-          <div className="text-lg font-semibold text-[#262421] mt-1 mb-3">{cur.title}</div>
-          <div className="flex items-center gap-2 mb-4 text-xs text-[#6f6a62]">
+        <div style={surf.cardStyle} className={`rounded-xl p-5 self-start shadow-sm ${surf.cardClass}`}>
+          <div className={`text-[11px] ${surf.muted}`}>{cur.type === 'task' ? '整理模板' : '上下文技能'} · {cur.name}{cur.overridden ? ' · 已自定义' : ''}</div>
+          <div className={`text-lg font-semibold mt-1 mb-3 ${surf.text}`}>{cur.title}</div>
+          <div className={`flex items-center gap-2 mb-4 text-xs ${surf.sub}`}>
             <span>状态：{cur.enabled ? '已启用' : '已停用'}</span>
-            <Switch checked={cur.enabled} onClick={async () => { await ipc.echoSkillsToggle(cur.name, !cur.enabled); useEchoStore.setState({ skills: await ipc.echoSkillsList(), promptBundle: await ipc.echoPromptGet() }) }} testId={`echo-skill-toggle-${cur.name}`} />
+            <Switch checked={cur.enabled} onClick={async () => { await ipc.echoSkillsToggle(cur.name, !cur.enabled); useEchoStore.setState({ skills: await ipc.echoSkillsList(), promptBundle: await ipc.echoPromptGet() }) }} testId={`echo-skill-toggle-${cur.name}`} label={`启用技能：${cur.title}`} />
           </div>
           {!editing ? (
             <>
-              <div className="text-xs text-[#8b857c] mb-2">绑定工具：{cur.tools.join('、') || '无指定'}</div>
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#f0ece4] p-2.5 mb-3 text-xs">
-                <div className="flex-1 text-center py-1"><b className="block text-[11px] text-[#262421]">触发方式</b><span className="text-[11px] text-[#8b857c]">{cur.type === 'task' ? '说指令 / 点整理 / 手动' : '模型按需自动加载'}</span></div>
-                <span className="text-[#c96445]">→</span>
-                <div className="flex-1 text-center py-1 rounded-md bg-white/80"><b className="block text-[11px] text-[#262421]">SKILL.md</b><span className="text-[11px] text-[#8b857c]">{cur.overridden ? '自定义覆盖' : '内置规则'}</span></div>
-                <span className="text-[#c96445]">→</span>
-                <div className="flex-1 text-center py-1"><b className="block text-[11px] text-[#262421]">用到工具</b><span className="text-[11px] text-[#8b857c]">{cur.tools.length} 个工具</span></div>
+              <div className={`text-xs mb-2 ${surf.muted}`}>绑定工具：{cur.tools.join('、') || '无指定'}</div>
+              <div className={`flex items-center justify-between gap-2 rounded-lg p-2.5 mb-3 text-xs ${surf.innerClass}`}>
+                <div className="flex-1 text-center py-1"><b className={`block text-[11px] ${surf.text}`}>触发方式</b><span className={`text-[11px] ${surf.muted}`}>{cur.type === 'task' ? '说指令 / 点整理 / 手动' : '模型按需自动加载'}</span></div>
+                <span className={surf.accent}>→</span>
+                <div className={`flex-1 text-center py-1 rounded-md ${isAcademic ? 'bg-white/10' : 'bg-white/80'}`}><b className={`block text-[11px] ${surf.text}`}>SKILL.md</b><span className={`text-[11px] ${surf.muted}`}>{cur.overridden ? '自定义覆盖' : '内置规则'}</span></div>
+                <span className={surf.accent}>→</span>
+                <div className="flex-1 text-center py-1"><b className={`block text-[11px] ${surf.text}`}>用到工具</b><span className={`text-[11px] ${surf.muted}`}>{cur.tools.length} 个工具</span></div>
               </div>
-              <div className="rounded-lg bg-[#f0ece4] p-3 text-xs leading-relaxed text-[#5f5952] max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2">{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
+              <div className={`rounded-lg p-3 text-xs leading-relaxed max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2 ${surf.innerClass}`}>{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
-                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">编辑</button>
-                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className="text-xs text-[#5f5952] bg-transparent border-none cursor-pointer">恢复默认</button>}
-                <button type="button" data-testid="echo-skill-try-btn" onClick={() => void useSkillInChat(cur)} className="text-xs text-[#c96445] bg-transparent border-none cursor-pointer">去对话里试用 →</button>
+                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(cur.content); setEditing(true); setErr('') }} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>编辑</button>
+                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={async () => { await resetSkill(cur.name); setEditing(false) }} className={`text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>恢复默认</button>}
+                <button type="button" data-testid="echo-skill-try-btn" onClick={() => void useSkillInChat(cur)} className={`text-xs bg-transparent border-none cursor-pointer ${surf.accent}`}>去对话里试用 →</button>
               </div>
             </>
           ) : (
             <div>
-              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => setDraft(e.target.value)} rows={14} className="w-full text-xs font-mono text-[#262421] bg-white border border-black/10 rounded-lg p-3 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed" />
-              {err && <div data-testid="echo-skill-error" className="text-xs text-[#b04a3a] mt-2">{err}</div>}
+              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => setDraft(e.target.value)} rows={14} className={`w-full text-xs font-mono rounded-lg p-3 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed ${surf.inputClass}`} />
+              {err && <div data-testid="echo-skill-error" className={`text-xs mt-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{err}</div>}
               <div className="flex items-center gap-3 mt-3">
-                <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className="text-xs px-3.5 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer">保存</button>
-                <button type="button" data-testid="echo-skill-cancel-btn" onClick={() => setEditing(false)} className="text-xs text-[#5f5952] bg-transparent border-none cursor-pointer">取消</button>
+                <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>保存</button>
+                <button type="button" data-testid="echo-skill-cancel-btn" onClick={() => setEditing(false)} className={`text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
               </div>
             </div>
           )}
@@ -137,16 +154,27 @@ function SkillsTab() {
   )
 }
 
-function ContextTab() {
+function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverride }: {
+  openRow: string | null
+  setOpenRow: React.Dispatch<React.SetStateAction<string | null>>
+  baseDraftOverride: string | null
+  setBaseDraftOverride: (v: string | null) => void
+}) {
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const surf = getEchoSurface(isAcademic)
   const promptBundle = useEchoStore(s => s.promptBundle)
   const tools = useEchoStore(s => s.tools)
   const settings = useEchoStore(s => s.settings)
   const saveBasePrompt = useEchoStore(s => s.saveBasePrompt)
   const resetBasePrompt = useEchoStore(s => s.resetBasePrompt)
   const toggleDomain = useEchoStore(s => s.toggleDomain)
-  const [openRow, setOpenRow] = useState<string | null>(null)
-  const [baseDraft, setBaseDraft] = useState('')
+  const savedBaseContent = promptBundle?.layers.find(l => l.key === 'base')?.content ?? ''
+  const baseDraft = baseDraftOverride ?? savedBaseContent
+  const baseDirty = baseDraftOverride !== null && baseDraftOverride !== savedBaseContent
+  const [baseSaving, setBaseSaving] = useState(false)
+  const [baseSavedTick, setBaseSavedTick] = useState(false)
+  const [baseErr, setBaseErr] = useState('')
+  const savedTimer = useRef<number | null>(null)
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
   const [syncStatus, setSyncStatus] = useState<EchoBriefingSyncStatus | null>(null)
   const [recentChanges, setRecentChanges] = useState<BriefingChangeEvent[]>([])
@@ -163,6 +191,26 @@ function ContextTab() {
   }
 
   useEffect(() => { void refreshSyncData() }, [])
+
+  useEffect(() => () => { if (savedTimer.current !== null) window.clearTimeout(savedTimer.current) }, [])
+
+  const onSaveBase = async () => {
+    if (baseSaving) return
+    setBaseSaving(true)
+    setBaseErr('')
+    setBaseSavedTick(false)
+    try {
+      await saveBasePrompt(baseDraft)
+      setBaseDraftOverride(null)
+      setBaseSavedTick(true)
+      if (savedTimer.current !== null) window.clearTimeout(savedTimer.current)
+      savedTimer.current = window.setTimeout(() => setBaseSavedTick(false), 2500)
+    } catch (e) {
+      setBaseErr((e as Error)?.message || '保存失败')
+    } finally {
+      setBaseSaving(false)
+    }
+  }
 
   const saveSetting = async (patch: Partial<EchoSettings>) => {
     const next = await ipc.echoSettingsSave(patch)
@@ -189,35 +237,38 @@ function ContextTab() {
             type="button"
             data-testid="echo-prompt-preview-btn"
             onClick={async () => { const r = await ipc.echoPromptPreview(useEchoStore.getState().session?.id); setPreview({ systemPrompt: r.systemPrompt, estimatedTokens: r.estimatedTokens }) }}
-            className="text-xs font-medium text-[#262421] bg-white rounded-full px-3 py-1 border border-black/10 cursor-pointer hover:bg-[#f5f1ea]"
+            className={`text-xs font-medium rounded-full px-3 py-1 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#262421] bg-white border-black/10 hover:bg-[#f5f1ea]'}`}
           >预览组装全文</button>
         </div>
-        <div className="rounded-xl bg-[#faf8f4] border border-black/5 px-4 shadow-sm">
+        <div style={surf.cardStyle} className={`rounded-xl px-4 shadow-sm ${surf.cardClass}`}>
           {(promptBundle?.layers ?? []).map(l => (
-            <div key={l.key} className="border-b border-black/5 last:border-b-0">
+            <div key={l.key} className={`border-b ${surf.divider} last:border-b-0`}>
               <button
                 type="button"
                 data-testid={`echo-prompt-row-${l.key}`}
-                onClick={() => { setOpenRow(o => o === l.key ? null : l.key); if (l.key === 'base') setBaseDraft(l.content) }}
+                onClick={() => { setOpenRow(o => o === l.key ? null : l.key) }}
                 className="w-full flex items-center justify-between py-3 text-left bg-transparent border-none cursor-pointer"
               >
-                <span className="text-[13px] text-[#262421] font-medium">{l.title}</span>
-                <span className="text-xs text-[#9a948b]">{l.sourceLabel} {openRow === l.key ? '▾' : '›'}</span>
+                <span className={`text-[13px] font-medium ${surf.text}`}>{l.title}</span>
+                <span className={`text-xs ${surf.muted}`}>{l.sourceLabel} {openRow === l.key ? '▾' : '›'}</span>
               </button>
               {openRow === l.key && (
-                <div className="pb-3 text-xs text-[#6f6a62] leading-relaxed">
+                <div className={`pb-3 text-xs leading-relaxed ${surf.sub}`}>
                   {l.key === 'base' ? (
                     <div>
-                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => setBaseDraft(e.target.value)} rows={8} className="w-full text-xs text-[#262421] bg-white rounded-lg p-2.5 border border-black/10 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed" />
-                      <div className="flex gap-3 mt-2">
-                        <button type="button" data-testid="echo-base-prompt-save" onClick={async () => { await saveBasePrompt(baseDraft) }} className="px-3 py-1 rounded-full bg-[#262421] text-white border-none text-xs cursor-pointer">保存</button>
-                        <button type="button" data-testid="echo-base-prompt-reset" onClick={async () => { await resetBasePrompt(); setBaseDraft(useEchoStore.getState().promptBundle?.layers.find(l => l.key === 'base')?.content ?? '') }} className="text-[#8b857c] bg-transparent border-none text-xs cursor-pointer">恢复默认</button>
+                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => { setBaseDraftOverride(e.target.value); setBaseSavedTick(false) }} rows={8} className={`w-full text-xs rounded-lg p-2.5 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed ${surf.inputClass}`} />
+                      <div className="flex flex-wrap items-center gap-3 mt-2">
+                        <button type="button" data-testid="echo-base-prompt-save" disabled={baseSaving} onClick={() => void onSaveBase()} className={`px-3 py-1 rounded-full border-none text-xs cursor-pointer disabled:opacity-50 ${surf.primaryBtn}`}>{baseSaving ? '保存中…' : '保存'}</button>
+                        <button type="button" data-testid="echo-base-prompt-reset" onClick={async () => { await resetBasePrompt(); setBaseDraftOverride(null); setBaseErr('') }} className={`bg-transparent border-none text-xs cursor-pointer ${surf.muted}`}>恢复默认</button>
+                        {baseDirty && <span data-testid="echo-base-prompt-dirty" className={`text-[11px] ${surf.accent}`}>● 未保存更改</span>}
+                        {baseSavedTick && <span data-testid="echo-base-prompt-saved" className={`text-xs ${isAcademic ? 'text-[#9ed1b1]' : 'text-[#2f6b49]'}`}>✓ 已保存</span>}
+                        {baseErr && <span data-testid="echo-base-prompt-error" className={`text-xs ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{baseErr}</span>}
                       </div>
                     </div>
                   ) : l.key === 'profile' ? (
                     <div>
                       <div className="whitespace-pre-wrap">{l.content}</div>
-                      <button type="button" data-testid="echo-profile-goto-btn" onClick={() => void useEchoStore.getState().gotoSettingsSection('profile')} className="mt-2 text-xs text-[#c96445] hover:underline bg-transparent border-none cursor-pointer p-0">去 设置 → 卷宗 修改</button>
+                      <button type="button" data-testid="echo-profile-goto-btn" onClick={() => void useEchoStore.getState().gotoSettingsSection('profile')} className={`mt-2 text-xs hover:underline bg-transparent border-none cursor-pointer p-0 ${surf.accent}`}>去 设置 → 卷宗 修改</button>
                     </div>
                   ) : (
                     <div className="whitespace-pre-wrap">{l.content}</div>
@@ -230,27 +281,28 @@ function ContextTab() {
       </div>
 
       <div>
-        <div className={`mb-3 px-1 flex justify-between text-xs ${isAcademic ? 'text-parchment/80' : ''}`}><span className={`font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>允许检索的夜航简报</span><span className={isAcademic ? 'text-parchment/45' : 'text-[#a49e94]'}>只读，不回写</span></div>
-        <div className="rounded-xl bg-[#faf8f4] border border-black/5 px-4 mb-6 shadow-sm">
+        <div className={`mb-3 px-1 flex justify-between text-xs ${isAcademic ? 'text-parchment/80' : ''}`}><span className={`font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>允许检索的夜航简报</span><span className={isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}>只读，不回写</span></div>
+        <div style={surf.cardStyle} className={`rounded-xl px-4 mb-6 shadow-sm ${surf.cardClass}`}>
           {ECHO_DOMAIN_OPTIONS.map(d => (
-            <div key={d.key} className="flex items-center justify-between py-2.5 border-b border-black/5 last:border-b-0">
-              <div><div className="text-[13px] text-[#262421]">{d.label}</div><div className="text-[11px] text-[#a49e94]">{d.sublabel}</div></div>
-              <Switch checked={!disabledDomains.includes(d.key)} onClick={() => void toggleDomain(d.key)} testId={`echo-domain-switch-${d.key}`} />
+            <div key={d.key} className={`flex items-center justify-between py-2.5 border-b ${surf.divider} last:border-b-0`}>
+              <div><div className={`text-[13px] ${surf.text}`}>{d.label}</div><div className={`text-[11px] ${surf.muted}`}>{d.sublabel}</div></div>
+              <Switch checked={!disabledDomains.includes(d.key)} onClick={() => void toggleDomain(d.key)} testId={`echo-domain-switch-${d.key}`} label={`检索范围：${d.label}`} />
             </div>
           ))}
         </div>
 
         <div className={`mb-3 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>夜航简报摘要与主动事件</div>
-        <div data-testid="echo-briefing-sync-card" className="rounded-xl bg-[#faf8f4] border border-black/5 p-4 mb-6 shadow-sm space-y-3 text-[#262421]">
+        <div data-testid="echo-briefing-sync-card" style={surf.cardStyle} className={`rounded-xl p-4 mb-6 shadow-sm space-y-3 ${surf.cardClass} ${surf.text}`}>
           <div className="flex items-center justify-between">
             <div>
               <div className="text-[13px] font-medium">每日同步变更摘要</div>
-              <div className="text-[11px] text-[#8b857c]">与夜航简报共用学习库 .catalog.json；自动补跑错过的到点任务</div>
+              <div className={`text-[11px] ${surf.muted}`}>与夜航简报共用学习库 .catalog.json；自动补跑错过的到点任务</div>
             </div>
             <Switch
               checked={syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)}
               onClick={() => void saveSetting({ briefingDailySyncEnabled: !(syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)) })}
               testId="echo-briefing-sync-switch"
+              label="每日同步变更摘要"
             />
           </div>
           <div className="flex items-center justify-between text-xs">
@@ -260,19 +312,19 @@ function ContextTab() {
               data-testid="echo-briefing-sync-time"
               defaultValue={settings?.briefingDailySyncTime || '08:00'}
               onBlur={e => { if (e.target.value && e.target.value !== (settings?.briefingDailySyncTime || '08:00')) void saveSetting({ briefingDailySyncTime: e.target.value }) }}
-              className="rounded border border-black/15 bg-white px-2 py-1 text-xs text-[#262421]"
+              className={`rounded px-2 py-1 text-xs ${surf.inputClass}`}
             />
           </div>
           <div className="flex items-center justify-between text-xs">
             <span>轮询有变更时发主群聊 Agent 事件</span>
-            <Switch checked={settings?.briefingDailyTriggerEnabled !== false} onClick={() => void saveSetting({ briefingDailyTriggerEnabled: settings?.briefingDailyTriggerEnabled === false })} testId="echo-briefing-event-trigger-switch" />
+            <Switch checked={settings?.briefingDailyTriggerEnabled !== false} onClick={() => void saveSetting({ briefingDailyTriggerEnabled: settings?.briefingDailyTriggerEnabled === false })} testId="echo-briefing-event-trigger-switch" label="轮询有变更时发主群聊 Agent 事件" />
           </div>
           <div className="flex items-center justify-between text-xs">
             <span>录音就绪时发主群聊 Agent 事件</span>
-            <Switch checked={settings?.recordingEventTriggerEnabled !== false} onClick={() => void saveSetting({ recordingEventTriggerEnabled: settings?.recordingEventTriggerEnabled === false })} testId="echo-recording-event-trigger-switch" />
+            <Switch checked={settings?.recordingEventTriggerEnabled !== false} onClick={() => void saveSetting({ recordingEventTriggerEnabled: settings?.recordingEventTriggerEnabled === false })} testId="echo-recording-event-trigger-switch" label="录音就绪时发主群聊 Agent 事件" />
           </div>
           <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-[#8b857c]">
+            <span className={`text-[11px] ${surf.muted}`}>
               {syncStatus?.lastResult?.error ? `上次同步失败：${syncStatus.lastResult.error}` : syncStatus?.lastSuccessAt ? `上次成功 ${new Date(syncStatus.lastSuccessAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · ${syncStatus.lastResult?.baseline ? '已建基线' : `${syncStatus.lastResult?.changeCount ?? 0} 项变更`}` : '尚未完成首次同步'}
             </span>
             <button
@@ -283,12 +335,12 @@ function ContextTab() {
                 setSyncBusy(true)
                 try { await ipc.echoBriefingSyncNow(); await refreshSyncData() } finally { setSyncBusy(false) }
               }}
-              className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer disabled:opacity-50"
+              className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 ${surf.primaryBtn}`}
             >{syncBusy || syncStatus?.running ? '同步中…' : '立即同步'}</button>
           </div>
           {recentChanges.length > 0 && (
-            <div className="pt-2 border-t border-black/5 space-y-1.5" data-testid="echo-briefing-recent-changes">
-              <div className="text-[11px] text-[#8b857c]">最近变更（摘要库与 Agent 共享，diff 可查）</div>
+            <div className={`pt-2 border-t space-y-1.5 ${surf.divider}`} data-testid="echo-briefing-recent-changes">
+              <div className={`text-[11px] ${surf.muted}`}>最近变更（摘要库与 Agent 共享，diff 可查）</div>
               {recentChanges.map(e => (
                 <div key={e.eventId} className="text-xs">
                   <button
@@ -302,12 +354,12 @@ function ContextTab() {
                       const r = await ipc.echoBriefingDiff({ eventIds: [e.eventId] })
                       setDiffMap(m => ({ ...m, [e.eventId]: r.items.map(i => i.diff).join('\n\n') || '暂无前后快照差异' }))
                     }}
-                    className="w-full text-left bg-transparent border-none cursor-pointer px-0 py-1 text-[#4b4741] flex justify-between gap-2"
+                    className={`w-full text-left bg-transparent border-none cursor-pointer px-0 py-1 flex justify-between gap-2 ${surf.text}`}
                   >
-                    <span className="truncate">[{e.changeType}] {e.title}</span><span className="text-[#c96445] shrink-0">diff ›</span>
+                    <span className="truncate">[{e.changeType}] {e.title}</span><span className={`shrink-0 ${surf.accent}`}>diff ›</span>
                   </button>
                   {diffMap[e.eventId] !== undefined && (
-                    <pre data-testid={`echo-briefing-diff-view-${e.eventId}`} className="mt-1 max-h-44 overflow-auto rounded bg-white p-2 text-[11px] whitespace-pre-wrap border border-black/5">{diffMap[e.eventId]}</pre>
+                    <pre data-testid={`echo-briefing-diff-view-${e.eventId}`} className={`mt-1 max-h-44 overflow-auto rounded p-2 text-[11px] whitespace-pre-wrap border ${surf.inputClass}`}>{diffMap[e.eventId]}</pre>
                   )}
                 </div>
               ))}
@@ -316,7 +368,7 @@ function ContextTab() {
         </div>
 
         <div className={`mb-3 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>工具开关</div>
-        <div className="rounded-xl bg-[#faf8f4] border border-black/5 px-4 grid grid-cols-2 gap-x-6 shadow-sm">
+        <div style={surf.cardStyle} className={`rounded-xl px-4 grid grid-cols-2 gap-x-6 shadow-sm ${surf.cardClass}`}>
           {tools.map(t => <ToolRow key={t.name} t={t} disabled={disabledTools.includes(t.name)} />)}
         </div>
       </div>
@@ -338,15 +390,17 @@ export function EchoConfigPanel() {
   const sub = useEchoStore(s => s.configSubTab)
   const setSub = useEchoStore(s => s.setConfigSubTab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const [openRow, setOpenRow] = useState<string | null>(null)
+  const [baseDraftOverride, setBaseDraftOverride] = useState<string | null>(null)
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-10 pt-5 pb-10" data-testid="echo-config-panel">
       <div className="max-w-[980px] mx-auto">
         <div className={`flex gap-6 text-[13px] border-b mb-5 ${isAcademic ? 'border-parchment/15' : 'border-black/5'}`}>
-          <button type="button" data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'skills' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>技能</button>
-          <button type="button" data-testid="echo-config-tab-team" onClick={() => setSub('team')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'team' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>Agent 团队</button>
-          <button type="button" data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'context' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/50 border-b-transparent' : 'text-[#9a948b] border-b-transparent')}`}>上下文与提示词</button>
+          <button type="button" data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'skills' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>技能</button>
+          <button type="button" data-testid="echo-config-tab-team" onClick={() => setSub('team')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'team' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>Agent 团队</button>
+          <button type="button" data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'context' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>上下文与提示词</button>
         </div>
-        {sub === 'skills' ? <SkillsTab /> : sub === 'context' ? <ContextTab /> : <TeamConfigTab />}
+        {sub === 'skills' ? <SkillsTab /> : sub === 'context' ? <ContextTab openRow={openRow} setOpenRow={setOpenRow} baseDraftOverride={baseDraftOverride} setBaseDraftOverride={setBaseDraftOverride} /> : <TeamConfigTab />}
       </div>
     </div>
   )

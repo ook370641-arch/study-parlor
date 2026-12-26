@@ -12,9 +12,11 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
+import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
 export function Echo() {
   const briefingTheme = useStore(s => s.briefingTheme)
+  const writingUIFontSize = useStore(s => s.writingUIFontSize) || 'base'
   const goto = useStore(s => s.goto)
   const currentPage = useStore(s => s.currentPage)
   const isSettingsOpen = currentPage === 'settings'
@@ -41,7 +43,7 @@ export function Echo() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
       if (useEchoStore.getState().sourceDrawer) closeSource()
       useEchoTeamStore.getState().closeEditor()
     }
@@ -50,12 +52,13 @@ export function Echo() {
   }, [closeSource])
 
   const isAcademic = briefingTheme !== 'newspaper'
-  const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee' } as React.CSSProperties
+  const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || '12px') / 12) * 1000) / 1000
+  const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee', '--echo-font-scale': String(fontScale || 1) } as React.CSSProperties
   const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,16,12,0.52)', backdropFilter: 'blur(12px)' } as React.CSSProperties : { backgroundColor: '#f0ede6' } as React.CSSProperties
 
-  const iconCircle = 'w-8 h-8 rounded-lg flex items-center justify-center transition-colors ' +
-    (isAcademic ? 'text-parchment/70 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/70 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
-  const railLabel = `text-[10px] leading-none ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`
+  const railBtn = 'flex flex-col items-center justify-center gap-1 w-full py-1.5 rounded-xl border-none cursor-pointer transition-colors ' +
+    (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
+  const railLabel = `text-[11px] leading-none ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`
 
   return (
     <div
@@ -98,25 +101,25 @@ export function Echo() {
 
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
 
-          <div data-testid="echo-rail-controls" className="flex items-center justify-around py-2 mt-2">
-            <div className="flex flex-col items-center gap-1">
+          <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 py-2 mt-2">
+            <div className="flex-1 flex flex-col items-center">
               <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
-                onClick={() => void gotoSettingsSection('service')} className={iconCircle} title="设置（模型与语音识别）">
+                onClick={() => void gotoSettingsSection('service')} className={railBtn} title="设置（模型与语音识别）">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                <span className={railLabel}>设置</span>
               </button>
-              <span className={railLabel}>设置</span>
             </div>
 
-            <div className="flex flex-col items-center gap-1">
-              <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={iconCircle} title="返回封面">
+            <div className="flex-1 flex flex-col items-center">
+              <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
                   <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
                 </svg>
+                <span className={railLabel}>封面</span>
               </button>
-              <span className={railLabel}>封面</span>
             </div>
 
-            <div className="echo-rail-theme flex flex-col items-center gap-1">
+            <div className="echo-rail-theme flex-1 flex flex-col items-center gap-1">
               <BriefingThemeToggle />
               <span className={railLabel}>版式</span>
             </div>

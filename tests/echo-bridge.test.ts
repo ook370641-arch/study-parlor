@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, fn: (...args: unknown[]) => unknown) => { registered.set(channel, fn) },
   },
+  app: { on: () => {} },
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: { openPath: vi.fn(async () => '') },
   safeStorage: {

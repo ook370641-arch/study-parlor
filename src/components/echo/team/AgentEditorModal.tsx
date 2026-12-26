@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { useEchoStore } from '@/store/echo'
@@ -27,6 +27,10 @@ export function AgentEditorModal() {
   const [err, setErr] = useState('')
   const [confirmDel, setConfirmDel] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
+  const [modelFilter, setModelFilter] = useState('')
+  const [modelHighlight, setModelHighlight] = useState(0)
+  const modelComboRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!editorOpen) return
@@ -42,11 +46,34 @@ export function AgentEditorModal() {
     setSkillNames(a ? [...a.skillNames] : ['parlor-notes', 'parlor-books'])
     setErr('')
     setConfirmDel(false)
+    setModelOpen(false)
+    setModelFilter('')
+    setModelHighlight(0)
     void Promise.resolve(typeof ipc.echoTeamModels === 'function' ? ipc.echoTeamModels() : { models: [] }).then(r => setModels(r?.models || [])).catch(() => {})
   }, [editorOpen])
 
+  useEffect(() => {
+    if (!modelOpen) return
+    const onDocDown = (e: MouseEvent) => {
+      if (modelComboRef.current && !modelComboRef.current.contains(e.target as Node)) setModelOpen(false)
+    }
+    document.addEventListener('mousedown', onDocDown)
+    return () => document.removeEventListener('mousedown', onDocDown)
+  }, [modelOpen])
+
   if (!editorOpen) return null
   const isMain = Boolean(cur?.isMain)
+  const q = modelFilter.trim().toLowerCase()
+  const filteredModels = q ? models.filter(m => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) : models
+  const selectedModelInfo = models.find(m => m.id === model.trim())
+  const baseEfforts = selectedModelInfo && selectedModelInfo.efforts?.length ? selectedModelInfo.efforts : ['low', 'medium', 'high']
+  const effortOptions = Array.from(new Set([...baseEfforts, ...(effort && !baseEfforts.includes(effort) ? [effort] : [])]))
+
+  const chooseModel = (id: string) => {
+    setModel(id)
+    setModelFilter('')
+    setModelOpen(false)
+  }
 
   const toggleSkill = (n: string) => setSkillNames(s => s.includes(n) ? s.filter(x => x !== n) : [...s, n])
 
@@ -81,8 +108,11 @@ export function AgentEditorModal() {
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold m-0">{cur ? (isMain ? '设置主助理' : '编辑团队成员') : '新增团队成员'}</h3>
-          <button type="button" onClick={close} className="text-sm text-[#8b857c] bg-transparent border-none cursor-pointer">✕</button>
+          <div>
+            <h3 className="text-base font-semibold m-0">{cur ? (isMain ? '设置主助理' : '编辑团队成员') : '新增团队成员'}</h3>
+            <p className="text-[11px] text-[#6f6a62] mt-1 mb-0">成员完整配置：名字、专长、模型与思考强度、权限、技能与 SOUL 人设</p>
+          </div>
+          <button type="button" onClick={close} className="text-sm text-[#6f6a62] bg-transparent border-none cursor-pointer">✕</button>
         </div>
 
         <div className="space-y-4 text-xs">
@@ -124,14 +154,65 @@ export function AgentEditorModal() {
                 <option value="trusted-workspace">工作区可写 + 不弹命令审批（仍限目录白名单）</option>
               </select>
             </label>
-            <label className="block">
+            <div className="block" ref={modelComboRef}>
               <div className="text-[#6f6a62] mb-1">模型（留空跟随 Codex 默认）</div>
-              <input list="echo-team-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Codex 默认模型" className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs" />
-              <datalist id="echo-team-model-options">{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
-            </label>
+              <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setModelOpen(false) }}>
+                <input
+                  data-testid="echo-agent-model-input" role="combobox" aria-expanded={modelOpen} aria-controls="echo-agent-model-listbox"
+                  aria-autocomplete="list" autoComplete="off"
+                  value={model}
+                  onChange={e => { setModel(e.target.value); setModelFilter(e.target.value); setModelOpen(true); setModelHighlight(0) }}
+                  onFocus={() => { setModelFilter(''); setModelOpen(true); setModelHighlight(0) }}
+                  onClick={() => { if (!modelOpen) { setModelFilter(''); setModelOpen(true); setModelHighlight(0) } }}
+                  onKeyDown={e => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      if (!modelOpen) { setModelFilter(''); setModelOpen(true) }
+                      else setModelHighlight(i => Math.min(i + 1, Math.max(0, filteredModels.length - 1)))
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      if (modelOpen) setModelHighlight(i => Math.max(0, i - 1))
+                    } else if (e.key === 'Enter' && modelOpen && filteredModels[modelHighlight]) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      chooseModel(filteredModels[modelHighlight].id)
+                    } else if (e.key === 'Escape' && modelOpen) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setModelOpen(false)
+                    }
+                  }}
+                  placeholder="Codex 默认模型" className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs"
+                />
+                {modelOpen && (
+                  <ul
+                    role="listbox" id="echo-agent-model-listbox" data-testid="echo-agent-model-options"
+                    onMouseDown={e => e.preventDefault()}
+                    className="absolute left-0 right-0 top-full z-50 mt-1 m-0 p-1 list-none max-h-48 overflow-auto rounded-lg border border-black/15 bg-white shadow-lg"
+                  >
+                    {filteredModels.map((m, idx) => (
+                      <li
+                        key={m.id} role="option" aria-selected={model === m.id}
+                        data-testid={`echo-agent-model-option-${m.id}`}
+                        onMouseEnter={() => setModelHighlight(idx)}
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => chooseModel(m.id)}
+                        className={`px-2 py-1.5 rounded cursor-pointer text-xs flex items-center justify-between gap-2 ${idx === modelHighlight ? 'bg-[#fbece5] text-[#262421]' : 'bg-white text-[#262421]'}`}
+                      >
+                        <span>{m.label}</span><span className="text-[11px] text-[#6f6a62]">{m.id}</span>
+                      </li>
+                    ))}
+                    {filteredModels.length === 0 && <li className="px-2 py-2 text-[11px] text-[#6f6a62]">无匹配模型，可直接输入模型名</li>}
+                  </ul>
+                )}
+              </div>
+            </div>
             <label className="block">
               <div className="text-[#6f6a62] mb-1">思考强度（留空跟随模型默认）</div>
-              <input value={effort} onChange={e => setEffort(e.target.value)} placeholder="如 low / medium / high" className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs" />
+              <select data-testid="echo-agent-effort-select" value={effort} onChange={e => setEffort(e.target.value)} className="w-full rounded-lg border border-black/15 px-2.5 py-2 bg-white text-xs">
+                <option value="">跟随模型默认</option>
+                {effortOptions.map(v => <option key={v} value={v}>{v}</option>)}
+              </select>
             </label>
           </div>
 
@@ -146,7 +227,7 @@ export function AgentEditorModal() {
               {skills.map(s => (
                 <label key={s.name} className={`flex items-start gap-2 p-1.5 rounded-lg cursor-pointer ${!s.enabled ? 'opacity-50' : ''}`} title={s.description}>
                   <input type="checkbox" disabled={!s.enabled} checked={skillNames.includes(s.name)} onChange={() => toggleSkill(s.name)} className="mt-0.5" />
-                  <span className="leading-snug">{s.title}<span className="block text-[10.5px] text-[#a49e94]">{s.name}</span></span>
+                  <span className="leading-snug">{s.title}<span className="block text-[11px] text-[#6f6a62]">{s.name}</span></span>
                 </label>
               ))}
             </div>

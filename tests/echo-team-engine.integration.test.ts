@@ -244,8 +244,16 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
     } finally {
       if (prevSrc === undefined) delete process.env.ECHO_SOURCE_CODEX_HOME
       else process.env.ECHO_SOURCE_CODEX_HOME = prevSrc
-      fs.rmSync(h, { recursive: true, force: true })
-      fs.rmSync(lib, { recursive: true, force: true })
+      for (let attempt = 0; attempt < 15; attempt++) {
+        try {
+          fs.rmSync(h, { recursive: true, force: true })
+          fs.rmSync(lib, { recursive: true, force: true })
+          break
+        } catch (e) {
+          if (attempt === 14) throw e
+          await new Promise(r => setTimeout(r, 300))
+        }
+      }
     }
   }, 20_000)
 })

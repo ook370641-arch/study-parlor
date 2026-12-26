@@ -48,6 +48,7 @@ export class ApprovalBroker {
       callId,
       question: opts.question,
       options: opts.options || [],
+      approval: opts.kind !== 'question',
     }
     return new Promise<string>((resolve) => {
       const timer = setTimeout(() => {
@@ -69,11 +70,19 @@ export class ApprovalBroker {
   answer(callId: string, answer: string): boolean {
     const entry = this.pending.get(callId)
     if (!entry) return false
+    let resolvedAnswer = answer
+    if (entry.kind !== 'question') {
+      if (Object.prototype.hasOwnProperty.call(DECISION_TO_LABEL, answer)) {
+        resolvedAnswer = DECISION_TO_LABEL[answer]
+      } else if (!Object.prototype.hasOwnProperty.call(APPROVAL_DECISION_MAP, answer)) {
+        return false
+      }
+    }
     this.pending.delete(callId)
     clearTimeout(entry.timer)
-    entry.block.answered = answer
+    entry.block.answered = resolvedAnswer
     entry.onMutate()
-    entry.resolve(answer)
+    entry.resolve(resolvedAnswer)
     return true
   }
 
@@ -98,8 +107,15 @@ const APPROVAL_DECISION_MAP: Record<string, 'accept' | 'acceptForSession' | 'dec
   '中止本轮': 'cancel',
 }
 
+const DECISION_TO_LABEL: Record<string, string> = {
+  accept: '本次允许',
+  acceptForSession: '本会话允许',
+  decline: '拒绝',
+  cancel: '中止本轮',
+}
+
 export function mapApprovalLabelToDecision(answer: string): 'accept' | 'acceptForSession' | 'decline' | 'cancel' {
-  if (APPROVAL_DECISION_MAP[answer]) return APPROVAL_DECISION_MAP[answer]
-  if (/allow|approve|accept/i.test(answer)) return 'accept'
+  if (Object.prototype.hasOwnProperty.call(APPROVAL_DECISION_MAP, answer)) return APPROVAL_DECISION_MAP[answer]
+  if (Object.prototype.hasOwnProperty.call(DECISION_TO_LABEL, answer)) return answer as 'accept' | 'acceptForSession' | 'decline' | 'cancel'
   return 'decline'
 }

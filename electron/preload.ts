@@ -275,6 +275,7 @@ const api: IpcApi = {
   echoImportTranscriptText: (...args: any[]) => ipcRenderer.invoke('echo:import-transcript-text', ...args),
   echoUseFixture: (...args: any[]) => ipcRenderer.invoke('echo:use-fixture', ...args),
   echoCancelIngest: (...args: any[]) => ipcRenderer.invoke('echo:cancel-ingest', ...args),
+  echoDeleteMaterial: (...args: any[]) => ipcRenderer.invoke('echo:delete-material', ...args),
   echoRetryIngest: (...args: any[]) => ipcRenderer.invoke('echo:retry-ingest', ...args),
   echoGetTranscript: (...args: any[]) => ipcRenderer.invoke('echo:get-transcript', ...args),
   echoListCards: (...args: any[]) => ipcRenderer.invoke('echo:list-cards', ...args),

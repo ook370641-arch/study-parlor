@@ -25,6 +25,7 @@ export class EchoMcpBridge {
 
   constructor(private opts: {
     onCall: (ctx: McpSessionContext, name: string, args: Record<string, unknown>) => Promise<BridgeCallResult>
+    getDisabledTools?: (ctx: McpSessionContext) => string[]
   }) {}
 
   start(): Promise<string> {
@@ -51,17 +52,23 @@ export class EchoMcpBridge {
         let body: any = {}
         try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {} } catch { return sendJson(400, { error: 'invalid JSON' }) }
         const run = async () => {
+          const currentDisabled = () => {
+            const next = this.opts.getDisabledTools ? this.opts.getDisabledTools(entry.ctx) : entry.ctx.disabledTools
+            entry.ctx.disabledTools = [...(next || [])]
+            return entry.ctx.disabledTools
+          }
           if (req.url === '/tools/list') {
-            return sendJson(200, { tools: toolsForRole(entry.ctx.role, entry.ctx.disabledTools) })
+            return sendJson(200, { tools: toolsForRole(entry.ctx.role, currentDisabled()) })
           }
           if (req.url === '/tools/call') {
             const name = String(body.name || '')
+            const disabledTools = currentDisabled()
             // 服务端二次硬校验：invoke_agent 永远只对 role === 'main' 开放（即使客户端伪造 tools/list 之外的请求也拒绝）
             if (name === 'invoke_agent' && entry.ctx.role !== 'main') {
               return sendJson(403, { error: '权限不足：只有主助理可以调用 invoke_agent 唤起其他成员' })
             }
-            const allowed = toolsForRole(entry.ctx.role, entry.ctx.disabledTools).some(t => t.name === name)
-            if (!allowed) return sendJson(403, { error: `工具 ${name} 未向当前会话开放` })
+            const allowed = toolsForRole(entry.ctx.role, disabledTools).some(t => t.name === name)
+            if (!allowed) return sendJson(403, { error: `工具 ${name} 未向当前会话开放或已被停用` })
             const out = await this.opts.onCall(entry.ctx, name, (body.arguments || {}) as Record<string, unknown>)
             return sendJson(200, out)
           }
@@ -90,6 +97,11 @@ export class EchoMcpBridge {
   updateDelegationBudget(token: string, budget: { count: number; max: number } | undefined): void {
     const entry = this.sessions.get(token)
     if (entry) entry.ctx.delegationBudget = budget
+  }
+
+  updateDisabledTools(token: string, disabledTools: string[]): void {
+    const entry = this.sessions.get(token)
+    if (entry) entry.ctx.disabledTools = [...disabledTools]
   }
 
   unregisterSession(token: string): void {

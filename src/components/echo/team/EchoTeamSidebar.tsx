@@ -29,6 +29,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const mainAgent = agents.find(a => a.isMain) || agents[0]
   const members = agents.filter(a => a.id !== mainAgent?.id)
   const memberCount = members.length
+  const roomRunning = Boolean(runningByKey.room)
 
   const itemBase = 'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] text-left border-none cursor-pointer transition-colors'
   const activeCls = isAcademic ? 'bg-white/14 text-parchment font-semibold shadow-sm' : 'bg-white text-[#262421] font-semibold shadow-sm'
@@ -44,12 +45,19 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>
         <span className="flex-1 min-w-0">
-          <span className="block truncate">主群聊</span>
-          <span className={`block text-[10.5px] font-normal truncate mt-0.5 ${isAcademic ? 'text-parchment/50' : 'text-[#a49e94]'}`}>{mainAgent?.name || '主助理'} 掌管 · {memberCount} 位成员</span>
+          <span className="flex items-center justify-between gap-2">
+            <span className="truncate">主群聊</span>
+            {roomRunning && (
+              <span data-testid="echo-room-running-indicator" className={`inline-flex items-center gap-1 text-[11px] font-normal shrink-0 ${isAcademic ? 'text-[#9ed0ab]' : 'text-[#2f6a44]'}`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7fa68c] animate-pulse" aria-hidden="true" />正在回复…
+              </span>
+            )}
+          </span>
+          <span className={`block text-[11px] font-normal truncate mt-0.5 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{mainAgent?.name || '主助理'} 掌管 · {memberCount} 位成员</span>
         </span>
       </button>
 
-      <div className={`px-3 text-[11px] mt-5 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/45' : 'text-[#a49e94]'}`}>
+      <div className={`px-3 text-[11px] mt-5 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>
         <span>专属 Agent</span>
         <button
           type="button"
@@ -62,7 +70,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="space-y-0.5">
         {members.map(a => {
-          const running = Boolean(runningByKey[`private:${a.id}`] || runningByKey.room)
+          const running = Boolean(runningByKey[`private:${a.id}`])
           return (
             <div key={a.id} className="relative group flex items-center gap-1" data-testid={`echo-team-agent-wrap-${a.id}`}>
               <button
@@ -74,16 +82,17 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <span className="relative shrink-0">
                   <EchoAvatar id={a.avatarId} size={28} />
-                  {running && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#7fa68c] ring-2 ring-white" />}
+                  {running && <span data-testid={`echo-agent-running-dot-${a.id}`} title="正在回复" className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#7fa68c] ring-2 ring-white animate-pulse" />}
                 </span>
                 <span className="flex-1 min-w-0 truncate">{a.name}</span>
+                {running && <span className={`text-[11px] shrink-0 font-normal ${isAcademic ? 'text-parchment/75' : 'text-[#2f6a44]'}`}>回复中</span>}
               </button>
               <button
                 type="button"
                 aria-label={`编辑 ${a.name}`}
                 data-testid={`echo-team-edit-agent-${a.id}`}
                 onClick={() => openEditor(a)}
-                className={`w-6 h-6 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/40 hover:text-parchment' : 'text-[#a49e94] hover:text-[#262421]'}`}
+                className={`w-6 h-6 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
               >⋯</button>
             </div>
           )
@@ -98,10 +107,10 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
             aria-expanded={legacyOpen}
             title="旧版录音专题会话（只读查看原文，可挂载到主群聊继续聊）"
             onClick={() => setLegacyOpen(v => !v)}
-            className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/65 hover:text-parchment hover:bg-white/5' : 'text-[#6f6a62] hover:bg-white/50'}`}
+            className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/75 hover:text-parchment hover:bg-white/5' : 'text-[#5f5348] hover:bg-white/50'}`}
           >
             <span>{legacyOpen ? '▾' : '▸'} 历史录音会话 ({legacySessions.length})</span>
-            <span className="text-[10px] opacity-70">只读</span>
+            <span className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>只读</span>
           </button>
           {legacyOpen && (
             <div className="mt-1 space-y-0.5 max-h-44 overflow-y-auto">
@@ -158,9 +167,9 @@ function LegacyHistoryModal({ meta, onClose, onNavigate }: { meta: EchoSessionMe
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3" data-testid="echo-history-session-messages">
           {!session ? (
-            <div className="text-center text-xs text-[#8b857c] py-10">加载会话原文中…</div>
+            <div className="text-center text-xs text-[#6f6a62] py-10">加载会话原文中…</div>
           ) : msgs.length === 0 ? (
-            <div className="text-center text-xs text-[#8b857c] py-10">这条会话还没有文本对话记录。</div>
+            <div className="text-center text-xs text-[#6f6a62] py-10">这条会话还没有文本对话记录。</div>
           ) : msgs.map((m, i) => (
             <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'bg-[#f4ece2] text-[#262421] border border-black/5' : 'bg-white text-[#262421] border border-black/10'}`}>

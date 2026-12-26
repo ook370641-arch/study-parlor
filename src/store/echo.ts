@@ -525,9 +525,24 @@ export const useEchoStore = create<EchoState & {
     try {
       const res = await ipc.echoIngestPaths(paths)
       set({ materials: await ipc.echoListMaterials() })
-      useStore.getState().showToast(`已加入 ${res.materialIds?.length ?? paths.length} 段录音到转写队列，可在「素材」页查看进度`)
+      const addedCount = new Set(res.materialIds || []).size
+      const failed = res.failed || []
+      if (addedCount > 0) {
+        set({ tab: 'materials' })
+        if (useStore.getState().currentPage === 'settings') void useStore.getState().goto('echo')
+        if (failed.length) {
+          useStore.getState().showToast(`已加入 ${addedCount} 段录音，另有 ${failed.length} 个文件未导入：${failed[0].reason}`)
+        } else {
+          useStore.getState().showToast(`已加入 ${addedCount} 段录音，正在素材页处理`)
+        }
+      } else if (failed.length) {
+        useStore.getState().showToast(`录音导入失败：${failed.slice(0, 2).map(f => f.reason).join('；')}`)
+      } else {
+        set({ tab: 'materials' })
+        useStore.getState().showToast('对应录音已在队列或素材库中，无需重复导入')
+      }
     } catch (e) {
-      useStore.getState().showToast('录音加入队列失败：' + ((e as Error)?.message || '未知错误'))
+      useStore.getState().showToast('录音导入失败：' + ((e as Error)?.message || '未知错误'))
     }
   },
 
@@ -598,14 +613,21 @@ export const useEchoStore = create<EchoState & {
   },
 
   organizeMaterial: async materialId => {
+    if (useEchoTeamStore.getState().runningByKey.room) {
+      useStore.getState().showToast('主群聊正在回复中，整理任务未提交，请稍后再试')
+      return
+    }
     await get().openMaterialChat(materialId)
     const title = get().materials.find(m => m.id === materialId)?.title || '这段录音'
-    await useEchoTeamStore.getState().send({
+    const ok = await useEchoTeamStore.getState().send({
       textOverride: `请使用「录音整理成事件卡」（ingest-recording）技能整理《${title}》：分清已定结论、待办、待确认和灵感，忽略闲聊并说明忽略了什么，最后保存整理卡和待办。`,
       materialId,
     })
-    // 指令已携带 materialId 上下文进入可见的 Team 轮次，清理输入框上的临时挂载 chip
-    get().unmountMaterial()
+    if (ok !== false) {
+      get().unmountMaterial()
+    } else {
+      useStore.getState().showToast('主群聊正在回复，本次整理未提交；已保留素材挂载，请稍后重试')
+    }
   },
 
   openTranscriptSource: async (materialId, highlightStartSec) => {

@@ -25,6 +25,8 @@ export type IngestDeps = {
 }
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
+const FINGERPRINT_TTL_MS = 10 * 60_000
+const ACTIVE_MATERIAL_STATUSES = new Set<RecordingMaterial['status']>(['queued', 'transcoding', 'transcribing', 'summarizing'])
 
 export function firstSentencesSummary(text: string): string {
   const parts = text.split(/(?<=[。！？!?])/).map(s => s.trim()).filter(Boolean)
@@ -39,6 +41,7 @@ export class IngestEngine {
   private activeId: string | null = null
   private working = false
   private waiters: (() => void)[] = []
+  private recentFingerprints = new Map<string, { materialId: string; at: number }>()
 
   constructor(private deps: IngestDeps) {
     ensureEchoWorkspace(deps.libraryPath)
@@ -80,31 +83,71 @@ export class IngestEngine {
   }
 
   enqueuePaths(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick'): RecordingMaterial[] {
-    const out: RecordingMaterial[] = []
-    for (const src of paths) {
-      if (!fs.existsSync(src) || !fs.statSync(src).isFile()) throw new Error(`文件不存在：${src}`)
-      const ext = path.extname(src).toLowerCase()
-      if (!ALLOWED_AUDIO_EXTS.has(ext)) throw new Error(`不支持的音频格式 ${ext}（支持 mp3 / m4a / wav / webm / ogg 等）`)
-      const size = fs.statSync(src).size
-      const maxBytes = this.deps.audioLimits?.().maxInputBytes ?? 60 * 1024 * 1024
-      if (size > maxBytes) throw new Error(`文件超过 ${Math.round(maxBytes / 1024 / 1024)}MB 上限（当前文件 ${(size / 1024 / 1024).toFixed(1)}MB），建议先切分成较短片段再导入`)
-      const id = crypto.randomUUID()
-      const fileName = path.basename(src)
-      const dst = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${id}${ext}`))
-      fs.copyFileSync(src, dst)
-      const m: RecordingMaterial = {
-        id, title: fileName.replace(/\.[^.]+$/, ''), fileName, format: ext.replace('.', ''),
-        sizeBytes: size, durationSec: 0, sourceType: sourceType === 'drop' || sourceType === 'pick' ? sourceType : 'pick',
-        status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
-      }
-      this.upsert(m)
-      const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst }
-      this.meta.set(id, job)
-      this.queue.push(job)
-      out.push(m)
+    const report = this.enqueuePathsWithReport(paths, sourceType)
+    if (paths.length === 1 && !report.added.length && report.failed.length) {
+      throw new Error(report.failed[0].reason)
     }
-    this.pump()
-    return out
+    return report.added
+  }
+
+  enqueuePathsWithReport(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick'): {
+    added: RecordingMaterial[]
+    failed: { path: string; reason: string }[]
+  } {
+    const out: RecordingMaterial[] = []
+    const failed: { path: string; reason: string }[] = []
+    const maxBytes = this.deps.audioLimits?.().maxInputBytes ?? 60 * 1024 * 1024
+    const now = Date.now()
+    for (const [key, entry] of this.recentFingerprints) {
+      if (now - entry.at > FINGERPRINT_TTL_MS) this.recentFingerprints.delete(key)
+    }
+    const existingMaterials = this.listMaterials()
+    const seenPaths = new Set<string>()
+    const candidates: { src: string; ext: string; size: number; fileName: string; fingerprint: string }[] = []
+
+    for (const src of paths) {
+      const label = typeof src === 'string' ? src : String(src)
+      try {
+        if (!src || !fs.existsSync(src) || !fs.statSync(src).isFile()) throw new Error(`文件不存在：${label}`)
+        const ext = path.extname(src).toLowerCase()
+        if (!ALLOWED_AUDIO_EXTS.has(ext)) throw new Error(`不支持的音频格式 ${ext}（支持 mp3 / m4a / wav / webm / ogg 等）`)
+        const stat = fs.statSync(src)
+        if (stat.size > maxBytes) throw new Error(`文件超过 ${Math.round(maxBytes / 1024 / 1024)}MB 上限（当前文件 ${(stat.size / 1024 / 1024).toFixed(1)}MB），建议先切分成较短片段再导入`)
+        const realSrc = fs.realpathSync(src)
+        const fingerprint = `${realSrc}|${stat.size}|${Math.round(stat.mtimeMs)}`
+        const fileName = path.basename(src)
+        if (seenPaths.has(realSrc) || this.recentFingerprints.has(fingerprint)) continue
+        if (existingMaterials.some(m => m.fileName === fileName && m.sizeBytes === stat.size && ACTIVE_MATERIAL_STATUSES.has(m.status))) continue
+        seenPaths.add(realSrc)
+        candidates.push({ src, ext, size: stat.size, fileName, fingerprint })
+      } catch (err) {
+        failed.push({ path: label, reason: (err as Error)?.message || '文件读取失败' })
+      }
+    }
+
+    for (const c of candidates) {
+      const id = crypto.randomUUID()
+      const dst = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${id}${c.ext}`))
+      try {
+        fs.copyFileSync(c.src, dst)
+        const m: RecordingMaterial = {
+          id, title: c.fileName.replace(/\.[^.]+$/, ''), fileName: c.fileName, format: c.ext.replace('.', ''),
+          sizeBytes: c.size, durationSec: 0, sourceType: sourceType === 'drop' || sourceType === 'pick' ? sourceType : 'pick',
+          status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
+        }
+        this.upsert(m)
+        const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst }
+        this.meta.set(id, job)
+        this.queue.push(job)
+        this.recentFingerprints.set(c.fingerprint, { materialId: id, at: Date.now() })
+        out.push(m)
+      } catch (err) {
+        try { fs.rmSync(dst, { force: true }) } catch { /* ignore partial copy cleanup */ }
+        failed.push({ path: c.src, reason: (err as Error)?.message || '音频复制失败' })
+      }
+    }
+    if (candidates.length) this.pump()
+    return { added: out, failed }
   }
 
   enqueueBytes(bytes: Uint8Array, ext: string, title?: string): RecordingMaterial {
@@ -169,6 +212,36 @@ export class IngestEngine {
       return
     }
     if (this.activeId === id && this.activeCtl) this.activeCtl.abort()
+  }
+
+  deleteMaterial(id: string): { ok: boolean; error?: string } {
+    if (typeof id !== 'string' || !id) return { ok: false, error: '素材不存在或已删除' }
+    const list = this.listMaterials()
+    if (!list.some(m => m.id === id)) return { ok: false, error: '素材不存在或已删除' }
+
+    this.queue = this.queue.filter(j => j.materialId !== id)
+    this.meta.delete(id)
+    if (this.activeId === id && this.activeCtl) this.activeCtl.abort()
+    for (const [key, entry] of this.recentFingerprints) {
+      if (entry.materialId === id) this.recentFingerprints.delete(key)
+    }
+    this.saveMaterials(list.filter(m => m.id !== id))
+
+    const echoDir = getEchoDir(this.deps.libraryPath)
+    const audioDir = assertInsideEchoDir(this.deps.libraryPath, path.join(echoDir, 'audio'))
+    if (fs.existsSync(audioDir)) {
+      for (const file of fs.readdirSync(audioDir)) {
+        if (!file.startsWith(`${id}.`) && !file.startsWith(`${id}-`)) continue
+        const target = assertInsideEchoDir(this.deps.libraryPath, path.join(audioDir, file))
+        fs.rmSync(target, { force: true })
+      }
+    }
+    for (const ext of ['.json', '.md']) {
+      const target = assertInsideEchoDir(this.deps.libraryPath, path.join(echoDir, 'transcripts', `${id}${ext}`))
+      fs.rmSync(target, { force: true })
+    }
+    this.checkIdle()
+    return { ok: true }
   }
 
   retry(id: string): void {
@@ -246,6 +319,7 @@ export class IngestEngine {
       }
 
       const baseSegs = raw.segments.length ? raw.segments : buildSegmentsFromText(raw.text, raw.durationSec)
+      if (ctl.signal.aborted || !this.listMaterials().some(x => x.id === m.id)) return
       const segments = cleanSegments(baseSegs)
       const plainText = segments.map(s => s.text).join('')
       const durationSec = Math.round(m.durationSec || raw.durationSec || (segments.length ? segments[segments.length - 1].endSec : 0))
@@ -268,8 +342,10 @@ export class IngestEngine {
       }
       this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined })
       if (job.kind === 'audio' && this.deps.afterTranscript) {
-        const current = this.listMaterials().find(x => x.id === m.id) || m
-        try { await this.deps.afterTranscript(current, transcript, ctl.signal) } catch { /* 声学洞察失败不影响已完成的转写 */ }
+        const current = this.listMaterials().find(x => x.id === m.id)
+        if (current && !ctl.signal.aborted) {
+          try { await this.deps.afterTranscript(current, transcript, ctl.signal) } catch { /* 声学洞察失败不影响已完成的转写 */ }
+        }
       }
       if (job.kind === 'audio' && this.deps.onMaterialReady) {
         const current = this.listMaterials().find(x => x.id === m.id)

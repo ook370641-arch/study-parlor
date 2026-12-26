@@ -346,6 +346,6 @@ html, body, #root { height: 100%; }
 .echo-side-markdown-dark pre { background: rgba(10, 7, 5, 0.36) !important; color: #f3e7d3 !important; }
 .echo-side-markdown-dark a { color: #f4a283 !important; }
 
-.echo-hover-tools { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-3px); transition: opacity .18s ease, transform .18s ease, visibility .18s; }
-.echo-hover-zone:hover .echo-hover-tools, .echo-hover-tools:focus-within { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+.echo-hover-tools { opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity .18s ease, transform .18s ease; }
+.echo-hover-zone:hover .echo-hover-tools, .echo-hover-zone:focus-within .echo-hover-tools, .echo-hover-tools:focus-within { opacity: 1; pointer-events: auto; transform: none; }
 .echo-rail-theme [data-testid="briefing-theme-toggle"] { border-color: transparent !important; border-radius: 8px !important; background: transparent !important; }

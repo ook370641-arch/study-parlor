@@ -1,12 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { Button } from '@/components/Button'
+import { useStore } from '@/store'
+import { getEchoSurface } from '@/lib/echo-surface'
 import type { EchoSettings, EchoAsrPublicSettings, EchoLocalAsrStatus } from '@shared/echo'
 import { DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL, SENSEVOICE_LICENSE_URL } from '@shared/echo'
 
-type Props = { section: 'service' | 'storage' }
+type Props = { section: 'service' | 'storage'; embedded?: boolean }
 
-export function EchoSettings({ section }: Props) {
+export function EchoSettings({ section, embedded = false }: Props) {
+  const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
+  const [inEchoContainer, setInEchoContainer] = useState(false)
+  const rootRef = useCallback((node: HTMLDivElement | null) => {
+    setInEchoContainer(Boolean(node?.closest('.echo-embedded-settings')))
+  }, [])
+  const isDark = isAcademic && (embedded || inEchoContainer)
+  const surf = getEchoSurface(isDark)
+  const cardCls = isDark ? 'border border-solid' : 'bg-white/80 border border-black/10'
+  const subBoxCls = isDark ? 'bg-white/[0.05] border border-white/10 text-[#d8c9b2]' : 'bg-[#faf8f4] border border-[#e8e2d8] text-[#6f6a62]'
+  const txt = surf.text
+  const sub = isDark ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'
+  const muted = isDark ? 'text-[#d8c9b2]' : 'text-[#8b857c]'
+  const errCls = isDark ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'
+
   const [, setSt] = useState<EchoSettings | null>(null)
   const [llmOpts, setLlmOpts] = useState<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>({ options: [], activeId: '' })
   const [follow, setFollow] = useState(true)
@@ -15,6 +31,7 @@ export function EchoSettings({ section }: Props) {
   const [modelSaved, setModelSaved] = useState('')
 
   const [asrChoice, setAsrChoice] = useState<'local' | 'dashscope'>('local')
+  const [preselectHint, setPreselectHint] = useState(false)
   const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
   const [baseUrl, setBaseUrl] = useState(DASHSCOPE_DEFAULT_API_BASE)
   const [asrModel, setAsrModel] = useState(DASHSCOPE_DEFAULT_ASR_MODEL)
@@ -39,7 +56,7 @@ export function EchoSettings({ section }: Props) {
       setModelName(s.model || '')
       setAsrChoice(a.provider === 'dashscope' ? 'dashscope' : 'local')
       if (a.provider !== 'local' && a.provider !== 'dashscope') {
-        setAsrStatus('已为你预选好免费的本地离线转写，点「保存」生效')
+        setPreselectHint(true)
       }
       const isBailian = a.provider === 'dashscope'
       setBaseUrl(isBailian && a.baseUrl ? a.baseUrl : DASHSCOPE_DEFAULT_API_BASE)
@@ -90,49 +107,57 @@ export function EchoSettings({ section }: Props) {
 
   const selectedCfg = llmOpts.options.find(o => o.id === cfgId)
   const modelChoices = selectedCfg ? [...new Set([selectedCfg.model, ...selectedCfg.models])] : []
+  const activeGlobalModel = llmOpts.options.find(o => o.id === llmOpts.activeId)?.model || llmOpts.options[0]?.model || ''
+  const globalModelLabel = activeGlobalModel ? `使用夜航简报的全局模型（当前：${activeGlobalModel}）` : '使用夜航简报的全局模型（当前：跟随全局设置）'
+  const preselectStatus = localStatus?.ready === false
+    ? '本地离线模型尚未就绪，请先安装本地模型，或选择其他语音识别方式后再保存'
+    : '已为你预选好免费的本地离线转写，点「保存」生效'
+  const shownAsrStatus = asrStatus || (preselectHint && asrChoice === 'local' ? preselectStatus : '')
 
   const wrap = section === 'service' ? 'settings-echo-service' : 'settings-echo-storage'
   return (
-    <div className="h-full overflow-y-auto px-6 py-5 space-y-4 text-[#262421]" data-testid={wrap}>
+    <div ref={rootRef} className={`h-full overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
       {err && <div className="text-xs text-[#b04a3a] bg-red-50 rounded-lg px-3 py-2">{err}</div>}
       {section === 'service' ? (
         <>
-          <div className="bg-white/80 border border-black/10 rounded-xl p-4">
+          <div data-testid="echo-model-card" style={surf.cardStyle} className={`${cardCls} rounded-xl p-4`}>
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-semibold text-sm m-0">点亮灯火模型</h3>
-              <span className="text-[11px] text-[#8b857c]">独立于全局模型，不改动夜航简报默认配置</span>
+              <span className={`text-[11px] ${muted}`}>独立于全局模型，不改动夜航简报默认配置</span>
             </div>
             <label className="flex items-center gap-2 text-xs mb-3 cursor-pointer">
               <input type="checkbox" data-testid="echo-follow-global" checked={follow} onChange={e => setFollow(e.target.checked)} />
-              使用夜航简报的全局模型（当前默认模型）
+              {globalModelLabel}
             </label>
             {!follow && (
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
-                  <div className="text-[11px] text-[#8b857c] mb-1">模型服务配置</div>
-                  <select data-testid="echo-llm-cfg-select" value={cfgId} onChange={e => { setCfgId(e.target.value); const o = llmOpts.options.find(x => x.id === e.target.value); if (o) setModelName(o.model) }} className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white">
+                  <div className={`text-[11px] ${muted} mb-1`}>模型服务配置</div>
+                  <select data-testid="echo-llm-cfg-select" value={cfgId} onChange={e => { setCfgId(e.target.value); const o = llmOpts.options.find(x => x.id === e.target.value); if (o) setModelName(o.model) }} className={`w-full text-xs rounded-md px-2 py-2 ${surf.inputClass}`}>
                     {llmOpts.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#8b857c] mb-1">模型</div>
-                  <input data-testid="echo-model-input" value={modelName} onChange={e => setModelName(e.target.value)} list="echo-model-list" placeholder="输入或选择模型 ID" className="hidden" />
-                  <select data-testid="echo-model-select" value={modelName || modelChoices[0] || ''} onChange={e => setModelName(e.target.value)} className="w-full text-xs border border-black/15 rounded-md px-2 py-2 bg-white">
+                  <div className={`text-[11px] ${muted} mb-1`}>模型</div>
+                  <select data-testid="echo-model-select" value={modelName || modelChoices[0] || ''} onChange={e => setModelName(e.target.value)} className={`w-full text-xs rounded-md px-2 py-2 ${surf.inputClass}`}>
                     {modelChoices.map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
               </div>
             )}
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-[#8b857c]">{modelSaved}</span>
-              <Button data-testid="echo-model-save-btn" onClick={() => void saveModel()}>保存模型选择</Button>
+            <div className="flex items-center justify-between gap-3">
+              <span className={`text-xs ${muted}`}>{modelSaved}</span>
+              <div className="flex flex-col items-end gap-1">
+                <Button data-testid="echo-model-save-btn" title="仅保存上方模型选择" onClick={() => void saveModel()}>保存模型选择</Button>
+                <span className={`text-[11px] ${muted}`}>仅保存上方模型选择</span>
+              </div>
             </div>
           </div>
 
-          <div className="bg-white/80 border border-black/10 rounded-xl p-4 space-y-3" data-testid="echo-asr-card">
+          <div style={surf.cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`} data-testid="echo-asr-card">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-sm m-0">语音转写与理解</h3>
-              <span className="text-[11px] text-[#8b857c]">可选本地离线（免费）或阿里云百炼（云端增强）</span>
+              <span className={`text-[11px] ${muted}`}>可选本地离线（免费）或阿里云百炼（云端增强）</span>
             </div>
 
             <div role="radiogroup" aria-label="语音识别方式" data-testid="echo-asr-provider-group" className="grid grid-cols-2 gap-2.5">
@@ -141,48 +166,48 @@ export function EchoSettings({ section }: Props) {
                 role="radio"
                 aria-checked={asrChoice === 'local'}
                 data-testid="echo-asr-choice-local"
-                onClick={() => { setAsrChoice('local'); setAsrStatus('') }}
-                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'local' ? 'border-[#b67b4e] bg-[#fbf6ee]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]'}`}
+                onClick={() => { setAsrChoice('local'); setAsrStatus(''); setPreselectHint(false) }}
+                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'local' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-[#262421]">本地离线转写</span>
+                  <span className={`text-xs font-semibold ${txt}`}>本地离线转写</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e8f3ec] text-[#3f7a52]">免费 · 内置</span>
                 </div>
-                <div className="text-[11px] leading-relaxed text-[#6f6a62]">无需 API Key，录音不出电脑。只出文字和时间戳，不分说话人。</div>
+                <div className={`text-[11px] leading-relaxed ${sub}`}>无需 API Key，录音不出电脑。只出文字和时间戳，不分说话人。</div>
               </button>
               <button
                 type="button"
                 role="radio"
                 aria-checked={asrChoice === 'dashscope'}
                 data-testid="echo-asr-choice-dashscope"
-                onClick={() => { setAsrChoice('dashscope'); setAsrStatus('') }}
-                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'dashscope' ? 'border-[#b67b4e] bg-[#fbf6ee]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]'}`}
+                onClick={() => { setAsrChoice('dashscope'); setAsrStatus(''); setPreselectHint(false) }}
+                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'dashscope' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-[#262421]">阿里云百炼</span>
+                  <span className={`text-xs font-semibold ${txt}`}>阿里云百炼</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#f4ece2] text-[#8a5a2b]">分清说话人</span>
                 </div>
-                <div className="text-[11px] leading-relaxed text-[#6f6a62]">自动标出说话人 1 / 2 和语气听感报告，需要一个百炼 API Key。</div>
+                <div className={`text-[11px] leading-relaxed ${sub}`}>自动标出说话人 1 / 2 和语气听感报告，需要一个百炼 API Key。</div>
               </button>
             </div>
 
             {asrChoice === 'local' ? (
               <div className="space-y-3" data-testid="echo-local-panel">
-                <div className="bg-[#faf8f4] border border-[#e8e2d8] rounded-lg p-3 space-y-1.5 text-xs leading-relaxed text-[#6f6a62]" data-testid="echo-local-summary">
-                  <div className="text-[#262421] font-medium">装上就能用，完全离线免费</div>
-                  <div>· <span className="text-[#262421]">适合</span>：播客、课程、会议录音快速转成带时间戳的文字稿，时长不限、不收任何费用。</div>
-                  <div>· <span className="text-[#262421]">做不到</span>：本地模式不分「说话人 1 / 2」，也不生成语气、笑声等听感报告；需要这些功能切到「阿里云百炼」即可。</div>
-                  <div className={`text-[11px] ${localStatus?.ready === false ? 'text-[#b04a3a]' : 'text-[#6d9c7e]'}`} data-testid="echo-local-status-detail">
+                <div className={`${subBoxCls} rounded-lg p-3 space-y-1.5 text-xs leading-relaxed`} data-testid="echo-local-summary">
+                  <div className={`${txt} font-medium`}>装上就能用，完全离线免费</div>
+                  <div>· <span className={`${txt}`}>适合</span>：播客、课程、会议录音快速转成带时间戳的文字稿，时长不限、不收任何费用。</div>
+                  <div>· <span className={`${txt}`}>做不到</span>：本地模式不分「说话人 1 / 2」，也不生成语气、笑声等听感报告；需要这些功能切到「阿里云百炼」即可。</div>
+                  <div className={`text-[11px] ${localStatus?.ready === false ? errCls : (isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]')}`} data-testid="echo-local-status-detail">
                     {localStatus ? localStatus.detail : '正在检查本地模型组件…'}
                   </div>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#8b857c]">
+                <div className={`flex items-center justify-between text-[11px] ${muted}`}>
                   <span>本地识别基于阿里 SenseVoice 开源模型与 sherpa-onnx</span>
-                  <button type="button" data-testid="echo-open-sensevoice-license" onClick={() => void ipc.openExternal(SENSEVOICE_LICENSE_URL)} className="underline underline-offset-2 text-[#8a5a2b] bg-transparent border-none cursor-pointer p-0">
+                  <button type="button" data-testid="echo-open-sensevoice-license" onClick={() => void ipc.openExternal(SENSEVOICE_LICENSE_URL)} className={`underline underline-offset-2 bg-transparent border-none cursor-pointer p-0 ${isDark ? 'text-[#f2a487]' : 'text-[#8a5a2b]'}`}>
                     开源许可说明
                   </button>
                 </div>
-                <details data-testid="echo-local-advanced" className="pt-2.5 border-t border-black/10 text-[11px] text-[#6f6a62]">
+                <details data-testid="echo-local-advanced" className={`pt-2.5 border-t text-[11px] ${isDark ? 'border-white/10 text-[#d8c9b2]' : 'border-black/10 text-[#6f6a62]'}`}>
                   <summary className="cursor-pointer select-none">技术细节与开源信息（已内置，一般不用看）</summary>
                   <div className="mt-2.5 space-y-1.5 leading-relaxed">
                     <div>· 识别模型：SenseVoiceSmall INT8（228MB，随安装包内置），由 sherpa-onnx（Apache-2.0）在本机 CPU 上运行。</div>
@@ -194,59 +219,59 @@ export function EchoSettings({ section }: Props) {
               </div>
             ) : (
               <div className="space-y-3" data-testid="echo-dashscope-wrapper">
-                <div className="bg-[#faf8f4] border border-[#e8e2d8] rounded-lg p-3 space-y-1.5 text-xs leading-relaxed text-[#6f6a62]" data-testid="echo-dashscope-panel">
-                  <div className="text-[#262421] font-medium">一个百炼 Key，就能完整整理录音</div>
-                  <div>· <span className="text-[#262421]">分清谁在说话</span>：把录音逐句转成文字，标出「说话人 1、说话人 2」和每句话的时间。</div>
-                  <div>· <span className="text-[#262421]">听懂文字之外的信息</span>：记下说话人的语气、情绪、停顿和笑声，之后可以直接问助理「他这段听起来犹豫吗」。</div>
-                  <div className="text-[11px] text-[#8b857c] pt-0.5">按用量计费，完整处理约 ¥0.13 / 小时；新开通用户通常有免费试用额度。</div>
+                <div className={`${subBoxCls} rounded-lg p-3 space-y-1.5 text-xs leading-relaxed`} data-testid="echo-dashscope-panel">
+                  <div className={`${txt} font-medium`}>一个百炼 Key，就能完整整理录音</div>
+                  <div>· <span className={txt}>分清谁在说话</span>：把录音逐句转成文字，标出「说话人 1、说话人 2」和每句话的时间。</div>
+                  <div>· <span className={txt}>听懂文字之外的信息</span>：记下说话人的语气、情绪、停顿和笑声，之后可以直接问助理「他这段听起来犹豫吗」。</div>
+                  <div className={`text-[11px] pt-0.5 ${muted}`}>按用量计费，完整处理约 ¥0.13 / 小时；新开通用户通常有免费试用额度。</div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <div className="text-xs text-[#262421]">
+                    <div className={`text-xs ${txt}`}>
                       百炼 API Key
-                      {asrConfigured && <span className="text-[11px] text-[#6d9c7e]"> · 已保存，输入新 Key 可覆盖</span>}
+                      {asrConfigured && <span className={`text-[11px] ${isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]'}`}> · 已保存，输入新 Key 可覆盖</span>}
                     </div>
-                    <button type="button" data-testid="echo-open-bailian-guide" onClick={() => setGuideOpen(true)} className="text-xs text-[#8a5a2b] underline underline-offset-2 bg-transparent border-none cursor-pointer p-0">
+                    <button type="button" data-testid="echo-open-bailian-guide" onClick={() => setGuideOpen(true)} className={`text-xs underline underline-offset-2 bg-transparent border-none cursor-pointer p-0 ${isDark ? 'text-[#f2a487]' : 'text-[#8a5a2b]'}`}>
                       如何申请 API Key？
                     </button>
                   </div>
                   <div className="flex gap-2">
-                    <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className="flex-1 text-xs border border-black/15 rounded-md px-3 py-2" />
-                    <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className="text-xs px-3 rounded-md border border-black/15 bg-white cursor-pointer">{showKey ? '隐藏' : '显示'}</button>
+                    <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className={`flex-1 text-xs rounded-md px-3 py-2 ${surf.inputClass}`} />
+                    <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className={`text-xs px-3 rounded-md cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3] border border-white/15' : 'border border-black/15 bg-white text-[#262421]'}`}>{showKey ? '隐藏' : '显示'}</button>
                   </div>
-                  <div className="text-[11px] text-[#8b857c] mt-1.5">粘贴后点「保存」，再点「测试连接」确认可用；测试只验证 Key 权限，不会上传你的录音。</div>
+                  <div className={`text-[11px] mt-1.5 ${muted}`}>粘贴后点「保存」，再点「测试连接」确认可用；测试只验证 Key 权限，不会上传你的录音。</div>
                 </div>
 
-                <details data-testid="echo-dashscope-advanced" className="pt-2.5 border-t border-black/10 text-[11px] text-[#6f6a62]">
+                <details data-testid="echo-dashscope-advanced" className={`pt-2.5 border-t text-[11px] ${isDark ? 'border-white/10 text-[#d8c9b2]' : 'border-black/10 text-[#6f6a62]'}`}>
                   <summary className="cursor-pointer select-none">详细说明与高级设置（已默认配好，一般不用改）</summary>
                   <div className="mt-3 space-y-3 leading-relaxed">
-                    <div className="bg-[#faf8f4] rounded-lg p-2.5 space-y-1">
-                      <div className="font-medium text-[#262421]">它是怎么工作的？</div>
+                    <div className={`rounded-lg p-2.5 space-y-1 ${isDark ? 'bg-white/[0.05]' : 'bg-[#faf8f4]'}`}>
+                      <div className={`font-medium ${txt}`}>它是怎么工作的？</div>
                       <div>· <b>先整段转写</b>：录音不切碎拼接，所以多人对话里「说话人 1」从头到尾是同一个人，不会串号。</div>
                       <div>· <b>再听原声做笔记</b>：语音大模型听原音频生成听感报告（存到「点亮灯火 / audio-insights」），之后助理也能挑某几分钟重新听原声验证细节。</div>
                       <div>· <b>默认模型</b>：转写 <span className="font-mono">{asrModel}</span>，语音理解 <span className="font-mono">{audioModel}</span>。默认接入华北 2（北京），北京与新加坡的 Key 不通用。</div>
                     </div>
-                    <label className="flex items-center gap-2 text-xs cursor-pointer text-[#262421]">
+                    <label className={`flex items-center gap-2 text-xs cursor-pointer ${txt}`}>
                       <input data-testid="echo-audio-insight-toggle" type="checkbox" checked={audioInsightEnabled} onChange={e => setAudioInsightEnabled(e.target.checked)} />
                       转写后自动生成听感报告（推荐开启，助理可直接读取）
                     </label>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <div className="text-[11px] text-[#8b857c] mb-1">业务空间 ID（默认业务空间可留空）</div>
-                        <input data-testid="echo-dashscope-workspace-input" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空即可" className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                        <div className={`text-[11px] mb-1 ${muted}`}>业务空间 ID（默认业务空间可留空）</div>
+                        <input data-testid="echo-dashscope-workspace-input" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空即可" className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
-                        <div className="text-[11px] text-[#8b857c] mb-1">语音理解模型</div>
-                        <input data-testid="echo-audio-model-input" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                        <div className={`text-[11px] mb-1 ${muted}`}>语音理解模型</div>
+                        <input data-testid="echo-audio-model-input" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
-                        <div className="text-[11px] text-[#8b857c] mb-1">接口地址（Base URL）</div>
-                        <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                        <div className={`text-[11px] mb-1 ${muted}`}>接口地址（Base URL）</div>
+                        <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
-                        <div className="text-[11px] text-[#8b857c] mb-1">转写模型</div>
-                        <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className="w-full text-xs font-mono border border-black/15 rounded-md px-2 py-2 bg-white" />
+                        <div className={`text-[11px] mb-1 ${muted}`}>转写模型</div>
+                        <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                     </div>
                   </div>
@@ -254,23 +279,26 @@ export function EchoSettings({ section }: Props) {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-1 border-t border-black/10">
-              <span data-testid="echo-asr-status" className="text-xs text-[#6f6a62]">{asrStatus}</span>
-              <div className="flex gap-2 pt-2">
-                <button type="button" data-testid="echo-asr-test-btn" onClick={() => void testAsr()} className="text-xs px-3 py-1.5 rounded-full bg-[#f0ede7] border-none cursor-pointer">{asrChoice === 'local' ? '测试本地组件' : '测试连接'}</button>
-                <Button data-testid="echo-asr-save-btn" onClick={() => void saveAsr()}>保存</Button>
+            <div className={`flex items-center justify-between gap-3 pt-3 border-t ${isDark ? 'border-white/10' : 'border-black/10'}`}>
+              <span data-testid="echo-asr-status" className={`text-xs ${sub}`}>{shownAsrStatus}</span>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <div className="flex gap-2">
+                  <button type="button" data-testid="echo-asr-test-btn" onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrChoice === 'local' ? '测试本地组件' : '测试连接'}</button>
+                  <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" onClick={() => void saveAsr()}>保存</Button>
+                </div>
+                <span className={`text-[11px] ${muted}`}>保存语音识别设置（不影响模型选择）</span>
               </div>
             </div>
           </div>
         </>
       ) : (
-        <div className="bg-white/80 border border-black/10 rounded-xl p-4 space-y-3">
-          <div className="flex justify-between items-center"><h3 className="font-semibold text-sm m-0">点亮灯火专属数据目录</h3><span className="text-[11px] text-[#6d9c7e]">强制隔离</span></div>
-          <div className="text-xs text-[#6f6a62] leading-relaxed">所有录音、转写 Markdown/JSON、整理卡片与技能配置统一存放在以下独立目录，绝不写入夜航简报的 notes / writing 等原有目录。</div>
-          <div className="font-mono text-xs bg-[#f3f1ec] rounded-md px-3 py-2">{ws?.rootPath ?? '读取中…'}</div>
-          {ws && <div data-testid="echo-ws-stats" className="text-xs text-[#8b857c]">素材 {ws.counts.materials} 段 · 转写文件 {ws.counts.transcripts} 份 · 整理卡 {ws.counts.cards} 张 · 占用 {(ws.sizeBytes / 1024 / 1024).toFixed(2)} MB</div>}
+        <div style={surf.cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`}>
+          <div className="flex justify-between items-center"><h3 className="font-semibold text-sm m-0">点亮灯火专属数据目录</h3><span className={`text-[11px] ${isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]'}`}>强制隔离</span></div>
+          <div className={`text-xs leading-relaxed ${sub}`}>所有录音、转写 Markdown/JSON、整理卡片与技能配置统一存放在以下独立目录，绝不写入夜航简报的 notes / writing 等原有目录。</div>
+          <div className={`font-mono text-xs rounded-md px-3 py-2 ${isDark ? 'bg-black/30 text-[#f3e7d3]' : 'bg-[#f3f1ec]'}`}>{ws?.rootPath ?? '读取中…'}</div>
+          {ws && <div data-testid="echo-ws-stats" className={`text-xs ${muted}`}>素材 {ws.counts.materials} 段 · 转写文件 {ws.counts.transcripts} 份 · 整理卡 {ws.counts.cards} 张 · 占用 {(ws.sizeBytes / 1024 / 1024).toFixed(2)} MB</div>}
           <div className="flex justify-end gap-2">
-            <button type="button" data-testid="echo-ws-refresh-btn" onClick={() => void refreshWs()} className="text-xs px-3 py-1.5 rounded-full bg-[#f0ede7] border-none cursor-pointer">刷新统计</button>
+            <button type="button" data-testid="echo-ws-refresh-btn" onClick={() => void refreshWs()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>刷新统计</button>
             <Button data-testid="echo-open-folder-btn" onClick={() => void ipc.echoOpenFolder()}>在文件夹中打开</Button>
           </div>
         </div>

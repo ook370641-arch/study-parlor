@@ -39,7 +39,7 @@ type EchoTeamState = {
   setDraft: (target: string, text: string) => void
   setMentions: (target: string, ids: string[]) => void
   toggleMention: (target: string, id: string) => void
-  send: (opts?: { textOverride?: string; mentionIds?: string[]; materialId?: string }) => Promise<void>
+  send: (opts?: { textOverride?: string; mentionIds?: string[]; materialId?: string }) => Promise<boolean>
   removeQuotedReference: (target: string, index: number) => void
   stop: () => Promise<void>
   respondApproval: (callId: string, decision: 'accept' | 'acceptForSession' | 'decline' | 'cancel') => Promise<void>
@@ -172,8 +172,8 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     const userText = (opts?.textOverride ?? st.draftsByTarget[target] ?? '').trim()
     const mentionIds = opts?.mentionIds ?? st.mentionsByTarget[target] ?? []
     const quoted = isOverride ? [] : (st.quotedRefsByTarget[target] || [])
-    if (!userText && !mentionIds.length && !quoted.length) return
-    if (st.runningByKey[target]) return
+    if (!userText && !mentionIds.length && !quoted.length) return false
+    if (st.runningByKey[target]) return false
     const text = userText || (quoted.length ? '请参考我引用的历史会话内容继续分析。' : '请处理这个任务')
     const contextRefs = quoted.length ? quoted : undefined
     const res = await ipc.echoTeamSend({
@@ -182,13 +182,17 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
       ...(opts?.materialId ? { materialId: opts.materialId } : {}),
       ...(contextRefs ? { contextRefs } : {}),
     })
-    if (!res.ok) set({ error: res.error || '发送失败' })
+    if (!res.ok) {
+      set({ error: res.error || '发送失败' })
+      return false
+    }
     else set(s => ({
       draftsByTarget: isOverride ? s.draftsByTarget : { ...s.draftsByTarget, [target]: '' },
       mentionsByTarget: isOverride ? s.mentionsByTarget : { ...s.mentionsByTarget, [target]: [] },
       quotedRefsByTarget: isOverride ? s.quotedRefsByTarget : { ...s.quotedRefsByTarget, [target]: [] },
       error: null,
     }))
+    return true
   },
 
   removeQuotedReference: (target, index) => set(s => ({

@@ -30,7 +30,7 @@ export function EchoHoverControls({ className = '' }: { className?: string }) {
     >
       {isAcademic && painting && (
         <>
-          <span className="italic text-[10.5px] text-parchment/65 max-w-[150px] truncate mr-1 select-none">{formatAttribution(painting)}</span>
+          <span className="italic text-[11px] text-parchment/80 max-w-[150px] truncate mr-1 select-none">{formatAttribution(painting)}</span>
           <button
             type="button" data-testid="study-controls-swap-painting" aria-label="换一幅画" title="换画"
             disabled={locked}
