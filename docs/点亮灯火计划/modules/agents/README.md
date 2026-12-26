@@ -23,3 +23,11 @@ verified: 2026-12-26
 ## 3. 原始方案文档
 
 完整 Agent Team 设计、Q1–Q13 拍板记录、技能去重表、三空间设计与三方案选型对比保留在 [`agent-team-design.md`](./agent-team-design.md)（`status: current`；方案 1 已落地，方案 2/3 为历史备选记录）。
+
+## 本模块已锁定决策
+
+本模块范围内的产品/技术决策正文只维护在这里；项目总控只引用进度，不复制本表。
+
+| 编号 | 日期 | 决策内容 | 关键约束 / 理由 | 影响范围 |
+| --- | --- | --- | --- | --- |
+| D23（已锁定） | 12-24 | **拟议：外接本机 harness 替代自研 Agent loop，做「主助理掌管群聊 + 新增 Agent 固定窗口」的 Agent Team**：第一期运行只做 Codex `app-server`（独立 `CODEX_HOME` 与用户个人 Codex 隔离）；主助理和用户可 @/唤起成员，仅主助理有 `invoke_agent` 委派工具，子 Agent 不互唤；Codex 内部 subagent 信任 Codex 自管不限制；每 Agent 独立 workspace/产物/记忆空间与专有技能（与原生工具技能去重）；四家本机历史只读搜索（Q6B 只搜看引用）；删除自研 loop、保留记忆/技能底座 | 用户已选定方案 1（明牌群聊+委派可见），补充硬要求：主助理在聊天气泡里必须明确显示醒目的 `@成员名`，让用户一眼看到艾特了谁。执行环境：分支 `codex/echo-agent-team`、worktree `../study-parlor-worktrees/echo-agent-team`；全代码开发中 | 待用户选定方案并回复 `确认执行`/`按此实施` 后才建 worktree 改代码；尚未拍板前不改现行代码状态 |

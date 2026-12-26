@@ -34,3 +34,13 @@ verified: 2026-12-26
 - `electron/lib/briefing/runtime.ts`：进程内按学习库维护唯一 `BriefingSyncService` 实例。博客 IPC 的 discover/import 成功后调用 `scheduleBriefingActivitySync` 做防抖增量扫描（`blog-realtime`），**只更新摘要库与变更/diff 快照，不主动触发 Agent 回复**。
 - `electron/lib/briefing/source-scanner.ts`：统一收集本地 `.md` 与列表项、按 contentHash 判变更、解析现成摘要来源。严格排除 `.guide.md` / `.assistant.md` / `.annotations.md` 边车文件；本地目录或文件读取失败的域不会进入 `completeLocalScopes`，防止误报删除。
 - 详细字段与工具契约见 [`../modules/skills/summary-context-and-diff.md`](../modules/skills/summary-context-and-diff.md) 与 [`../modules/skills/triggers-and-agent-events.md`](../modules/skills/triggers-and-agent-events.md)。
+
+## 架构与文档治理决策
+
+跨模块存储与文档治理决策由本模块持有。文档治理补充约定（2026-12-26 用户拍板）：**各模块决策写在对应模块 `README.md` 里，项目总控只写进度与里程碑，不再设集中决策登记表。**
+
+| 编号 | 日期 | 决策内容 | 关键约束 / 理由 | 影响范围 |
+| --- | --- | --- | --- | --- |
+| D27（已锁定） | 12-26 | **点亮灯火 docs 按模块重构**：分 runtime/conversation/agents/skills/materials/settings 六模块；调研保留；已有正文无损拆分或整体搬移，重构后删除旧 `.md` 文件不留双份 | 用户明确要求「已有的文档不要少内容，尽量只做拆分搬移」「docs 重构之后把旧文档删了不必留下两份」；以哈希/拼回校验保证章节零丢失 | `docs/点亮灯火计划/README.md`、各 `modules/*/README.md`、`docs/README.md` |
+| D28（已锁定） | 12-26 | **摘要与 Agent 配置/会话统一在学习库**：文章摘要与夜航简报摘要共用 `<学习库>/.catalog.json`；Agent 配置、记忆、Echo/Team 会话、原生 `CODEX_HOME`（含 rollout）与技能物化均在学习库内 | 统一根 `.catalog.json` v3 分区（writing/repository/briefing），迁移后删除旧两处 `.catalog.json`；`CODEX_HOME` 默认 `<学习库>/点亮灯火/runtime/codex-home` 并从旧 Echo home 迁移；ASR Key 等密钥仍按安全红线存库外 | `writing-catalog.ts`、`context-search.ts`、`codex-home.ts`、`skills-mounter.ts`、`architecture/README.md` |
+| D5 | 12-22 | **回写与存储**：回写不做！学习库里也必须有属于点亮灯火的独立文件夹（必须要有）存录音转换记录等 | 强制目录 `<学习库>/点亮灯火/`；任何工具/代码不得写入该目录之外的学习库路径；Key 不放此目录 | 存储层、工具权限 |

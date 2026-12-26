@@ -10,9 +10,9 @@ verified: 2026-12-26
 ## 1. 阅读顺序与事实优先级
 
 1. 先读本文件定位模块，再读目标模块的 `README.md`（现行契约入口）。
-2. 事实优先级：**当前代码与测试 > 模块 `status: current` 契约 > `项目总控.md` 快照与决策表 > `status: historical` / `planned` 方案稿**。
+2. 事实优先级：**当前代码与测试 > 模块 `status: current` 契约与模块决策表 > `项目总控.md` 进度快照 > `status: historical` / `planned` 方案稿**。
 3. `historical` 文件完整保留旧设计原文供溯源，禁止把其中已被 Team 运行时取代的自研 loop、旧 8 工具、旧目录路径直接当成实现指令。
-4. 新增或修改功能时同步更新对应模块 README/契约、`项目总控.md`（决策/里程碑）与根 `docs/README.md`，提交前跑 `npm run docs:check`。
+4. **决策归模块、进度归总控**：产品/技术决策只写进所属模块 `README.md` 的决策表；`项目总控.md` 只更新进度与里程碑（详细 WBS/风险在 `delivery/v1-plan-and-risks.md`）。变更后跑 `npm run docs:check`。
 
 ## 2. 模块地图与职责边界
 
@@ -27,27 +27,19 @@ verified: 2026-12-26
 
 ## 3. 横向目录
 
-- [`项目总控.md`](./项目总控.md)：宏观里程碑、锁定决策（D1–D31）、WBS、红线与风险；历史日志在 [`delivery/progress-log.md`](./delivery/progress-log.md)。
+- [`项目总控.md`](./项目总控.md)：只写进度快照与里程碑简表（不放决策表）；详细目标/准出、WBS、范围与风险在 [`delivery/v1-plan-and-risks.md`](delivery/v1-plan-and-risks.md)，日志在 [`delivery/progress-log.md`](./delivery/progress-log.md)。
 - [`architecture/README.md`](./architecture/README.md)：跨模块存储边界、统一摘要库 `.catalog.json`、共享变更/diff 目录与库内 Agent 配置/会话布局。
 - [`delivery/e2e-plan.md`](./delivery/e2e-plan.md)：1225 E2E 深化执行计划（部分已落地，保留 `planned` 追踪剩余项）；[`delivery/acceptance-checklist.md`](./delivery/acceptance-checklist.md) 为第一期验收历史快照。
 - [`research/README.md`](./research/README.md)：调研阅读清单、官方 WithEcho 调研核查 `withecho-research.md`、早期总体方案快照 `echo-poc-master-plan.md`。
 
-## 4. 2026-12-26 本轮锁定决策摘要
+## 4. 模块决策入口（决策正文只在各模块内维护）
 
-- **D27 模块化 docs**：按职责模块拆分/搬移，原章节逐字保留且不重复，旧文件路径删除；调研不丢。
-- **D28 学习库内统一存储**：文章摘要与夜航简报共用 `<学习库>/.catalog.json`；Echo Agent 配置、记忆、会话、Team 原生 `CODEX_HOME`（含 rollout）与技能物化都在 `<学习库>/点亮灯火/`；加密 ASR Key 等密钥仍按安全红线存库外。
-- **D29 每日轮询更新摘要**：按本地时间每日增量同步变更文档摘要，优先复用 `.catalog.json` / `progress_summary` / frontmatter / 导读现成摘要，缺失变更正文才走受控 LLM 摘要。
-- **D30 跨模块共享抓取与变更检测**：A 社博客页实时抓取与每日轮询共用 `runAnthropicBlogRefresh`（不另写抓取器）；变更检测、快照与 diff 查询跨夜航简报和 Echo 共用。手动博客动作只更新摘要/diff 库，不自动唤醒模型。
-- **D31 主动事件（Q3=B）**：主动事件本身就是主群聊的 Agent 事件（结构化 `kind=event` 卡片 + 主助理在主群正式回复），当前事件类型为**录音文件就绪**与**夜航简报轮询变更**。
-
-### 本轮核心产品决策速查表（用户拍板口径）
-
-| 决策主题 | 锁定的产品口径（不得回退为相反解释） | 落地与验收锚点 |
+| 决策归属模块 | 决策正文位置 | 涵盖范围 |
 | --- | --- | --- |
-| **docs 模块划分与删旧**（D27） | 按模块划分 docs；调研文档必须保留；有用的已有文档内容不少、尽量只做拆分搬移；重构完成后旧文档删除、不留双份 | `git mv` + PRD 13 块原子拆分（拼回字节一致、各出现一次）；旧 8 个文件路径从 Git 删除；`research/` 完整保留；`docs:check` 通过 |
-| **摘要共用一个学习库位置**（D28） | Agent 使用的文章摘要理论上与已有夜航简报摘要共用同一个位置，且该位置必须在**学习库**里 | 唯一物理文件 `<学习库>/.catalog.json` v3；原写作/仓库 `.catalog.json` 迁入并删旧文件；写作/仓库 UI 与 Agent 直接共用同一分区，其他域在同文件 `briefing` 区 |
-| **Agent 配置与会话也在学习库**（D28，范围扩大） | Agent 配置、会话等统一放在学习库内 | `agent.json`/SOUL/记忆/三空间、Echo 与 Team 会话、群聊卡片在 `<学习库>/点亮灯火/`；原生 Codex `CODEX_HOME`（含 rollout `sessions`）默认迁入 `<学习库>/点亮灯火/runtime/codex-home`，线程技能物化迁入 `runtime/skills/`；加密密钥例外留库外 |
-| **每日轮询更新变更摘要**（D29） | 本轮要的是**实现**而非仅设计：每天定时轮询并更新发生变更文档的摘要，且**已有摘要优先复用** | `BriefingSyncService` 到点/错过补跑与 single-flight；`.catalog.json`/`progress_summary`/frontmatter/guide 现成摘要优先；首次基线不刷全库 LLM；变更摘要写回统一 `.catalog.json` |
-| **A 社抓取与变更检测跨模块共用**（D30） | A 社博客实时抓取在博客页已经有了，不另做一套；博客与技能两大模块彼此打通；变更检测理论上跨两个模块共用 | `runAnthropicBlogRefresh` 被博客页 `anthropic:discover` 与轮询共同调用；`scheduleBriefingActivitySync` 把博客实时动作接入共享扫描与 `.briefing-changes/`；手动博客动作只更新摘要/diff 不自动唤醒模型，定时轮询非空变更才发事件 |
-| **主动事件就是 Agent 事件（Q3=B）**（D31） | 选 B：事件直接在主群聊发生并唤起 Agent；**当前事件范围 = 录音文件 + 夜航简报轮询** | `TeamRoomItem.kind = 'event'` 卡片写入主群并驱动主助理在主群正式回复（无伪造 user 气泡）；`recording.ready`（录音文件就绪）与 `briefing.poll.changed`（非空轮询变更）两类事件已端到端验证 |
-| **技能模块责任边界** | 本轮会话负责技能模块，但摘要位置、Agent 配置/会话和变更检测按上述决策与夜航简报/宿主模块打通 | Skills 模块负责 `SKILL.md`、统一摘要检索、变更/diff 查询、定时/事件触发策略；A 社抓取复用博客模块、Codex 执行复用 Runtime、成员人设归 Agents、群聊呈现归 Conversation |
+| Skills（技能与触发） | [`modules/skills/README.md`](modules/skills/README.md#本模块已锁定决策) | 双层技能、每日摘要轮询、跨模块变更共用、主动事件类型与触发 |
+| Architecture（跨模块存储与治理） | [`architecture/README.md`](architecture/README.md#架构与文档治理决策) | 存储红线、统一摘要/Agent 存储归属、模块化 docs 与「总控只写进度」治理 |
+| Conversation（对话交互） | [`modules/conversation/README.md`](modules/conversation/README.md#本模块已锁定决策) | 会话形态、会话流组件、Composer 交互、对话页方案 A 与事件卡呈现 |
+| Settings（产品框架/视觉/模型配置） | [`modules/settings/README.md`](modules/settings/README.md#本模块已锁定决策) | 交付形态、模型选择与档位、UI/视觉方向、结构兼容、配置外壳 |
+| Materials（语音与素材） | [`modules/materials/README.md`](modules/materials/README.md#本模块已锁定决策) | ASR 选型、火山/百炼/本地离线通道、现成摘要复用 |
+| Agents（团队身份与协作） | [`modules/agents/README.md`](modules/agents/README.md#本模块已锁定决策) | Agent Team harness、主助理委派与三空间身份模型 |
+| Delivery（交付与验收） | [`delivery/README.md`](delivery/README.md#交付与验收决策) | 高光顺序、分期节奏、实机/E2E 闭环、价值筛选与 WBS/风险 |
