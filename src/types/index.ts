@@ -594,11 +594,31 @@ export type WritingToolActivity = {
   query?: string
   error?: string
 }
-export type WritingCatalogEntry = { title: string; summary: string; updatedAt?: string; mtimeMs?: number; wallMtimeMs?: number; wordCount?: number; cover?: string }
+export type WritingCatalogEntry = {
+  title: string
+  summary: string
+  updatedAt?: string
+  mtimeMs?: number
+  wallMtimeMs?: number
+  wordCount?: number
+  cover?: string
+  contentHash?: string
+  summarySource?: string
+  summaryUpdatedAt?: string
+  tags?: string[]
+}
 export type WritingGroupSummaryEntry = { summary: string; signature: string }
 // stamped: 已确认含 created frontmatter 的文件 → 当时 mtimeMs（repository 扫描补 created 的台账，
 // 命中即跳过 readFileSync；文件变动后 mtime 变化自然失效）。仅 repository root 使用。
 export type WritingCatalog = { version: 2; entries: Record<string, WritingCatalogEntry>; groups: Record<string, WritingGroupSummaryEntry>; stamped: Record<string, number> }
+export type BriefingSummaryDomain = 'notes' | 'study' | 'books' | 'writing' | 'anthropic'
+export type BriefingSummaryEntry = WritingCatalogEntry & {
+  itemId: string
+  domain: BriefingSummaryDomain
+  relativePath?: string
+  sourceUrl?: string
+  publishedAt?: string | null
+}
 
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string }
 

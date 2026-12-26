@@ -63,4 +63,14 @@ describe('夜航简报只读上下文检索', () => {
     expect(res.find(r => r.relativePath === 'writing/随笔.md')?.summary).toContain('量子草莓');
   });
 
+  it('章节 .guide.md 不单独作为检索 item，而是并入父章节摘要', () => {
+    const dir = path.join(lib, 'books', '测试书', 'chapters');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '01.md'), '# 第一章 概率\n讲基础概率模型。');
+    fs.writeFileSync(path.join(dir, '01.guide.md'), '---\ntitle: 导读\n---\n# 背景\n\n独特导读背景词星穹贝叶斯。\n\n## §1 概念\n细节');
+    const res = searchParlorContext(lib, '星穹贝叶斯');
+    expect(res.some(r => r.relativePath?.endsWith('.guide.md'))).toBe(false);
+    expect(res.some(r => r.relativePath === 'books/测试书/chapters/01.md')).toBe(true);
+  });
+
 })

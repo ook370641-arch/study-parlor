@@ -48,7 +48,33 @@ export const BUILTIN_SKILL_FILES: { name: string; content: string }[] = [
       'tools: [search_parlor_context, read_parlor_items]', '---',
       '# Anthropic 博客检索指南',
       '- 博客内容在 `Anthropic博客/`；适合查 Agent 架构、context engineering、tool use、eval 等方法论原文。',
+      '- 远端新发现但尚未保存到本地的文章 item_id 形如 `url:<url>`，可用 `read_parlor_items` 读其快照/列表摘要；不要把列表短摘要冒充全文。',
+      '- 用户问最近改了什么时，优先用 `list_briefing_changes` 再按需 `get_briefing_diff`，不要凭记忆猜变更。',
       '- 引用时给出文章标题与核心结论，不把二手转述冒充原文。',
+    ].join('\n'),
+  },
+  {
+    name: 'parlor-changes',
+    content: [
+      '---', 'name: parlor-changes', 'title: 简报与文件变更', 'description: 查询夜航简报与学习库文件的变更事件、增量游标和修改前后 diff', 'type: context',
+      'tools: [list_briefing_changes, get_briefing_diff, search_parlor_context, read_parlor_items]', '---',
+      '# 变更与 diff 查询指南',
+      '- 变更数据与夜航简报共用统一摘要库 `<学习库>/.catalog.json`；快照和事件日志位于 `<学习库>/.briefing-changes/`（只读工具访问）。',
+      '- 先调 `list_briefing_changes`（可按 `batch_id` 或 `since_seq` 过滤，结果含 next_cursor），再对关键条目调 `get_briefing_diff`。首轮基线只建档，不应期待有全量新增事件。',
+      '- 区分 `added / modified / removed`；只有来源完整扫描确认缺席才会记录 removed。diff 带截断提示时用更小范围 event_ids 重取。',
+      '- 引用时说明文章标题、变更类型与具体改动点，不把摘要变化说明当成逐字 diff。',
+    ].join('\n'),
+  },
+  {
+    name: 'daily-briefing-digest',
+    content: [
+      '---', 'name: daily-briefing-digest', 'title: 每日简报变化研判', 'description: 处理夜航简报轮询主动事件：核对变更与前后 diff，输出值得关注的研判与行动建议', 'type: task',
+      'tools: [list_briefing_changes, get_briefing_diff, search_parlor_context, read_parlor_items, save_artifact]', '---',
+      '# 每日简报变化研判流程',
+      '1. 从 `<echo_agent_event>` 读取 `batchId` / `changeCount`，先调 `list_briefing_changes(batch_id=...)` 核对真实事件，不凭事件摘要猜测细节。',
+      '2. 对重要变更调 `get_briefing_diff(event_ids=...)` 查看修改前后差异；需要上下文时再用 `search_parlor_context` / `read_parlor_items` 读取已有资料。',
+      '3. 输出三部分：值得关注的 3–5 点（说明为什么）、与用户已有学习/写作的连接（附标题）、建议下一步（无价值噪音可明确略过）。',
+      '4. 若内容较长且适合沉淀，用 `save_artifact` 保存一份简报研判笔记，并在回复里给出文件名。',
     ].join('\n'),
   },
   {

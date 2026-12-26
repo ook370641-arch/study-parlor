@@ -28,12 +28,15 @@ export function parseCommandLine(raw: string): { program: string; prefixArgs: st
     const ch = s[i]
     if (quote) {
       if (ch === quote) quote = ''
-      else if (ch === '\\' && quote === '"' && i + 1 < s.length) cur += s[++i]
+      else if (ch === '\\' && quote === '"' && s[i + 1] === '"') cur += s[++i]
       else cur += ch
     } else if (ch === '"' || ch === "'") {
       quote = ch; started = true
     } else if (ch === '\\' && i + 1 < s.length) {
-      cur += s[++i]; started = true
+      const next = s[i + 1]
+      if (next === '"' || next === "'" || /\s/.test(next)) cur += s[++i]
+      else cur += ch
+      started = true
     } else if (/\s/.test(ch)) {
       if (cur || started) tokens.push(cur)
       cur = ''; started = false

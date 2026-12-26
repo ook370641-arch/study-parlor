@@ -57,18 +57,39 @@
 **现状**：fable 风格对话在用（`FableStyleDialog`；本地 `.agents/skills/fable` 与此联动）。
 **历史链**：05-31 fable-generation → 05-31 fable-style-dialog
 
-### 5. 点亮灯火计划（WithEcho POC，未动工）
+### 5. 点亮灯火计划（模块化文档）
 
-**现状**：第一期已合并 main（原生工具 loop、问题澄清卡、会话管理、录音引擎、火山双模式 ASR、夜航简报现成摘要与渐进披露、技能与上下文配置），后续按对话页→素材页→配置页逐页精修。
-- current（实时进度唯一事实源）：`点亮灯火计划/项目总控.md`（里程碑看板、V1 范围红线、D1–D25 决策表、WBS 勾选表、风险与日志）
-- current（V1 产品与界面基准）：`点亮灯火计划/初期版本PRD与设计稿.md`（第一期正式 PRD：分期路线、Muse/Codex 真实截图借鉴与三页基准规范、兼容契约、目录隔离与原生工具 loop）
-- current（会话流组件与交互基准）：`点亮灯火计划/会话流组件盘点与交互设计.md`（Codex/Claude Code/Hermes/OpenClaw 源码级 6 层 28 组件清单、会话状态机、自动压缩、Todo 悬挂、结论自动折叠与排队交互契约）
-- current：`点亮灯火计划/research-withecho.md`（官方产品/隐私清单/开放 API 与 Skill 调研 + 本仓库代码核查）
-- current（语音侧全链路与接口契约）：`点亮灯火计划/2026-12-24-echo-audio-pipeline-design.md`（百炼说话人转写 + Qwen-Omni 声学洞察/按需复听、统一 Key 与申请弹窗、上游协议细节、供后续 Agent 挂载的 IPC 与工具契约、说话人真名待推进方案）
-- planned（Agent Team 方案 · 当前主方案，待网页三选一）：`点亮灯火计划/2026-12-24-echo-agent-team-design.md`（Codex `app-server` 唯一首期运行 harness + 独立 `CODEX_HOME` 与个人 Codex 隔离、主助理掌管群聊与 `invoke_agent` 工具权限隔离防循环、每 Agent 独立 workspace/产物/记忆三空间、原生工具技能去重、Codex 子代理与四家只读搜索、三方案对比）
-- planned（本机 Agent 接入提案，待拍板 D23）：`点亮灯火计划/2026-12-24-echo-external-agent-plan.md`（Codex `app-server` 替代自研 loop 为主、Orca 源码核查、Agent 运行时/历史会话/配置三层导入入口、本机会话倒排索引搜索 + `@` 文件搜索 + Echo MCP 检索、技能 `extraRoots` 与工作区沙箱红线）
-- planned：`点亮灯火计划/2026-12-22-echo-poc-master-plan.md`（POC 总体方案：Skill 双层与三级摘要索引、原生 Agent loop 与工具透出、完整录音 ASR、噪音过滤漏斗、配置页、13 天排期）
-- planned（1225 执行计划，部分随 T27/D25 落地）：`点亮灯火计划/2026-12-25-echo-e2e-plan.md`（已落地：test-only 对话框与打开目录接缝及上传按钮 E2E、工具执行层停用拦截、loop 首次落盘 try 收口、卡片/待办 UI 出口与卷宗跳转按钮；按 D25 价值筛选明确不做：配置共享实例提速试点 W3、真 ASR 人声样本二进制 W4；说话人真名主动询问继续延后）
+**现状**：Agent Team（Codex `app-server`）已落地；自 2026-12-26 起文档按 runtime / conversation / agents / skills / materials / settings 六模块组织（D27–D31），原跨模块大文件已无损拆分/搬移并删除旧文件路径（不留双份），调研资料完整保留在 `research/`。
+- 模块地图与阅读顺序：根索引 [`README.md`](./点亮灯火计划/README.md)（`点亮灯火计划/README.md`）与 `项目总控.md`。
+- 技能模块现行契约：`modules/skills/README.md`、`summary-context-and-diff.md`、`triggers-and-agent-events.md`（统一 `.catalog.json`、共享变更/diff、每日轮询与主群主动事件）。
+- 所有点亮灯火文档路径（含全部 current/planned/historical 文件与 README 索引）：
+  - `点亮灯火计划/README.md`
+  - `点亮灯火计划/architecture/README.md`
+  - `点亮灯火计划/architecture/storage-and-types.md`
+  - `点亮灯火计划/delivery/acceptance-checklist.md`
+  - `点亮灯火计划/delivery/e2e-plan.md`
+  - `点亮灯火计划/delivery/progress-log.md`
+  - `点亮灯火计划/modules/agents/README.md`
+  - `点亮灯火计划/modules/agents/agent-team-design.md`
+  - `点亮灯火计划/modules/conversation/README.md`
+  - `点亮灯火计划/modules/conversation/prd-conversation.md`
+  - `点亮灯火计划/modules/conversation/session-flow-design.md`
+  - `点亮灯火计划/modules/materials/README.md`
+  - `点亮灯火计划/modules/materials/audio-pipeline-design.md`
+  - `点亮灯火计划/modules/materials/prd-materials.md`
+  - `点亮灯火计划/modules/runtime/README.md`
+  - `点亮灯火计划/modules/runtime/agent-runtime-ipc.md`
+  - `点亮灯火计划/modules/runtime/external-agent-plan.md`
+  - `点亮灯火计划/modules/settings/README.md`
+  - `点亮灯火计划/modules/settings/prd-product-and-compat.md`
+  - `点亮灯火计划/modules/skills/README.md`
+  - `点亮灯火计划/modules/skills/prd-skills-and-context-ui.md`
+  - `点亮灯火计划/modules/skills/summary-context-and-diff.md`
+  - `点亮灯火计划/modules/skills/triggers-and-agent-events.md`
+  - `点亮灯火计划/research/README.md`
+  - `点亮灯火计划/research/echo-poc-master-plan.md`
+  - `点亮灯火计划/research/withecho-research.md`
+  - `点亮灯火计划/项目总控.md`
 
 ### 6. 夜航简报框架、全局置顶与沉浸阅读
 

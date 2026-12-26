@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import matter from 'gray-matter'
 import type { EchoSkillMeta } from '@shared/echo'
-import { ECHO_TOOL_NAMES } from './tool-defs'
+import { SKILL_TOOL_NAMES } from './tool-defs'
 import { BUILTIN_SKILL_FILES } from './builtin-skills'
 import { assertInsideEchoDir, getEchoDir, readEchoSettings, readJsonSafe, writeJsonAtomic } from './storage'
 
@@ -26,7 +26,7 @@ function parseAndValidate(name: string, raw: string, enabled: boolean, overridde
   const toolsRaw = Array.isArray(fm.tools) ? fm.tools : []
   const tools = toolsRaw.map(String)
   for (const t of tools) {
-    if (!ECHO_TOOL_NAMES.includes(t)) throw new Error(`技能引用了不存在的工具：${t}（可用：${ECHO_TOOL_NAMES.join(', ')}）`)
+    if (!SKILL_TOOL_NAMES.includes(t)) throw new Error(`技能引用了不存在的工具：${t}（可用：${SKILL_TOOL_NAMES.join(', ')}）`)
   }
   const type = fm.type === 'task' ? 'task' : 'context'
   const title = typeof fm.title === 'string' && fm.title.trim() ? fm.title.trim() : name

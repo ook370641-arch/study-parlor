@@ -61,6 +61,7 @@ vi.mock('@/lib/ipc', () => ({
     echoLocalSearch: vi.fn(async () => ({ items: [], indexedFiles: 0 })),
     echoLocalSearchPreview: vi.fn(async () => ({ title: '', messages: [] })),
     echoTeamCodexStatus: vi.fn(async () => ({ installed: true, codexHome: '/tmp', authPresent: true })),
+    echoBriefingDiff: vi.fn(async () => ({ items: [{ itemId: 'notes/a.md', title: '文章 A', changeType: 'modified', diff: '-旧\n+新' }], truncated: false })),
     echoTeamModels: vi.fn(async () => ({ models: [] })),
     echoAnswerClarify: vi.fn(async () => ({ ok: true })),
   },
@@ -197,5 +198,31 @@ describe('画作透出与 CLI 重新检测', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(screen.queryByTestId('echo-team-codex-warning')).toBeNull()
     mockStatus.mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true } as never)
+  })
+})
+
+describe('主群聊主动 Agent 事件卡', () => {
+  beforeEach(() => { cleanup() })
+  it('kind=event 显示事件类型、处理状态、变更摘要与可展开的前后 diff', async () => {
+    mockBriefingTheme = 'newspaper'
+    useEchoTeamStore.setState({
+      activeTarget: 'room', agents: [mainAgent, libAgent],
+      roomItems: [{
+        id: 'evcard1', seq: 1, createdAt: Date.now(), kind: 'event', authorId: 'echo-event', authorName: '简报轮询事件',
+        text: '夜航简报轮询发现 1 项变化', eventStatus: 'done',
+        event: {
+          eventId: 'briefing:b1', type: 'briefing.poll.changed', title: '夜航简报轮询发现 1 项变化', summary: '《文章 A》有修改',
+          occurredAt: '2026-12-26T00:00:00Z', batchId: 'b1', changeCount: 1,
+          changes: [{ eventId: 'e1', itemId: 'notes/a.md', title: '文章 A', changeType: 'modified' }],
+        },
+      } as TeamRoomItem],
+    })
+    render(<EchoTeamRoomMain />)
+    expect(screen.getByTestId('echo-room-event-card')).toBeVisible()
+    expect(screen.getByTestId('echo-room-event-card')).toHaveTextContent('夜航简报轮询')
+    expect(screen.getByTestId('echo-room-event-status')).toHaveTextContent('已回应')
+    fireEvent.click(screen.getByTestId('echo-event-diff-toggle'))
+    expect(await screen.findByTestId('echo-event-diff-box')).toHaveTextContent('-旧')
+    cleanup()
   })
 })

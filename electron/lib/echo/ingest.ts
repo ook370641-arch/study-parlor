@@ -21,6 +21,7 @@ export type IngestDeps = {
   audioLimits?: () => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
   summaryTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
+  onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | Promise<void>
 }
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
@@ -269,6 +270,13 @@ export class IngestEngine {
       if (job.kind === 'audio' && this.deps.afterTranscript) {
         const current = this.listMaterials().find(x => x.id === m.id) || m
         try { await this.deps.afterTranscript(current, transcript, ctl.signal) } catch { /* 声学洞察失败不影响已完成的转写 */ }
+      }
+      if (job.kind === 'audio' && this.deps.onMaterialReady) {
+        const current = this.listMaterials().find(x => x.id === m.id)
+        if (current && current.status === 'ready' && !current.agentEventAt) {
+          const marked = this.patch(current.id, { agentEventAt: new Date().toISOString() }) || current
+          try { await this.deps.onMaterialReady(marked, transcript) } catch { /* 事件投递失败不回滚已完成的录音 */ }
+        }
       }
     } catch (err) {
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'

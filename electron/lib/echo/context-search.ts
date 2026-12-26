@@ -4,28 +4,58 @@ import matter from 'gray-matter'
 import type { EchoContextSearchItem, EchoDomainKey } from '@shared/echo'
 import { ECHO_DOMAIN_OPTIONS } from '../../../src/types/echo'
 import { assertAllowedLibraryRead } from './storage'
-import { loadCatalog } from '../writing-catalog'
+import { loadUnifiedSummaryEntries } from '../writing-catalog'
+import { readBriefingCurrentSnapshot } from '../briefing/change-journal'
 
-type IndexEntry = { domain: EchoDomainKey; relativePath: string; absPath: string; title: string; tags: string[]; summary: string; body: string; mtimeMs: number; size: number }
+type IndexEntry = {
+  itemId: string
+  domain: EchoDomainKey
+  relativePath: string
+  absPath?: string
+  title: string
+  tags: string[]
+  summary: string
+  body: string
+  mtimeMs: number
+  size: number
+  guideMtimeMs?: number
+}
 type CacheShape = { catalogStamp: string; entries: IndexEntry[] }
 const indexCache = new Map<string, CacheShape>()
+const SIDECAR_RE = /\.(guide|assistant|annotations)\.md$/i
+
+function isSearchableMd(name: string): boolean {
+  return !name.startsWith('.') && name.toLowerCase().endsWith('.md') && !SIDECAR_RE.test(name)
+}
 
 function collectFiles(dir: string, out: string[]): void {
   if (!fs.existsSync(dir)) return
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+  let entries: fs.Dirent[] = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const e of entries) {
     if (e.name.startsWith('.')) continue
     const full = path.join(dir, e.name)
     if (e.isDirectory()) collectFiles(full, out)
-    else if (e.isFile() && e.name.toLowerCase().endsWith('.md')) out.push(full)
+    else if (e.isFile() && isSearchableMd(e.name)) out.push(full)
   }
 }
 
 function catalogStampOf(libraryPath: string): string {
-  let s = ''
-  for (const f of [path.join(libraryPath, 'writing', '.catalog.json'), path.join(libraryPath, 'repository', '.catalog.json')]) {
-    try { s += fs.statSync(f).mtimeMs + '|' } catch { s += '0|' }
-  }
-  return s
+  try {
+    const st = fs.statSync(path.join(libraryPath, '.catalog.json'))
+    return `${st.mtimeMs}|${st.size}`
+  } catch { return '0' }
+}
+
+function guideSummaryOf(abs: string): { summary: string; mtimeMs?: number } {
+  try {
+    const gp = abs.replace(/\.md$/i, '.guide.md')
+    if (!fs.existsSync(gp)) return { summary: '' }
+    const st = fs.statSync(gp)
+    const body = matter(fs.readFileSync(gp, 'utf8')).content.replace(/^\s*#\s+背景\s*\n+/, '')
+    const bg = (body.split(/\n##\s+/)[0] || '').replace(/\s+/g, ' ').trim()
+    return { summary: bg.slice(0, 320), mtimeMs: st.mtimeMs }
+  } catch { return { summary: '' } }
 }
 
 function buildIndex(libraryPath: string): IndexEntry[] {
@@ -33,32 +63,39 @@ function buildIndex(libraryPath: string): IndexEntry[] {
   const prev = indexCache.get(key)
   const stamp = catalogStampOf(libraryPath)
   if (prev && prev.catalogStamp === stamp) {
-    // 快速 mtime 校验不变则直接复用
-    if (prev.entries.every(e => { try { const st = fs.statSync(e.absPath); return st.mtimeMs === e.mtimeMs && st.size === e.size } catch { return false } })) {
-      return prev.entries
-    }
+    const allValid = prev.entries.every(e => {
+      if (!e.absPath) return true
+      try {
+        const st = fs.statSync(e.absPath)
+        let gm = 0
+        try { gm = fs.statSync(e.absPath.replace(/\.md$/i, '.guide.md')).mtimeMs } catch { gm = 0 }
+        return st.mtimeMs === e.mtimeMs && st.size === e.size && gm === (e.guideMtimeMs ?? 0)
+      } catch { return false }
+    })
+    if (allValid) return prev.entries
   }
-  // 直接调用夜航简报现有目录加载器，复用 .catalog.json 已生成的条目 AI 摘要
-  const catalogEntries: Record<string, { title?: string; summary?: string }> = {
-    ...loadCatalog(libraryPath, 'writing').entries,
-    ...loadCatalog(libraryPath, 'repository').entries,
+  const catalogEntries = new Map<string, { title?: string; summary?: string }>()
+  for (const e of loadUnifiedSummaryEntries(libraryPath)) {
+    if (e.relativePath) catalogEntries.set(e.relativePath, { title: e.title, summary: e.summary })
   }
-  const prevByPath = new Map((prev?.entries ?? []).map(e => [e.absPath, e]))
+  const prevByPath = new Map((prev?.entries ?? []).filter(e => e.absPath).map(e => [e.absPath!, e]))
   const next: IndexEntry[] = []
   for (const domain of ECHO_DOMAIN_OPTIONS) {
     const files: string[] = []
     for (const d of domain.dirs) collectFiles(path.join(libraryPath, d), files)
     for (const abs of files) {
-      const st = fs.statSync(abs)
-      const cached = prevByPath.get(abs)
-      const rel = path.relative(libraryPath, abs).split(path.sep).join('/')
-      const cat = catalogEntries[rel]
-      const catSummary = cat?.summary?.trim() || ''
-      if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && (!catSummary || cached.summary === catSummary)) {
-        next.push(cached)
-        continue
-      }
       try {
+        const st = fs.statSync(abs)
+        const cached = prevByPath.get(abs)
+        const rel = path.relative(libraryPath, abs).split(path.sep).join('/')
+        const cat = catalogEntries.get(rel)
+        const catSummary = cat?.summary?.trim() || ''
+        let guideMtimeMs = 0
+        try { guideMtimeMs = fs.statSync(abs.replace(/\.md$/i, '.guide.md')).mtimeMs } catch { guideMtimeMs = 0 }
+        if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && (cached.guideMtimeMs ?? 0) === guideMtimeMs && (!catSummary || cached.summary === catSummary)) {
+          next.push(cached)
+          continue
+        }
         const raw = fs.readFileSync(abs, 'utf8')
         const parsed = matter(raw)
         const body = parsed.content.trim()
@@ -66,13 +103,24 @@ function buildIndex(libraryPath: string): IndexEntry[] {
         const title = cat?.title || (typeof parsed.data.title === 'string' && parsed.data.title) || firstHeading || path.basename(abs, '.md')
         const tags = Array.isArray(parsed.data.tags) ? parsed.data.tags.map(String) : []
         const fmSummary = (typeof parsed.data.progress_summary === 'string' && parsed.data.progress_summary.trim()) ? parsed.data.progress_summary.trim() : (typeof parsed.data.summary === 'string' && parsed.data.summary.trim() ? parsed.data.summary.trim() : '')
-        // 优先复用 .catalog.json 现成 AI 摘要，其次 progress_summary / frontmatter summary，最后正文截段
-        const summary = catSummary || fmSummary || body.replace(/\s+/g, ' ').slice(0, 160)
-        next.push({ domain: domain.key, relativePath: rel, absPath: abs, title, tags, summary, body: body.replace(/\s+/g, ' '), mtimeMs: st.mtimeMs, size: st.size })
+        const gs = guideSummaryOf(abs).summary
+        const summary = catSummary || fmSummary || gs || body.replace(/\s+/g, ' ').slice(0, 160)
+        next.push({ itemId: rel, domain: domain.key, relativePath: rel, absPath: abs, title, tags, summary, body: body.replace(/\s+/g, ' '), mtimeMs: st.mtimeMs, size: st.size, guideMtimeMs })
       } catch { /* 单文件失败跳过 */ }
     }
   }
-  indexCache.set(key, { catalogStamp: stamp, entries: next })
+  // 远端发现列表里尚未保存为本地 .md 的条目：摘要与正文快照都来自共享库。
+  const existingPaths = new Set(next.map(n => n.relativePath))
+  for (const e of loadUnifiedSummaryEntries(libraryPath)) {
+    if (e.relativePath || existingPaths.has(e.itemId)) continue
+    const body = readBriefingCurrentSnapshot(libraryPath, e.itemId) || e.summary
+    next.push({
+      itemId: e.itemId, domain: e.domain, relativePath: e.itemId, title: e.title,
+      tags: e.tags ?? [], summary: e.summary, body: body.replace(/\s+/g, ' '),
+      mtimeMs: e.mtimeMs ?? 0, size: body.length,
+    })
+  }
+  indexCache.set(key, { catalogStamp: catalogStampOf(libraryPath), entries: next })
   return next
 }
 
@@ -117,17 +165,35 @@ export function searchParlorContext(
       const idx = lower.indexOf(hitToken.toLowerCase())
       snippet = body.slice(Math.max(0, idx - 70), idx + hitToken.length + 150)
     }
-    return { itemId: entry.relativePath, domain: entry.domain, relativePath: entry.relativePath, title: entry.title, summary: entry.summary, snippet }
+    return { itemId: entry.itemId, domain: entry.domain, relativePath: entry.relativePath, title: entry.title, summary: entry.summary, snippet }
   })
 }
 
-export function readParlorItems(libraryPath: string, itemIds: string[], maxCharsPerItem = 6000): { itemId: string; content: string; truncated: boolean }[] {
-  return itemIds.slice(0, 8).map(rel => {
-    const abs = assertAllowedLibraryRead(libraryPath, rel)
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`文件不存在：${rel}`)
-    const raw = fs.readFileSync(abs, 'utf8')
-    const cap = Math.min(Math.max(maxCharsPerItem, 500), 20000)
-    const truncated = raw.length > cap
-    return { itemId: rel.split(path.sep).join('/'), content: truncated ? raw.slice(0, cap) + `\n\n[已截断，原文共 ${raw.length} 字]` : raw, truncated }
+export function readParlorItems(
+  libraryPath: string,
+  itemIds: string[],
+  maxCharsPerItem = 6000,
+  offset = 0,
+): { itemId: string; content: string; truncated: boolean; offset: number; totalChars: number }[] {
+  const start = Math.max(0, Math.floor(offset) || 0)
+  const cap = Math.min(Math.max(maxCharsPerItem, 500), 20000)
+  return itemIds.slice(0, 8).map(id => {
+    if (id.includes('..') || path.isAbsolute(id)) throw new Error('禁止读取学习库以外的路径')
+    const candidate = path.resolve(libraryPath, id)
+    let raw: string | null = null
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      const abs = assertAllowedLibraryRead(libraryPath, id)
+      raw = fs.readFileSync(abs, 'utf8')
+    } else {
+      raw = readBriefingCurrentSnapshot(libraryPath, id)
+      if (raw == null) throw new Error(`文件不存在且无可读快照：${id}`)
+    }
+    const slice = raw.slice(start, start + cap)
+    const truncated = start + cap < raw.length
+    return {
+      itemId: id,
+      content: slice + (truncated ? `\n\n[已截断，原文共 ${raw.length} 字，下一页 offset=${start + cap}]` : ''),
+      truncated, offset: start, totalChars: raw.length,
+    }
   })
 }

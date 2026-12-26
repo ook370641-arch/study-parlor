@@ -3,13 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { listSkills } from '../skills'
 
-export function getRuntimeBaseDir(): string {
-  return process.env.ECHO_TEAM_RUNTIME_DIR?.trim() || path.join(os.homedir(), '.studyparlor', 'echo-team-runtime')
+export function getRuntimeBaseDir(libraryPath?: string): string {
+  return process.env.ECHO_TEAM_RUNTIME_DIR?.trim() || (libraryPath
+    ? path.join(libraryPath, '点亮灯火', 'runtime')
+    : path.join(os.homedir(), '.studyparlor', 'echo-team-runtime'))
 }
 
 export function materializeThreadSkills(libraryPath: string, threadId: string, skillNames: string[], options?: { includeCodexSystemSkills?: boolean }): { rootDir: string; names: string[]; skillPaths: string[] } {
   const safeThread = threadId.replace(/[^a-zA-Z0-9-]/g, '-')
-  const rootDir = path.join(getRuntimeBaseDir(), 'skills', safeThread)
+  const rootDir = path.join(getRuntimeBaseDir(libraryPath), 'skills', safeThread)
   fs.rmSync(rootDir, { recursive: true, force: true })
   fs.mkdirSync(rootDir, { recursive: true })
   const selected = new Set(skillNames)

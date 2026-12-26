@@ -22,6 +22,20 @@ export function approvalPolicyForPreset(preset: EchoAgentProfile['permissionPres
   return preset === 'trusted-workspace' ? 'never' : 'on-request'
 }
 
+/** 无人值守主动事件轮：审批立即拒绝、权限立即收回、追问自动跳过，绝不挂起等待用户点击。 */
+export function respondNonInteractiveRequest(method: string, params: any): Record<string, unknown> {
+  if (method === 'item/tool/requestUserInput') {
+    const questions = Array.isArray(params?.questions) ? params.questions : []
+    const answers: Record<string, { answers: string[] }> = {}
+    for (let i = 0; i < questions.length; i++) {
+      answers[String(questions[i]?.id || `q${i}`)] = { answers: ['（主动事件自动处理：跳过追问）'] }
+    }
+    return { answers }
+  }
+  if (method === 'item/permissions/requestApproval') return { permissions: {}, scope: 'turn' }
+  return { decision: 'decline' }
+}
+
 export type RunTurnArgs = {
   client: CodexAppServerClient
   thread: TeamThreadRecord
@@ -34,6 +48,7 @@ export type RunTurnArgs = {
   developerInstructions: string
   skillFallbackIndexText?: string
   approvalBroker: ApprovalBroker
+  nonInteractive?: boolean
   scopeKey: string
   signal: AbortSignal
   onUpdate: (turn: EchoTurn, thread: TeamThreadRecord) => void
@@ -53,6 +68,7 @@ function toolLabelFor(item: any): string {
     const names: Record<string, string> = {
       get_transcript: '读取录音转写', search_echo: '搜录音与事件', save_event_card: '保存事件卡',
       save_todos: '保存待办', search_parlor_context: '检索学习库', read_parlor_items: '读学习库原文',
+      list_briefing_changes: '查简报变更', get_briefing_diff: '读变更 diff',
       get_audio_insights: '读声学报告', listen_audio_segment: '复听原声片段',
       save_memory_note: '更新长期记忆', save_artifact: '保存产物文件', invoke_agent: '委派团队成员',
     }
@@ -308,6 +324,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
         if (method === 'mcpServer/elicitation/request') return { action: 'decline' }
         throw new CodexRpcError(-32601, `Echo 暂不处理的请求：${method}`)
       }
+      if (args.nonInteractive) return respondNonInteractiveRequest(method, params)
 
       const onBlockAdded = (b: Extract<TraceBlock, { kind: 'clarify' }>) => { turn.blocks.push(b) }
       const onMutate = () => { args.approvalBroker; emit(true) }

@@ -6,9 +6,10 @@ import { SELECTORS } from '../helpers/selectors'
 import { seedWritingTree, seedRepository, seedCatalogJson } from '../helpers/test-library'
 
 function readCatalog(lib: string): any | null {
-  const p = path.join(lib, 'writing', '.catalog.json')
+  const p = path.join(lib, '.catalog.json')
   if (!fs.existsSync(p)) return null
-  return JSON.parse(fs.readFileSync(p, 'utf8'))
+  const parsed = JSON.parse(fs.readFileSync(p, 'utf8'))
+  return parsed.version === 3 ? parsed.writing : parsed
 }
 
 test.describe('@p2 writing-catalog', () => {
@@ -67,12 +68,12 @@ test.describe('@p2 writing-catalog', () => {
     seedCatalogJson(testLibraryPath)
 
     // Catalog should exist with seeded entries
-    const catalogPath = path.join(testLibraryPath, 'writing', '.catalog.json')
+    const catalogPath = path.join(testLibraryPath, '.catalog.json')
     expect(fs.existsSync(catalogPath)).toBe(true)
 
     const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
-    expect(catalog.entries).toBeDefined()
-    expect(Object.keys(catalog.entries).length).toBeGreaterThan(0)
+    expect(catalog.writing.entries).toBeDefined()
+    expect(Object.keys(catalog.writing.entries).length).toBeGreaterThan(0)
   })
 
   test('删除文件 → catalog 清理对应条目', async ({ window, testLibraryPath }) => {
@@ -125,10 +126,10 @@ test.describe('@p2 writing-catalog', () => {
     await expect(window.locator(SELECTORS.writing.listTabArticles)).toBeVisible({ timeout: 15000 })
 
     await expect.poll(() => {
-      const p = path.join(testLibraryPath, 'repository', '.catalog.json')
+      const p = path.join(testLibraryPath, '.catalog.json')
       if (!fs.existsSync(p)) return null
       const c = JSON.parse(fs.readFileSync(p, 'utf8'))
-      return c.groups?.['repository/2023']?.summary ?? null
+      return (c.version === 3 ? c.repository : c).groups?.['repository/2023']?.summary ?? null
     }, { timeout: 15000 }).toBe('E2E 分组摘要')
   })
 })

@@ -134,8 +134,31 @@ const RAW_TOOLS: RawTool[] = [
     description: '按 search_parlor_context 返回的 item_id 批量读取学习库笔记正文（一次最多 8 篇，别逐个往返调用）。只读，绝不修改原文件。',
     parameters: {
       type: 'object',
-      properties: { item_ids: { type: 'array', items: { type: 'string' } }, max_chars_per_item: { type: 'number' } },
+      properties: { item_ids: { type: 'array', items: { type: 'string' } }, max_chars_per_item: { type: 'number' }, offset: { type: 'number' } },
       required: ['item_ids'],
+    },
+  },
+  {
+    name: 'list_briefing_changes', label: '查简报与文件变更', risk: 'read',
+    description: '查询跨模块共享变更日志（新增/修改/移除、批次、前后摘要与游标）。支持 since_seq 增量读取；只读。',
+    parameters: {
+      type: 'object',
+      properties: {
+        since_seq: { type: 'number' }, batch_id: { type: 'string' }, item_id: { type: 'string' },
+        change_type: { type: 'string', enum: ['added', 'modified', 'removed'] }, limit: { type: 'number' },
+        order: { type: 'string', enum: ['asc', 'desc'] },
+      },
+    },
+  },
+  {
+    name: 'get_briefing_diff', label: '读变更前后 diff', risk: 'read',
+    description: '根据变更事件 event_ids 或 item_id 读取修改前后的行级 diff（来自不可变快照）；支持 max_chars 控制长度。只读。',
+    parameters: {
+      type: 'object',
+      properties: {
+        event_ids: { type: 'array', items: { type: 'string' } }, item_id: { type: 'string' },
+        from_hash: { type: 'string' }, to_hash: { type: 'string' }, limit: { type: 'number' }, max_chars: { type: 'number' },
+      },
     },
   },
   {
@@ -151,6 +174,8 @@ const RAW_TOOLS: RawTool[] = [
 ]
 
 export const ECHO_TOOL_NAMES = RAW_TOOLS.map(t => t.name)
+/** Skill frontmatter 可声明的工具集合：兼容旧执行工具 + Team MCP 自包含的记忆/产物/委派工具。 */
+export const SKILL_TOOL_NAMES = Array.from(new Set([...ECHO_TOOL_NAMES, 'save_memory_note', 'save_artifact', 'invoke_agent']))
 
 export function getEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
   return RAW_TOOLS.map(t => ({ ...t, enabled: !disabledTools.includes(t.name) }))

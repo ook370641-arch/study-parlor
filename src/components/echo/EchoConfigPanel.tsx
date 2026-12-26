@@ -6,7 +6,8 @@ import { ipc } from '@/lib/ipc'
 import { useEchoStore } from '@/store/echo'
 import { useStore } from '@/store'
 import { ECHO_DOMAIN_OPTIONS } from '@shared/echo'
-import type { EchoSkillMeta, EchoToolDescriptor } from '@shared/echo'
+import type { EchoSkillMeta, EchoToolDescriptor, EchoBriefingSyncStatus, EchoSettings } from '@shared/echo'
+import type { BriefingChangeEvent } from '@shared/briefing'
 import { TeamConfigTab } from './team/TeamConfigTab'
 
 function Switch({ checked, onClick, testId }: { checked: boolean; onClick: () => void; testId: string }) {
@@ -147,6 +148,27 @@ function ContextTab() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [baseDraft, setBaseDraft] = useState('')
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
+  const [syncStatus, setSyncStatus] = useState<EchoBriefingSyncStatus | null>(null)
+  const [recentChanges, setRecentChanges] = useState<BriefingChangeEvent[]>([])
+  const [diffMap, setDiffMap] = useState<Record<string, string>>({})
+  const [syncBusy, setSyncBusy] = useState(false)
+
+  const refreshSyncData = async () => {
+    if (typeof ipc.echoBriefingSyncStatus !== 'function' || typeof ipc.echoBriefingChanges !== 'function') return
+    try {
+      const [st, ch] = await Promise.all([ipc.echoBriefingSyncStatus(), ipc.echoBriefingChanges({ limit: 5, order: 'desc' })])
+      setSyncStatus(st)
+      setRecentChanges(ch.events)
+    } catch { /* 配置页状态刷新失败不阻塞设置开关 */ }
+  }
+
+  useEffect(() => { void refreshSyncData() }, [])
+
+  const saveSetting = async (patch: Partial<EchoSettings>) => {
+    const next = await ipc.echoSettingsSave(patch)
+    useEchoStore.setState({ settings: next })
+    await refreshSyncData()
+  }
 
   useEffect(() => {
     if (!preview) return
@@ -216,6 +238,81 @@ function ContextTab() {
               <Switch checked={!disabledDomains.includes(d.key)} onClick={() => void toggleDomain(d.key)} testId={`echo-domain-switch-${d.key}`} />
             </div>
           ))}
+        </div>
+
+        <div className={`mb-3 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>夜航简报摘要与主动事件</div>
+        <div data-testid="echo-briefing-sync-card" className="rounded-xl bg-[#faf8f4] border border-black/5 p-4 mb-6 shadow-sm space-y-3 text-[#262421]">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-[13px] font-medium">每日同步变更摘要</div>
+              <div className="text-[11px] text-[#8b857c]">与夜航简报共用学习库 .catalog.json；自动补跑错过的到点任务</div>
+            </div>
+            <Switch
+              checked={syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)}
+              onClick={() => void saveSetting({ briefingDailySyncEnabled: !(syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)) })}
+              testId="echo-briefing-sync-switch"
+            />
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span>每天执行时间（本地时区）</span>
+            <input
+              type="time"
+              data-testid="echo-briefing-sync-time"
+              defaultValue={settings?.briefingDailySyncTime || '08:00'}
+              onBlur={e => { if (e.target.value && e.target.value !== (settings?.briefingDailySyncTime || '08:00')) void saveSetting({ briefingDailySyncTime: e.target.value }) }}
+              className="rounded border border-black/15 bg-white px-2 py-1 text-xs text-[#262421]"
+            />
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span>轮询有变更时发主群聊 Agent 事件</span>
+            <Switch checked={settings?.briefingDailyTriggerEnabled !== false} onClick={() => void saveSetting({ briefingDailyTriggerEnabled: settings?.briefingDailyTriggerEnabled === false })} testId="echo-briefing-event-trigger-switch" />
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span>录音就绪时发主群聊 Agent 事件</span>
+            <Switch checked={settings?.recordingEventTriggerEnabled !== false} onClick={() => void saveSetting({ recordingEventTriggerEnabled: settings?.recordingEventTriggerEnabled === false })} testId="echo-recording-event-trigger-switch" />
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[11px] text-[#8b857c]">
+              {syncStatus?.lastResult?.error ? `上次同步失败：${syncStatus.lastResult.error}` : syncStatus?.lastSuccessAt ? `上次成功 ${new Date(syncStatus.lastSuccessAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · ${syncStatus.lastResult?.baseline ? '已建基线' : `${syncStatus.lastResult?.changeCount ?? 0} 项变更`}` : '尚未完成首次同步'}
+            </span>
+            <button
+              type="button"
+              data-testid="echo-briefing-sync-now"
+              disabled={syncBusy || syncStatus?.running}
+              onClick={async () => {
+                setSyncBusy(true)
+                try { await ipc.echoBriefingSyncNow(); await refreshSyncData() } finally { setSyncBusy(false) }
+              }}
+              className="text-xs px-3 py-1.5 rounded-full bg-[#262421] text-white border-none cursor-pointer disabled:opacity-50"
+            >{syncBusy || syncStatus?.running ? '同步中…' : '立即同步'}</button>
+          </div>
+          {recentChanges.length > 0 && (
+            <div className="pt-2 border-t border-black/5 space-y-1.5" data-testid="echo-briefing-recent-changes">
+              <div className="text-[11px] text-[#8b857c]">最近变更（摘要库与 Agent 共享，diff 可查）</div>
+              {recentChanges.map(e => (
+                <div key={e.eventId} className="text-xs">
+                  <button
+                    type="button"
+                    data-testid={`echo-briefing-diff-toggle-${e.eventId}`}
+                    onClick={async () => {
+                      if (diffMap[e.eventId] !== undefined) {
+                        setDiffMap(m => { const next = { ...m }; delete next[e.eventId]; return next })
+                        return
+                      }
+                      const r = await ipc.echoBriefingDiff({ eventIds: [e.eventId] })
+                      setDiffMap(m => ({ ...m, [e.eventId]: r.items.map(i => i.diff).join('\n\n') || '暂无前后快照差异' }))
+                    }}
+                    className="w-full text-left bg-transparent border-none cursor-pointer px-0 py-1 text-[#4b4741] flex justify-between gap-2"
+                  >
+                    <span className="truncate">[{e.changeType}] {e.title}</span><span className="text-[#c96445] shrink-0">diff ›</span>
+                  </button>
+                  {diffMap[e.eventId] !== undefined && (
+                    <pre data-testid={`echo-briefing-diff-view-${e.eventId}`} className="mt-1 max-h-44 overflow-auto rounded bg-white p-2 text-[11px] whitespace-pre-wrap border border-black/5">{diffMap[e.eventId]}</pre>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={`mb-3 px-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>工具开关</div>

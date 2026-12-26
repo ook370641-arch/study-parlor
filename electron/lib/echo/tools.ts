@@ -5,6 +5,7 @@ import type { EchoEventCard, EchoTodo, RecordingMaterial, TranscriptData } from 
 import { DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 import { assertInsideEchoDir, getEchoDir, readEchoSettings, readJsonSafe, writeJsonAtomic } from './storage'
 import { searchParlorContext, readParlorItems } from './context-search'
+import { listBriefingChanges, getBriefingDiff } from '../briefing/change-journal'
 import { getSkillContent } from './skills'
 import { getSearchApiKey, getAsrApiKey } from '../credentials'
 import { searchWeb } from '../search'
@@ -241,8 +242,38 @@ export async function executeEchoTool(
       case 'read_parlor_items': {
         const ids = Array.isArray(args.item_ids) ? args.item_ids.map(String) : []
         if (!ids.length) return { modelText: 'item_ids 不能为空数组。', humanSummary: '未指定读取条目', isError: true }
-        const res = readParlorItems(lib, ids, Number(args.max_chars_per_item) || 6000)
+        const res = readParlorItems(lib, ids, Number(args.max_chars_per_item) || 6000, Number(args.offset) || 0)
         return { modelText: cap(res.map(r => `=== ${r.itemId} ===\n${r.content}`).join('\n\n'), 12000), humanSummary: `读取了 ${res.length} 篇笔记原文`, isError: false, structured: res }
+      }
+      case 'list_briefing_changes': {
+        const out = listBriefingChanges(lib, {
+          ...(args.since_seq != null ? { sinceSeq: Number(args.since_seq) } : {}),
+          ...(args.batch_id ? { batchId: String(args.batch_id) } : {}),
+          ...(args.item_id ? { itemId: String(args.item_id) } : {}),
+          ...(args.change_type ? { changeType: String(args.change_type) } : {}),
+          ...(args.limit != null ? { limit: Number(args.limit) } : {}),
+          ...(args.order === 'desc' || args.order === 'asc' ? { order: args.order as 'asc' | 'desc' } : {}),
+        })
+        const text = out.events.length
+          ? out.events.map(e => `#${e.seq} [${e.changeType}] 《${e.title}》 item_id=${e.itemId} event_id=${e.eventId} batch=${e.batchId}\n原摘要：${e.summaryBefore || '（无）'}\n新摘要：${e.summaryAfter || '（已移除）'}`).join('\n\n') + `\n\nnext_cursor=${out.nextCursor ?? 'null'}`
+          : '指定条件下没有变更记录（首次基线扫描只建档、不制造变更）。'
+        return { modelText: cap(text, 14000), humanSummary: `查到 ${out.events.length} 条简报变更`, isError: false, structured: out }
+      }
+      case 'get_briefing_diff': {
+        const eventIds = Array.isArray(args.event_ids) ? args.event_ids.map(String).filter(Boolean).slice(0, 30) : []
+        const itemId = args.item_id ? String(args.item_id) : undefined
+        if (!eventIds.length && !itemId) return { modelText: '请提供 event_ids 或 item_id。', humanSummary: '缺少 diff 查询目标', isError: true }
+        const out = getBriefingDiff(lib, {
+          ...(eventIds.length ? { eventIds } : {}), ...(itemId ? { itemId } : {}),
+          ...(args.from_hash ? { fromHash: String(args.from_hash) } : {}),
+          ...(args.to_hash ? { toHash: String(args.to_hash) } : {}),
+          ...(args.limit != null ? { limit: Number(args.limit) } : {}),
+          ...(args.max_chars != null ? { maxChars: Number(args.max_chars) } : {}),
+        })
+        const text = out.items.length
+          ? out.items.map(i => `=== ${i.title} (${i.changeType}, item_id=${i.itemId}) ===\n${i.diff}`).join('\n\n')
+          : '未找到对应变更事件或快照；若是首次基线之后尚未再发生变更，变更列表为空。'
+        return { modelText: cap(text, 22000), humanSummary: `返回 ${out.items.length} 份前后 diff`, isError: false, structured: out }
       }
       case 'load_skill': {
         const name = String(args.skill_name ?? '').trim()

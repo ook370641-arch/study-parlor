@@ -84,8 +84,32 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
       properties: {
         item_ids: { type: 'array', items: { type: 'string' } },
         max_chars_per_item: { type: 'number' },
+        offset: { type: 'number' },
       },
       required: ['item_ids'],
+    },
+  },
+  {
+    name: 'list_briefing_changes',
+    description: '查询夜航简报与学习库文件的共享变更事件日志（added/modified/removed、前后摘要、批次与游标），不返回大段 diff。只读。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        since_seq: { type: 'number' }, batch_id: { type: 'string' }, item_id: { type: 'string' },
+        change_type: { type: 'string', enum: ['added', 'modified', 'removed'] }, limit: { type: 'number' },
+        order: { type: 'string', enum: ['asc', 'desc'] },
+      },
+    },
+  },
+  {
+    name: 'get_briefing_diff',
+    description: '按 list_briefing_changes 返回的 event_ids 或指定 item_id 查询修改前后的行级 diff（读取不可变历史快照，非当前文件）。只读。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        event_ids: { type: 'array', items: { type: 'string' } }, item_id: { type: 'string' },
+        from_hash: { type: 'string' }, to_hash: { type: 'string' }, limit: { type: 'number' }, max_chars: { type: 'number' },
+      },
     },
   },
   {

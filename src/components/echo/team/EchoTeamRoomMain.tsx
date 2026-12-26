@@ -45,6 +45,7 @@ export function EchoTeamRoomMain() {
   const [materialMenuOpen, setMaterialMenuOpen] = useState(false)
   const [memberMenuOpen, setMemberMenuOpen] = useState(false)
   const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(null)
+  const [eventDiffs, setEventDiffs] = useState<Record<string, string>>({})
   const codexMissing = codexInfo ? !codexInfo.installed : false
   const streamRef = useRef<HTMLDivElement | null>(null)
 
@@ -185,6 +186,52 @@ export function EchoTeamRoomMain() {
       </div>
     </div>
   )
+  const renderEventItem = (item: TeamRoomItem) => {
+    const ev = item.event
+    if (!ev) return null
+    const isBriefing = ev.type === 'briefing.poll.changed'
+    const statusLabel = item.eventStatus === 'running' ? '主助理处理中…' : item.eventStatus === 'error' ? '处理出错' : item.eventStatus === 'queued' ? '排队待处理' : '已回应'
+    return (
+      <div key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`rounded-2xl border px-4 py-3 space-y-2 ${isAcademic ? 'bg-white/[0.06] border-white/15' : 'bg-[#f5f1ea]/90 border-black/10'}`}>
+        <div className="flex items-center justify-between gap-3">
+          <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${isAcademic ? 'text-ember' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 简报轮询事件' : '◉ 录音文件事件'}</span>
+          <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? 'text-[#e8917d]' : isAcademic ? 'text-parchment/55' : 'text-[#8b857c]'}`}>{statusLabel}</span>
+        </div>
+        <div className={`text-sm font-medium ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>{ev.title}</div>
+        <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{ev.summary}</div>
+        {ev.changes && ev.changes.length > 0 && (
+          <div className={`flex flex-wrap gap-1.5 text-[11px] ${isAcademic ? 'text-parchment/65' : 'text-[#7c766d]'}`}>
+            {ev.changes.slice(0, 6).map(c => (
+              <span key={c.eventId} className={`px-2 py-0.5 rounded-md ${isAcademic ? 'bg-white/10' : 'bg-white'}`}>{c.changeType === 'added' ? '+' : c.changeType === 'removed' ? '−' : '~'} {c.title}</span>
+            ))}
+            {ev.changes.length > 6 && <span>…共 {ev.changes.length} 项</span>}
+          </div>
+        )}
+        {isBriefing && (
+          <div>
+            <button
+              type="button"
+              data-testid="echo-event-diff-toggle"
+              onClick={async () => {
+                if (eventDiffs[item.id] !== undefined) {
+                  setEventDiffs(s => { const n = { ...s }; delete n[item.id]; return n })
+                  return
+                }
+                const ids = (ev.changes ?? []).map(c => c.eventId).slice(0, 8)
+                const r = typeof ipc.echoBriefingDiff === 'function' ? await ipc.echoBriefingDiff({ eventIds: ids, maxChars: 16000 }) : { items: [] }
+                const text = r.items.map(i => `《${i.title}》\n${i.diff}`).join('\n\n') || '暂无可展示的前后 diff（可在对话里让主助理调用 get_briefing_diff 查询）'
+                setEventDiffs(s => ({ ...s, [item.id]: text }))
+              }}
+              className={`text-[11px] bg-transparent border-none cursor-pointer p-0 ${isAcademic ? 'text-parchment/75 hover:text-ember' : 'text-[#9e4226]'}`}
+            >{eventDiffs[item.id] !== undefined ? '收起前后 diff' : '查看修改前后 diff ›'}</button>
+            {eventDiffs[item.id] !== undefined && (
+              <pre data-testid="echo-event-diff-box" className={`mt-2 max-h-64 overflow-auto rounded-xl p-3 text-[11px] leading-relaxed whitespace-pre-wrap ${isAcademic ? 'bg-black/25 text-parchment/85' : 'bg-white text-[#4b4741]'}`}>{eventDiffs[item.id]}</pre>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
   const renderPrivateChat = () => {
     const turns = currentAgent ? (privateThreads[currentAgent.id]?.turns || []) : []
     return (
@@ -294,7 +341,7 @@ export function EchoTeamRoomMain() {
                   <div className="text-xs">直接说话默认主助理答，或用输入框旁的 <code className="text-ember">@</code> 点名成员。</div>
                 </div>
               )}
-              {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : (
+              {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
                 <div key={item.id} className={`text-center text-xs ${isAcademic ? 'text-parchment/45' : 'text-[#9b9287]'}`}>{item.text}</div>
               ))}
             </div>

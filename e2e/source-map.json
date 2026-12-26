@@ -163,7 +163,8 @@
         "src/lib/anthropic-sections.ts",
         "src/lib/blog-groups.ts",
         "src/lib/section-filter.ts",
-        "src/lib/scroll-memory.ts"
+        "src/lib/scroll-memory.ts",
+        "electron/lib/anthropic-refresh.ts"
       ],
       "specs": [
         "anthropic-blog*.spec.ts",
@@ -355,7 +356,10 @@
         "e2e/electron.vite.e2e.config.ts",
         "scripts/prepare-local-asr.cjs",
         "src/lib/echo-side-tabs.ts",
-        "src/components/AcademicStageBackdrop.tsx"
+        "src/components/AcademicStageBackdrop.tsx",
+        "electron/lib/briefing/**",
+        "electron/lib/anthropic-refresh.ts",
+        "src/types/briefing.ts"
       ],
       "specs": [
         "echo-agent-team.spec.ts",

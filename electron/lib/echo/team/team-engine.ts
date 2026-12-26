@@ -3,7 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import type {
   EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, EchoTeamArtifactMeta,
-  TeamRoomItem, EchoTurn, TraceBlock, AgentMessage,
+  TeamRoomItem, EchoTurn, TraceBlock, AgentMessage, EchoAgentEventInput,
 } from '@shared/echo'
 import { readEchoSettings, readJsonSafe, assertInsideEchoDir, getEchoDir } from '../storage'
 import { executeEchoTool } from '../tools'
@@ -46,6 +46,7 @@ type RunCallbacks = {
 }
 
 const unique = <T>(arr: T[]): T[] => Array.from(new Set(arr))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 export function resolveMcpServerScript(): string {
   const env = process.env.ECHO_MCP_SERVER_SCRIPT?.trim()
@@ -63,6 +64,10 @@ export class EchoTeamEngine {
   private threadMcpTokens = new Map<string, string>()
   private savedInTurn = new Map<string, string[]>()
   private roomMaxSeqCache = 0
+  private eventQueue: string[] = []
+  private eventDrainRunning = false
+  private eventIdleWaiters: Array<() => void> = []
+  private closed = false
   readonly broker: ApprovalBroker
   readonly bridge: EchoMcpBridge
 
@@ -74,6 +79,14 @@ export class EchoTeamEngine {
   }) {
     this.broker = new ApprovalBroker()
     this.bridge = new EchoMcpBridge({ onCall: (ctx, name, args) => this.handleMcpCall(ctx, name, args) })
+    // 重启恢复：中断时为 running、尚未消费为 queued 的事件卡都重新排队；按 eventId 幂等，不新建重复卡。
+    const persisted = listRoomItems(this.opts.libraryPath)
+    for (const item of persisted) {
+      if (item.kind === 'event' && (item.eventStatus === 'queued' || item.eventStatus === 'running')) {
+        if (item.eventStatus === 'running') updateRoomItem(this.opts.libraryPath, item.id, { eventStatus: 'queued' })
+        this.eventQueue.push(item.id)
+      }
+    }
   }
 
   private emitRoom(item: TeamRoomItem, isNew = true): TeamRoomItem {
@@ -103,7 +116,8 @@ export class EchoTeamEngine {
 
   async getSnapshot(): Promise<EchoTeamSnapshot> {
     const lib = this.opts.libraryPath
-    prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+    this.resumePendingEvents()
+    prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
     const agents = listAgents(lib)
     const items = listRoomItems(lib)
     this.roomMaxSeqCache = items.reduce((m, i) => Math.max(m, i.seq || 0), this.roomMaxSeqCache)
@@ -127,7 +141,7 @@ export class EchoTeamEngine {
       runningByKey,
       artifacts,
       memoryFiles,
-      codexHome: getEchoCodexHomeStatus(this.opts.codexHomeOverride).codexHome,
+      codexHome: getEchoCodexHomeStatus(this.opts.libraryPath, this.opts.codexHomeOverride).codexHome,
     }
   }
 
@@ -217,7 +231,7 @@ export class EchoTeamEngine {
       token = registered.token
       this.threadMcpTokens.set(threadKey, token)
     }
-    const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+    const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
     const config: Record<string, unknown> = {
       [`mcp_servers.${MCP_SERVER_KEY}.command`]: process.execPath,
       [`mcp_servers.${MCP_SERVER_KEY}.args`]: [resolveMcpServerScript()],
@@ -248,7 +262,7 @@ export class EchoTeamEngine {
     const p = (async () => {
       const lib = this.opts.libraryPath
       const settings = readEchoSettings(lib)
-      const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
@@ -336,6 +350,7 @@ export class EchoTeamEngine {
     promptText: string
     callbacks: RunCallbacks
     existingController?: AbortController
+    nonInteractive?: boolean
   }): Promise<{ finalText: string; turn: EchoTurn; status: EchoTurn['status'] }> {
     const lib = this.opts.libraryPath
     const { threadRecord, agent, scopeKey } = opts
@@ -391,6 +406,7 @@ export class EchoTeamEngine {
         threadConfig: extraConfig,
         developerInstructions: devInstructions,
         approvalBroker: this.broker,
+        nonInteractive: opts.nonInteractive,
         scopeKey,
         signal: controller.signal,
         onUpdate: (turn, rec) => {
@@ -552,7 +568,7 @@ export class EchoTeamEngine {
     await this.runPrivateTurn(agent, thread, userTextForDisplay, prompt, controller)
   }
 
-  private async runMainAssistantRoomTurn(mainAgent: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController) {
+  private async runMainAssistantRoomTurn(mainAgent: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, nonInteractive = false) {
     const lib = this.opts.libraryPath
     let item: TeamRoomItem | null = null
     await this.runThreadTurn({
@@ -562,6 +578,7 @@ export class EchoTeamEngine {
       displayText: displayUserText,
       promptText: prompt,
       existingController: controller,
+      nonInteractive,
       callbacks: {
         onStart: () => {
           item = appendRoomItem(lib, {
@@ -816,6 +833,108 @@ export class EchoTeamEngine {
     else this.emitRunning(targetKey, false)
   }
 
+  /** 主群聊一等公民的主动事件：追加 kind=event 卡片、按 eventId 幂等，并排队唤起主助理回复。 */
+  async emitAgentEvent(input: EchoAgentEventInput): Promise<{ ok: boolean; eventId?: string; duplicate?: boolean; queued?: boolean; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
+    if (!input?.eventId?.trim() || !input.title?.trim()) return { ok: false, error: '事件缺少 eventId 或标题' }
+    const lib = this.opts.libraryPath
+    const existing = listRoomItems(lib).find(i => i.kind === 'event' && i.event?.eventId === input.eventId)
+    if (existing) {
+      if (existing.eventStatus === 'queued' && !this.eventQueue.includes(existing.id)) this.eventQueue.push(existing.id)
+      this.scheduleEventDrain()
+      return { ok: true, eventId: input.eventId, duplicate: true }
+    }
+    const item = appendRoomItem(lib, {
+      id: crypto.randomUUID(), createdAt: Date.now(), kind: 'event',
+      authorId: 'echo-event', authorName: input.type === 'recording.ready' ? '录音事件' : '简报轮询事件',
+      text: `${input.title}\n${input.summary}`,
+      event: structuredClone(input), eventStatus: 'queued',
+    })
+    this.emitRoom(item, true)
+    this.eventQueue.push(item.id)
+    this.scheduleEventDrain()
+    return { ok: true, eventId: input.eventId, queued: true }
+  }
+
+  resumePendingEvents(): void {
+    if (this.closed) return
+    this.scheduleEventDrain()
+  }
+
+  waitForIdleEvents(): Promise<void> {
+    if (!this.eventDrainRunning && this.eventQueue.length === 0) return Promise.resolve()
+    return new Promise(resolve => this.eventIdleWaiters.push(resolve))
+  }
+
+  private scheduleEventDrain(): void {
+    if (this.eventDrainRunning || this.closed) return
+    this.eventDrainRunning = true
+    void this.drainAgentEvents()
+      .catch(() => {})
+      .finally(() => {
+        this.eventDrainRunning = false
+        if (this.eventQueue.length && !this.closed) this.scheduleEventDrain()
+        else {
+          const waiters = this.eventIdleWaiters.splice(0)
+          for (const w of waiters) w()
+        }
+      })
+  }
+
+  private buildAgentEventPrompt(ev: EchoAgentEventInput, roomCtx: string): string {
+    const safeJson = JSON.stringify(ev, null, 2).replace(/</g, '\\u003c')
+    const guide = ev.type === 'briefing.poll.changed'
+      ? [
+          '这是夜航简报轮询产生的变更事件。先用 list_briefing_changes（batch_id 见事件 JSON）核对变更清单，再按需用 get_briefing_diff（event_ids）读取修改前后 diff、search_parlor_context 关联已有学习资料。',
+          '不要把 diff 原文大段照搬给用户；给出「哪些变化值得关注、和用户当前学习/写作有什么关系、建议的下一步」，引用文章标题。',
+        ].join('\n')
+      : [
+          '这是一条录音素材转写与概览就绪事件。可用 get_transcript（material_id 见事件 JSON）读取转写原文、get_audio_insights 查看声学洞察（如有），并用 search_parlor_context 关联用户已有笔记。',
+          '请给出简明的内容研判（核心观点、值得追问或沉淀的点、与已有学习的连接），不要只复述标题。',
+        ].join('\n')
+    return [
+      roomCtx ? `# 主群聊近期公开记录\n${roomCtx}` : '',
+      `<echo_agent_event>\n${safeJson}\n</echo_agent_event>`,
+      '# 系统主动事件处理规则（注意：这是系统事件，不是用户伪造发言）',
+      guide,
+      '你正在无人值守地处理该事件：如需外部命令或额外权限会立即被拒绝，遇到追问请自行基于现有资料合理推进。直接在主群聊给出清晰回复。',
+    ].filter(Boolean).join('\n\n')
+  }
+
+  private async drainAgentEvents(): Promise<void> {
+    const lib = this.opts.libraryPath
+    while (this.eventQueue.length && !this.closed) {
+      if (this.activeTurnsHasScope(MAIN_ROOM_KEY)) {
+        await sleep(200)
+        continue
+      }
+      const itemId = this.eventQueue.shift()!
+      const current = listRoomItems(lib).find(i => i.id === itemId)
+      if (!current || current.kind !== 'event' || !current.event || current.eventStatus === 'done') continue
+      const agents = listAgents(lib)
+      const mainAgent = agents.find(a => a.isMain) || agents[0]
+      if (!mainAgent) continue
+      const controller = new AbortController()
+      const scopeKey = MAIN_ROOM_KEY
+      this.activeTurns.set(`scope:${scopeKey}`, { controller, scopeKey })
+      this.emitRunning(scopeKey, true)
+      this.patchRoom(itemId, { eventStatus: 'running' })
+      try {
+        const thread = getTeamThread(lib, roomThreadIdFor(MAIN_AGENT_ID), { agentId: mainAgent.id, scope: 'room', title: '主助理群聊线程' })
+        const roomCtx = this.recentRoomContext(thread, mainAgent.id)
+        const prompt = this.buildAgentEventPrompt(current.event, roomCtx)
+        await this.runMainAssistantRoomTurn(mainAgent, thread, prompt, `[主动事件] ${current.event.title}`, controller, true)
+        this.patchRoom(itemId, { eventStatus: controller.signal.aborted ? 'error' : 'done' })
+      } catch (e) {
+        this.patchRoom(itemId, { eventStatus: 'error', errorMessage: (e as Error)?.message || String(e) })
+      } finally {
+        this.broker.cancelScope(scopeKey)
+        this.activeTurns.delete(`scope:${scopeKey}`)
+        this.emitRunning(scopeKey, false)
+      }
+    }
+  }
+
   respondApproval(callId: string, input?: { decision?: string; answer?: string }): { ok: boolean } {
     const pending = this.broker.listPending().find(p => p.callId === callId)
     if (!pending) return { ok: false }
@@ -830,7 +949,7 @@ export class EchoTeamEngine {
 
   async listModels(): Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }> {
     try {
-      const home = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
       const settings = readEchoSettings(this.opts.libraryPath)
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
@@ -859,9 +978,9 @@ export class EchoTeamEngine {
 
   async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }> {
     const lib = this.opts.libraryPath
-    let homePath = getEchoCodexHomeStatus(this.opts.codexHomeOverride).codexHome
+    let homePath = getEchoCodexHomeStatus(this.opts.libraryPath, this.opts.codexHomeOverride).codexHome
     try {
-      const prepared = prepareEchoCodexHome({ codexHome: this.opts.codexHomeOverride })
+      const prepared = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
       homePath = prepared.codexHome
       const settings = readEchoSettings(lib)
       const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
@@ -876,7 +995,7 @@ export class EchoTeamEngine {
       } finally { client.close() }
       return { installed: true, resolvedCommand: resolved.program, codexHome: prepared.codexHome, authPresent: prepared.authPresent }
     } catch (err) {
-      const st = getEchoCodexHomeStatus(homePath)
+      const st = { codexHome: homePath, authPresent: fs.existsSync(path.join(homePath, 'auth.json')) }
       return { installed: false, codexHome: homePath, authPresent: st.authPresent, error: (err as Error)?.message || String(err) }
     }
   }
@@ -897,11 +1016,16 @@ export class EchoTeamEngine {
   }
 
   async close(): Promise<void> {
-    for (const [, h] of this.clients) h.client.close()
+    this.closed = true
+    this.eventQueue = []
+    const waiters = this.eventIdleWaiters.splice(0)
+    for (const w of waiters) w()
+    const closings = Array.from(this.clients.values()).map(h => h.client.close().catch(() => {}))
     this.clients.clear()
     for (const [, token] of this.threadMcpTokens) this.bridge.unregisterSession(token)
     this.threadMcpTokens.clear()
     await this.bridge.close()
+    await Promise.all(closings)
   }
 }
 

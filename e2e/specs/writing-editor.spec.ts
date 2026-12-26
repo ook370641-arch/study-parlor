@@ -483,11 +483,12 @@ test.describe('@p2 writing-editor', () => {
 
     // 新时机下保存不写 catalog；进入写作来源的 diff 生成发生在文件创建之前，
     // 因此该文件此刻应无条目（下次进入写作来源才会补）。
-    const catalogPath = path.join(testLibraryPath, 'writing', '.catalog.json')
+    const catalogPath = path.join(testLibraryPath, '.catalog.json')
     const cat = fs.existsSync(catalogPath)
       ? JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
       : { entries: {} }
-    const found = Object.values(cat.entries ?? {}).find((e: any) => e.title === '目录测试')
+    const entries = cat.version === 3 ? cat.writing?.entries : cat.entries
+    const found = Object.values(entries ?? {}).find((e: any) => e.title === '目录测试')
     expect(found).toBeUndefined()
   })
 

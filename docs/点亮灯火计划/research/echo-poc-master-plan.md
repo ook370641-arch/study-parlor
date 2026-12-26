@@ -1,12 +1,12 @@
 ---
-status: planned
+status: historical
 ---
 
 # 点亮灯火（WithEcho POC）总体方案 v0.1
 
 > 状态：待 grill 决策锁定后进入实施（`planned`）。
 > 截止日期：2027-01-04。今日：2026-12-22（共 13 天，计划本周末 12/27 前跑通核心 POC，留足一周打磨、评测与笔试材料）。
-> 配套调研：`docs/点亮灯火计划/research-withecho.md`（含官方数据模型、技术栈、Skill 源码纪律与本地代码核查）。
+> 配套调研：`docs/点亮灯火计划/research/withecho-research.md`（含官方数据模型、技术栈、Skill 源码纪律与本地代码核查）。
 
 ---
 
@@ -148,7 +148,7 @@ type AgentMessage =
   - **跨会话共享的记忆与数据层**：所有录音事件、卡片、待办、日记、长期记忆条目（如「用户不喜欢无依据的吹捧」「正在准备某产品岗笔试」）、用户画像在所有会话中都是同一个数据源。新开会话时 Agent 依然记得你是谁、昨天录了什么——用架构解释「多会话 ≠ 失忆」。
 
 ### 想法 6：资料搜集与 docs / AGENTS 协作方式
-- 已完成第一轮深调研（见 `research-withecho.md`），包括官方产品 FAQ、隐私与第三方清单、开放 API 与开源 Skill 源码、招聘 JD、本仓库相关代码审计。
+- 已完成第一轮深调研（见 `withecho-research.md`），包括官方产品 FAQ、隐私与第三方清单、开放 API 与开源 Skill 源码、招聘 JD、本仓库相关代码审计。
 - 文档统一写 `docs/点亮灯火计划/`（索引到 `docs/README.md` 第 25 节，过 `npm run docs:check`）。
 - `AGENTS.md` 只保留精简进度指针（当前阶段、下一步、主文档路径、核心红线）。
 - 后续每次 grill 锁定决策 → 更新本方案状态与决策记录 → 达到实施门禁后再写 superpowers spec/plan 并动工。

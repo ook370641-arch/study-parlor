@@ -16,9 +16,9 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 **时间范围**：2026-12-22 至 2027-01-05。第一期已完成合并并推送远程；后续按「第二期对话页 → 第三期素材页 → 第四期配置页」逐页精修。
 
 - 实时总控：`docs/点亮灯火计划/项目总控.md`（任何点亮灯火任务开始前/结束必更新里程碑、WBS 与日志）。
-- 产品/界面基准：`docs/点亮灯火计划/初期版本PRD与设计稿.md`；真实参考原图在 `docs/点亮灯火计划/ref-screenshots/`，第一期实机验收截图在 `verification-screenshots/`。
+- 模块文档地图：`docs/点亮灯火计划/README.md`（按 runtime/conversation/agents/skills/materials/settings 分模块；旧拆分文件路径已删除）；产品/界面基准 `docs/点亮灯火计划/modules/conversation/prd-conversation.md` 与 `docs/点亮灯火计划/modules/settings/prd-product-and-compat.md`；真实参考原图在 `docs/点亮灯火计划/ref-screenshots/`，第一期实机验收截图在 `docs/点亮灯火计划/verification-screenshots/`。
 - 代码入口：封面「点亮灯火」→ `src/pages/Echo.tsx`（3 标签 `对话/素材/配置`），状态 `src/store/echo.ts`；主进程核心在 `electron/lib/echo/` 与 `electron/ipc/echo.ts`。
-- 核心红线：学习库内只写 `<学习库>/点亮灯火/`（绝不回写 `notes/` 等原目录；ASR Key 加密存 `~/.studyparlor/asr-key.enc`）；原生 `tool_calls`+`role:'tool'` loop（主进程值常量相对路径引入，禁裸 `@shared/echo` 值导入）；澄清工具 `ask_user_question` 走 `clarify.ts` 挂起恢复；摘要复用 `.catalog.json` 与 `load_skill` 渐进披露。
+- 核心红线与现行底座（D28–D31）：绝不回写 `notes/` 等原笔记正文；学习库内写 `<学习库>/点亮灯火/`，并允许维护用户明确授权的跨模块共享 `<学习库>/.catalog.json`（与夜航简报共用统一摘要库）和 `<学习库>/.briefing-changes/`（共享变更/快照）；ASR Key 仍加密存 `~/.studyparlor/asr-key.enc`。Agent 配置/记忆/会话、Team 原生 `CODEX_HOME` 与技能物化均在学习库内。现行对话走 Codex `app-server`（`electron/lib/echo/team/`），技能按 Codex 原生 `SKILL.md` 按需加载；A 社抓取与每日轮询共用 `electron/lib/anthropic-refresh.ts`，手动博客动作只更新摘要/diff 不自动唤醒模型；录音文件就绪与轮询非空变更作为 `kind=event` 卡片进主群并触发主助理非交互回复（审批自动拒绝）。详见 `docs/点亮灯火计划/modules/skills/README.md` 与 `docs/点亮灯火计划/modules/skills/triggers-and-agent-events.md`。
 - macOS 跑 Echo E2E：统一用 `node scripts/e2e-echo-run.cjs`（已内置 `--use-mock-keychain` 防系统钥匙串弹窗、`caffeinate -dims` 防 Idle Sleep、`--workers=1` 串行 0 retry、`PLAYWRIGHT_HTML_OPEN=never` 防报告服务器驻留、预置模型全指本地 mock），本机无系统 `ffmpeg` 时用 `FFMPEG_PATH` 指向独立安装的 `ffmpeg-static`，勿在 `/tmp` 存二进制。
 
 ## Codex 默认开发隔离流程
@@ -287,7 +287,7 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 
 - **默认历史原则**：无 `status` frontmatter 的文档一律是历史快照，禁止当作当前状态引用；当前状态唯一权威 = 本文件 + `.claude/rules/` + 代码。
 - **入口是 `docs/README.md`**：按功能域定位（现状一句话 + current/removed/planned/superseded 指针 + 历史链），只精读 `status: current` 或域内最新文档，不通读。
-- **维护义务（功能交付的一部分）**：功能落地/设计推翻/功能移除后，必须同步更新 `docs/README.md` 对应功能域与相关 frontmatter（状态标记规则见该文件「维护协议」一节；强制条目 `.claude/rules/feature-development.md` §14）。移除功能时保留移除计划文档作**墓碑**，禁止裸删 spec。
+- **维护义务（功能交付的一部分）**：功能落地/设计推翻/功能移除后，必须同步更新 `docs/README.md` 对应功能域与相关 frontmatter（状态标记规则见该文件「维护协议」一节；强制条目 `.claude/rules/feature-development.md` §14）。移除功能时原则上保留移除计划文档作**墓碑**；但点亮灯火 2026-12-26 模块化重构经用户明确要求采用无损拆分搬移并删除旧文档路径（内容全部迁入新模块文件、不留双份，见 `docs/点亮灯火计划/README.md`）。
 - 提交前跑 `npm run docs:check`（frontmatter 合法性 / 指针存在性 / 索引可达性 / 文档引用完整性），错误清零才算交付。
 
 ## 关键配置

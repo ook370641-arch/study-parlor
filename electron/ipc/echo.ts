@@ -34,6 +34,8 @@ import { listSkills, saveSkillContent, resetSkillOverride, createSkill, toggleSk
 import { setAsrApiKey, getAsrApiKey, hasAsrApiKey } from '../lib/credentials'
 import { getCurrentState, patchState } from './state'
 import { chatNonStream } from '../lib/kimi'
+import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
+import { listBriefingChanges, getBriefingDiff } from '../lib/briefing/change-journal'
 import { llmConfigLabel } from '../../src/lib/llm-configs'
 function parseSummaryJson(raw: string): { title: string; summary: string; tags: string[] } {
   const stripped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
@@ -131,6 +133,17 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           return parseSummaryJson(raw)
         },
         emit: list => send('echo:materials-progress', list),
+        onMaterialReady: async material => {
+          if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return
+          await dispatchBriefingAgentEvent(lib, {
+            eventId: `recording:${material.id}`,
+            type: 'recording.ready',
+            title: `录音转写就绪：《${material.title}》`,
+            summary: material.summary || '录音转写与概览已生成，可读取原文做进一步研判。',
+            occurredAt: material.agentEventAt || new Date().toISOString(),
+            materialId: material.id,
+          })
+        },
       })
       engines.set(lib, e)
     }
@@ -142,6 +155,12 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const localSearch = new LocalSearchService()
   const emitTeam = (e: unknown) => send('echo:team-event', e)
   const team = () => getTeamEngine(cfg.libraryPath, emitTeam)
+  configureBriefingSyncRuntime({
+    libraryPath: cfg.libraryPath,
+    emitAgentEvent: ev => team().emitAgentEvent(ev),
+    emitBackfill: articles => send('anthropic:backfill', { articles }),
+  })
+  team().resumePendingEvents()
 
   const recoverStaleSession = (id: string): EchoSession | null => {
     const lib = cfg.libraryPath
@@ -313,6 +332,21 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoToolsList: () => getEchoToolDescriptors(readEchoSettings(cfg.libraryPath).disabledTools),
     echoSettingsGet: () => readEchoSettings(cfg.libraryPath),
     echoSettingsSave: (partial: Partial<EchoSettings>) => saveEchoSettings(cfg.libraryPath, partial),
+    echoBriefingSyncStatus: () => getBriefingSyncService(cfg.libraryPath).getStatus(),
+    echoBriefingSyncNow: async () => {
+      const r = await getBriefingSyncService(cfg.libraryPath).runSync({
+        trigger: 'manual', refreshRemote: true,
+        emitAgent: readEchoSettings(cfg.libraryPath).briefingDailyTriggerEnabled !== false,
+      })
+      return {
+        batchId: r.batchId, changeCount: r.changeCount, summaryUpdated: r.summaryUpdated,
+        baseline: r.baseline, ...(r.error ? { error: r.error } : {}),
+      }
+    },
+    echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; limit?: number; order?: 'asc' | 'desc' }) =>
+      listBriefingChanges(cfg.libraryPath, a ?? {}),
+    echoBriefingDiff: (a: { eventIds?: string[]; itemId?: string; maxChars?: number }) =>
+      getBriefingDiff(cfg.libraryPath, a ?? {}),
     echoLlmOptions: () => {
       const state = getCurrentState()
       const configs = state.llmConfigs ?? []

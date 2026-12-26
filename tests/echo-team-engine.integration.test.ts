@@ -44,7 +44,7 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
   beforeAll(() => {
     tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-mcp-bundle-'))
     mcpBundle = path.join(tempRoot, 'echo-mcp-server.js')
-    execFileSync(path.resolve('node_modules/.bin/esbuild'), [path.resolve('electron/echo-mcp-server.ts'), '--bundle', '--platform=node', '--format=cjs', `--outfile=${mcpBundle}`], { stdio: 'pipe' })
+    execFileSync(process.execPath, [path.resolve('node_modules/esbuild/bin/esbuild'), path.resolve('electron/echo-mcp-server.ts'), '--bundle', '--platform=node', '--format=cjs', `--outfile=${mcpBundle}`], { stdio: 'pipe' })
     fakeScript = path.resolve('tests/fixtures/fake-codex-app-server.mjs')
   })
 
@@ -76,8 +76,8 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
   afterEach(async () => {
     for (const e of engines) await e.close()
     for (const [k, v] of Object.entries(prevEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
-    fs.rmSync(lib, { recursive: true, force: true })
-    fs.rmSync(path.dirname(echoHome), { recursive: true, force: true })
+    fs.rmSync(lib, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })
+    fs.rmSync(path.dirname(echoHome), { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })
   })
 
   function makeEngine() {
@@ -186,6 +186,31 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
       const items = listRoomItems(lib)
       return items.some(i => i.kind === 'agent' && i.status === 'done' && i.text?.includes('审批结果：accept'))
     }, 20_000, '审批后 turn 完成')
+  }, 40_000)
+
+  it('主动事件真实闭环：event 卡入群、主助理回复、审批自动 decline、重复 eventId 幂等', async () => {
+    const { engine } = makeEngine()
+    const r = await engine.emitAgentEvent({
+      eventId: 'it-event-1', type: 'briefing.poll.changed', title: '触发审批 夜航简报轮询变化', summary: '测试事件摘要',
+      occurredAt: new Date().toISOString(), batchId: 'b-it', changeCount: 1,
+    })
+    expect(r.ok).toBe(true)
+    await engine.waitForIdleEvents()
+    await waitFor(() => listRoomItems(lib).some(i => i.kind === 'agent' && i.status === 'done' && i.text?.includes('审批结果：decline')), 20_000, '主动事件 turn 完成')
+
+    let items = listRoomItems(lib)
+    const evCard = items.find(i => i.kind === 'event')!
+    expect(evCard.eventStatus).toBe('done')
+    expect(evCard.event?.type).toBe('briefing.poll.changed')
+    expect(items.some(i => i.kind === 'user')).toBe(false)
+
+    const turnStartsBefore = fs.readFileSync(logFile, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.kind === 'turn_start' && l.text.includes('echo_agent_event'))
+    expect(turnStartsBefore).toHaveLength(1)
+    const dup = await engine.emitAgentEvent({ eventId: 'it-event-1', type: 'briefing.poll.changed', title: '重复', summary: '重复', occurredAt: new Date().toISOString() })
+    expect(dup.duplicate).toBe(true)
+    await engine.waitForIdleEvents()
+    items = listRoomItems(lib)
+    expect(items.filter(i => i.kind === 'event')).toHaveLength(1)
   }, 40_000)
 })
 

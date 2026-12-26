@@ -54,7 +54,7 @@ function defaultMainAgent(): EchoAgentProfile {
     model: null,
     reasoningEffort: null,
     soul: defaultSoul(name, '统筹主群聊、拆解任务并协调团队成员', true),
-    skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-writing', 'parlor-anthropic', 'ingest-recording', 'expand-inspiration'],
+    skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-writing', 'parlor-anthropic', 'parlor-changes', 'daily-briefing-digest', 'ingest-recording', 'expand-inspiration'],
     permissionPreset: 'workspace',
     includeGlobalProfile: true,
     createdAt: now,

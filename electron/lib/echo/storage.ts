@@ -27,6 +27,11 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   teamCodexCommand: '',
   teamMaxDelegationsPerTurn: 6,
   teamDefaultPermissionPreset: 'workspace',
+  briefingDailySyncEnabled: true,
+  briefingDailySyncTime: '08:00',
+  briefingDailySyncCatchUp: true,
+  briefingDailyTriggerEnabled: true,
+  recordingEventTriggerEnabled: true,
 }
 
 export function getEchoDir(libraryPath: string): string {

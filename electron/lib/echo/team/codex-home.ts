@@ -2,12 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export function getEchoCodexHome(override?: string): string {
-  return override?.trim() || process.env.ECHO_CODEX_HOME?.trim() || path.join(os.homedir(), '.studyparlor', 'echo-codex-home')
+export function getEchoCodexHome(libraryPath?: string, override?: string): string {
+  return override?.trim() || process.env.ECHO_CODEX_HOME?.trim() || (libraryPath
+    ? path.join(libraryPath, '点亮灯火', 'runtime', 'codex-home')
+    : path.join(os.homedir(), '.studyparlor', 'echo-codex-home'))
 }
 
-export function getEchoCodexHomeStatus(override?: string): { codexHome: string; authPresent: boolean } {
-  const home = getEchoCodexHome(override)
+export function getEchoCodexHomeStatus(libraryPath?: string, override?: string): { codexHome: string; authPresent: boolean } {
+  const home = getEchoCodexHome(libraryPath, override)
   return { codexHome: home, authPresent: fs.existsSync(path.join(home, 'auth.json')) }
 }
 
@@ -29,8 +31,20 @@ export function extractMcpServerNames(toml: string): string[] {
   return [...names]
 }
 
-export function prepareEchoCodexHome(opts?: { codexHome?: string; sourceHome?: string; resyncAuth?: boolean }): EchoCodexHomePrepared {
-  const home = getEchoCodexHome(opts?.codexHome)
+export function prepareEchoCodexHome(opts?: { libraryPath?: string; codexHome?: string; sourceHome?: string; resyncAuth?: boolean; legacyHomeOverride?: string }): EchoCodexHomePrepared {
+  const home = getEchoCodexHome(opts?.libraryPath, opts?.codexHome)
+  const usingLibraryDefault = !!opts?.libraryPath && !opts?.codexHome?.trim() && !process.env.ECHO_CODEX_HOME?.trim()
+  const legacyHome = opts?.legacyHomeOverride || path.join(os.homedir(), '.studyparlor', 'echo-codex-home')
+  if (usingLibraryDefault && fs.existsSync(legacyHome) && path.resolve(legacyHome) !== path.resolve(home)) {
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+    for (const rel of ['auth.json', 'config.toml', 'sessions', 'archived_sessions']) {
+      const from = path.join(legacyHome, rel)
+      const to = path.join(home, rel)
+      if (fs.existsSync(from) && !fs.existsSync(to)) {
+        try { fs.cpSync(from, to, { recursive: true }) } catch { /* 单项迁移失败由下面初始化兜底 */ }
+      }
+    }
+  }
   fs.mkdirSync(home, { recursive: true, mode: 0o700 })
   try { fs.chmodSync(home, 0o700) } catch { /* ignore */ }
   const srcHome = opts?.sourceHome || readSystemCodexHome()

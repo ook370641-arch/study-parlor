@@ -11,7 +11,7 @@ verified: 2026-12-24
 > - ✅ **门禁与交付**：Echo 定向 vitest 35 文件 / 157 用例全绿（0 跳过）；`node scripts/e2e-echo-run.cjs` 隔离构建 **55 passed + 1 skipped、0 retry、6.0 分钟**；`docs:check` 通过；`项目总控.md` 已同步 T27 / D25 与 §8 详细日志。已获用户授权合并本地 main；未推远程（推送需用户明确指令）。
 
 > 编写日期：2026-12-24 深夜。定位：**明天（2026-12-25）的直接执行计划**，写给明日接单的 Agent 或人机协同会话；看完本文件即可直接开工，不需要重新做需求访谈。
-> 配套基准：`docs/点亮灯火计划/项目总控.md`（宏观进度唯一事实源）；PRD `初期版本PRD与设计稿.md`；会话流契约 `会话流组件盘点与交互设计.md`；语音侧在途方案见 D22/T17。
+> 配套基准：`docs/点亮灯火计划/项目总控.md`（宏观进度唯一事实源）；PRD `prd-product-and-compat.md`；会话流契约 `session-flow-design.md`；语音侧在途方案见 D22/T17。
 
 ## 0. 今天已完成的基线（明天不要重做）
 
@@ -79,7 +79,7 @@ verified: 2026-12-24
 
 1. **整理卡与录音待办缺 UI 出口**
    - **事实**：`save_event_card` / `save_todos` 落盘正常（卡片同时存 `.json` 与 `.md`），IPC `echoListCards`/`echoListTodos`/`echoToggleTodo` 已通且已被 E2E 覆盖，但 `src/components/` 无任何组件调用它们，用户在界面看不到卡片列表也勾不了录音待办。
-   - **设计红线**：`EchoPlanPanel` 是 Agent 本轮工作计划（`update_plan`），**绝不能混用**为 `todos.json` 用户行动待办（`会话流组件盘点与交互设计.md` §4.2-3 明确两者语义不同）。若做 UI，默认建议放「素材」页底部独立轻量分组或素材行展开区内的「卡片 / 待办」轻量行列表（无框列表行风格对齐 Muse，禁止胶囊卡片墙）。
+   - **设计红线**：`EchoPlanPanel` 是 Agent 本轮工作计划（`update_plan`），**绝不能混用**为 `todos.json` 用户行动待办（`session-flow-design.md` §4.2-3 明确两者语义不同）。若做 UI，默认建议放「素材」页底部独立轻量分组或素材行展开区内的「卡片 / 待办」轻量行列表（无框列表行风格对齐 Muse，禁止胶囊卡片墙）。
    - **若拍板做**：补 E2E（`echo-materials-engine.spec.ts`）：素材详情或对应分组展开看到刚保存的卡片标题与待办文本 → 勾选待办 → `todos.json` 对应项 `done: true` 且刷新界面后勾选态保持。
 2. **配置页卷宗行缺「去 设置 → 卷宗」跳转按钮**
    - **事实**：PRD §8.1 写了底部放链接 `去 设置 → 卷宗 修改`，当前 `EchoConfigPanel.tsx` profile 行展开只是纯文本 `l.content`。store 的 `gotoSettingsSection('profile')` 跳转逻辑已现成可用。

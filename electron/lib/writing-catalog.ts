@@ -1,33 +1,177 @@
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import path from 'node:path'
-import type { WritingCatalog, WritingCatalogEntry, WritingGroupSummaryEntry, WritingRoot, WritingTreeNode } from '@shared/index'
+import type { BriefingSummaryDomain, BriefingSummaryEntry, WritingCatalog, WritingCatalogEntry, WritingGroupSummaryEntry, WritingRoot, WritingTreeNode } from '@shared/index'
 import { isNonMdPath, scanRoot, compareWritingNames } from './writing-tree'
 
 const EMPTY: WritingCatalog = { version: 2, entries: {}, groups: {}, stamped: {} }
 
-export function catalogPath(lib: string, root: WritingRoot): string {
-  return path.join(lib, root, '.catalog.json')
+export type UnifiedSummaryStore = {
+  version: 3
+  writing: WritingCatalog
+  repository: WritingCatalog
+  briefing: Record<string, BriefingSummaryEntry>
 }
 
-export function loadCatalog(lib: string, root: WritingRoot): WritingCatalog {
-  const p = catalogPath(lib, root)
-  if (!fs.existsSync(p)) return { ...EMPTY, entries: {}, groups: {}, stamped: {} }
-  try {
-    const raw = fs.readFileSync(p, 'utf8')
-    const parsed = JSON.parse(raw) as { version?: number; entries?: Record<string, WritingCatalogEntry>; groups?: Record<string, WritingGroupSummaryEntry>; stamped?: Record<string, number> }
-    const stamped = parsed && typeof parsed.stamped === 'object' && parsed.stamped ? parsed.stamped : {}
-    if (parsed && parsed.version === 2 && typeof parsed.entries === 'object' && typeof parsed.groups === 'object') {
-      return { ...(parsed as WritingCatalog), stamped }
-    }
-    if (parsed && parsed.version === 1 && typeof parsed.entries === 'object') {
-      return { version: 2, entries: parsed.entries, groups: parsed.groups ?? {}, stamped }
-    }
-  } catch { /* damaged — rebuild */ }
+function emptyCatalog(): WritingCatalog {
   return { ...EMPTY, entries: {}, groups: {}, stamped: {} }
 }
 
+function normalizeCatalog(raw: unknown): WritingCatalog {
+  if (!raw || typeof raw !== 'object') return emptyCatalog()
+  const parsed = raw as { version?: number; entries?: Record<string, WritingCatalogEntry>; groups?: Record<string, WritingGroupSummaryEntry>; stamped?: Record<string, number> }
+  if (!parsed.entries || typeof parsed.entries !== 'object') return emptyCatalog()
+  if (parsed.version === 2 && parsed.groups && typeof parsed.groups === 'object') {
+    return { version: 2, entries: parsed.entries, groups: parsed.groups, stamped: parsed.stamped && typeof parsed.stamped === 'object' ? parsed.stamped : {} }
+  }
+  if (parsed.version === 1 || parsed.version === 2) {
+    return { version: 2, entries: parsed.entries, groups: parsed.groups ?? {}, stamped: parsed.stamped && typeof parsed.stamped === 'object' ? parsed.stamped : {} }
+  }
+  return emptyCatalog()
+}
+
+/** 写作/仓库/Agent 摘要共用的唯一物理文件：学习库根目录 .catalog.json。 */
+export function catalogPath(lib: string, _root: WritingRoot = 'writing'): string {
+  return path.join(lib, '.catalog.json')
+}
+
+function legacyCatalogPath(lib: string, root: WritingRoot): string {
+  return path.join(lib, root, '.catalog.json')
+}
+
+function writeStoreAtomic(filePath: string, store: UnifiedSummaryStore): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8')
+    fs.renameSync(tmp, filePath)
+  } finally {
+    try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true }) } catch { /* ignore */ }
+  }
+}
+
+function readJsonObject(filePath: string): unknown {
+  if (!fs.existsSync(filePath)) return null
+  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')) } catch { return null }
+}
+
+function readStore(lib: string): UnifiedSummaryStore {
+  const p = catalogPath(lib)
+  const rootRaw = readJsonObject(p) as Record<string, unknown> | null
+  const isV3 = rootRaw?.version === 3 && rootRaw.writing && rootRaw.repository
+  const store: UnifiedSummaryStore = isV3
+    ? {
+        version: 3,
+        writing: normalizeCatalog(rootRaw.writing),
+        repository: normalizeCatalog(rootRaw.repository),
+        briefing: rootRaw.briefing && typeof rootRaw.briefing === 'object' ? rootRaw.briefing as Record<string, BriefingSummaryEntry> : {},
+      }
+    : { version: 3, writing: normalizeCatalog(rootRaw), repository: emptyCatalog(), briefing: {} }
+
+  // 旧位置（writing/.catalog.json、repository/.catalog.json）存在时合并迁移；成功后删除旧文件，不留双份。
+  const wLegacyPath = legacyCatalogPath(lib, 'writing')
+  const rLegacyPath = legacyCatalogPath(lib, 'repository')
+  const wLegacyRaw = readJsonObject(wLegacyPath)
+  const rLegacyRaw = readJsonObject(rLegacyPath)
+  const wLegacy = wLegacyRaw ? normalizeCatalog(wLegacyRaw) : null
+  const rLegacy = rLegacyRaw ? normalizeCatalog(rLegacyRaw) : null
+  if (wLegacyRaw && wLegacy) {
+    store.writing = {
+      version: 2,
+      entries: { ...store.writing.entries, ...wLegacy.entries },
+      groups: { ...store.writing.groups, ...wLegacy.groups },
+      stamped: { ...store.writing.stamped, ...wLegacy.stamped },
+    }
+  }
+  if (rLegacyRaw && rLegacy) {
+    store.repository = {
+      version: 2,
+      entries: { ...store.repository.entries, ...rLegacy.entries },
+      groups: { ...store.repository.groups, ...rLegacy.groups },
+      stamped: { ...store.repository.stamped, ...rLegacy.stamped },
+    }
+  }
+  if (!isV3 || wLegacyRaw || rLegacyRaw) {
+    writeStoreAtomic(p, store)
+    // 原子写入根文件成功后再清理旧缓存文件；仅删除确认为 v1/v2 catalog 对象的文件。
+    if (wLegacyRaw && wLegacy) { try { fs.unlinkSync(wLegacyPath) } catch { /* best effort */ } }
+    if (rLegacyRaw && rLegacy) { try { fs.unlinkSync(rLegacyPath) } catch { /* best effort */ } }
+  }
+  return store
+}
+
+function writeStore(lib: string, store: UnifiedSummaryStore): void {
+  writeStoreAtomic(catalogPath(lib), store)
+}
+
+export function loadCatalog(lib: string, root: WritingRoot): WritingCatalog {
+  return readStore(lib)[root]
+}
+
 export function saveCatalog(lib: string, root: WritingRoot, catalog: WritingCatalog): void {
-  fs.writeFileSync(catalogPath(lib, root), JSON.stringify(catalog, null, 2), 'utf8')
+  const store = readStore(lib)
+  store[root] = { version: 2, entries: { ...catalog.entries }, groups: { ...catalog.groups }, stamped: { ...(catalog.stamped ?? {}) } }
+  writeStore(lib, store)
+}
+
+export function updateBriefingSummaryEntry(lib: string, itemId: string, entry: BriefingSummaryEntry): void {
+  const store = readStore(lib)
+  store.briefing[itemId] = { ...store.briefing[itemId], ...entry, itemId }
+  writeStore(lib, store)
+}
+
+/** 批量写入统一摘要库：单次读合并、单次原子落盘，供每日轮询/扫描使用。 */
+export function applyBriefingSummaryUpdates(
+  lib: string,
+  updates: { writing?: Array<[string, WritingCatalogEntry]>; briefing?: Array<[string, BriefingSummaryEntry]>; removeItemIds?: string[] },
+): void {
+  if (!updates.writing?.length && !updates.briefing?.length && !updates.removeItemIds?.length) return
+  const store = readStore(lib)
+  for (const [rel, entry] of updates.writing ?? []) {
+    const target = rel.startsWith('repository/') ? store.repository : store.writing
+    target.entries[rel] = { ...target.entries[rel], ...entry }
+  }
+  for (const [itemId, entry] of updates.briefing ?? []) {
+    store.briefing[itemId] = { ...store.briefing[itemId], ...entry, itemId }
+  }
+  for (const id of updates.removeItemIds ?? []) {
+    delete store.briefing[id]
+  }
+  writeStore(lib, store)
+}
+
+export function loadBriefingSummaryEntry(lib: string, itemId: string): BriefingSummaryEntry | undefined {
+  const store = readStore(lib)
+  if (store.briefing[itemId]) return store.briefing[itemId]
+  const inWriting = store.writing.entries[itemId]
+  if (inWriting) return { ...inWriting, itemId, domain: 'writing', relativePath: itemId }
+  const inRepo = store.repository.entries[itemId]
+  if (inRepo) return { ...inRepo, itemId, domain: 'notes', relativePath: itemId }
+  return undefined
+}
+
+export function removeBriefingSummaryEntry(lib: string, itemId: string): void {
+  const store = readStore(lib)
+  if (!(itemId in store.briefing)) return
+  delete store.briefing[itemId]
+  writeStore(lib, store)
+}
+
+export function loadUnifiedSummaryEntries(lib: string): BriefingSummaryEntry[] {
+  const store = readStore(lib)
+  const out: BriefingSummaryEntry[] = []
+  const pushCatalog = (c: WritingCatalog, fallbackDomain: BriefingSummaryDomain) => {
+    for (const [rel, e] of Object.entries(c.entries)) {
+      const domain: BriefingSummaryDomain = rel.startsWith('writing/') ? 'writing'
+        : rel.startsWith('repository/') || rel.startsWith('notes/') ? 'notes'
+        : fallbackDomain
+      out.push({ ...e, itemId: rel, relativePath: rel, domain })
+    }
+  }
+  pushCatalog(store.writing, 'writing')
+  pushCatalog(store.repository, 'notes')
+  out.push(...Object.values(store.briefing))
+  return out
 }
 
 export function updateEntry(lib: string, root: WritingRoot, rel: string, entry: WritingCatalogEntry): void {

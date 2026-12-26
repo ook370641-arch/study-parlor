@@ -18,11 +18,11 @@ describe('Echo 技能管理', () => {
   beforeEach(() => { lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-skills-')) })
   afterEach(() => { fs.rmSync(lib, { recursive: true, force: true }) })
 
-  it('内置技能为 5 个上下文 + 3 个任务模板，默认全部启用', () => {
+  it('内置技能为 6 个上下文 + 4 个任务模板，默认全部启用', () => {
     const all = listSkills(lib)
     expect(all).toHaveLength(BUILTIN_SKILL_COUNT)
-    expect(all.filter(s => s.type === 'context')).toHaveLength(5)
-    expect(all.filter(s => s.type === 'task')).toHaveLength(3)
+    expect(all.filter(s => s.type === 'context')).toHaveLength(6)
+    expect(all.filter(s => s.type === 'task')).toHaveLength(4)
     expect(all.every(s => s.enabled && !s.overridden)).toBe(true)
   })
 

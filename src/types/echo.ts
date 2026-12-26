@@ -30,6 +30,7 @@ export type RecordingMaterial = {
   createdAt: string
   audioInsightsStatus?: 'pending' | 'ready' | 'failed'
   audioInsightsError?: string
+  agentEventAt?: string
 }
 
 export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
@@ -214,6 +215,11 @@ export type EchoSettings = {
   teamCodexCommand?: string
   teamMaxDelegationsPerTurn?: number
   teamDefaultPermissionPreset?: EchoPermissionPreset
+  briefingDailySyncEnabled?: boolean
+  briefingDailySyncTime?: string
+  briefingDailySyncCatchUp?: boolean
+  briefingDailyTriggerEnabled?: boolean
+  recordingEventTriggerEnabled?: boolean
 }
 
 export type EchoAsrPublicSettings = {
@@ -283,6 +289,16 @@ export type EchoContextSearchItem = {
   snippet: string
 }
 
+export type EchoBriefingSyncStatus = {
+  enabled: boolean
+  time: string
+  running: boolean
+  lastStartedAt: string | null
+  lastSuccessAt: string | null
+  nextRunAt: string | null
+  lastResult: { batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string } | null
+}
+
 
 export type EchoHarnessKind = 'codex' | 'claude' | 'dsh' | 'pi'
 export type EchoPermissionPreset = 'readonly' | 'workspace' | 'trusted-workspace'
@@ -308,7 +324,7 @@ export type TeamRoomItem = {
   id: string
   seq: number
   createdAt: number
-  kind: 'user' | 'agent' | 'delegation' | 'system'
+  kind: 'user' | 'agent' | 'delegation' | 'system' | 'event'
   authorId?: string
   authorName: string
   authorAvatarId?: string
@@ -322,6 +338,23 @@ export type TeamRoomItem = {
   childTurn?: EchoTurn
   artifactNames?: string[]
   errorMessage?: string
+  event?: EchoAgentEventInput
+  eventStatus?: 'queued' | 'running' | 'done' | 'error'
+}
+
+export type EchoAgentEventType = 'recording.ready' | 'briefing.poll.changed'
+
+export type EchoAgentEventInput = {
+  eventId: string
+  type: EchoAgentEventType
+  title: string
+  summary: string
+  occurredAt: string
+  materialId?: string
+  batchId?: string
+  changeCount?: number
+  changeSummary?: { added: number; modified: number; removed: number }
+  changes?: Array<{ eventId: string; itemId: string; title: string; changeType: string; sourceUrl?: string }>
 }
 
 export type EchoTeamThreadView = {
@@ -417,6 +450,10 @@ export interface EchoIpcMethods {
   echoToolsList: () => Promise<EchoToolDescriptor[]>
   echoSettingsGet: () => Promise<EchoSettings>
   echoSettingsSave: (partial: Partial<EchoSettings>) => Promise<EchoSettings>
+  echoBriefingSyncStatus: () => Promise<EchoBriefingSyncStatus>
+  echoBriefingSyncNow: () => Promise<{ batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string }>
+  echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; limit?: number; order?: 'asc' | 'desc' }) => Promise<{ events: import('./briefing').BriefingChangeEvent[]; nextCursor: number | null; total: number }>
+  echoBriefingDiff: (a: { eventIds?: string[]; itemId?: string; maxChars?: number }) => Promise<{ items: Array<{ eventId?: string; itemId: string; title: string; changeType: string; diff: string }>; truncated: boolean }>
   echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
   echoModelCatalog: (opts?: { refresh?: boolean }) => Promise<EchoModelCatalogResult>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>

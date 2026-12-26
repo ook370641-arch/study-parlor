@@ -793,9 +793,6 @@ export function seedCatalogJson(libPath: string): void {
       'writing/技术笔记/子组/深度文章.md': { title: '深度文章', summary: '深度内容', updatedAt: '2026-07-17' },
     },
   }
-  fs.mkdirSync(path.join(libPath, 'writing'), { recursive: true })
-  fs.writeFileSync(path.join(libPath, 'writing', '.catalog.json'), JSON.stringify(writingCatalog, null, 2), 'utf8')
-
   const repoCatalog = {
     version: 1,
     entries: {
@@ -803,8 +800,12 @@ export function seedCatalogJson(libPath: string): void {
       'repository/旧随笔.md': { title: '旧随笔', summary: '没有元数据的旧文件', updatedAt: '2026-07-19' },
     },
   }
-  fs.mkdirSync(path.join(libPath, 'repository'), { recursive: true })
-  fs.writeFileSync(path.join(libPath, 'repository', '.catalog.json'), JSON.stringify(repoCatalog, null, 2), 'utf8')
+  fs.writeFileSync(path.join(libPath, '.catalog.json'), JSON.stringify({
+    version: 3,
+    writing: { version: 2, entries: writingCatalog.entries, groups: {}, stamped: {} },
+    repository: { version: 2, entries: repoCatalog.entries, groups: {}, stamped: {} },
+    briefing: {},
+  }, null, 2), 'utf8')
 }
 
 /**

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { closeAllTeamEngines } from './lib/echo/team/team-engine'
+import { closeAllBriefingSyncServices } from './lib/briefing/runtime'
 import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -458,6 +459,7 @@ app.on('window-all-closed', () => {
 })
 app.on('before-quit', () => {
   console.log('[bootstrap] app before-quit')
+  closeAllBriefingSyncServices()
   void closeAllTeamEngines()
 })
 app.on('activate', () => {

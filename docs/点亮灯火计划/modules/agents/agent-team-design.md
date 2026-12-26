@@ -1,10 +1,13 @@
 ---
-status: planned
+status: current
+verified: 2026-12-26
 ---
 
 # 点亮灯火 · Agent Team 方案（Codex Harness 优先 + 主助理群聊 + Echo 管技能/记忆/工作区）
 
-> 日期：2026-12-24 ｜ 状态：**方案待选（用户在网页三方案中选定交互/调度形态后实施）** ｜ 关联文档：`2026-12-24-echo-external-agent-plan.md`（前序 Orca/Codex 协议核查）。
+> 实施状态更新（2026-12-26）：方案 1 已合并 main 并落地于 `electron/lib/echo/team/`；原头部「待选」表述作废。下文方案对比与 WBS 原文保留作设计依据，执行现状以模块 README 与代码为准。
+
+> 日期：2026-12-24 ｜ 状态：**方案待选（用户在网页三方案中选定交互/调度形态后实施）** ｜ 关联文档：`external-agent-plan.md`（前序 Orca/Codex 协议核查）。
 > 本文基于 `/grill-me` 第一轮用户回复整合并扩写。用户已明确要求先把方案写进 `docs/` 并制作三方案网页供选择；**在选定方案并明确授权实施前，不改 `src/` 与 `electron/` 业务代码**。
 
 ---

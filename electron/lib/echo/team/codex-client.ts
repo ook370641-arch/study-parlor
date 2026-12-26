@@ -33,7 +33,7 @@ export type CodexAppServerClient = {
   readonly isClosed: boolean
   request: <T = unknown>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>
   notify: (method: string, params?: unknown) => void
-  close: () => void
+  close: () => Promise<void>
   stderrTail: () => string
   addNotificationListener: (fn: (method: string, params: any) => void) => () => void
   setServerRequestHandler: (fn: (method: string, params: any) => Promise<unknown> | unknown) => void
@@ -82,6 +82,20 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
       try { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL') } catch { /* ignore */ }
     }, 600)
     t.unref?.()
+  }
+  let closePromise: Promise<void> | null = null
+  const closeAndWait = (): Promise<void> => {
+    if (!closePromise) {
+      closeInternal()
+      closePromise = Promise.race([
+        exitPromise.then(() => undefined),
+        new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, 1400)
+          timer.unref?.()
+        }),
+      ])
+    }
+    return closePromise
   }
 
   const handleLine = (line: string) => {
@@ -178,7 +192,7 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
       writeOut({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) })
     }),
     notify: (method, params) => writeOut({ jsonrpc: '2.0', method, ...(params !== undefined ? { params } : {}) }),
-    close: () => closeInternal(),
+    close: closeAndWait,
     stderrTail: () => stderrLines.slice(-20).join('\n'),
     addNotificationListener: (fn) => { notificationListeners.add(fn); return () => notificationListeners.delete(fn) },
     setServerRequestHandler: (fn) => { serverRequestHandler = fn },
