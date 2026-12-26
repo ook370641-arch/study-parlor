@@ -66,10 +66,10 @@ export const NEWSPAPER_HEADING_STYLES: Record<BriefingFontSize, { size: string; 
 }
 
 export const BRIEFING_LIST_STYLES: Record<BriefingFontSize, { title: string; meta: string }> = {
-  sm: { title: '11px', meta: '10px' },
-  base: { title: '12px', meta: '11px' },
-  lg: { title: '13px', meta: '12px' },
-  xl: { title: '14px', meta: '12px' },
+  sm: { title: '13px', meta: '12px' },
+  base: { title: '13px', meta: '12px' },
+  lg: { title: '14px', meta: '12px' },
+  xl: { title: '14px', meta: '13px' },
   '2xl': { title: '15px', meta: '13px' },
   '3xl': { title: '16px', meta: '14px' },
   '4xl': { title: '17px', meta: '15px' },
@@ -84,7 +84,7 @@ export const BRIEFING_QUOTE_SIZES: Record<BriefingFontSize, string> = {
 }
 
 export const WRITING_UI_STYLES: Record<BriefingFontSize, string> = {
-  sm: '11px', base: '12px', lg: '13px', xl: '14px', '2xl': '15px',
+  sm: '12px', base: '13px', lg: '14px', xl: '14px', '2xl': '15px',
   '3xl': '16px', '4xl': '17px', '5xl': '18px', '6xl': '19px', '7xl': '20px',
 }
 

@@ -45,3 +45,23 @@ export function normalizeStudyFontSize(value: string | undefined): StudyFontSize
   }
   return 'lg'
 }
+
+// 界面字号（10 档）向学习字号（6 档）单调映射：锚点为 sm/base/lg/2xl/4xl/6xl，其余取最近 ≤ 锚点。
+const UI_TO_STUDY_ANCHORS: ReadonlyArray<{ ui: BriefingFontSize; study: StudyFontSize }> = [
+  { ui: 'sm', study: 'sm' },
+  { ui: 'base', study: 'base' },
+  { ui: 'lg', study: 'lg' },
+  { ui: '2xl', study: 'xl' },
+  { ui: '4xl', study: '2xl' },
+  { ui: '6xl', study: '3xl' },
+]
+
+export function studyFontSizeForUi(uiSize: BriefingFontSize): StudyFontSize {
+  const order: readonly BriefingFontSize[] = ['sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl']
+  const idx = Math.max(0, order.indexOf(uiSize))
+  let mapped: StudyFontSize = 'sm'
+  for (const anchor of UI_TO_STUDY_ANCHORS) {
+    if (order.indexOf(anchor.ui) <= idx) mapped = anchor.study
+  }
+  return mapped
+}

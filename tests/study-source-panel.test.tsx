@@ -27,10 +27,14 @@ describe('StudySourcePanel', () => {
 
   it('keeps collapse, expansion and selection independent', () => {
     render(<StudySourcePanel />)
-    fireEvent.click(screen.getByTestId('study-topic-toggle-memory'))
+    expect(screen.queryByTestId('study-topic-row-memory')).toBeNull()
     fireEvent.click(screen.getByTestId('study-group-toggle-default'))
-    expect(useStore.getState().studyExpandedGroups.default).toBe(false)
+    expect(screen.getByTestId('study-topic-row-memory')).toBeVisible()
+    fireEvent.click(screen.getByTestId('study-topic-toggle-memory'))
     expect(useStore.getState().studyExpandedTopics.memory).toBe(true)
+    expect(useStore.getState().studyExpandedGroups.default).toBeUndefined()
+    fireEvent.click(screen.getByTestId('study-group-toggle-default'))
+    expect(screen.queryByTestId('study-topic-row-memory')).toBeNull()
     fireEvent.click(screen.getByTestId('briefing-list-column-toggle'))
     expect(useStore.getState().studyListCollapsed).toBe(true)
     expect(useStore.getState().studyExpandedTopics.memory).toBe(true)
@@ -70,6 +74,7 @@ describe('StudySourcePanel', () => {
       dismissPendingReport,
     })
     render(<StudySourcePanel />)
+    fireEvent.click(screen.getByTestId('study-group-toggle-default'))
     fireEvent.click(screen.getByTestId('study-tree-pending-report-badge-memory'))
     expect(screen.getByTestId('archive-report-title')).toHaveTextContent('新报告')
     fireEvent.click(screen.getByTestId('archive-report-close'))

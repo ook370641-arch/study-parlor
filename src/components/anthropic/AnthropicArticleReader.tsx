@@ -84,6 +84,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
   const [sourceBody, setSourceBody] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<{ code: string; message: string } | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [creatingNote, setCreatingNote] = useState(false)
   const articleBodyRef = useRef<HTMLElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -106,6 +107,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
     let cancelled = false
     setLoading(true)
     setError(null)
+    setFrontmatter(null)
 
     ipc
       .readMd(filePath)
@@ -129,7 +131,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
     return () => {
       cancelled = true
     }
-  }, [filePath])
+  }, [filePath, reloadKey])
 
   // 浏览位置记忆(2026-09-29 修 bug + 改退出时落盘):块集合取 .md-body 内
   // MarkdownContent 包裹 div 的直接子元素(跨章节全局索引)。两层坑都踩过:
@@ -214,6 +216,19 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
     .briefing-body-newspaper p:first-of-type {
       text-indent: 0;
     }
+    .briefing-body-academic.prose h1, .briefing-body-academic.prose h2, .briefing-body-academic.prose h3 {
+      color: #f5e6cc; line-height: 1.35; font-weight: 700;
+    }
+    .briefing-body-newspaper.prose h1, .briefing-body-newspaper.prose h2, .briefing-body-newspaper.prose h3 {
+      color: #1a1a1a; line-height: 1.35; font-weight: 700;
+    }
+    .briefing-body-academic.prose h4, .briefing-body-academic.prose h5,
+    .briefing-body-newspaper.prose h4, .briefing-body-newspaper.prose h5 { line-height: 1.4; font-weight: 600; }
+    .briefing-body-academic.prose h1, .briefing-body-newspaper.prose h1 { font-size: calc(var(--briefing-body-size, 19px) * 1.4); }
+    .briefing-body-academic.prose h2, .briefing-body-newspaper.prose h2 { font-size: calc(var(--briefing-body-size, 19px) * 1.25); }
+    .briefing-body-academic.prose h3, .briefing-body-newspaper.prose h3 { font-size: calc(var(--briefing-body-size, 19px) * 1.12); }
+    .briefing-body-academic.prose h4, .briefing-body-academic.prose h5,
+    .briefing-body-newspaper.prose h4, .briefing-body-newspaper.prose h5 { font-size: calc(var(--briefing-body-size, 19px) * 1.05); }
   `
 
   const section = frontmatter ? resolveSection(frontmatter) : null
@@ -246,7 +261,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
           type="button"
           data-testid="blog-back-to-wall"
           onClick={() => { closeAnthropicReader(); void closeArticleCompanion() }}
-          className={`absolute left-4 top-4 z-20 text-[11px] ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'} ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}
+          className={`absolute left-2 top-3 z-20 inline-flex min-h-[28px] min-w-[48px] items-center px-2 py-1 text-xs ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'} ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}
         >
           ← 博客墙
         </button>
@@ -263,7 +278,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
         />
         <div className={`flex-1 flex flex-col overflow-y-auto min-w-0 ${immersive ? 'immersive-reader-scroll' : ''} ${transientScrollbar.scrolling ? 'is-scrolling' : ''}`} ref={scrollContainerRef} onScroll={() => { onReaderScroll(); transientScrollbar.onScroll() }} data-testid="anthropic-reader-scroll">
           <style dangerouslySetInnerHTML={{ __html: articleStyles }} />
-          <div ref={containerRef} style={immersiveStyle} className={`relative ${immersive ? '' : 'w-[95%] max-w-[1600px] min-w-[520px]'} mx-auto px-6 py-10 pb-24 briefing-article-body arrive-item`}>
+          <div ref={containerRef} style={immersiveStyle} className={`relative ${immersive ? '' : 'w-[95%] max-w-[1200px] min-w-0'} mx-auto px-6 py-10 pb-24 briefing-article-body arrive-item`}>
             {loading && (
               <div className="space-y-4">
                 <div className={`h-8 w-3/4 rounded animate-pulse ${themeClasses.skeleton}`} />
@@ -274,8 +289,12 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
 
             {!loading && error && (
               <AnthropicErrorMessage
-                error={{ code: 'unknown', message: error.message }}
-                onRetry={() => window.location.reload()}
+                error={{ code: 'unknown', message: `${filePath.split(/[\\/]/).pop() ?? filePath}：${error.message}` }}
+                onRetry={() => {
+                  setLoading(true)
+                  setError(null)
+                  setReloadKey((key) => key + 1)
+                }}
                 theme={theme}
               />
             )}
@@ -284,7 +303,14 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
               <>
                 <header className={`mb-8 pb-8 border-b ${themeClasses.headerBorder}`}>
                   {theme !== 'newspaper' && <PaintingPlate />}
-                  <h1 data-testid="anthropic-reader-title" className={`text-3xl font-serif leading-tight mb-4 ${themeClasses.title}`}>
+                  <h1
+                    data-testid="anthropic-reader-title"
+                    className={`font-serif leading-tight mb-4 ${themeClasses.title}`}
+                    style={{
+                      fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) + 4px))',
+                      fontWeight: 'var(--briefing-heading-weight, 700)',
+                    }}
+                  >
                     {frontmatter.title}
                   </h1>
                   <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-sm ${themeClasses.meta}`}>
@@ -294,7 +320,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                         data-testid="anthropic-reader-source-pill"
                         onClick={() => ipc.openExternal(frontmatter.source_url!)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border transition-colors ${themeClasses.pillBorder} ${themeClasses.pillBg} ${themeClasses.link} ${themeClasses.pillHover}`}
-                        style={section ? { borderColor: `${section.color}66`, color: section.color } : undefined}
+                        style={section ? { borderColor: `${section.color}66`, color: isAcademic ? section.color : '#5c4f44' } : undefined}
                       >
                         <span>{section ? section.label : 'Anthropic Engineering'}</span>
                         <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -338,9 +364,10 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                           type="button"
                           data-testid="blog-reader-fav"
                           aria-pressed={inCollection}
+                        aria-label={inCollection ? '取消收藏' : '收藏'}
                           title={inCollection ? '取消收藏' : '收藏'}
                           onClick={() => void toggleBlogCollection({ sourceUrl: articleSourceUrl, filePath, title: frontmatter.title ?? '' })}
-                          className={`text-sm leading-none transition-colors ${inCollection ? 'text-ember' : `${themeClasses.meta} hover:text-ember`}`}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded text-sm leading-none transition-colors ${inCollection ? 'text-ember' : `${themeClasses.meta} hover:text-ember`}`}
                         >
                           <BookmarkIcon active={inCollection} />
                         </button>
@@ -348,9 +375,10 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                           type="button"
                           data-testid="blog-reader-read"
                           aria-pressed={isRead}
+                        aria-label={isRead ? '取消已读' : '标为已读'}
                           title={isRead ? '已读（点击取消）' : '标为已读'}
                           onClick={() => void toggleBlogRead({ sourceUrl: articleSourceUrl, filePath, title: frontmatter.title ?? '' })}
-                          className={`text-sm leading-none transition-colors ${isRead ? 'text-ember' : `${themeClasses.meta} hover:text-ember`}`}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded text-sm leading-none transition-colors ${isRead ? 'text-ember' : `${themeClasses.meta} hover:text-ember`}`}
                         >
                           <BookIcon active={isRead} />
                         </button>

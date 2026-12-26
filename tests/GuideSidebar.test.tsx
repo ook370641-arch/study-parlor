@@ -74,13 +74,11 @@ describe('GuideSidebar', () => {
     mockStore(sessionWithGuide())
     render(<GuideSidebar />)
 
-    // 导读正文级（chunk 卡片：§标题 + 摘要）恒比正文小 1 档（正文档位步进 2px）
     const chunk = screen.getByTestId('guide-chunk')
-    expect(chunk.style.fontSize).toBe('calc(var(--briefing-body-size, 19px) - 2px)')
+    expect(chunk.style.fontSize).toBe('clamp(15px, calc(var(--briefing-body-size, 19px) * 0.62), 18px)')
 
-    // 术语级再小 1 档（比正文小 2 档），维持导读内部梯度
     const term = screen.getByTestId('guide-term')
-    expect(term.style.fontSize).toBe('calc(var(--briefing-body-size, 19px) - 4px)')
+    expect(term.style.fontSize).toBe('clamp(13px, calc(var(--briefing-body-size, 19px) * 0.52), 15px)')
   })
 
   it('renders chunk context (v2) when present, falling back to summary', () => {

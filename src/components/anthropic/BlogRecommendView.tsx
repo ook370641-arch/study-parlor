@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { BRIEFING_LIST_STYLES } from '@/lib/briefing-font-size'
@@ -25,13 +25,15 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
   const openAnthropicReader = useStore((s) => s.openAnthropicReader)
   const showToast = useStore((s) => s.showToast)
   const [reasonOpen, setReasonOpen] = useState(false)
+  const [noteExpanded, setNoteExpanded] = useState(false)
 
   const listStyles = BRIEFING_LIST_STYLES[fontSize]
-  const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
+  const muted = isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'
   const text = isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'
   const history = collection.history
   const selectedBatch = viewBatch ?? history[0]?.batch ?? null
   const idx = history.findIndex(b => b.batch === selectedBatch)
+  useEffect(() => { setNoteExpanded(false) }, [selectedBatch])
 
   if (running) {
     return <div data-testid="blog-rec-view" className="pt-2"><BlogRecommendationProgress theme={theme} /></div>
@@ -82,7 +84,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
       selectRecommendBatch(item.batch)
             }}
             title={`${new Date(item.generatedAt).toLocaleString('zh-CN')} · ${item.picks?.length ?? 0} 篇推荐`}
-            className={`min-w-36 flex-1 shrink-0 border-b-2 px-3 py-2 text-left ${item.batch === b.batch ? `border-ember bg-ember/5 ${text}` : `border-transparent ${muted} hover:bg-parchment/5`}`}
+            className={`min-w-28 flex-1 shrink-0 border-b-2 px-2 py-1.5 text-left ${item.batch === b.batch ? `border-ember bg-ember/5 ${text}` : `border-transparent ${muted} hover:bg-parchment/5`}`}
             style={{ fontSize: listStyles.meta }}
           >
             <span className="block">第 {item.batch} 批 · {new Date(item.generatedAt).toLocaleDateString('zh-CN')}</span>
@@ -91,16 +93,19 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
         ))}
       </div>
 
-      <div className="flex flex-wrap items-start gap-3 px-1 py-3">
+      <div className="flex flex-wrap items-start gap-3 px-1 py-2">
         <div className="min-w-56 flex-1">
-          <p className="text-[10px] text-ember">本批方向</p>
+          <p className={`text-xs ${isAcademic ? 'text-ember' : 'text-[#9a3b24]'}`}>本批方向</p>
           <h3 className={`mt-1 font-serif leading-relaxed ${text}`} style={{ fontSize: listStyles.title }}>{b.focus ?? `第 ${b.batch} 批推荐`}</h3>
           <p className={`mt-1 ${muted}`} style={{ fontSize: listStyles.meta }}>
             {new Date(b.generatedAt).toLocaleString('zh-CN')} · {b.picks?.length ?? 0} 篇推荐{b.searchUsed ? ' · 使用网络搜索' : ' · 未使用网络搜索'}
           </p>
           {b.note && (
-            <div data-testid="blog-rec-batch-note" className={`mt-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>
-              <span data-testid="blog-rec-note">本批备注：{b.note}</span>
+            <div data-testid="blog-rec-batch-note" className={`mt-1.5 flex items-start gap-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>
+              <span data-testid="blog-rec-note" className={noteExpanded ? '' : 'line-clamp-2'}>本批备注：{b.note}</span>
+              <button type="button" data-testid="blog-rec-note-toggle" aria-expanded={noteExpanded}
+                onClick={() => setNoteExpanded(current => !current)}
+                className={`shrink-0 underline ${isAcademic ? 'text-parchment/85' : 'text-[#4f443b]'}`}>{noteExpanded ? '收起' : '展开'}</button>
             </div>
           )}
         </div>
@@ -144,11 +149,11 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
             return (
               <article key={p.sourceUrl} className={`group relative flex min-w-0 gap-3 rounded-md border p-3 ${isAcademic ? 'border-parchment/10 bg-ink/35' : 'border-[#1a1a1a]/10 bg-white'}`}>
                 <button type="button" data-testid={`blog-rec-cover-button-${p.sourceUrl}`} aria-label={`打开 ${p.title}`} onClick={() => void openPick(p)}
-                  className={`w-24 shrink-0 self-stretch overflow-hidden rounded text-left ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
+                  className={`aspect-[4/3] h-auto w-24 shrink-0 self-start overflow-hidden rounded text-left ${isAcademic ? 'bg-parchment/5' : 'bg-[#e8e4de]'}`}>
                   {imageUrl ? (
-                    <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(imageUrl)} alt="" loading="lazy" decoding="async" className="h-full min-h-40 w-full object-cover" />
+                    <img data-testid={`blog-rec-cover-${p.sourceUrl}`} src={coverImageUrl(imageUrl)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: 'center 20%' }} />
                   ) : (
-                    <div data-testid={`blog-rec-cover-${p.sourceUrl}`} className={`flex h-full min-h-40 items-center justify-center p-2 text-center text-xs ${muted}`}>{section?.label ?? 'Anthropic'}</div>
+                    <div data-testid={`blog-rec-cover-${p.sourceUrl}`} className={`flex h-full w-full items-center justify-center p-2 text-center text-xs ${muted}`}>{section?.label ?? 'Anthropic'}</div>
                   )}
                 </button>
                 <div className="min-w-0 flex-1">
@@ -164,20 +169,22 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
                   </div>
                   {p.guide && <p data-testid={`blog-rec-guide-${p.sourceUrl}`} className={`mt-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>{p.guide}</p>}
                   <div className={`mt-2 border-l-2 border-ember/60 px-2 py-1.5 ${isAcademic ? 'bg-ember/5' : 'bg-[#8a3a3a]/5'}`}>
-                    <span className="text-[10px] text-ember">推荐理由</span>
+                    <span className={`text-xs ${isAcademic ? 'text-ember' : 'text-[#9a3b24]'}`}>推荐理由</span>
                     <p data-testid={`blog-rec-reason-${p.sourceUrl}`} className={`mt-0.5 leading-relaxed ${text}`} style={{ fontSize: listStyles.meta }}>{p.reason}</p>
                   </div>
-                  {p.gap && <p data-testid={`blog-rec-gap-${p.sourceUrl}`} className="mt-1.5 text-[10px] leading-relaxed text-ember/75">对应缺口：{p.gap}</p>}
+                  {p.gap && <p data-testid={`blog-rec-gap-${p.sourceUrl}`} className={`mt-1.5 text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#7a321d]'}`}>对应缺口：{p.gap}</p>}
                 </div>
                 <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <button type="button" data-testid={`blog-rec-fav-${p.sourceUrl}`} title={inCol ? '已收藏' : '收藏'}
+                    aria-label={inCol ? '取消收藏' : '收藏'}
                     onClick={() => void toggleBlogCollection({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
-                    className={inCol ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded ${inCol ? 'text-ember' : `${muted} hover:text-ember`}`} style={{ fontSize: listStyles.title }}>
                     {inCol ? '★' : '☆'}
                   </button>
                   <button type="button" data-testid={`blog-rec-read-${p.sourceUrl}`} title={isRead ? '已读（点击取消）' : '标为已读'}
+                    aria-label={isRead ? '取消已读' : '标为已读'}
                     onClick={() => void toggleBlogRead({ sourceUrl: p.sourceUrl, filePath: p.filePath, title: p.title })}
-                    className={isRead ? 'text-ember' : `${muted} hover:text-ember`} style={{ fontSize: listStyles.title }}>
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded ${isRead ? 'text-ember' : `${muted} hover:text-ember`}`} style={{ fontSize: listStyles.title }}>
                     {isRead ? '✓' : '○'}
                   </button>
                 </div>
@@ -193,7 +200,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
 function ReasonBlock({ title, body, muted, text, size }: { title: string; body: string; muted: string; text: string; size: string }) {
   return (
     <div className="px-1">
-      <h4 className={`text-[10px] ${muted}`}>{title}</h4>
+      <h4 className={`text-xs ${muted}`}>{title}</h4>
       <p className={`mt-1 leading-relaxed ${text}`} style={{ fontSize: size }}>{body || '无记录'}</p>
     </div>
   )

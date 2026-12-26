@@ -75,7 +75,10 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
           fontTestIdPrefix="book"
           immersiveDisabled
         />
-        <span className={`text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>选择一个章节开始阅读</span>
+        <div className="px-6 text-center">
+          <p className={`text-base font-medium ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>选择一个章节开始阅读</p>
+          <p className={`mt-2 text-[13px] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>从左侧选择一本书的章节，或查看全书导读</p>
+        </div>
       </div>
     )
   }
@@ -129,13 +132,21 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
             {/* 画作 + 语录与文章/笔记阅读区同款：画作受左下角「并置画框」开关控制 */}
             {isAcademic && <PaintingPlate />}
             <div className="mb-1 flex items-start gap-3">
-              <h1 className={`min-w-0 flex-1 font-serif text-xl ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{chapter.meta.title}</h1>
+              <h1
+                style={{
+                  fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) + 4px))',
+                  fontWeight: 'var(--briefing-heading-weight, 700)',
+                }}
+                className={`min-w-0 flex-1 font-serif ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}
+              >
+                {chapter.meta.title}
+              </h1>
             </div>
-            <div className={`text-[11px] mb-3 ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
+            <div className={`mb-3 text-[13px] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>
               第 {chapter.meta.chapterIndex} 章
               {chapter.meta.pageRange[0] > 0 && <> · 页 {chapter.meta.pageRange[0]}–{chapter.meta.pageRange[1]}</>}
               {activeBookDir && originalPageRange && (
-                <button data-testid="book-original-open" type="button" onClick={() => setOriginalOpen(true)} className={`ml-3 underline underline-offset-2 ${isAcademic ? 'text-parchment/60 hover:text-parchment' : 'text-[#8a3a3a]'}`}>查看 PDF 原文</button>
+                <button data-testid="book-original-open" type="button" onClick={() => setOriginalOpen(true)} className={`ml-3 inline-flex min-h-7 items-center rounded px-1.5 underline underline-offset-2 ${isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#8a3a3a] hover:text-[#6b2626]'}`}>查看 PDF 原文</button>
               )}
             </div>
             <div className="mb-3 flex justify-center">

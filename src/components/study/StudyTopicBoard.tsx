@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { SessionMeta, StudyTopicTab } from '@shared/index'
 import { ArchiveReportModal } from '@/components/ArchiveReportModal'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -46,7 +46,7 @@ export function StudyTopicBoard() {
   }, [dirName, topic])
 
   if (!topic || !selectedSession) {
-    return <div data-testid="study-topic-board" className="flex h-full flex-col items-center justify-center gap-4"><p className="opacity-50">这个主题暂时没有可显示的学习记录。</p><button onClick={() => useStore.getState().openStudyWall()} className="text-ember underline">返回学习墙</button></div>
+    return <div data-testid="study-topic-board" className={`flex h-full flex-col items-center justify-center gap-4 ${isAcademic ? 'text-parchment' : 'bg-[#faf8f4] text-[#2a2420]'}`}><p className={isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}>这个主题暂时没有可显示的学习记录。</p><button onClick={() => useStore.getState().openStudyWall()} className="min-h-7 text-ember underline">返回学习墙</button></div>
   }
 
   return <LoadedStudyTopicBoard key={topic.dirName} topic={topic} selectedSession={selectedSession} tab={tab} deleteOpen={deleteOpen} setDeleteOpen={setDeleteOpen} reviewFlash={reviewFlash} setReviewFlash={setReviewFlash} styleDialogOpen={styleDialogOpen} setStyleDialogOpen={setStyleDialogOpen} isAcademic={isAcademic} pendingArchives={pendingArchives} />
@@ -81,33 +81,49 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
   const generating = tab === 'diagram' ? diagramTasks[key] : tab === 'fable' ? fableTasks[key] : false
   const attachments = [selectedSession.hasReport && '学习报告.md', selectedSession.hasTranscript && '对话记录.md', selectedSession.hasReview && '复习记录.md', selectedSession.hasFable && (selectedSession.fableCount > 1 ? `寓言(×${selectedSession.fableCount}).md` : '寓言.md'), selectedSession.hasDiagram && '学习图表.svg'].filter(Boolean)
   const bodySize = STUDY_FONT_STYLES[normalizeStudyFontSize(studyFontSize)]
+  const mutedText = isAcademic ? 'text-parchment/75 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'
+  const accentText = isAcademic ? 'text-ember' : 'text-[#8a3a3a]'
   useEffect(() => () => {
     if (scrollTimer.current) clearTimeout(scrollTimer.current)
   }, [])
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    const nextIndex = event.key === 'Home' ? 0
+      : event.key === 'End' ? TABS.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length
+    const next = TABS[nextIndex]
+    useStore.getState().setStudyTopicTab(next.id)
+    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-testid="study-topic-tab-${next.id}"]`)?.focus()
+  }
+
   return (
-    <div data-testid="study-topic-board" style={{ fontSize: bodySize, '--briefing-body-size': bodySize } as CSSProperties} className={`flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}>
-      <header className="shrink-0 border-b border-parchment/10 px-6 py-4">
-        <div className="flex items-center gap-3">
-          <button data-testid="session-viewer-close" onClick={() => useStore.getState().openStudyWall()} className="text-sm opacity-50 hover:opacity-100">← 学习墙</button>
+    <div data-testid="study-topic-board" style={{ fontSize: bodySize }} className={`flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'briefing-body-newspaper bg-[#faf8f4] text-[#1a1a1a]'}`}>
+      <header className={`shrink-0 border-b px-6 py-3 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button data-testid="session-viewer-close" onClick={() => useStore.getState().openStudyWall()} className={`min-h-7 rounded px-2 text-xs ${mutedText}`}>← 学习墙</button>
           {actions.renaming ? <input data-testid="topic-rename-input" value={actions.renameValue} onChange={event => actions.setRenameValue(event.target.value)} onBlur={actions.cancelRename} onKeyDown={event => { if (event.key === 'Enter') void actions.submitRename(); if (event.key === 'Escape') actions.cancelRename() }} className="rounded border border-ember/50 bg-transparent px-2 py-1 font-serif text-xl outline-none" autoFocus /> : <h1 data-testid="session-viewer-title" className="min-w-0 flex-1 truncate font-serif text-2xl">{topic.title}</h1>}
           <button data-testid="topic-continue-button" onClick={actions.continueStudy} className="rounded bg-ember px-3 py-1.5 text-xs text-ink">继续</button>
-          <button data-testid="topic-review-button" onClick={() => setReviewFlash(true)} className="rounded border border-parchment/20 px-3 py-1.5 text-xs">复习</button>
-          <button data-testid="topic-rename-action" onClick={actions.startRename} className="text-xs opacity-50 hover:opacity-100">重命名</button>
-          <button data-testid="topic-archive-action" onClick={() => void actions.archive()} className="text-xs opacity-50 hover:opacity-100">归档</button>
+          <button data-testid="topic-review-button" onClick={() => setReviewFlash(true)} className={`min-h-7 rounded border px-3 py-1 text-xs ${isAcademic ? 'border-parchment/20' : 'border-[#1a1a1a]/20 bg-white'}`}>复习</button>
+          <button data-testid="topic-rename-action" onClick={actions.startRename} className={`min-h-7 rounded px-2 text-xs ${mutedText}`}>重命名</button>
+          <button data-testid="topic-archive-action" onClick={() => void actions.archive()} className={`min-h-7 rounded px-2 text-xs ${mutedText}`}>归档</button>
         </div>
-        <div className="mt-4 flex gap-2 overflow-x-auto">
-          {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => <button key={session.sessionNumber} data-testid={`study-session-row-${session.sessionNumber}`} aria-current={selectedSession.sessionNumber === session.sessionNumber} onClick={() => useStore.getState().openStudyTopic(topic.dirName, session.sessionNumber)} className={`shrink-0 rounded-full border px-3 py-1 text-xs ${selectedSession.sessionNumber === session.sessionNumber ? 'border-ember text-ember' : 'border-parchment/15 opacity-50'}`}>第 {session.sessionNumber} 次 · {session.date.slice(0, 10)}</button>)}
+        <div className="mt-2 flex gap-2 overflow-x-auto">
+          {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => <button key={session.sessionNumber} data-testid={`study-session-row-${session.sessionNumber}`} aria-current={selectedSession.sessionNumber === session.sessionNumber} onClick={() => useStore.getState().openStudyTopic(topic.dirName, session.sessionNumber)} className={`min-h-7 shrink-0 rounded-full border px-3 py-1 text-xs ${selectedSession.sessionNumber === session.sessionNumber ? (isAcademic ? 'border-ember text-ember' : 'border-[#8a3a3a] text-[#8a3a3a]') : isAcademic ? 'border-parchment/20 text-parchment/80' : 'border-[#1a1a1a]/15 text-[#5c5046]'}`}>第 {session.sessionNumber} 次 · {session.date.slice(0, 10)}</button>)}
         </div>
       </header>
-      <div role="tablist" aria-label="学习产物" className="flex shrink-0 gap-1 border-b border-parchment/10 px-6 py-2">
-        {TABS.map(item => <button key={item.id} role="tab" data-testid={`study-topic-tab-${item.id}`} aria-selected={tab === item.id} onClick={() => useStore.getState().setStudyTopicTab(item.id)} className={`rounded px-3 py-1.5 text-xs ${tab === item.id ? 'bg-ember/15 text-ember' : 'opacity-50 hover:opacity-90'}`}>{item.label}</button>)}
+      <div role="tablist" aria-label="学习产物" className={`flex shrink-0 items-center gap-1 border-b px-6 py-1.5 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+        {TABS.map((item, index) => <button key={item.id} id={`study-topic-tab-id-${item.id}`} role="tab" data-testid={`study-topic-tab-${item.id}`} aria-selected={tab === item.id} aria-controls="study-topic-panel" tabIndex={tab === item.id ? 0 : -1} onKeyDown={event => handleTabKeyDown(event, index)} onClick={() => useStore.getState().setStudyTopicTab(item.id)} className={`min-h-7 rounded px-3 py-1 text-xs ${tab === item.id ? (isAcademic ? 'bg-ember/15 text-ember' : 'bg-[#8a3a3a]/10 text-[#8a3a3a]') : mutedText}`}>{item.label}</button>)}
         <div className="flex-1" />
-        {actions.pendingReport && <button data-testid="topic-pending-report-badge" onClick={actions.openPendingReport} className="text-xs text-ember">查看新报告</button>}
-        <button data-testid="delete-session-button" onClick={() => setDeleteOpen(true)} className="text-xs text-red-400/60 hover:text-red-400">注销本次</button>
+        {actions.pendingReport && <button data-testid="topic-pending-report-badge" onClick={actions.openPendingReport} className={`min-h-7 px-2 text-xs ${accentText}`}>查看新报告</button>}
+        <button data-testid="delete-session-button" onClick={() => setDeleteOpen(true)} className={`min-h-7 rounded px-2 text-xs ${isAcademic ? 'text-red-300 hover:bg-red-500/10' : 'text-[#9b2c2c] hover:bg-[#9b2c2c]/10'}`}>注销本次</button>
       </div>
       <main
         data-testid="study-topic-content"
+        id="study-topic-panel"
+        role="tabpanel"
+        aria-labelledby={`study-topic-tab-id-${tab}`}
         onScroll={() => {
           setScrolling(true)
           if (scrollTimer.current) clearTimeout(scrollTimer.current)
@@ -115,8 +131,22 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
         }}
         className={`study-topic-scroll min-h-0 flex-1 overflow-y-auto ${scrolling ? 'is-scrolling' : ''}`}
       >
-        {isPending && tab === 'report' ? <div className="flex h-full items-center justify-center opacity-50">正在整理这次学习…</div> : fileName ? <SessionFileContent dirName={topic.dirName} sessionNumber={selectedSession.sessionNumber} fileName={fileName} title={`${topic.title} · 第 ${selectedSession.sessionNumber} 次`} version={versions[key] ?? 0} /> : <div className="flex h-full flex-col items-center justify-center gap-3"><p className="opacity-45">{generating ? '生成中…' : tab === 'review' ? '还没有复习记录。' : `还没有${TABS.find(item => item.id === tab)?.label}。`}</p>{tab === 'diagram' && selectedSession.reportFile && <button data-testid="generate-diagram-button" disabled={generating} onClick={() => void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber)} className="text-ember underline">生成学习图表</button>}{tab === 'fable' && selectedSession.reportFile && <button data-testid="generate-fable-button" disabled={generating} onClick={() => setStyleDialogOpen(true)} className="text-ember underline">唤醒寓言</button>}{tab === 'review' && <button onClick={() => setReviewFlash(true)} className="text-ember underline">开始复习</button>}</div>}
-        {fileName && (tab === 'diagram' || tab === 'fable') && <div className="border-t border-parchment/10 p-3 text-center"><button disabled={generating} onClick={() => tab === 'diagram' ? void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber) : setStyleDialogOpen(true)} className="text-xs text-ember disabled:opacity-40">{generating ? '生成中…' : `重新生成${tab === 'diagram' ? '图表' : '寓言'}`}</button></div>}
+        {isPending && tab === 'report' ? <div className={`flex h-full items-center justify-center ${mutedText}`}>正在整理这次学习…</div> : fileName ? (
+          tab === 'report' ? (
+            <div
+              data-testid="study-report-body"
+              style={{ fontSize: 'var(--briefing-body-size, 19px)' }}
+              className={isAcademic
+                ? 'text-parchment/90 [&_.md-body]:!text-parchment/90 [&_.md-body]:!text-[length:var(--briefing-body-size,19px)] [&_.md-body_blockquote_p]:!text-parchment/85'
+                : 'text-[#2a2420] [&_.md-body]:!text-[#2a2420] [&_.md-body]:!text-[length:var(--briefing-body-size,19px)] [&_.md-body_blockquote_p]:!text-[#333]'}
+            >
+              <SessionFileContent dirName={topic.dirName} sessionNumber={selectedSession.sessionNumber} fileName={fileName} title={`${topic.title} · 第 ${selectedSession.sessionNumber} 次`} version={versions[key] ?? 0} hideHeader />
+            </div>
+          ) : (
+            <SessionFileContent dirName={topic.dirName} sessionNumber={selectedSession.sessionNumber} fileName={fileName} title={`${topic.title} · 第 ${selectedSession.sessionNumber} 次`} version={versions[key] ?? 0} />
+          )
+        ) : <div className="flex h-full flex-col items-center justify-center gap-3"><p className={isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}>{generating ? '生成中…' : tab === 'review' ? '还没有复习记录。' : `还没有${TABS.find(item => item.id === tab)?.label}。`}</p>{tab === 'diagram' && selectedSession.reportFile && <button data-testid="generate-diagram-button" disabled={generating} onClick={() => void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber)} className={`min-h-7 underline ${accentText}`}>生成学习图表</button>}{tab === 'fable' && selectedSession.reportFile && <button data-testid="generate-fable-button" disabled={generating} onClick={() => setStyleDialogOpen(true)} className={`min-h-7 underline ${accentText}`}>唤醒寓言</button>}{tab === 'review' && <button onClick={() => setReviewFlash(true)} className={`min-h-7 underline ${accentText}`}>开始复习</button>}</div>}
+        {fileName && (tab === 'diagram' || tab === 'fable') && <div className={`border-t p-3 text-center ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}><button disabled={generating} onClick={() => tab === 'diagram' ? void useStore.getState().generateStudyDiagram(topic.dirName, selectedSession.sessionNumber) : setStyleDialogOpen(true)} className={`min-h-7 text-xs disabled:opacity-40 ${accentText}`}>{generating ? '生成中…' : `重新生成${tab === 'diagram' ? '图表' : '寓言'}`}</button></div>}
       </main>
       {reviewFlash && <ReviewFlash title={topic.title} date={selectedSession.date} onComplete={() => { setReviewFlash(false); actions.reviewTopic() }} />}
       <FableStyleDialog open={styleDialogOpen} tags={fableStyleTags} defaultSelected={lastFableTags} onClose={() => setStyleDialogOpen(false)} onConfirm={(selectedTags, description) => { setStyleDialogOpen(false); void useStore.getState().generateStudyFable({ dirName: topic.dirName, sessionNumber: selectedSession.sessionNumber, selectedTags, description }) }} />

@@ -113,6 +113,10 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
     <div>
       <div
         data-testid="writing-tree-node"
+        role="button"
+        tabIndex={0}
+        aria-label={displayWritingName(node)}
+        aria-expanded={isDir ? open : undefined}
         data-kind={isDir ? 'dir' : 'file'}
         data-companion={isCompanion || undefined}
         className={`group flex items-center gap-1 px-2 py-1 cursor-pointer rounded transition-colors select-none
@@ -125,6 +129,20 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           ${dropPos === 'after' ? 'border-b-2 border-ember' : ''}`}
         style={{ fontSize: 'var(--writing-ui-size)', paddingLeft: `${depth * 16 + 8}px` }}
         onClick={handleClick}
+        onKeyDown={(e) => {
+          // 子按钮自身按键不冒泡触发行打开/展开
+          if (e.target !== e.currentTarget || editing) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            handleClick()
+          } else if (isDir && e.key === 'ArrowRight' && !open) {
+            e.preventDefault()
+            setWritingGroupExpanded(node.path, true)
+          } else if (isDir && e.key === 'ArrowLeft' && open) {
+            e.preventDefault()
+            setWritingGroupExpanded(node.path, false)
+          }
+        }}
         draggable={!pinnedView}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/writing-path', node.path)
@@ -191,13 +209,13 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
         {pinnedView && <span className="shrink-0 text-[0.7em] opacity-40">{node.path.split('/').slice(1, -1).pop() || '未分组'}</span>}
         {/* 挑选模式下隐藏行内操作（重命名/新建/删除）：挑选器只做挑选，避免对照流程里误操作 */}
         {!onPickFile && (
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-focus-within:opacity-100 transition-opacity">
           {canPinWritingPath(node.path) && <PinToggleButton
             testId={`pin-writing-tree-${node.path}`}
             title={displayWritingName(node)}
             pinned={pinned}
             onToggle={() => { void useStore.getState().toggleContentPin('writingFiles', node.path) }}
-            className="aria-pressed:opacity-100"
+            className={`aria-pressed:opacity-100 ${isAcademic ? 'text-parchment/80' : '!text-[#4a3f37]'}`}
           />}
           {isDir && (
             <>
@@ -205,7 +223,8 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-testid="writing-node-create"
                 data-path={node.path}
                 title="在此分组新建文章"
-                className={`px-1 text-xs ${isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'}`}
+                aria-label="在此分组新建文章"
+                className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFile() }}
               >
                 ＋
@@ -214,7 +233,8 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-testid="writing-node-create-folder"
                 data-path={node.path}
                 title="在此分组新建子分组"
-                className={`px-1 text-xs ${isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'}`}
+                aria-label="在此分组新建子分组"
+                className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFolder() }}
               >
                 🗀
@@ -225,6 +245,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
             mode="click"
             testId="writing-node-more"
             label={isDir ? '分组更多操作' : '文件更多操作'}
+            triggerClassName={`!h-7 !w-7 ${isAcademic ? '!text-parchment/80' : '!text-[#4a3f37]'}`}
             items={[
               { label: '重命名', testId: 'writing-node-rename', onSelect: () => setEditing(true) },
               { label: isDir ? '解散分组' : '删除文章', testId: 'writing-node-delete', danger: true, onSelect: () => setConfirmingDelete(true) },

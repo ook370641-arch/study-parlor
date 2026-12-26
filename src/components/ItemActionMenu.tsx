@@ -4,13 +4,15 @@ import { useStore } from '@/store'
 
 export type ItemAction = { label: string; onSelect: () => void; danger?: boolean; testId?: string }
 
-export function ItemActionMenu({ mode, items, children, label = '更多操作', testId, triggerClassName = '' }: {
+export function ItemActionMenu({ mode, items, children, label = '更多操作', testId, triggerClassName = '', showTrigger = false }: {
   mode: 'click' | 'contextmenu'
   items: ItemAction[]
   children: ReactNode
   label?: string
   testId?: string
   triggerClassName?: string
+  /** In contextmenu mode, also render a visible keyboard-focusable trigger button. */
+  showTrigger?: boolean
 }) {
   const theme = useStore(s => s.briefingTheme)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
@@ -52,7 +54,7 @@ export function ItemActionMenu({ mode, items, children, label = '更多操作', 
   return (
     <div
       ref={rootRef}
-      className={mode === 'click' ? 'inline-flex shrink-0' : 'contents'}
+      className={mode === 'click' ? 'inline-flex shrink-0' : showTrigger ? 'relative' : 'contents'}
       onContextMenu={mode === 'contextmenu' ? event => {
         event.preventDefault()
         event.stopPropagation()
@@ -60,10 +62,23 @@ export function ItemActionMenu({ mode, items, children, label = '更多操作', 
       } : undefined}
     >
       {mode === 'click' ? (
-        <button type="button" data-testid={testId} aria-label={label} title={label} onClick={onTrigger} onMouseDown={event => event.stopPropagation()} className={`inline-flex h-6 w-6 items-center justify-center rounded text-parchment/45 hover:text-ember ${triggerClassName}`}>
+        <button type="button" data-testid={testId} aria-label={label} title={label} onClick={onTrigger} onMouseDown={event => event.stopPropagation()} className={`inline-flex h-6 w-6 items-center justify-center rounded hover:text-ember ${theme === 'newspaper' ? 'text-[#5c5046]' : 'text-parchment/45'} ${triggerClassName}`}>
           {children}
         </button>
       ) : children}
+      {mode === 'contextmenu' && showTrigger && (
+        <button
+          type="button"
+          data-testid={testId ?? 'item-action-menu-trigger'}
+          aria-label={label}
+          title={label}
+          onClick={onTrigger}
+          onMouseDown={event => event.stopPropagation()}
+          className={`absolute right-1.5 top-1.5 z-20 inline-flex h-7 w-7 items-center justify-center rounded text-sm outline-none focus-visible:ring-2 focus-visible:ring-ember ${theme === 'newspaper' ? 'bg-white/90 text-[#2a2420] hover:bg-white' : 'bg-black/25 text-parchment/85 hover:text-parchment'} ${triggerClassName}`}
+        >
+          ⋯
+        </button>
+      )}
       {position && createPortal(
         <div ref={menuRef} data-testid="item-action-menu" style={{ left: position.x, top: position.y }} className={`fixed z-[90] w-36 rounded-md border p-1 shadow-xl ${theme === 'newspaper' ? 'border-[#1a1a1a]/15 bg-[#faf8f4] text-[#1a1a1a]' : 'border-slate/30 bg-ink text-parchment'}`}>
           {items.map(item => (
@@ -77,7 +92,7 @@ export function ItemActionMenu({ mode, items, children, label = '更多操作', 
                 close()
                 item.onSelect()
               }}
-              className={`block w-full rounded px-2.5 py-2 text-left text-xs hover:bg-ember/10 ${item.danger ? 'text-red-300' : ''}`}
+              className={`block w-full rounded px-2.5 py-2 text-left text-xs hover:bg-ember/10 ${item.danger ? (theme === 'newspaper' ? 'text-[#b42318]' : 'text-red-300') : ''}`}
             >
               {item.label}
             </button>

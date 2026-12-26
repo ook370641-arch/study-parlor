@@ -97,13 +97,16 @@ test.describe('@p1 demo notes', () => {
     await cover.enterIfNeeded('E2E 说明员')
     await expect(window.getByTestId('home-settings-button')).toBeVisible({ timeout: 15_000 })
 
-    const reviewInfo = window.getByTestId('demo-info-review')
-    await expect(reviewInfo).toBeVisible()
-    // 位置约束：在「设置」按钮左侧
-    const infoBox = await reviewInfo.boundingBox()
+    const helpMenuButton = window.getByTestId('study-help-menu-button')
+    await expect(helpMenuButton).toBeVisible()
+    // 位置约束：帮助入口在「设置」按钮左侧
+    const infoBox = await helpMenuButton.boundingBox()
     const settingsBox = await window.getByTestId('home-settings-button').boundingBox()
     expect(infoBox!.x + infoBox!.width).toBeLessThanOrEqual(settingsBox!.x + 1)
 
+    await helpMenuButton.click()
+    const reviewInfo = window.getByTestId('demo-info-review')
+    await expect(reviewInfo).toBeVisible()
     await reviewInfo.click()
     const reviewNote = window.getByTestId('demo-note-popover-review')
     await expect(reviewNote).toBeVisible()
@@ -114,7 +117,7 @@ test.describe('@p1 demo notes', () => {
     // 定位回归：锚点是 display:contents 的 span（自身无盒子），弹层必须贴住按钮
     // 而不是被甩到左上角。右对齐锚点右缘，且位于其下方。
     const noteBox = (await reviewNote.boundingBox())!
-    const anchorBox = (await reviewInfo.boundingBox())!
+    const anchorBox = (await helpMenuButton.boundingBox())!
     // 右对齐锚点右缘；若被视口夹紧（面板比可用空间宽），改为要求整体落在视口内
     const viewportWidth = await window.evaluate(() => window.innerWidth)
     const rightAligned = Math.abs(noteBox.x + noteBox.width - (anchorBox.x + anchorBox.width)) <= 2
@@ -131,6 +134,7 @@ test.describe('@p1 demo notes', () => {
     await cover.enterIfNeeded('E2E 说明员')
     await expect(window.getByTestId('home-settings-button')).toBeVisible({ timeout: 15_000 })
 
+    await window.getByTestId('study-help-menu-button').click()
     const chartInfo = window.getByTestId('demo-info-learning-chart')
     await expect(chartInfo).toBeVisible()
     await chartInfo.click()
@@ -150,6 +154,7 @@ test.describe('@p1 demo notes', () => {
     await cover.enterIfNeeded('E2E 说明员')
     await expect(window.getByTestId('home-settings-button')).toBeVisible({ timeout: 15_000 })
 
+    await window.getByTestId('study-help-menu-button').click()
     await window.getByTestId('demo-info-review').click()
     const reviewNote = window.getByTestId('demo-note-popover-review')
     await expect(reviewNote).toBeVisible()
@@ -181,6 +186,7 @@ test.describe('@p1 demo notes', () => {
     const cover2 = new CoverPage(window)
     await cover2.enterIfNeeded()
     await expect(window.getByTestId('home-settings-button')).toBeVisible({ timeout: 15_000 })
+    await window.getByTestId('study-help-menu-button').click()
     await window.getByTestId('demo-info-review').click()
     const reopened = window.getByTestId('demo-note-popover-review')
     await expect(reopened).toContainText('这是我在面试前改写的结论文案。')

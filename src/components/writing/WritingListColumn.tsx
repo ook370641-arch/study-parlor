@@ -39,7 +39,7 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
   const showToast = useStore(s => s.showToast)
   const appendWritingOrder = useStore(s => s.appendWritingOrder)
 
-  const tabIdle = isAcademic ? 'text-parchment/50 hover:text-parchment/70' : 'text-[#6b5d52]/70 hover:text-[#6b5d52]'
+  const tabIdle = isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4a3f37] hover:text-[#1a1a1a]'
   const borderCol = isAcademic ? 'border-parchment/15' : 'border-[#c9c3b8]'
   const primaryAction = isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'
   const secondaryAction = isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'
@@ -144,6 +144,17 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
     if (state.writingFile) await state.selectWritingFile(null)
   }
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, current: 'articles' | 'repository' | 'notes') => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const tabs = ['articles', 'repository', 'notes'] as const
+    const delta = e.key === 'ArrowRight' ? 1 : -1
+    const next = tabs[(tabs.indexOf(current) + delta + tabs.length) % tabs.length]
+    void handleTabClick(next)
+    const nextEl = e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-testid="writing-list-tab-${next}"]`)
+    nextEl?.focus()
+  }
+
   const handleRefreshRepo = async () => {
     const before = new Set(collectWritingPaths(useStore.getState().writingTree?.repository))
     setScanning(true)
@@ -165,12 +176,14 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
           <button
             key={t}
             role="tab"
-            aria-pressed={tab === t}
+            aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
             data-testid={`writing-list-tab-${t}`}
             onClick={() => { void handleTabClick(t) }}
+            onKeyDown={(e) => handleTabKeyDown(e, t)}
             className={`flex-1 py-1.5 transition-colors ${
               tab === t
-                ? isAcademic ? 'bg-ember/20 text-ember' : 'bg-[#1a1a1a] text-white'
+                ? isAcademic ? 'bg-[#f6e3d3] text-[#a84326]' : 'bg-[#1a1a1a] text-white'
                 : tabIdle
             }`}
             style={{ fontSize: 'var(--writing-ui-size)' }}

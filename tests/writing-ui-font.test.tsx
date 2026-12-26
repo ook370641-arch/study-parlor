@@ -52,15 +52,15 @@ describe('writing UI font size', () => {
     } as any)
   })
 
-  it('writing source shows writing-ui controls (not briefing font controls) and persists changes', async () => {
+  it('writing source separates reading font and UI font controls and persists both UI scales', async () => {
     render(<Briefing />)
     expect(screen.queryByTestId('briefing-font-size-increase')).not.toBeInTheDocument()
     expect(screen.getByTestId('reader-controls').parentElement).toHaveClass('top-4')
-    fireEvent.click(screen.getByTestId('writing-ui-font-size-increase'))
+    fireEvent.click(screen.getByTestId('writing-ui-ui-font-increase'))
     await waitFor(() => {
       expect(useStore.getState().writingUIFontSize).toBe('lg')
     })
-    expect(patchState).toHaveBeenCalledWith({ writingUIFontSize: 'lg' })
+    expect(patchState).toHaveBeenCalledWith(expect.objectContaining({ writingUIFontSize: 'lg', studyFontSize: expect.any(String) }))
   })
 
   it('book note workspace moves reader controls below the chapter navigation', () => {

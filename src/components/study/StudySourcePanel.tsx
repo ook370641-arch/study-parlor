@@ -23,7 +23,6 @@ export function StudySourcePanel() {
   const pendingReports = useStore(state => state.pendingReports)
   const unsavedSessions = useStore(state => state.unsavedSessions)
   const activeGroupId = useStore(state => state.activeGroupId)
-  const expandedGroups = useStore(state => state.studyExpandedGroups)
   const expandedTopics = useStore(state => state.studyExpandedTopics)
   const selectedDirName = useStore(state => state.studySelectedDirName)
   const selectedSessionNumber = useStore(state => state.studySelectedSessionNumber)
@@ -40,6 +39,8 @@ export function StudySourcePanel() {
   const [deleteTarget, setDeleteTarget] = useState<Group | null>(null)
   const [guideOpen, setGuideOpen] = useState(false)
   const [reportDirName, setReportDirName] = useState<string | null>(null)
+  // 左栏树默认收起分组，与右侧学习墙互补；树内展开不改动学习墙的分组折叠状态。
+  const [treeExpandedGroups, setTreeExpandedGroups] = useState<Record<string, boolean>>({})
   const guideRef = useRef<HTMLButtonElement>(null)
   const merged = useMemo(() => mergePendingArchives(library, pendingArchives), [library, pendingArchives])
   const effectiveGroups = groups.length > 0 ? groups : [{ id: 'default', name: '默认', color: '#d97757' }]
@@ -85,10 +86,10 @@ export function StudySourcePanel() {
     const row = (
       <div key={topic.dirName}>
         <div className="group/topic flex items-center gap-1">
-          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="w-4 text-[10px] opacity-40">{topicExpanded ? '▾' : '▸'}</button>
-          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? 'text-ember' : 'opacity-75 hover:opacity-100'}`}>{topic.title}</button>
-          {pinnedView && <span className="shrink-0 rounded border border-parchment/15 px-1 py-0.5 text-[0.65em] opacity-45">{group.name}</span>}
-          {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className="shrink-0 text-[9px] text-ember">新报告</button>}
+          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className={`h-7 w-5 shrink-0 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#5c5046]'}`}>{topicExpanded ? '▾' : '▸'}</button>
+          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
+          {pinnedView && <span className={`shrink-0 rounded border px-1 py-0.5 text-[11px] ${isAcademic ? 'border-parchment/20 text-parchment/80' : 'border-[#1a1a1a]/20 text-[#5c5046]'}`}>{group.name}</span>}
+          {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className={`min-h-7 shrink-0 text-[11px] ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>新报告</button>}
           <PinToggleButton
             testId={`pin-study-tree-topic-${topic.dirName}`}
             title={topic.title}
@@ -100,7 +101,7 @@ export function StudySourcePanel() {
         {topicExpanded && <div className="ml-5 mt-0.5 space-y-0.5">
           {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
             const pending = pendingArchives.some(item => item.dirName === topic.dirName && item.sessionNumber === session.sessionNumber)
-            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => void openStudyTopicFromTree(topic.dirName, session.sessionNumber)} className={`block w-full truncate text-left text-[0.68em] ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : 'opacity-45 hover:opacity-80'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
+            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => void openStudyTopicFromTree(topic.dirName, session.sessionNumber)} className={`block min-h-7 w-full truncate text-left text-xs ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
           })}
         </div>}
       </div>
@@ -116,7 +117,7 @@ export function StudySourcePanel() {
       width={80}
       title="学习"
       uiFontSize={uiFontSize}
-      headerExtra={demoNotesHidden.includes('study-source') ? undefined : <button ref={guideRef} type="button" data-testid="group-guide-button" onClick={() => setGuideOpen(true)} className="text-xs opacity-60 hover:opacity-100" title="分组使用指南">?</button>}
+      headerExtra={demoNotesHidden.includes('study-source') ? undefined : <button ref={guideRef} type="button" data-testid="group-guide-button" aria-label="分组使用指南" onClick={() => setGuideOpen(true)} className={`h-7 w-7 min-h-7 min-w-7 rounded-full border text-xs ${isAcademic ? 'border-parchment/20 text-parchment/85 hover:text-parchment' : 'border-[#1a1a1a]/20 bg-white text-[#5c5046] hover:text-[#2a2420]'}`} title="分组使用指南">?</button>}
     >
       <div className="space-y-3 p-3">
         <button data-testid="new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '' })} className="w-full rounded-md bg-ember px-3 py-2 text-[0.9em] font-medium text-ink">新学习</button>
@@ -124,22 +125,22 @@ export function StudySourcePanel() {
 
         {firstUnsaved && (
           <div className={`rounded-md border p-3 ${isAcademic ? 'border-ember/30 bg-ember/5' : 'border-[#d97757]/30 bg-[#d97757]/5'}`}>
-            <div className="text-[0.65em] opacity-50">未完成的会话</div>
+            <div className={`text-xs ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>未完成的会话</div>
             <div data-testid="unsaved-session-title" className="mt-1 truncate font-serif text-[0.9em]">{firstUnsaved.topic}</div>
             <div className="mt-2 flex gap-3 text-[0.8em]">
-              <button data-testid="continue-unsaved-button" onClick={() => void withSessionReplaced(() => useStore.getState().restoreSession(firstUnsaved))} className="text-ember">继续</button>
-              <button data-testid="burn-unsaved-button" onClick={() => { useStore.getState().burnLiveSession(firstUnsaved.id); useStore.getState().removeUnsavedSession(firstUnsaved.id) }} className="opacity-50 hover:text-red-400">焚毁</button>
+              <button data-testid="continue-unsaved-button" onClick={() => void withSessionReplaced(() => useStore.getState().restoreSession(firstUnsaved))} className={`min-h-7 ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>继续</button>
+              <button data-testid="burn-unsaved-button" onClick={() => { useStore.getState().burnLiveSession(firstUnsaved.id); useStore.getState().removeUnsavedSession(firstUnsaved.id) }} className={`min-h-7 ${isAcademic ? 'text-red-300 hover:text-red-200' : 'text-[#9b2c2c]'}`}>焚毁</button>
             </div>
           </div>
         )}
 
-        <button data-testid="group-tab-all" onClick={() => void openWall(null)} className={`w-full rounded px-2 py-1.5 text-left text-[0.8em] ${activeGroupId === null ? 'bg-parchment/10 text-ember' : 'opacity-60'}`}>全部</button>
+        <button data-testid="group-tab-all" onClick={() => void openWall(null)} className={`min-h-7 w-full rounded px-2 py-1.5 text-left text-[0.8em] ${activeGroupId === null ? (isAcademic ? 'bg-ember/10 text-ember' : 'bg-[#8a3a3a]/10 text-[#8a3a3a]') : isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>全部</button>
         <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
           <div className="space-y-1">{pinnedTopics.map(topic => renderTopicRow(topic, true))}</div>
         </PinnedSection>
         <div className="space-y-2">
           {effectiveGroups.map(group => {
-            const expanded = expandedGroups[group.id] ?? true
+            const expanded = Boolean(query.trim()) || (treeExpandedGroups[group.id] ?? activeGroupId === group.id)
             const groupMatches = query.trim() && group.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
             const baseTopics = groupMatches ? merged.filter(topic => topic.groupId === group.id) : filterStudyTopics(merged, group.id, query)
             const topics = normalItems(baseTopics, contentPins, 'studyTopics', topic => topic.dirName)
@@ -147,23 +148,31 @@ export function StudySourcePanel() {
             return (
               <section key={group.id}>
                 <div className="group flex items-center gap-1">
-                  <button data-testid={`study-group-toggle-${group.id}`} aria-label={`${expanded ? '收起' : '展开'}${group.name}`} onClick={() => useStore.getState().toggleStudyGroup(group.id)} className="w-5 opacity-60">{expanded ? '▾' : '▸'}</button>
+                  <button
+                    data-testid={`study-group-toggle-${group.id}`}
+                    aria-label={`${expanded ? '收起' : '展开'}${group.name}`}
+                    aria-expanded={expanded}
+                    onClick={() => setTreeExpandedGroups(prev => ({ ...prev, [group.id]: !expanded }))}
+                    className={`h-7 w-7 shrink-0 rounded text-xs ${isAcademic ? 'text-parchment/80 hover:bg-parchment/10' : 'text-[#5c5046] hover:bg-black/5'}`}
+                  >
+                    {expanded ? '▾' : '▸'}
+                  </button>
                   {renaming === group.id ? (
                     <input data-testid="group-rename-input" value={renameValue} onChange={event => setRenameValue(event.target.value)} onBlur={() => submitRename(group.id)} onKeyDown={event => { if (event.key === 'Enter') submitRename(group.id); if (event.key === 'Escape') setRenaming(null) }} className="min-w-0 flex-1 rounded border border-ember/50 bg-transparent px-1 py-0.5 text-xs outline-none" autoFocus />
                   ) : (
-                    <button data-testid={`group-tab-${group.id}`} onClick={() => void openWall(group.id)} className={`min-w-0 flex-1 truncate text-left text-[0.8em] ${activeGroupId === group.id ? 'text-ember' : ''}`}>
-                      <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: group.color }} />{group.name}<span className="ml-1 opacity-40">{topics.length}</span>
+                    <button data-testid={`group-tab-${group.id}`} title={`在学习墙查看「${group.name}」`} onClick={() => void openWall(group.id)} className={`min-h-7 min-w-0 flex-1 truncate rounded px-1 text-left text-[0.8em] ${activeGroupId === group.id ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : ''}`}>
+                      <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: group.color }} />{group.name}<span className={`ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#5c5046]'}`}>{topics.length}</span>
                     </button>
                   )}
-                  {group.id !== 'default' && <button aria-label={`${group.name}更多操作`} onClick={() => setMenuOpen(menuOpen === group.id ? null : group.id)} className="opacity-0 group-hover:opacity-60">⋯</button>}
+                  {group.id !== 'default' && <button aria-label={`${group.name}更多操作`} onClick={() => setMenuOpen(menuOpen === group.id ? null : group.id)} className={`h-7 w-7 rounded opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>⋯</button>}
                 </div>
                 {menuOpen === group.id && (
-                  <div className="ml-6 mt-1 rounded border border-slate/30 bg-ink text-xs text-parchment">
+                  <div className={`ml-6 mt-1 rounded border text-xs ${isAcademic ? 'border-slate/30 bg-ink text-parchment' : 'border-[#1a1a1a]/15 bg-white text-[#2a2420]'}`}>
                     <button onClick={() => { setRenaming(group.id); setRenameValue(group.name); setMenuOpen(null) }} className="block w-full px-2 py-1 text-left">重命名</button>
                     <button data-testid="group-delete-button" onClick={() => { setDeleteTarget(group); setMenuOpen(null) }} className="block w-full px-2 py-1 text-left text-red-300">解散分组</button>
                   </div>
                 )}
-                {expanded && <div className="ml-4 mt-1 space-y-1 border-l border-parchment/10 pl-2">
+                {expanded && <div className={`ml-4 mt-1 space-y-1 border-l pl-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
                   {topics.map(topic => renderTopicRow(topic))}
                 </div>}
               </section>

@@ -73,7 +73,10 @@ export function ArticleAssistantPanel({ articleType, parentPath, articleTitle, a
   if (!contextId || contextId !== parentPath) return null
 
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1000
-  const sidebarWidth = !showGuide || guideCollapsed ? 0 : Math.max(200, Math.min(guideWidth, viewportWidth * 0.45))
+  const maxGuideWidth = (vw: number) => Math.min(vw * 0.45, vw < 1600 ? 280 : vw)
+  const sidebarWidth = !showGuide || guideCollapsed ? 0 : Math.max(200, Math.min(guideWidth, maxGuideWidth(viewportWidth)))
+  const sidebarAssistantVisible = showGuide && !guideCollapsed && !floating && isOpen
+  const isAcademic = theme !== 'newspaper'
 
   return (
     <div ref={containerRef} data-testid="article-assistant-panel" className="relative z-[5] flex h-full shrink-0">
@@ -83,7 +86,7 @@ export function ArticleAssistantPanel({ articleType, parentPath, articleTitle, a
             collapsed={guideCollapsed}
             onToggleCollapse={() => setArticleAssistantGuideCollapsed(!guideCollapsed)}
             onResize={(width) => {
-              const maxWidth = (typeof window !== 'undefined' ? window.innerWidth : 1000) * 0.45
+              const maxWidth = maxGuideWidth(typeof window !== 'undefined' ? window.innerWidth : 1000)
               if (width < 40) {
                 setArticleAssistantGuideCollapsed(true)
               } else {
@@ -101,23 +104,27 @@ export function ArticleAssistantPanel({ articleType, parentPath, articleTitle, a
         </>
       )}
       {/* Vertical tab to toggle chat window */}
-      <button
-        data-testid="article-assistant-tab"
-        onClick={toggleAssistantOpen}
-        className={`absolute top-24 z-40 w-6 h-28 bg-ink/80 border border-parchment/20 border-r-0 rounded-l flex items-center justify-center hover:bg-ink/90 ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : 'transition-colors'}`}
-        style={{ right: sidebarWidth }}
-        title={isOpen ? '关闭旁读' : '打开旁读'}
-      >
-        <span
-          className="text-[10px] tracking-widest text-parchment/70 select-none"
-          style={{ writingMode: 'vertical-rl' }}
+      {!sidebarAssistantVisible && (
+        <button
+          type="button"
+          data-testid="article-assistant-tab"
+          onClick={toggleAssistantOpen}
+          aria-label={isOpen ? '关闭旁读' : '打开旁读'}
+          className={`absolute top-24 z-40 flex h-28 w-7 items-center justify-center rounded-l border border-r-0 ${isAcademic ? 'border-parchment/20 bg-ink/80 hover:bg-ink/90' : 'border-[#d8d0c4] bg-white text-[#2a2420] hover:bg-[#f5f2ed]'} ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : 'transition-colors'}`}
+          style={{ right: sidebarWidth }}
+          title={isOpen ? '关闭旁读' : '打开旁读'}
         >
-          旁读
-        </span>
-        {hasPendingSelection && !isOpen && (
-          <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-ember" />
-        )}
-      </button>
+          <span
+            className={`select-none text-xs tracking-widest ${isAcademic ? 'text-parchment/85' : 'text-[#2a2420]'}`}
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            旁读
+          </span>
+          {hasPendingSelection && !isOpen && (
+            <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-ember" />
+          )}
+        </button>
+      )}
       {floating && <ChatWindow />}
     </div>
   )

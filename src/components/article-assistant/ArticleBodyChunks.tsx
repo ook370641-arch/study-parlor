@@ -102,8 +102,16 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
             {chunk.heading && (
               <div
                 data-testid="article-chunk-plaque"
-                className="flex items-center gap-2 mb-2 cursor-pointer select-none"
+                role="button"
+                tabIndex={0}
+                className="mb-2 flex cursor-pointer select-none items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ember/70"
                 onClick={(e) => {
+                  e.stopPropagation()
+                  onChunkClick?.(guideIndex)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
                   e.stopPropagation()
                   onChunkClick?.(guideIndex)
                 }}
@@ -112,7 +120,7 @@ export const ArticleBodyChunks = memo(function ArticleBodyChunks({ content, chun
                 <span className="text-ember text-sm leading-none">
                   ❧<span className="text-xs align-top">{headingIndex}</span>
                 </span>
-                <span className="text-ember text-sm tracking-[0.2em]" style={{ fontVariant: 'small-caps' }}>
+                <span className="text-ember text-sm tracking-[0.12em]" style={{ fontVariant: 'small-caps' }}>
                   {chunk.heading}
                 </span>
                 <span className="flex-1 border-t border-ember/40" />

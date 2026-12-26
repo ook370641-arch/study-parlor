@@ -107,9 +107,9 @@ test.describe('@p2 writing-non-md', () => {
     // 弹窗请求由 main.ts setWindowOpenHandler 路由到系统浏览器
     await expect(iframe).toHaveAttribute('sandbox', /allow-popups/)
     await expect(iframe).toHaveAttribute('srcdoc', /zoom:1\.2 !important/)
-    await window.getByTestId('writing-ui-font-size-increase').click()
+    await window.getByTestId('writing-ui-ui-font-increase').click()
     await expect(iframe).toHaveAttribute('srcdoc', /zoom:1\.33 !important/, { timeout: 5000 })
-    await window.getByTestId('writing-ui-font-size-decrease').click()
+    await window.getByTestId('writing-ui-ui-font-decrease').click()
     await expect(iframe).toHaveAttribute('srcdoc', /zoom:1\.2 !important/, { timeout: 5000 })
   })
 
@@ -127,8 +127,8 @@ test.describe('@p2 writing-non-md', () => {
     // 进入删除模式 → 顶栏切到「完成」+ 字号按钮锁定
     await window.getByTestId('writing-html-delete-enter').click()
     await expect(window.getByTestId('writing-html-delete-done')).toBeVisible()
-    await expect(window.getByTestId('writing-ui-font-size-increase')).toBeDisabled()
-    await expect(window.getByTestId('writing-ui-font-size-decrease')).toBeDisabled()
+    await expect(window.getByTestId('writing-ui-ui-font-increase')).toBeDisabled()
+    await expect(window.getByTestId('writing-ui-ui-font-decrease')).toBeDisabled()
 
     // frameLocator 穿透沙箱。合成事件说明：Electron 30（Chromium 124）根级 CSS zoom 有
     // getBoundingClientRect 不反映 zoom 的 bug——rect 返回未缩放坐标，而渲染与命中测试均按
@@ -172,7 +172,7 @@ test.describe('@p2 writing-non-md', () => {
     expect(backup).toContain('HTML 原生渲染')
 
     // 回归：写回后调字号重建 srcdoc，已删块不得复活（store body 已同步）
-    await window.getByTestId('writing-ui-font-size-increase').click()
+    await window.getByTestId('writing-ui-ui-font-increase').click()
     await expect(frame.locator('p', { hasText: 'HTML 原生渲染' })).toHaveCount(0, { timeout: 5000 })
   })
 

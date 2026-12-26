@@ -42,10 +42,15 @@ test.describe('书籍来源', () => {
     await expect(window.getByTestId('book-chapter-body')).toContainText('正文内容甲')
     // 切换章节后导读侧栏仍挂载；本章导读（或缓存）随后可用
     await expect(window.getByTestId('article-panel-tab-guide-book')).toBeVisible()
-    // 全书导读只由显式按钮生成，完成后回填书卡
+    // 全书导读只由显式按钮生成，完成后书卡不重复铺摘要，提供「查看全书导读」入口在主区阅读全文
     await expect(window.getByTestId('book-card-0')).not.toContainText('E2E mock 全书导读')
     await window.getByRole('button', { name: '生成全书导读' }).click()
-    await expect(window.getByTestId('book-card-0')).toContainText('E2E mock 全书导读', { timeout: 20_000 })
+    const viewGuide = window.getByTestId('book-view-guide-0')
+    await expect(viewGuide).toBeVisible({ timeout: 20_000 })
+    await expect(window.getByTestId('book-card-0')).not.toContainText('E2E mock 全书导读')
+    await viewGuide.click()
+    await expect(window.getByTestId('book-overview-guide')).toContainText('E2E mock 全书导读')
+    await window.getByTestId('book-overview-back').click()
     await window.getByTestId('guide-chunk').first().waitFor({ timeout: 20_000 })
   })
 

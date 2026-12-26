@@ -34,6 +34,7 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
     ? !!s.anthropicReaderFilePath && (s.anthropicBlogCache.articles.some((a) => a.filePath === s.anthropicReaderFilePath) || !!s.anthropicReaderSourceUrl)
     : !!s.activeChapter)
   const isAcademic = theme !== 'newspaper'
+  const tabOrder: Array<ArticlePanelMode | 'assistant'> = ['guide', 'companion', 'assistant', 'browser']
   const noteLabel = source === 'anthropic'
     ? currentNotePath ? '打开已有文章笔记' : '新建当前文章笔记'
     : currentNotePath ? '打开已有章节笔记' : '新建当前章节笔记'
@@ -71,21 +72,37 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
 
   const tabCls = (m: ArticlePanelMode | 'assistant') =>
     `min-w-0 w-full text-xs font-serif px-1 py-1.5 rounded transition-colors ${(m === 'assistant' ? assistantVisible : !assistantVisible && mode === m)
-      ? isAcademic ? 'text-ember bg-ember/10' : 'text-[#8a3a3a] bg-[#8a3a3a]/10'
-      : isAcademic ? 'text-parchment/60 hover:text-parchment/90' : 'text-[#5e5148] hover:text-[#2a1f1a]'}`
+      ? isAcademic ? 'text-[#fbeadd] bg-[#8a3a22]' : 'text-[#8a3a3a] bg-[#8a3a3a]/10'
+      : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a1f1a]'}`
 
   const selectMode = (next: ArticlePanelMode) => {
     if (assistantVisible) toggleAssistantOpen()
     setMode(source, next)
   }
+  const tabActive = (m: ArticlePanelMode | 'assistant') => m === 'assistant' ? assistantVisible : !assistantVisible && mode === m
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: ArticlePanelMode | 'assistant') => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const index = tabOrder.indexOf(current)
+    const next = tabOrder[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabOrder.length) % tabOrder.length]
+    const button = event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-testid="article-panel-tab-${next}-${source}"]`)
+    button?.focus()
+    button?.click()
+  }
+  const tabProps = (m: ArticlePanelMode | 'assistant') => ({
+    role: 'tab' as const,
+    'aria-selected': tabActive(m),
+    tabIndex: tabActive(m) ? 0 : -1,
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => onTabKeyDown(event, m),
+  })
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div data-testid="article-panel-tabs" className={`relative grid h-11 shrink-0 grid-cols-4 items-center gap-1 border-b px-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
-        <button data-testid={`article-panel-tab-guide-${source}`} className={tabCls('guide')} onClick={() => selectMode('guide')}>导读</button>
-        <button data-testid={`article-panel-tab-companion-${source}`} className={tabCls('companion')} onClick={() => selectMode('companion')}>对照</button>
-        <button data-testid={`article-panel-tab-assistant-${source}`} className={tabCls('assistant')} onClick={() => setAssistantPlacement('sidebar')}>旁读</button>
-        <button data-testid={`article-panel-tab-browser-${source}`} className={tabCls('browser')} onClick={() => selectMode('browser')}>浏览器</button>
+      <div data-testid="article-panel-tabs" role="tablist" aria-label="阅读辅助面板" className={`relative grid h-11 shrink-0 grid-cols-4 items-center gap-1 border-b px-2 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+        <button data-testid={`article-panel-tab-guide-${source}`} {...tabProps('guide')} className={tabCls('guide')} onClick={() => selectMode('guide')}>导读</button>
+        <button data-testid={`article-panel-tab-companion-${source}`} {...tabProps('companion')} className={tabCls('companion')} onClick={() => selectMode('companion')}>对照</button>
+        <button data-testid={`article-panel-tab-assistant-${source}`} {...tabProps('assistant')} className={tabCls('assistant')} onClick={() => setAssistantPlacement('sidebar')}>旁读</button>
+        <button data-testid={`article-panel-tab-browser-${source}`} {...tabProps('browser')} className={tabCls('browser')} onClick={() => selectMode('browser')}>浏览器</button>
         {['25%', '50%', '75%'].map((left) => (
           <span
             key={left}
@@ -99,16 +116,16 @@ export function ArticleGuideTabs({ source, theme = 'academic' }: { source: Artic
       {assistantVisible ? (
         <div className="flex-1 min-h-0"><ChatWindow /></div>
       ) : mode === 'guide' ? (
-        <div className="flex-1 min-h-0 overflow-hidden"><GuideSidebar theme={theme} /></div>
+        <div className="flex-1 min-h-0 overflow-hidden"><GuideSidebar theme={theme} contextType={source} embeddedInTabs /></div>
       ) : mode === 'companion' ? (
         <div className="relative flex-1 min-h-0">
           <span title={noteLabel} className="absolute right-2 top-2 z-10 h-9 w-9">
             <button
               data-testid={`article-note-shortcut-${source}`}
               aria-label={noteLabel}
-              className={`flex h-9 w-9 items-center justify-center rounded border bg-ink/80 transition-colors disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent ${isAcademic
-                ? 'border-parchment/15 text-parchment/65 hover:border-ember/40 hover:bg-ember/10 hover:text-ember disabled:hover:border-parchment/15 disabled:hover:text-parchment/65'
-                : 'border-[#1a1a1a]/15 text-[#6b5d52] hover:border-[#8a3a3a]/40 hover:bg-[#8a3a3a]/10 hover:text-[#8a3a3a] disabled:hover:border-[#1a1a1a]/15 disabled:hover:text-[#6b5d52]'}`}
+              className={`flex h-9 w-9 items-center justify-center rounded border transition-colors disabled:cursor-default disabled:opacity-40 ${isAcademic
+                ? 'border-parchment/15 bg-ink/80 text-parchment/80 hover:border-ember/40 hover:bg-ember/10 hover:text-ember disabled:hover:border-parchment/15 disabled:hover:text-parchment/80'
+                : 'border-[#1a1a1a]/15 bg-[#faf8f4] text-[#5c4f44] hover:border-[#8a3a3a]/40 hover:bg-[#f3e8e4] hover:text-[#8a3a3a] disabled:hover:border-[#1a1a1a]/15 disabled:hover:text-[#5c4f44]'}`}
               onClick={() => void openNote()}
               disabled={!noteTargetReady || openingNote || companion?.filePath === currentNotePath}
             >

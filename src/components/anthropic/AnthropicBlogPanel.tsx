@@ -46,6 +46,10 @@ const KEYFRAME_STYLES = `
   @keyframes borderPulse { 0%, 100% { border-left-color: #d97757; } 50% { border-left-color: rgba(217, 119, 87, 0.25); } }
   @keyframes borderPulseNewspaper { 0%, 100% { border-left-color: #1a1a1a; } 50% { border-left-color: rgba(26, 26, 26, 0.25); } }
   @keyframes blogRecProgress { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+  .blog-panel-shell > aside[data-testid="briefing-list-column"] { flex-shrink: 0; }
+  @media (max-width: 1599px) {
+    .blog-panel-shell > aside[data-testid="briefing-list-column"]:not(.w-14) { width: 240px; }
+  }
 `
 
 export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
@@ -57,10 +61,10 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         panelBg: 'bg-transparent',
         border: 'border-slate/30',
         text: 'text-parchment',
-        muted: 'text-parchment/50',
+        muted: 'text-parchment/80',
         inputBg: 'bg-parchment/10',
         inputText: 'text-parchment',
-        inputPlaceholder: 'placeholder:text-parchment/40',
+        inputPlaceholder: 'placeholder:text-parchment/65',
         inputBorder: 'border-slate/30 focus:border-ember/50',
         button: 'bg-ember/20 text-parchment hover:bg-ember/30',
         skeleton: 'bg-parchment/10',
@@ -72,7 +76,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         muted: 'text-[#6b5d52]',
         inputBg: 'bg-white',
         inputText: 'text-[#1a1a1a]',
-        inputPlaceholder: 'placeholder:text-[#6b5d52]/60',
+        inputPlaceholder: 'placeholder:text-[#5c5046]',
         inputBorder: 'border-[#c9c3b8] focus:border-[#1a1a1a]/50',
         button: 'bg-[#1a1a1a] text-white hover:bg-[#333]',
         skeleton: 'bg-[#e8e4de]',
@@ -119,7 +123,6 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   const [checkKey, setCheckKey] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [listFilter, setListFilter] = useState<BlogViewFilter>(DEFAULT_BLOG_FILTER)
-  const [wallFilter, setWallFilter] = useState<BlogViewFilter>(DEFAULT_BLOG_FILTER)
   const [wallSort, setWallSort] = useState<BlogWallSort>('newest')
   const [listCollapsedGroups, setListCollapsedGroups] = useState<Record<BlogMineGroup, boolean>>({
     saved: false,
@@ -132,7 +135,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     favorite: false,
   })
   useEffect(() => {
-    if (recommendViewVersion > 0) setWallFilter({ view: 'mine', source: 'all' })
+    if (recommendViewVersion > 0) setListFilter({ view: 'mine', source: 'all' })
   }, [recommendViewVersion])
 
   const archivedArticles = useMemo(() => deriveArchivedBlogArticles(articles, blogCollection).filter(isBlogArticle), [articles, blogCollection])
@@ -174,18 +177,18 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     }
   }, [derivedMineGroups, query, listFilter])
   const wallGroups = useMemo(() => {
-    const matches = (article: AnthropicArticleMeta) => articlesForFilter([article], wallFilter).length > 0
+    const matches = (article: AnthropicArticleMeta) => articlesForFilter([article], listFilter).length > 0
     return {
       saved: derivedMineGroups.saved.filter(matches),
       read: derivedMineGroups.read.filter(matches),
       favorite: derivedMineGroups.favorite.filter(matches),
     }
-  }, [derivedMineGroups, wallFilter])
+  }, [derivedMineGroups, listFilter])
   const wallArticles = useMemo(
-    () => wallFilter.source === 'archived'
+    () => listFilter.source === 'archived'
       ? archivedArticles
-      : sortBlogArticles(articlesForFilter(displayArticles, wallFilter), wallSort),
-    [displayArticles, archivedArticles, wallFilter, wallSort]
+      : sortBlogArticles(articlesForFilter(displayArticles, listFilter), wallSort),
+    [displayArticles, archivedArticles, listFilter, wallSort]
   )
   const allPinned = useMemo(() => listFilter.source === 'archived' ? [] : globalPinnedItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
   const normalFiltered = useMemo(() => listFilter.source === 'archived' ? filtered : normalItems(filtered.filter(article => !article.local), contentPins, 'blogArticles', article => blogPinKey(article.url)), [filtered, listFilter, contentPins])
@@ -322,7 +325,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
   return (
     <div
       data-testid="anthropic-blog-panel"
-      className={`relative flex-1 flex min-w-0 overflow-hidden z-[5] ${themeClasses.panelBg}`}
+      className={`blog-panel-shell relative flex-1 flex min-w-0 overflow-hidden z-[5] ${themeClasses.panelBg}`}
     >
       <style>{KEYFRAME_STYLES}</style>
       {!immersive && (
@@ -358,6 +361,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                 type="button"
                 data-testid="anthropic-list-rail-thumb"
                 onClick={() => openOrImportArticle(article)}
+              aria-label={`打开 ${article.title}`}
                 title={article.title}
                 className={`shrink-0 rounded overflow-hidden focus:outline-none focus:ring-2 focus:ring-ember/50 ${
                   article.isSaved ? 'border-2 border-ember' : 'border-2 border-transparent'
@@ -442,6 +446,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
             <div className={`px-4 py-2 border-b ${themeClasses.border} shrink-0`}>
               <input
                 type="text"
+                aria-label="搜索博客文章"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索标题或摘要…"
@@ -544,11 +549,13 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
               )}
               <button type="button" data-testid="briefing-font-size-decrease"
                 disabled={fontSize === 'sm'}
+                aria-label="减小字号"
                 onClick={() => void decreaseFontSize()}
                 className={`text-sm disabled:opacity-20 disabled:cursor-not-allowed ${fontSizeBtnCls}`}
                 title="减小字号">−</button>
               <button type="button" data-testid="briefing-font-size-increase"
                 disabled={fontSize === '7xl'}
+                aria-label="增大字号"
                 onClick={() => void increaseFontSize()}
                 className={`text-sm disabled:opacity-20 disabled:cursor-not-allowed ${fontSizeBtnCls}`}
                 title="增大字号">+</button>
@@ -556,18 +563,19 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
             <BlogWall
               articles={wallArticles}
               loading={loading}
-              filter={wallFilter}
+              filter={listFilter}
               sortBy={wallSort}
               groups={wallGroups}
               order={blogOrder}
               collapsedGroups={wallCollapsedGroups}
               onToggleGroup={group => setWallCollapsedGroups(current => ({ ...current, [group]: !current[group] }))}
               onReorder={request => { void reorderBlog(request) }}
-              onFilterChange={setWallFilter}
+              onFilterChange={setListFilter}
               onSortByChange={setWallSort}
               onOpenArticle={article => { void openOrImportArticle(article) }}
-              onClearFilters={() => setWallFilter({ view: 'all', source: 'all' })}
+              onClearFilters={() => setListFilter({ view: 'all', source: 'all' })}
               theme={theme}
+              showFilters={false}
             />
           </div>
         )}

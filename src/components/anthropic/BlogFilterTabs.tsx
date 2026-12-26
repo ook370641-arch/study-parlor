@@ -11,14 +11,22 @@ interface Props {
 
 export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Props) {
   const isAcademic = theme !== 'newspaper'
-  const muted = isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'
+  const muted = isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a1f1a]'
   const buttonClass = (active: boolean) =>
-    `rounded px-3 py-1 text-xs transition-colors ${active
-      ? isAcademic ? 'bg-ember/20 text-ember' : 'bg-[#1a1a1a]/10 text-[#1a1a1a]'
+    `min-h-7 rounded px-3 py-1 text-xs transition-colors ${active
+      ? isAcademic ? 'bg-[#8a3a22] text-[#fbeadd]' : 'bg-[#1a1a1a]/10 text-[#1a1a1a]'
       : muted}`
 
   const viewButton = (view: BlogView, label: string) => {
     const active = value.view === view
+    const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      const nextView: BlogView = view === 'mine' ? 'all' : 'mine'
+      onChange(selectBlogView(value, nextView))
+      const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      tabs?.[nextView === 'mine' ? 0 : 1]?.focus()
+    }
     return (
       <button
         key={`view-${view}`}
@@ -26,8 +34,9 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
         role="tab"
         data-testid={`${area}-view-${view}`}
         aria-selected={active}
-        aria-pressed={active}
+        tabIndex={active ? 0 : -1}
         onClick={() => onChange(selectBlogView(value, view))}
+        onKeyDown={onKeyDown}
         className={buttonClass(active)}
       >
         {label}
@@ -48,7 +57,7 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
           aria-label="按来源筛选"
           value={value.source}
           onChange={event => onChange(selectBlogSource(value, event.target.value as BlogSourceFilter))}
-          className={`rounded border px-2 py-1 text-xs outline-none ${isAcademic ? 'border-parchment/20 bg-[#2a1f1a] text-parchment/80' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
+          className={`min-h-8 rounded border px-2 py-1 text-xs outline-none ${isAcademic ? 'border-parchment/25 bg-[#2a1f1a] text-parchment' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
         >
           <option data-testid={`${area}-source-all`} value="all">全部来源</option>
           {ANTHROPIC_SOURCES.map(source => (

@@ -4,7 +4,7 @@ import { WritingEditor } from './WritingEditor'
 import { WritingToolbar } from './WritingToolbar'
 import { ReadonlyPreview } from './ReadonlyPreview'
 import { HtmlPreview } from './HtmlPreview'
-import { WRITING_BODY_FROM_UI, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
+import { ACADEMIC_BODY_STYLES, NEWSPAPER_BODY_STYLES, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
 import { useScrollMemory } from '@/lib/use-scroll-memory'
 import { Quote } from '@/components/Quote'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
@@ -14,6 +14,7 @@ import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 export function WritingBoard() {
   const file = useStore(s => s.writingFile)
   const writingUISize = useStore(s => s.writingUIFontSize)
+  const briefingFontSize = useStore(s => s.briefingFontSize)
   const briefingTheme = useStore(s => s.briefingTheme)
   const updateWritingBody = useStore(s => s.updateWritingBody)
   const saveWritingFile = useStore(s => s.saveWritingFile)
@@ -59,8 +60,19 @@ export function WritingBoard() {
     )
   }
 
-  const body = WRITING_BODY_FROM_UI[writingUISize]
+  // 正文跟随全局「阅读字号」briefingFontSize；工具栏等界面文字继续用 writingUIFontSize。
+  const body = briefingTheme === 'newspaper' ? NEWSPAPER_BODY_STYLES[briefingFontSize] : ACADEMIC_BODY_STYLES[briefingFontSize]
   const root = writingRootOf(file.path)
+  const rawFileName = file.path.split('/').pop() || file.path
+  const documentTitle = (
+    <div
+      data-testid="writing-document-title"
+      className={`shrink-0 px-3 pt-2 text-lg font-serif ${briefingTheme === 'newspaper' ? 'text-[#1a1a1a]' : 'text-parchment'}`}
+      title={file.path}
+    >
+      {rawFileName.replace(/\.(md|html)$/i, '')}
+    </div>
+  )
   const backToWall = root === 'writing' || root === 'repository' ? (
     <button
       type="button"
@@ -83,6 +95,7 @@ export function WritingBoard() {
           ['--writing-ui-quote-size' as string]: WRITING_UI_QUOTE_SIZES[writingUISize],
         }}>
         {backToWall}
+        {documentTitle}
         {file.kind === 'html' ? (
           <HtmlPreview deletable file={{ path: file.path, body: file.body, previewError: file.previewError }} />
         ) : (
@@ -107,6 +120,7 @@ export function WritingBoard() {
         ['--writing-ui-quote-size' as string]: WRITING_UI_QUOTE_SIZES[writingUISize],
       }}>
       {backToWall}
+      {documentTitle}
       <WritingToolbar />
       {/* Save status indicator */}
       <div data-testid="writing-save-status" className="flex items-center justify-end gap-2 px-3 py-0.5 shrink-0 text-[10px]">

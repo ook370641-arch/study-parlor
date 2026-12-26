@@ -22,7 +22,18 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
   const [listCollapsed, setListCollapsed] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{ dir: string; title: string } | null>(null)
   const [openNote, setOpenNote] = useState<DemoNote['id'] | null>(null)
+  const [guideViewBookDir, setGuideViewBookDir] = useState<string | null>(null)
   const bookInfoRef = useRef<HTMLSpanElement>(null)
+  const isAcademic = theme !== 'newspaper'
+  const guideBook = useStore(s => guideViewBookDir ? s.booksList.find(b => b.dir === guideViewBookDir) : undefined)
+  const prevChapterPathRef = useRef(chapter?.path)
+
+  useEffect(() => {
+    if (prevChapterPathRef.current !== chapter?.path) {
+      prevChapterPathRef.current = chapter?.path
+      setGuideViewBookDir(null)
+    }
+  }, [chapter?.path])
 
   useEffect(() => {
     void loadBooks()
@@ -101,6 +112,8 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
             <BookListColumn
               theme={theme}
               onRequestDelete={(dir, title) => setPendingDelete({ dir, title })}
+              onViewBookGuide={dir => setGuideViewBookDir(dir)}
+              onChapterSelect={() => setGuideViewBookDir(null)}
             />
           )}
         </BriefingListColumn>
@@ -108,7 +121,37 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <BookReader theme={theme} />
+        {guideBook?.bookGuide ? (
+          <div data-testid="book-overview-guide" className={`relative flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'bg-[#faf8f4] text-[#2a2420]'}`}>
+            <div className={`flex shrink-0 items-center gap-3 border-b px-8 py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/10'}`}>
+              <button
+                type="button"
+                data-testid="book-overview-back"
+                onClick={() => setGuideViewBookDir(null)}
+                className={`min-h-7 rounded border px-3 py-1 text-xs transition-colors ${
+                  isAcademic ? 'border-parchment/25 text-parchment hover:border-ember/50 hover:text-ember' : 'border-[#1a1a1a]/20 bg-white text-[#2a2420] hover:border-[#8a3a3a]'
+                }`}
+              >
+                返回阅读
+              </button>
+              <span className={`text-xs ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>全书导读</span>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="mx-auto max-w-3xl p-8">
+                <h1 className={`font-serif text-2xl font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2a2420]'}`}>{guideBook.title}</h1>
+                <div
+                  data-testid="book-overview-guide-content"
+                  style={{ fontSize: 'clamp(15px, var(--briefing-body-size, 18px), 22px)' }}
+                  className={`mt-6 font-serif leading-relaxed whitespace-pre-wrap break-words ${isAcademic ? 'text-parchment/90' : 'text-[#2a2420]'}`}
+                >
+                  {guideBook.bookGuide}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <BookReader theme={theme} />
+        )}
       </div>
 
       <DemoNotePopover

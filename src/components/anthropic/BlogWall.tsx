@@ -35,6 +35,7 @@ interface Props {
   onOpenArticle: (article: AnthropicArticleMeta) => void
   onClearFilters: () => void
   theme?: BriefingTheme
+  showFilters?: boolean
 }
 
 const LABELS: Record<BlogMineGroup, string> = { saved: '已保存', read: '已读', favorite: '收藏' }
@@ -121,16 +122,16 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
       fallback={<div data-testid={`blog-wall-cover-fallback-${article.url}`} className="absolute inset-0 flex items-center justify-center p-5 text-center font-serif text-lg text-white/65">
         {section?.label ?? 'Anthropic'}
       </div>}
-      cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full object-cover" /> : undefined}
+      cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full bg-[#241b16] object-contain" /> : undefined}
       topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-        {article.isSaved && <span data-testid={`blog-wall-saved-${article.url}`} className="rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/85">已导入</span>}
+        {article.isSaved && <span data-testid={`blog-wall-saved-${article.url}`} className="rounded bg-black/70 px-1.5 py-0.5 text-[11px] leading-tight text-white">已导入</span>}
         <BlogCardActions article={article} theme={theme} inCollection={false} isRead={false}
           testIdPrefix="blog-wall-action" pinTestId={`pin-blog-wall-${article.url}`}
           pinClassName="bg-black/35 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           className="flex h-7 items-center gap-1 rounded bg-black/35 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
       </div>}
       titleClassName="line-clamp-3 text-[13px] group-hover:line-clamp-none"
-      meta={<div className="mt-2 text-[10px] text-[#f0e2c8]/65">{section?.label ?? 'Anthropic'}{article.publishedAt ? ` · ${article.publishedAt.slice(0, 10)}` : ''}</div>}
+      meta={<div className="mt-2 text-[#f0e2c8]/90" style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}>{section?.label ?? 'Anthropic'}{article.publishedAt ? ` · ${article.publishedAt.slice(0, 10)}` : ''}</div>}
     />
   )
 }
@@ -138,6 +139,7 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
 export function BlogWall({
   articles, loading, filter, sortBy, groups, order, collapsedGroups, onToggleGroup, onReorder,
   onFilterChange, onSortByChange, onOpenArticle, onClearFilters, theme = 'academic',
+  showFilters = true,
 }: Props) {
   const isAcademic = theme !== 'newspaper'
   const contentPins = useStore(state => state.contentPins)
@@ -181,8 +183,10 @@ export function BlogWall({
 
   return (
     <AlbumWall domain="blog" testId="blog-wall" className={isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}>
-      <div className="flex flex-wrap items-center gap-2 pb-5 pr-24">
-        <BlogFilterTabs area="wall" value={filter} onChange={onFilterChange} theme={theme} />
+      <h1 className="sr-only">夜航简报 · 博客</h1>
+      <h2 className="sr-only">博客文章分组</h2>
+      <div className={`flex flex-wrap items-center gap-2 pr-24 ${showFilters || filter.view === 'all' ? 'pb-5' : 'pb-2'}`}>
+        {showFilters && <BlogFilterTabs area="wall" value={filter} onChange={onFilterChange} theme={theme} />}
         {filter.view === 'all' && (
           <select data-testid="blog-wall-sort-select" aria-label="排序博客" value={sortBy} onChange={event => onSortByChange(event.target.value as BlogWallSort)} className={selectCls}>
             <option className={optionCls} value="newest">最新发布</option>
@@ -195,7 +199,7 @@ export function BlogWall({
         onFilterChange({ view: 'mine', source: 'all' })
       }} />
       {loading && !hasArticles ? (
-        <div data-testid="blog-wall-loading" className={`flex h-[calc(100%-3rem)] items-center justify-center text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>正在加载博客…</div>
+        <div data-testid="blog-wall-loading" className={`flex h-[calc(100%-3rem)] items-center justify-center text-sm ${isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'}`}>正在加载博客…</div>
       ) : filter.view === 'mine' ? (
         <div>
           <AlbumGroupSection
@@ -227,7 +231,7 @@ export function BlogWall({
                   onGroupDrop={event => dropGroup(event, group)}
                 >
                   {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : (
-                    <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/35' : 'text-[#6b5d52]/70'}`}>暂无文章</p>
+                    <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'}`}>暂无文章</p>
                   )}
                 </BlogMineGroupSection>
               ))}
@@ -235,7 +239,7 @@ export function BlogWall({
           </div>
         </div>
       ) : articles.length === 0 ? (
-        <div className={`flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-3 text-sm ${isAcademic ? 'text-parchment/40' : 'text-[#6b5d52]'}`}>
+        <div className={`flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-3 text-sm ${isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'}`}>
           <p>当前筛选下暂无文章</p>
           <button type="button" data-testid="blog-wall-clear-filters" onClick={onClearFilters} className={isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}>清空筛选</button>
         </div>

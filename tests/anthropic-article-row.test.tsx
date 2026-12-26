@@ -253,7 +253,7 @@ describe('AnthropicArticleRow', () => {
     render(<AnthropicArticleRow article={article({ publishedAt: '2025-07-01T00:00:00.000Z', section: 'engineering' })} theme="academic" />)
     expect(screen.queryByText(/7月1日|2025年/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('blog-recent-tag')).not.toBeInTheDocument()
-    expect(screen.getByTestId('anthropic-section-tag')).toHaveClass('px-1', 'text-[9px]')
+    expect(screen.getByTestId('anthropic-section-tag')).toHaveClass('px-1', 'text-[11px]')
   })
 
   it('only marks articles published within the last six months as new', () => {

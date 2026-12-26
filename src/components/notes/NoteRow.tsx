@@ -18,6 +18,8 @@ function urlSlug(url: string): string {
 export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: BookNoteDisplayItem; onOpen: (path: string) => void }) {
   const deleteNoteAction = useStore(s => s.deleteNoteAction)
   const contentPins = useStore(s => s.contentPins)
+  const theme = useStore(s => s.briefingTheme)
+  const isAcademic = theme !== 'newspaper'
   const [selectedPath, setSelectedPath] = useState(entry.path)
   const currentEntry = group?.entries.find(item => item.path === selectedPath) ?? entry
   const selected = useStore(s => s.writingFile?.path === currentEntry.path)
@@ -25,6 +27,7 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
   const [confirming, setConfirming] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const { title, rating, source } = currentEntry.meta
+  const sourceLabel = currentEntry.meta.book || source === 'book' ? '书籍' : SOURCE_LABEL[source]
   const slug = urlSlug(currentEntry.meta.url)
   const pinKey = group ? `book:${group.book}` : `single:${entry.path}`
   const pinned = contentPins.notes.includes(pinKey)
@@ -41,18 +44,25 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
       <ItemActionMenu mode="contextmenu" items={[
         { label: currentEntry.meta.archived_at ? '恢复笔记' : '归档笔记', testId: 'note-context-archive', onSelect: toggleArchived },
         { label: '删除笔记', testId: 'note-context-delete', danger: true, onSelect: () => setConfirming(true) },
-      ]}>
+      ]} label="笔记更多操作" testId={`note-more-${slug}`} showTrigger>
       <div
         data-testid={`note-card-${slug}`}
-        className="group relative flex items-start gap-2 px-1.5 py-2 rounded cursor-pointer"
+        role="button"
+        tabIndex={0}
+        className={`group relative flex items-start gap-2 rounded py-2 pl-1.5 pr-10 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember/80 ${isAcademic ? '' : 'text-[#2a1f1a]'}`}
         style={selected ? { background: 'rgba(217,119,87,.16)', boxShadow: 'inset 2px 0 0 #d97757' } : undefined}
         onClick={() => onOpen(currentEntry.path)}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+          event.preventDefault()
+          onOpen(currentEntry.path)
+        }}
       >
         <NoteCover entry={coverEntry} className="shrink-0 w-[2.5em] h-[3.5em] rounded-[2px]" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[1em] leading-snug text-parchment/90">{group?.book ?? title}</div>
-          <div className="mt-0.5 text-[0.75em] text-parchment/45">
-            {(group?.rating ?? rating) > 0 && <>{'★'.repeat(group?.rating ?? rating)} · </>}{SOURCE_LABEL[source]}
+          <div className={`truncate text-[1em] leading-snug ${isAcademic ? 'text-parchment/90' : 'text-[#2a1f1a]'}`}>{group?.book ?? title}</div>
+          <div className={`mt-0.5 text-[0.75em] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>
+            {(group?.rating ?? rating) > 0 && <>{'★'.repeat(group?.rating ?? rating)} · </>}{sourceLabel}
           </div>
           {group && (
             <BookChapterSelect
@@ -69,7 +79,7 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
           title={group?.book ?? title}
           pinned={pinned}
           onToggle={() => { void useStore.getState().toggleContentPin('notes', pinKey) }}
-          className="absolute right-1 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-pressed:opacity-100"
+          className={`absolute right-9 top-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-pressed:opacity-100 ${isAcademic ? '' : '!text-[#5c5046]'}`}
         />
       </div>
       </ItemActionMenu>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import { useStore } from '@/store'
 
 export function AlbumGroupSection({
   groupKey, testIdPrefix, label, count, collapsed, onToggle, draggable = false,
@@ -20,6 +21,9 @@ export function AlbumGroupSection({
   longPressDrag?: boolean
   children: ReactNode
 }) {
+  const isAcademic = useStore(s => s.briefingTheme) !== 'newspaper'
+  const hasExplicitHeaderTextColor = /(?:^|\s)text-(?:parchment|\[#|ember|slate|white|black)/.test(headerClassName)
+  const fallbackColor = !hasExplicitHeaderTextColor ? (isAcademic ? 'text-[#e8d5b7]' : 'text-[#2a2420]') : ''
   const [pressReady, setPressReady] = useState(false)
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cancelPress = () => {
@@ -52,14 +56,14 @@ export function AlbumGroupSection({
         onDragEnd={cancelPress}
         onDragOver={onGroupDragOver}
         onDrop={onGroupDrop}
-        className={`group/header flex select-none items-center gap-1.5 py-1 ${longPressDrag ? 'cursor-grab active:cursor-grabbing' : ''} ${headerClassName}`}
+        className={`group/header flex select-none items-center gap-1.5 py-1 ${fallbackColor} ${longPressDrag ? 'cursor-grab active:cursor-grabbing' : ''} ${headerClassName}`}
       >
         {draggable && !longPressDrag && <span aria-hidden="true" data-testid={`${testIdPrefix}-group-handle-${groupKey}`} className="cursor-grab opacity-0 transition-opacity group-hover/header:opacity-100">⠿</span>}
-        <button type="button" onClick={onToggle} aria-label={`${collapsed ? '展开' : '收起'}${label}`} className="hover:text-ember">
+        <button type="button" onClick={onToggle} aria-label={`${collapsed ? '展开' : '收起'}${label}`} className="inline-flex min-h-7 min-w-7 items-center justify-center text-current hover:text-ember">
           {collapsed ? '▸' : '▾'}
         </button>
-        <h3 className="font-serif">{label}</h3>
-        <span className="opacity-50">{count}</span>
+        <h3 className="font-serif text-current">{label}</h3>
+        <span className="text-xs text-current opacity-80">{count}</span>
         {!collapsed && headerAction && <div className="ml-auto flex items-center" onMouseDown={event => event.stopPropagation()}>{headerAction}</div>}
       </div>
       {!collapsed && <div data-testid={`${testIdPrefix}-group-content-${groupKey}`}>{children}</div>}

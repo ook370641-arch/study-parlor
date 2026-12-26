@@ -1,34 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArticleDivider } from '@/components/article-assistant/ArticleDivider'
 import { MarkdownRenderer } from '@/components/md/MarkdownRenderer'
-import { WRITING_BODY_FROM_UI } from '@/lib/briefing-font-size'
+import { ACADEMIC_BODY_STYLES } from '@/lib/briefing-font-size'
 import { ipc } from '@/lib/ipc'
 import { noteChapter } from '@/lib/notes-list'
 import { useStore } from '@/store'
 import type { ArticleAssistantGuide, BookTocItem, NoteEntry } from '@shared/index'
 
 const ANNOTATION_TITLE = / · 标注(?: \d+)?$/
-const GUIDE_BODY_SIZE = 'calc(var(--briefing-body-size, 19px) - 2px)'
-const GUIDE_TERM_SIZE = 'calc(var(--briefing-body-size, 19px) - 4px)'
+const GUIDE_BODY_SIZE = 'clamp(14px, calc(var(--briefing-body-size, 19px) - 4px), 18px)'
+const GUIDE_TERM_SIZE = 'clamp(13px, calc(var(--briefing-body-size, 19px) - 6px), 16px)'
+
+export function cleanGuideText(value: string): string {
+  return value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
 
 function chapterPath(bookDir: string, item: BookTocItem): string {
   return `${bookDir}/${item.chapterFile}`
 }
 
-function GuidePreview({ guide }: { guide: ArticleAssistantGuide }) {
+export function GuidePreview({ guide }: { guide: ArticleAssistantGuide }) {
+  const isAcademic = useStore(s => s.briefingTheme) !== 'newspaper'
+  const bodyText = isAcademic ? 'text-parchment/80' : 'text-[#2a2420]'
+  const sectionCls = `rounded border p-3 ${isAcademic ? 'border-parchment/10 bg-black/10' : 'border-[#1a1a1a]/10 bg-white/70'}`
   return (
     <div className="space-y-3" data-testid="book-material-guide-content">
-      <section style={{ fontSize: GUIDE_BODY_SIZE }} className="rounded border border-parchment/10 bg-black/10 p-3">
-        <strong className="mr-2 text-ember">背景</strong>
-        <span className="leading-relaxed text-parchment/75">{guide.background}</span>
+      <section style={{ fontSize: GUIDE_BODY_SIZE }} className={sectionCls}>
+        <strong className={`mr-2 ${isAcademic ? 'text-ember' : 'text-[#8a3a2b]'}`}>背景</strong>
+        <span className={`whitespace-pre-wrap leading-relaxed ${bodyText}`}>{cleanGuideText(guide.background)}</span>
       </section>
       {guide.chunks.map((chunk, index) => (
-        <section key={`${chunk.heading}-${index}`} style={{ fontSize: GUIDE_BODY_SIZE }} className="rounded border border-parchment/10 bg-black/10 p-3">
-          <div className="mb-1 font-medium text-ember">§{index + 1} {chunk.heading}</div>
-          <div className="leading-relaxed text-parchment/75">{chunk.context ?? chunk.summary}</div>
+        <section key={`${chunk.heading}-${index}`} style={{ fontSize: GUIDE_BODY_SIZE }} className={sectionCls}>
+          <div className={`mb-1 font-medium ${isAcademic ? 'text-ember' : 'text-[#8a3a2b]'}`}>§{index + 1} {chunk.heading}</div>
+          <div className={`whitespace-pre-wrap leading-relaxed ${bodyText}`}>{cleanGuideText(chunk.context ?? chunk.summary ?? '')}</div>
           {chunk.terms.length > 0 && (
-            <div style={{ fontSize: GUIDE_TERM_SIZE }} className="mt-2 space-y-1 border-t border-parchment/10 pt-2 text-parchment/55">
-              {chunk.terms.map((term, termIndex) => <div key={`${term.term}-${termIndex}`}><span className="text-ember">{term.term}</span> · {term.translation}</div>)}
+            <div style={{ fontSize: GUIDE_TERM_SIZE }} className={`mt-2 space-y-1 border-t pt-2 ${isAcademic ? 'border-parchment/10 text-parchment/65' : 'border-[#1a1a1a]/10 text-[#5c5046]'}`}>
+              {chunk.terms.map((term, termIndex) => <div key={`${term.term}-${termIndex}`}><span className={isAcademic ? 'text-ember' : 'text-[#8a3a2b]'}>{term.term}</span> · {term.translation}</div>)}
             </div>
           )}
         </section>
@@ -42,7 +54,7 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
   const notesList = useStore(s => s.notesList)
   const writingFile = useStore(s => s.writingFile)
   const theme = useStore(s => s.briefingTheme)
-  const writingUISize = useStore(s => s.writingUIFontSize)
+  const briefingFontSize = useStore(s => s.briefingFontSize)
   const width = useStore(s => s.articleAssistantGuideWidth)
   const collapsed = useStore(s => s.articleAssistantGuideCollapsed)
   const setWidth = useStore(s => s.setArticleAssistantGuideWidth)
@@ -147,8 +159,9 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
   }
 
   const isAcademic = theme !== 'newspaper'
-  const bodyStyle = WRITING_BODY_FROM_UI[writingUISize]
-  const tabClass = (active: boolean) => `px-3 py-1 text-[11px] rounded transition-colors ${active ? 'bg-ember/15 text-ember' : isAcademic ? 'text-parchment/45 hover:text-parchment' : 'text-[#6b5d52] hover:text-[#1a1a1a]'}`
+  const bodyStyle = ACADEMIC_BODY_STYLES[briefingFontSize]
+  const mutedClass = isAcademic ? 'text-parchment/55' : 'text-[#5c5046]'
+  const tabClass = (active: boolean) => `px-3 py-1.5 text-xs rounded transition-colors ${active ? (isAcademic ? 'bg-ember/15 text-ember' : 'bg-ember/15 text-[#8a3a2b] font-medium') : isAcademic ? 'text-parchment/75 hover:text-parchment' : 'text-[#4a3f37] hover:text-[#1a1a1a]'}`
   return (
     <div data-testid="book-note-workspace" className="flex h-full min-h-0 flex-col" style={{
       '--briefing-body-size': bodyStyle.size,
@@ -159,17 +172,17 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
       <div className={`relative h-[68px] shrink-0 border-b ${isAcademic ? 'border-parchment/10 bg-[#211915]' : 'border-[#1a1a1a]/10 bg-white/40'}`}>
         <nav ref={topNavRef} className="flex h-full items-stretch overflow-x-auto pr-20" aria-label="书籍笔记章节">
           <button data-testid="book-note-top-whole" onClick={() => { void openWhole() }} aria-current={entry.meta.bookScope === 'whole' ? 'page' : undefined}
-            className={`min-w-32 border-r px-4 text-left text-xs ${entry.meta.bookScope === 'whole' ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'border-parchment/10 text-parchment/55'}`}>
-            <span className="mb-1 block text-[8px] tracking-widest opacity-55">WHOLE BOOK</span>✦ 整书笔记
+            className={`flex min-w-32 shrink-0 items-center whitespace-nowrap border-r px-4 py-3 text-left text-xs font-medium ${entry.meta.bookScope === 'whole' ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : isAcademic ? 'border-parchment/10 text-parchment/80' : 'border-[#1a1a1a]/10 text-[#4a3f37]'}`}>
+            ✦ 整书笔记
           </button>
           {toc.map((item, chapterIndex) => {
             const note = chapterNotes.find(note => noteChapter(note) === item.title)
             const active = note?.path === entry.path || entry.meta.chapter === item.title
             return (
               <button key={item.chapterFile} data-testid={note ? `book-note-top-${note.path}` : `book-note-top-new-${item.chapterFile}`} onClick={() => { void openChapter(item) }} aria-current={active ? 'page' : undefined}
-                className={`min-w-32 max-w-44 border-r px-4 text-left text-xs ${active ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'border-parchment/10 text-parchment/55'}`}>
-                <span className="mb-1 block text-[10px] font-medium text-ember/80">{chapterIndex >= 0 ? `第 ${chapterIndex + 1} 章` : '章节笔记'}</span>
-                <span className={`block truncate ${active ? 'text-sm font-medium text-ember' : ''}`}>{item.title}</span>
+                title={`第 ${chapterIndex + 1} 章 · ${item.title}`}
+                className={`flex min-w-32 max-w-48 shrink-0 items-center whitespace-nowrap border-r px-4 py-3 text-left text-xs ${active ? (isAcademic ? 'bg-ember/10 text-ember shadow-[inset_0_-2px_#d97757]' : 'bg-ember/10 text-[#8a3a2b] shadow-[inset_0_-2px_#b45309]') : isAcademic ? 'border-parchment/10 text-parchment/80' : 'border-[#1a1a1a]/10 text-[#4a3f37]'}`}>
+                <span className={`block truncate text-xs leading-5 ${active ? 'font-medium' : ''}`}>{item.title}</span>
               </button>
             )
           })}
@@ -188,8 +201,10 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
         {!collapsed && (
           <aside data-testid="book-note-materials" style={{ width: Math.max(240, Math.min(width, window.innerWidth * 0.5)) }}
             className={`flex min-h-0 shrink-0 flex-col border-l text-[12px] ${isAcademic ? 'border-parchment/10 bg-[#211915] text-parchment' : 'border-[#1a1a1a]/10 bg-[#f5efe5] text-[#1a1a1a]'}`}>
-            <div className="flex h-11 shrink-0 items-center gap-1 border-b border-parchment/10 px-3">
-              <strong className="mr-2 text-xs font-medium">章节资料</strong>
+            {/* 预留右上阅读控制区：controls 位于 main top-[84px]、宽 ~200px、底约 128px；aside 起于 68px，故空出 72px 让页签行从 140px 起，不依赖水平宽度避让。 */}
+            <div data-testid="book-material-controls-clearance" aria-hidden="true" className="h-[72px] shrink-0" />
+            <div data-testid="book-material-tabs" className={`flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+              <strong className={`mr-1 text-xs font-medium ${isAcademic ? 'text-parchment/85' : 'text-[#4a3f37]'}`}>章节资料</strong>
               <button data-testid="book-material-tab-note" className={tabClass(mode === 'note')} onClick={() => setMode('note')}>笔记</button>
               <button data-testid="book-material-tab-guide" className={tabClass(mode === 'guide')} onClick={() => setMode('guide')}>导读</button>
             </div>
@@ -202,17 +217,17 @@ export function BookNoteWorkspace({ entry, children }: { entry: NoteEntry; child
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
               {mode === 'note' && (!selectedNote ? (
-                <div className="py-12 text-center text-parchment/40">这一章还没有主笔记</div>
-              ) : noteBody === null ? <div className="py-12 text-center text-parchment/40">读取中…</div> : (
+                <div className={`py-12 text-center ${mutedClass}`}>这一章还没有主笔记</div>
+              ) : noteBody === null ? <div className={`py-12 text-center ${mutedClass}`}>读取中…</div> : (
                 <div data-testid="book-material-note-content"
                   className={`prose max-w-none briefing-article-body rounded border border-parchment/10 bg-black/10 p-3 ${isAcademic ? 'prose-invert' : ''} briefing-body-${theme}`}
                   style={{ fontSize: 'var(--writing-body-size)', fontWeight: 'var(--writing-body-weight)', color: 'var(--writing-tone-color)' }}>
                   <MarkdownRenderer content={noteBody} fileName={selectedNote.path} hideHeader briefingStyle={isAcademic ? 'academic' : 'newspaper'} />
                 </div>
               ))}
-              {mode === 'guide' && (guide ? <GuidePreview guide={guide} /> : <div className="py-12 text-center text-parchment/40">这一章还没有导读</div>)}
+              {mode === 'guide' && (guide ? <GuidePreview guide={guide} /> : <div className={`py-12 text-center ${mutedClass}`}>这一章还没有导读</div>)}
             </div>
-            <div className="flex h-9 shrink-0 items-center justify-between border-t border-parchment/10 px-3 text-[10px] text-parchment/45">
+            <div className={`flex h-10 shrink-0 items-center justify-between border-t px-3 text-[11px] ${isAcademic ? 'border-parchment/10 text-parchment/65' : 'border-[#1a1a1a]/10 text-[#5c5046]'}`}>
               <button disabled={selectedIndex <= 0} onClick={() => moveMaterialChapter(-1)} className="disabled:opacity-25">← 上一章</button>
               <span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${toc.length}` : ''}</span>
               <button disabled={selectedIndex < 0 || selectedIndex >= toc.length - 1} onClick={() => moveMaterialChapter(1)} className="disabled:opacity-25">下一章 →</button>

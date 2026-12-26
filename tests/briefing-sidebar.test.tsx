@@ -76,8 +76,8 @@ describe('BriefingSourceSidebar', () => {
     useStore.setState({ briefingSource: 'anthropic' })
     render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
     const button = screen.getByTestId('briefing-source-anthropic')
-    expect(button).toHaveClass('bg-ember/10')
-    expect(button).toHaveClass('text-ember')
+    expect(button).toHaveClass('bg-[#f6e3d3]')
+    expect(button).toHaveClass('text-[#a84326]')
     expect(button).toHaveClass('border-l-[3px]')
     expect(button).toHaveClass('border-[#d97757]')
     expect(button).toHaveClass('rounded-none')
@@ -87,7 +87,7 @@ describe('BriefingSourceSidebar', () => {
     useStore.setState({ briefingSource: 'study' })
     render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
     const button = screen.getByTestId('briefing-source-study')
-    expect(button).toHaveClass('bg-ember/10', 'text-ember')
+    expect(button).toHaveClass('bg-[#f6e3d3]', 'text-[#a84326]')
     expect(button).not.toHaveClass('bg-[rgba(232,213,183,0.1)]', 'text-parchment')
   })
 
@@ -99,11 +99,8 @@ describe('BriefingSourceSidebar', () => {
     for (const source of ['study', 'writing', 'anthropic']) {
       expect(screen.getByTestId(`briefing-source-${source}`)).not.toHaveAttribute('aria-current')
     }
-    expect(screen.getByTestId('briefing-source-study')).toHaveClass(
-      'focus-visible:ring-0',
-      'focus-visible:ring-offset-0',
-      'focus-visible:underline',
-    )
+    expect(screen.getByTestId('briefing-source-study').className).not.toContain('focus-visible:ring-0')
+    expect(screen.getByTestId('briefing-source-study').className).not.toContain('focus-visible:underline')
   })
 
   it('marks study as the current source on the formal study route even if another source was persisted', () => {
@@ -119,7 +116,7 @@ describe('BriefingSourceSidebar', () => {
     useStore.setState({ briefingSource: 'anthropic', writingCompanionPicker: 'anthropic' })
     render(<BriefingSourceSidebar theme="academic" collapsed={false} onToggle={() => {}} />)
 
-    expect(screen.getByTestId('briefing-source-writing')).toHaveClass('bg-ember/10', 'text-ember')
+    expect(screen.getByTestId('briefing-source-writing')).toHaveClass('bg-[#f6e3d3]', 'text-[#a84326]')
     expect(screen.getByTestId('briefing-source-writing')).not.toHaveAttribute('aria-current')
     expect(screen.getByTestId('briefing-source-anthropic')).toHaveAttribute('aria-current', 'page')
   })

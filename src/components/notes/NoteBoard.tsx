@@ -4,7 +4,7 @@ import { WritingEditor } from '@/components/writing/WritingEditor'
 import { NoteMetaHeader } from './NoteMetaHeader'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { Quote } from '@/components/Quote'
-import { WRITING_BODY_FROM_UI, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
+import { ACADEMIC_BODY_STYLES, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
 import { BookNoteWorkspace } from './BookNoteWorkspace'
 import { CopyFullTextButton } from '@/components/CopyFullTextButton'
 
@@ -14,6 +14,7 @@ export function NoteBoard() {
   const notesList = useStore(s => s.notesList)
   const briefingTheme = useStore(s => s.briefingTheme)
   const writingUISize = useStore(s => s.writingUIFontSize)
+  const briefingFontSize = useStore(s => s.briefingFontSize)
   const updateWritingBody = useStore(s => s.updateWritingBody)
   const saveWritingFile = useStore(s => s.saveWritingFile)
   const closeNoteToWall = useStore(s => s.closeNoteToWall)
@@ -35,8 +36,9 @@ export function NoteBoard() {
     )
   }
 
-  const body = WRITING_BODY_FROM_UI[writingUISize]
-  const color = briefingTheme === 'newspaper' ? '#1a1a1a' : '#e8d5b7'
+  const isAcademic = briefingTheme !== 'newspaper'
+  const body = ACADEMIC_BODY_STYLES[briefingFontSize]
+  const color = isAcademic ? '#e8d5b7' : '#1a1a1a'
 
   const board = (
     <div
@@ -49,20 +51,28 @@ export function NoteBoard() {
         ['--writing-ui-quote-size' as string]: WRITING_UI_QUOTE_SIZES[writingUISize],
       }}
     >
-      <div className="flex items-center gap-2 px-3 h-9 border-b border-parchment/10 shrink-0">
+      <div className={`flex items-center gap-2 px-3 h-10 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <button
           data-testid="note-back-to-wall"
-          className="text-[11px] text-ember hover:text-ember/80"
+          className={`min-h-[28px] px-1.5 text-[12px] rounded ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a2b] hover:bg-ember/10'}`}
           onClick={() => { void closeNoteToWall() }}
         >
           ← 笔记墙
         </button>
-        <span className="text-[10px] text-parchment/35 truncate">笔记 / {entry.meta.title}</span>
+        <span className={`text-xs truncate ${isAcademic ? 'text-parchment/65' : 'text-[#5c5046]'}`}>笔记 / {entry.meta.title}</span>
         <span className="ml-auto"><CopyFullTextButton content={file.body} theme={briefingTheme} testId="note-copy-full-text" /></span>
-        <span className="text-[10px]">
-          {file.saving === 'saving' ? <span className="text-parchment/50">保存中…</span>
-           : file.saving === 'saved' ? <span className="text-emerald-400/70">已保存 ✓</span>
-           : file.saving === 'error' ? <span className="text-red-400/70">保存失败</span>
+        <span data-testid="note-save-status" role="status" aria-live="polite" className="text-xs">
+          {file.saving === 'saving' ? <span className={isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}>保存中…</span>
+           : file.saving === 'saved' ? <span className={isAcademic ? 'text-emerald-300' : 'text-emerald-700'}>已保存 ✓</span>
+           : file.saving === 'error' ? (
+             <button
+               type="button"
+               data-testid="note-save-retry"
+               title={file.previewError ? `保存失败：${file.previewError}（点击重试）` : '保存失败，点击重试'}
+               onClick={() => { void saveWritingFile() }}
+               className={`min-h-[28px] rounded px-2 py-0.5 text-xs font-medium ${isAcademic ? 'text-red-300 hover:bg-red-400/10' : 'text-[#b42318] hover:bg-[#b42318]/10'}`}
+             >保存失败，点击重试</button>
+           )
            : null}
         </span>
       </div>
