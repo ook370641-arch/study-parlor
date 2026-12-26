@@ -39,3 +39,15 @@ verified: 2026-12-26
 - **D29 每日轮询更新摘要**：按本地时间每日增量同步变更文档摘要，优先复用 `.catalog.json` / `progress_summary` / frontmatter / 导读现成摘要，缺失变更正文才走受控 LLM 摘要。
 - **D30 跨模块共享抓取与变更检测**：A 社博客页实时抓取与每日轮询共用 `runAnthropicBlogRefresh`（不另写抓取器）；变更检测、快照与 diff 查询跨夜航简报和 Echo 共用。手动博客动作只更新摘要/diff 库，不自动唤醒模型。
 - **D31 主动事件（Q3=B）**：主动事件本身就是主群聊的 Agent 事件（结构化 `kind=event` 卡片 + 主助理在主群正式回复），当前事件类型为**录音文件就绪**与**夜航简报轮询变更**。
+
+### 本轮核心产品决策速查表（用户拍板口径）
+
+| 决策主题 | 锁定的产品口径（不得回退为相反解释） | 落地与验收锚点 |
+| --- | --- | --- |
+| **docs 模块划分与删旧**（D27） | 按模块划分 docs；调研文档必须保留；有用的已有文档内容不少、尽量只做拆分搬移；重构完成后旧文档删除、不留双份 | `git mv` + PRD 13 块原子拆分（拼回字节一致、各出现一次）；旧 8 个文件路径从 Git 删除；`research/` 完整保留；`docs:check` 通过 |
+| **摘要共用一个学习库位置**（D28） | Agent 使用的文章摘要理论上与已有夜航简报摘要共用同一个位置，且该位置必须在**学习库**里 | 唯一物理文件 `<学习库>/.catalog.json` v3；原写作/仓库 `.catalog.json` 迁入并删旧文件；写作/仓库 UI 与 Agent 直接共用同一分区，其他域在同文件 `briefing` 区 |
+| **Agent 配置与会话也在学习库**（D28，范围扩大） | Agent 配置、会话等统一放在学习库内 | `agent.json`/SOUL/记忆/三空间、Echo 与 Team 会话、群聊卡片在 `<学习库>/点亮灯火/`；原生 Codex `CODEX_HOME`（含 rollout `sessions`）默认迁入 `<学习库>/点亮灯火/runtime/codex-home`，线程技能物化迁入 `runtime/skills/`；加密密钥例外留库外 |
+| **每日轮询更新变更摘要**（D29） | 本轮要的是**实现**而非仅设计：每天定时轮询并更新发生变更文档的摘要，且**已有摘要优先复用** | `BriefingSyncService` 到点/错过补跑与 single-flight；`.catalog.json`/`progress_summary`/frontmatter/guide 现成摘要优先；首次基线不刷全库 LLM；变更摘要写回统一 `.catalog.json` |
+| **A 社抓取与变更检测跨模块共用**（D30） | A 社博客实时抓取在博客页已经有了，不另做一套；博客与技能两大模块彼此打通；变更检测理论上跨两个模块共用 | `runAnthropicBlogRefresh` 被博客页 `anthropic:discover` 与轮询共同调用；`scheduleBriefingActivitySync` 把博客实时动作接入共享扫描与 `.briefing-changes/`；手动博客动作只更新摘要/diff 不自动唤醒模型，定时轮询非空变更才发事件 |
+| **主动事件就是 Agent 事件（Q3=B）**（D31） | 选 B：事件直接在主群聊发生并唤起 Agent；**当前事件范围 = 录音文件 + 夜航简报轮询** | `TeamRoomItem.kind = 'event'` 卡片写入主群并驱动主助理在主群正式回复（无伪造 user 气泡）；`recording.ready`（录音文件就绪）与 `briefing.poll.changed`（非空轮询变更）两类事件已端到端验证 |
+| **技能模块责任边界** | 本轮会话负责技能模块，但摘要位置、Agent 配置/会话和变更检测按上述决策与夜航简报/宿主模块打通 | Skills 模块负责 `SKILL.md`、统一摘要检索、变更/diff 查询、定时/事件触发策略；A 社抓取复用博客模块、Codex 执行复用 Runtime、成员人设归 Agents、群聊呈现归 Conversation |
