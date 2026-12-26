@@ -238,7 +238,7 @@ describe('Mop-up Worker A fixes', () => {
     expect(content.style.fontSize).toContain('clamp(')
     expect(content.style.fontSize).not.toContain('--writing-body-size')
     expect(content.style.lineHeight).toBe('1.65')
-    expect(document.body.innerHTML).toContain('[data-testid="book-material-note-content"] .md-body h2 { font-size: 18px !important')
+    expect(document.body.innerHTML).toContain('[data-testid="book-material-note-content"] h2 { font-size: 17px !important')
   })
 
   it('N1: StudyTopicBoard report scales headings/labels via body var and topic H1 uses heading scale', () => {

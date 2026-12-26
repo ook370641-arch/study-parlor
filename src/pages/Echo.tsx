@@ -60,7 +60,8 @@ export function Echo() {
   }, [closeSource])
 
   const isAcademic = briefingTheme !== 'newspaper'
-  const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || '12px') / 12) * 1000) / 1000
+  const baseUiSize = parseFloat(WRITING_UI_STYLES.base)
+  const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || WRITING_UI_STYLES.base) / baseUiSize) * 1000) / 1000
   const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee', '--echo-font-scale': String(fontScale || 1) } as React.CSSProperties
   const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,16,12,0.52)', backdropFilter: 'blur(12px)' } as React.CSSProperties : { backgroundColor: '#f0ede6' } as React.CSSProperties
 
