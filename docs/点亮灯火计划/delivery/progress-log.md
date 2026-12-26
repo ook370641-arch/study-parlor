@@ -7,6 +7,7 @@ verified: 2026-12-26
 
 ## 8. 进展日志（最新在最上）
 
+- **2026-12-26（技能模块与模块化文档落地，`8ce23e82e815198696b9b7e18236f6a202a1951a`）**：完成 D27–D31 全部实现与文档重构。① docs 按六模块组织，原 PRD 13 个原子块字节级拼回校验且唯一出现，旧方案/PRD 文件路径删除不留双份，调研清单与 WithEcho 调研完整保留在 `research/`；总控 §8 日志原样迁至本文件，D27–D31 已登记，`AGENTS.md` 与根 `docs/README.md` 同步。② 统一摘要库 `<学习库>/.catalog.json` v3（迁移后删除旧写作/仓库 `.catalog.json`）；默认 Team `CODEX_HOME` 与技能物化迁入 `<学习库>/点亮灯火/runtime/`，并从旧 Echo home 迁移认证/配置/rollout。③ 新增 `runAnthropicBlogRefresh` 供博客页 IPC 与轮询共享（single-flight + 回填广播），跨模块共享扫描/快照/diff（`<学习库>/.briefing-changes/`），Agent 可用 `list_briefing_changes` / `get_briefing_diff` 查询。④ 每日到点/补跑轮询更新变更摘要；录音就绪和轮询非空变更以 `kind=event` 卡进入主群并由主助理正式回复（Q3=B），串行队列、eventId 幂等、重启恢复、非交互审批自动 decline。⑤ 顺带修复 Windows 命令行反斜杠解析吞路径与 `CodexAppServerClient.close()` 不等待子进程退出两个真实问题。验证：定向 Vitest 29 文件 171 用例全绿（含真 fake Codex + MCP 子进程事件闭环；断言修正后单独复跑 4/4 绿）；`npx electron-vite build` 退出码 0；`npm run docs:check` 全部通过。遵守隔离红线未启动 Electron E2E、未合并或推送，待用户确认是否合并 main（合并会影响正在运行的 app，需先提示保存工作）。
 - **2026-12-25（方案 A 已按用户「合并」指令快进合并本地 main）**：
   - 合并前核对主工作区未提交文件（`frontmatter.ts`、`ReportHeader.tsx`、`types/index.ts`、`空白文档.docx`）与分支改动 **0 重叠**，并备份 `git diff HEAD` 到 `/tmp/study-parlor-pre-merge-20261225-171006.patch`（未 stash、未改动工作区）。
   - 执行 `git merge --ff-only codex/echo-room-a-redesign`：`8cc8c31f → 3b456348` 快进成功，用户未提交文件全部保留，未推远程。
