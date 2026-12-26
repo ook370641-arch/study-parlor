@@ -150,20 +150,20 @@ describe('AnthropicArticleRow', () => {
     expect(screen.queryByText('A great article about AI')).not.toBeInTheDocument()
   })
 
-  it('keeps line-clamp-2 on mouseEnter (unclamp is CSS group-hover, not React state)', () => {
+  it('keeps line-clamp-2 on mouseEnter without hover layout expansion', () => {
     render(<AnthropicArticleRow article={article()} theme="academic" />)
     const title = screen.getByTestId('anthropic-article-title')
     expect(title).toHaveClass('line-clamp-2')
     fireEvent.mouseEnter(screen.getByTestId('anthropic-article-row'))
     expect(title).toHaveClass('line-clamp-2')
-    expect(title).toHaveClass('group-hover:line-clamp-none')
+    expect(title).not.toHaveClass('group-hover:line-clamp-none')
   })
 
-  it('clamps title to two lines and unclamps via CSS group-hover (no React hover state)', () => {
+  it('clamps title to two lines without CSS group-hover unclamp (zero hover height shift)', () => {
     render(<AnthropicArticleRow article={article()} theme="academic" />)
     const title = screen.getByTestId('anthropic-article-title')
     expect(title).toHaveClass('line-clamp-2')
-    expect(title).toHaveClass('group-hover:line-clamp-none')
+    expect(title).not.toHaveClass('group-hover:line-clamp-none')
   })
 
   it('opens delete menu on right-click for saved articles and requests delete', () => {
@@ -201,7 +201,7 @@ describe('AnthropicArticleRow', () => {
     expect(screen.queryByText(/7月1日|2026年/)).not.toBeInTheDocument()
   })
 
-  it('lets the section label truncate so recommendation and menu actions stay in one row', () => {
+  it('keeps the section label unsqueezed while absolute actions stay in the row parent', () => {
     useStore.setState({
       blogCollection: {
         version: 1, entries: [], dismissed: [], read: [],
@@ -216,10 +216,9 @@ describe('AnthropicArticleRow', () => {
 
     const tag = screen.getByTestId('anthropic-section-tag')
     expect(tag.parentElement).toHaveClass('min-w-0')
-    expect(tag).toHaveClass('min-w-0', 'truncate')
-    expect(tag).not.toHaveClass('shrink-0')
+    expect(tag).toHaveClass('shrink-0', 'max-w-full', 'truncate')
     expect(screen.getByTestId('blog-rec-badge')).toHaveClass('shrink-0')
-    expect(screen.getByTestId(`blog-card-actions-${article().url}`)).toHaveClass('shrink-0')
+    expect(screen.getByTestId(`blog-card-actions-${article().url}`)).toHaveClass('shrink-0', 'absolute')
   })
 
   it('also truncates the importing label in the most crowded metadata row', () => {

@@ -134,7 +134,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
             <div className="mb-1 flex items-start gap-3">
               <h1
                 style={{
-                  fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) + 4px))',
+                  fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) * 1.35))',
                   fontWeight: 'var(--briefing-heading-weight, 700)',
                 }}
                 className={`min-w-0 flex-1 font-serif ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}
@@ -161,6 +161,11 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
                 onCreateNote={(a) => void createAnnotationNote(a)}
               />
             </div>
+            <style>{`
+              [data-testid="book-chapter-body"] .md-body h1 { font-size: calc(var(--briefing-body-size, 19px) * 1.2) !important; }
+              [data-testid="book-chapter-body"] .md-body h2 { font-size: calc(var(--briefing-body-size, 19px) * 1.1) !important; }
+              [data-testid="book-chapter-body"] .md-body h3 { font-size: calc(var(--briefing-body-size, 19px) * 1.05) !important; }
+            `}</style>
             <article
               ref={bodyRef}
               data-testid="book-chapter-body"

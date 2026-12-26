@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store'
-import { ANNOTATION_NOTE_SIZES, ANNOTATION_UI_SIZES } from '@/lib/briefing-font-size'
+import { ANNOTATION_UI_SIZES } from '@/lib/briefing-font-size'
+import { CHAT_RAIL_FONT_SCALE } from '@/lib/assistant-md-components'
 import { DemoInfoButton, DemoNotePopover } from '@/components/demo/DemoNotePopover'
 import type { DemoNote } from '@/lib/demo-notes'
 import { ResizeHandles } from './ResizeHandles'
@@ -25,7 +26,7 @@ export function ChatWindow() {
   const briefingFontSize = useStore((s) => s.briefingFontSize)
   const theme = useStore((s) => s.briefingTheme) === 'newspaper' ? 'newspaper' : 'academic'
   const isAcademic = theme === 'academic'
-  const bodySize = ANNOTATION_NOTE_SIZES[briefingFontSize]
+  const bodySize = CHAT_RAIL_FONT_SCALE.body
   const uiSmall = ANNOTATION_UI_SIZES[briefingFontSize].small
 
   const [input, setInput] = useState('')
@@ -121,10 +122,10 @@ export function ChatWindow() {
       `}</style>
       {/* Title bar - draggable */}
       <div
-        className={`flex h-9 shrink-0 select-none items-center justify-between border-b px-3 ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} ${placement === 'floating' ? 'cursor-move' : ''}`}
+        className={`flex shrink-0 select-none items-center border-b ${placement === 'sidebar' ? 'h-8 justify-end px-3' : 'h-9 justify-between px-3'} ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} ${placement === 'floating' ? 'cursor-move' : ''}`}
         onPointerDown={placement === 'floating' ? handleDragStart : undefined}
       >
-        <span className={`font-serif ${isAcademic ? 'text-parchment/85' : 'text-[#2a2420]'}`} style={{ fontSize: uiSmall }}>旁读</span>
+        <span data-testid="assistant-chat-title" className={placement === 'sidebar' ? 'sr-only' : `font-serif ${isAcademic ? 'text-parchment/85' : 'text-[#2a2420]'}`} style={{ fontSize: uiSmall }}>旁读</span>
         <div className="flex items-center gap-1">
           <span ref={annoInfoRef} className="contents">
             <DemoInfoButton
@@ -177,7 +178,7 @@ export function ChatWindow() {
           </div>
         )}
 
-        <ChatMessageList messages={session.messages} streaming={session.streaming} briefingFontSize={briefingFontSize} />
+        <ChatMessageList messages={session.messages} streaming={session.streaming} briefingFontSize={briefingFontSize} fontScale={CHAT_RAIL_FONT_SCALE} />
 
         {session.streaming && !session.searchLoading && (
           <div className={`animate-pulse ${isAcademic ? 'text-parchment/80' : 'text-[#4f463e]'}`} style={{ fontSize: uiSmall }}>思考中…</div>
@@ -222,12 +223,12 @@ export function ChatWindow() {
       {/* Input area：input(min-w-0) 可收缩，发送(shrink-0) 常驻。 */}
       <div
         data-testid="article-assistant-composer"
-        className={`flex shrink-0 items-center gap-1.5 py-2 pl-2 ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} border-t ${placement === 'sidebar' ? 'pr-[68px]' : 'pr-14'}`}
+        className={`flex shrink-0 items-center gap-1.5 ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} border-t ${placement === 'sidebar' ? 'px-3 pt-2 pb-16' : 'py-2 pl-2 pr-14'}`}
       >
         <input
           data-testid="article-assistant-input"
           aria-label="旁读提问输入"
-          className={`h-10 min-w-0 flex-1 rounded border px-2 text-ellipsis outline-none ${isAcademic ? 'border-parchment/25 bg-[#0c0806] text-parchment placeholder:text-parchment/60 focus:border-ember' : 'border-[#c9c0b4] bg-white text-[#1a1a1a] placeholder:text-[#5c5046] focus:border-[#8a3a3a]'}`}
+          className={`h-10 min-w-0 w-full flex-1 rounded border px-2 text-ellipsis outline-none ${isAcademic ? 'border-parchment/25 bg-[#0c0806] text-parchment placeholder:text-parchment/60 focus:border-ember' : 'border-[#c9c0b4] bg-white text-[#1a1a1a] placeholder:text-[#5c5046] focus:border-[#8a3a3a]'}`}
           style={{ fontSize: '15px', lineHeight: 'normal' }}
           placeholder="提问，或说“带我学懂这篇”……"
           value={input}

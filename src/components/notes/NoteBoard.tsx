@@ -51,7 +51,7 @@ export function NoteBoard() {
         ['--writing-ui-quote-size' as string]: WRITING_UI_QUOTE_SIZES[writingUISize],
       }}
     >
-      <div className={`flex items-center gap-2 px-3 h-10 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+      <div data-testid="note-header-row" className={`flex min-h-10 flex-wrap items-center gap-2 px-3 pr-[310px] py-1 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <button
           data-testid="note-back-to-wall"
           className={`min-h-[28px] px-1.5 text-[12px] rounded ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a2b] hover:bg-ember/10'}`}
@@ -59,7 +59,7 @@ export function NoteBoard() {
         >
           ← 笔记墙
         </button>
-        <span className={`text-xs truncate ${isAcademic ? 'text-parchment/65' : 'text-[#5c5046]'}`}>笔记 / {entry.meta.title}</span>
+        <span className={`min-w-0 flex-1 text-xs truncate ${isAcademic ? 'text-parchment/65' : 'text-[#5c5046]'}`}>笔记 / {entry.meta.title}</span>
         <span className="ml-auto"><CopyFullTextButton content={file.body} theme={briefingTheme} testId="note-copy-full-text" /></span>
         <span data-testid="note-save-status" role="status" aria-live="polite" className="text-xs">
           {file.saving === 'saving' ? <span className={isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}>保存中…</span>

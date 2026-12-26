@@ -181,9 +181,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
         <div className="flex-1 min-w-0">
           <h3
             data-testid="anthropic-article-title"
-            className={`font-serif transition-colors line-clamp-2 ${
-              importing ? '' : 'group-hover:line-clamp-none'
-            } ${titleColor} ${titleHover}`}
+            className={`font-serif transition-colors line-clamp-2 ${titleColor} ${titleHover}`}
             style={{ fontSize: 'var(--briefing-list-title-size)' }}
           >
             {article.title}
@@ -199,9 +197,11 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
             {section && (
               <span
                 data-testid="anthropic-section-tag"
-                className={`inline-block min-w-0 truncate px-1 py-0.5 rounded-full border text-[11px] leading-tight ${isAcademic ? '' : 'text-[#5c4f44]'}`}
+                className="inline-block shrink-0 max-w-full truncate px-1 py-0.5 rounded-full border text-[11px] leading-tight"
                 title={section.label}
-                style={isAcademic ? { borderColor: `${section.color}66`, color: section.color } : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14` }}
+                style={isAcademic
+                  ? { borderColor: `${section.color}80`, backgroundColor: `${section.color}24`, color: '#f0bfa8' }
+                  : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14`, color: '#5c4f44' }}
               >
                 {section.label}
               </span>

@@ -136,7 +136,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 ### 夜航简报双字号与主题约束（2026-12-27）
 
 - **双字号旋钮**：夜航简报只保留「阅读字号」（`briefingFontSize`，驱动博客/书籍/写作/笔记正文与标题、学习报告正文）与「界面字号」（`writingUIFontSize` 并同步 `studyFontSize`，驱动列表、树、工具栏等 UI）两个旋钮；右上 `BriefingReaderControls` 并排显示「阅读」「界面」两组步进器（阅读对沿用原 `-font-size-*` testid，界面对用 `-ui-font-*` testid），列表标题与 meta 由 `--briefing-list-title-size` / `--briefing-list-meta-size` 驱动。写作列表列头随 `文章/仓库/笔记` 动态显示，列表栏收起状态存 localStorage 持久化。笔记仍保留在写作内（`文章/仓库/笔记`），不单列来源。
-- **双主题硬约束**：`NotesShelf`/`NoteRow`/`NoteMetaHeader`、写作工具栏、博客列表分组头、聊天面板与下拉弹层必须按 `briefingTheme` 分支颜色，禁止 `void theme` 或硬编码浅色字；`BriefingListColumn` 报纸浅底显式设深字色作为子元素兜底色。
+- **双主题硬约束**：`NotesShelf`/`NoteRow`/`NoteMetaHeader`、写作工具栏、博客列表分组头、聊天面板与下拉弹层必须按 `briefingTheme` 分支颜色，禁止 `void theme` 或硬编码浅色字；`BriefingListColumn` 报纸浅底显式设深字色作为子元素兜底色。 笔记来源/排序筛选只在 `NotesShelf` 一处渲染（`NotesWall` 经 `showFilters={false}` 关闭重复筛选），选项标签共用常量。右侧 280–360px 窄栏内的导读/笔记预览/聊天气泡使用独立受限字号（约 14–18px，聊天气泡 15px 且 h1>h2>h3>正文），不直接继承主阅读区 33px 正文；`BriefingReaderControls` 外层及画名标签不拦截点击（`pointer-events-none` + 画名绝对定位出流）。
 - 烛光随行及其光层、开关和专属样式已移除；移除墓碑见 `docs/superpowers/plans/2026-11-11-settings-center.md` 与共享 spec。
 
 ### 会话生命周期 (`src/lib/`)

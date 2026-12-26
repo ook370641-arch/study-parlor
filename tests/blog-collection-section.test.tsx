@@ -254,12 +254,12 @@ describe('BlogCollectionSection', () => {
     expect(screen.getByTestId('blog-card-actions-favorite')).toHaveClass('ml-auto')
     for (const source of [screen.getByTestId('blog-read-source-read'), screen.getByTestId('blog-collection-source-favorite')]) {
       expect(source.parentElement).toHaveClass('min-w-0')
-      expect(source).toHaveClass('min-w-0', 'truncate')
-      expect(source).not.toHaveClass('shrink-0')
+      expect(source).toHaveClass('shrink-0', 'max-w-full', 'truncate')
     }
     for (const title of [screen.getByTestId('blog-read-open-read'), screen.getByTestId('blog-collection-open-favorite')]) {
       expect(title).toHaveClass('block', 'w-full')
-      expect(title.firstElementChild).toHaveClass('line-clamp-2', 'group-hover:line-clamp-none')
+      expect(title.firstElementChild).toHaveClass('line-clamp-2')
+      expect(title.firstElementChild).not.toHaveClass('group-hover:line-clamp-none')
     }
   })
 
@@ -296,7 +296,7 @@ describe('BlogCollectionSection', () => {
   it('已读文件缺失时沿用原清理逻辑', async () => {
     const current = props()
     current.groups.read = [readArticle]
-    mockIpc.readMd.mockRejectedValue(new Error('missing'))
+    mockIpc.readMd.mockRejectedValue(Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' }))
     render(<BlogCollectionSection {...current} />)
 
     fireEvent.click(screen.getByTestId('blog-read-open-read'))

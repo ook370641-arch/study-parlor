@@ -104,7 +104,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = fals
           aria-label={`${expanded ? '收起' : '展开'}${topic.title}`}
           aria-expanded={expanded}
           onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)}
-          className={`w-4 shrink-0 text-[0.7em] hover:text-ember ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}
+          className={`inline-flex h-7 w-7 min-h-7 min-w-7 shrink-0 items-center justify-center text-sm hover:text-ember ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}
         >
           {expanded ? '▾' : '▸'}
         </button>

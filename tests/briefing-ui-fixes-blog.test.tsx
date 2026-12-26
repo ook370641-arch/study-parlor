@@ -94,14 +94,15 @@ describe('briefing UI critique fixes (blog)', () => {
     cleanup()
   })
 
-  it('chat composer reserves NotepadFab right-end clearance and keeps input at 15px', () => {
+  it('chat composer reserves NotepadFab bottom clearance without narrowing input and keeps 15px', () => {
     render(<ChatWindow />)
     const composer = screen.getByTestId('article-assistant-composer')
-    expect(composer).toHaveClass('pr-[68px]')
+    expect(composer).toHaveClass('pb-16')
+    expect(composer.className).not.toContain('pr-[68px]')
     const input = screen.getByTestId('article-assistant-input')
     expect(input.style.fontSize).toBe('15px')
     expect(input.style.fontSize).not.toContain('--briefing-body-size')
-    expect(input).toHaveClass('h-10')
+    expect(input).toHaveClass('h-10', 'flex-1', 'min-w-0')
     expect(screen.getByTestId('assistant-placement-toggle')).toHaveClass('h-7', 'w-7')
     expect(screen.getByRole('button', { name: '关闭' })).toHaveClass('h-7', 'w-7')
   })

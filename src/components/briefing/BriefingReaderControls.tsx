@@ -39,28 +39,28 @@ export function BriefingReaderControls({
   const toggleImmersive = useStore((s) => s.toggleImmersiveMode)
   const writingUIFontSize = useStore((s) => s.writingUIFontSize)
   const adjustBriefingUIFontSize = useStore((s) => s.adjustBriefingUIFontSize)
-  const iconBtnCls = `pointer-events-auto ${isAcademic ? 'swap-btn' : 'swap-btn-newspaper w-9 h-9 flex items-center justify-center'}`
-  const stepBtnCls = `pointer-events-auto h-9 w-9 min-h-[36px] min-w-[36px] rounded-full inline-flex items-center justify-center text-base font-medium leading-none transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+  const iconBtnCls = `pointer-events-auto !h-8 !w-8 ${isAcademic ? 'swap-btn' : 'swap-btn-newspaper flex items-center justify-center'}`
+  const stepBtnCls = `pointer-events-auto h-7 w-7 min-h-[28px] min-w-[28px] rounded-full inline-flex items-center justify-center text-base font-medium leading-none transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
     isAcademic
       ? 'bg-[#1a120d]/90 text-[#f3e5cf] border border-parchment/40 hover:bg-ember hover:text-[#1a120d]'
       : 'bg-white text-[#1a1a1a] border border-[#1a1a1a]/30 hover:bg-[#1a1a1a]/10'
   }`
-  const pairCls = `pointer-events-none flex items-center gap-1 rounded-full px-1.5 py-0.5 ${
+  const pairCls = `pointer-events-none flex items-center gap-0.5 rounded-full px-1 py-0.5 ${
     isAcademic ? 'bg-[#1a120d]/80 text-[#e8d5b7] border border-parchment/15' : 'bg-white/95 text-[#1a1a1a] border border-[#1a1a1a]/15'
   }`
-  const pairLabelCls = 'pointer-events-none select-none text-xs font-medium px-0.5'
+  const pairLabelCls = 'pointer-events-none select-none text-xs font-medium'
 
   return (
-    <div className={`absolute ${belowTopNav ? 'top-[84px]' : 'top-4'} right-4 z-20 ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
+    <div className={`pointer-events-none absolute ${belowTopNav ? 'top-[84px]' : 'top-4'} right-4 z-20 w-max max-w-[calc(100vw-2rem)] ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
       <div
         data-testid="reader-controls"
-        className={`pointer-events-none flex items-start gap-1 transition-opacity duration-200 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}
+        className={`pointer-events-none flex max-w-max flex-nowrap items-center gap-1 transition-opacity duration-200 [&_.swap-btn]:!h-8 [&_.swap-btn]:!w-8 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}
       >
         {isAcademic && (
           <SwapPaintingButton
             surface="briefing"
             data-testid={swapTestId}
-            className="text-parchment/70 hover:text-parchment"
+            className="relative shrink-0 text-parchment/70 hover:text-parchment [&_[data-testid='painting-label']]:absolute [&_[data-testid='painting-label']]:right-full [&_[data-testid='painting-label']]:bottom-1/2 [&_[data-testid='painting-label']]:mr-2 [&_[data-testid='painting-label']]:whitespace-nowrap"
           />
         )}
         {copyContent !== undefined && (

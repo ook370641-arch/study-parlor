@@ -99,6 +99,7 @@ export function Briefing() {
   return (
     <div
       data-testid="briefing-page"
+      data-briefing-theme={theme}
       className={`relative h-full flex overflow-hidden ${isAcademic ? 'gap-2 p-2' : 'bg-white'}`}
       style={pageStyle}
     >
@@ -153,7 +154,7 @@ export function Briefing() {
                   const openRoot = writingFilePath ? writingRootOf(writingFilePath) : null
                   const tabRoot = writingTab === 'articles' ? 'writing' : writingTab === 'repository' ? 'repository' : 'notes'
                   const hasMatchingDocument = openRoot === tabRoot
-                  if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall />
+                  if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall showFilters={false} />
                   return hasMatchingDocument && !writingWallVisible[tabRoot]
                     ? <WritingBoard />
                     : <WritingWall root={tabRoot} theme={theme} />

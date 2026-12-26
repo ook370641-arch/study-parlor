@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { sortNodesByOrder, countFiles, displayWritingName, normalizeWritingFileName, normalizeWritingFileRename, writingPreviewKindOf, diaryPrefillName, sortedInsertIndexForFile, writingErrorText } from '@/lib/writing-tree-utils'
@@ -19,7 +19,7 @@ interface PromptState {
   onSubmit: (value: string) => void
 }
 
-function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academic', inlineNew, onStartInlineNew, onInlineNewChange, onInlineNewSubmit, onInlineNewCancel, onPickFile, pinnedView = false }: {
+function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academic', inlineNew, onStartInlineNew, onInlineNewChange, onInlineNewSubmit, onInlineNewCancel, onPickFile, pinnedView = false, activeTreePath, onFocusTreeNode, treeContainerRef }: {
   node: WritingTreeNode; depth: number; root: WritingRoot; parentDir: string; siblingPaths: string[];
   theme?: 'academic' | 'newspaper'
   inlineNew: { root: WritingRoot; dir: string; value: string; error?: string } | null
@@ -30,6 +30,9 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   // 挑选模式（博客对照挑选器）：提供后文件点击走 onPickFile，且隐藏行内操作按钮
   onPickFile?: (path: string) => void
   pinnedView?: boolean
+  activeTreePath: string | null
+  onFocusTreeNode: (path: string) => void
+  treeContainerRef: RefObject<HTMLDivElement | null>
 }) {
   const isAcademic = theme !== 'newspaper'
   const selectedPath = useStore(s => s.writingFile?.path)
@@ -55,6 +58,10 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   const isCompanion = assistantOpen && panelMode === 'companion' && companionPath === node.path && !isSelected
   const isDir = node.kind === 'dir'
   const pinned = contentPins.writingFiles.includes(node.path)
+  const isFocusedRow = activeTreePath === node.path
+  const syncActionTabIndex = (el: HTMLDivElement | null) => {
+    el?.querySelectorAll('button').forEach(button => { button.tabIndex = isFocusedRow ? 0 : -1 })
+  }
 
   // 展开/收起持久化：显式记录优先；无记录时默认——writing 顶层展开、其余收起（仓库默认全收起）
   const expanded = useStore(s => s.writingExpandedGroups)
@@ -114,7 +121,8 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
       <div
         data-testid="writing-tree-node"
         role="button"
-        tabIndex={0}
+        tabIndex={isFocusedRow ? 0 : -1}
+        data-tree-path={node.path}
         aria-label={displayWritingName(node)}
         aria-expanded={isDir ? open : undefined}
         data-kind={isDir ? 'dir' : 'file'}
@@ -129,6 +137,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           ${dropPos === 'after' ? 'border-b-2 border-ember' : ''}`}
         style={{ fontSize: 'var(--writing-ui-size)', paddingLeft: `${depth * 16 + 8}px` }}
         onClick={handleClick}
+        onFocus={() => { if (!isFocusedRow) onFocusTreeNode(node.path) }}
         onKeyDown={(e) => {
           // 子按钮自身按键不冒泡触发行打开/展开
           if (e.target !== e.currentTarget || editing) return
@@ -141,6 +150,15 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           } else if (isDir && e.key === 'ArrowLeft' && open) {
             e.preventDefault()
             setWritingGroupExpanded(node.path, false)
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            const rows = Array.from(treeContainerRef.current?.querySelectorAll<HTMLElement>('[data-testid="writing-tree-node"]') ?? [])
+            const index = rows.indexOf(e.currentTarget)
+            const next = rows[index + (e.key === 'ArrowDown' ? 1 : -1)]
+            if (next) {
+              onFocusTreeNode(next.dataset.treePath ?? node.path)
+              next.focus()
+            }
           }
         }}
         draggable={!pinnedView}
@@ -209,7 +227,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
         {pinnedView && <span className="shrink-0 text-[0.7em] opacity-40">{node.path.split('/').slice(1, -1).pop() || '未分组'}</span>}
         {/* 挑选模式下隐藏行内操作（重命名/新建/删除）：挑选器只做挑选，避免对照流程里误操作 */}
         {!onPickFile && (
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <div ref={syncActionTabIndex} className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-focus-within:opacity-100 transition-opacity">
           {canPinWritingPath(node.path) && <PinToggleButton
             testId={`pin-writing-tree-${node.path}`}
             title={displayWritingName(node)}
@@ -224,6 +242,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-path={node.path}
                 title="在此分组新建文章"
                 aria-label="在此分组新建文章"
+                tabIndex={isFocusedRow ? 0 : -1}
                 className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFile() }}
               >
@@ -234,6 +253,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-path={node.path}
                 title="在此分组新建子分组"
                 aria-label="在此分组新建子分组"
+                tabIndex={isFocusedRow ? 0 : -1}
                 className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFolder() }}
               >
@@ -261,7 +281,8 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
         const here = inlineNew != null && inlineNew.root === root && inlineNew.dir === node.path.slice(root.length + 1)
         const renderChild = (child: WritingTreeNode) => (
           <TreeNode key={child.path} node={child} depth={depth + 1} root={root} parentDir={node.path} siblingPaths={sorted.map(n => n.path)} theme={theme}
-            inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel} onPickFile={onPickFile} />
+            inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel} onPickFile={onPickFile}
+            activeTreePath={activeTreePath} onFocusTreeNode={onFocusTreeNode} treeContainerRef={treeContainerRef} />
         )
         if (!here) return sorted.map(renderChild)
         const idx = sortedInsertIndexForFile(children, writingOrder[node.path], inlineNew.value)
@@ -340,14 +361,33 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
   const moveWritingNode = useStore(s => s.moveWritingNode)
   const loadWritingTree = useStore(s => s.loadWritingTree)
   const [endDrop, setEndDrop] = useState(false)
+  const treeContainerRef = useRef<HTMLDivElement | null>(null)
+  const selectedPath = useStore(s => s.writingFile?.path)
+  const [focusedTreePath, setFocusedTreePath] = useState<string | null>(null)
   const nodes = tree?.[root] ?? []
   const sorted = sortNodesByOrder(nodes, writingOrder[root]).filter(node => onPickFile || !contentPins.writingFiles.includes(node.path))
   const pinnedFiles = onPickFile ? [] : buildWritingPinnedFiles(nodes, 'default', writingOrder, contentPins)
   const here = inlineNew != null && inlineNew.root === root && inlineNew.dir === ''
+  const activeTreePath = focusedTreePath ?? selectedPath ?? sorted[0]?.path ?? null
+
+  useEffect(() => {
+    const rows = Array.from(treeContainerRef.current?.querySelectorAll<HTMLElement>('[data-testid="writing-tree-node"]') ?? [])
+    if (rows.length === 0) return
+    if (activeTreePath && rows.some(row => row.dataset.treePath === activeTreePath)) return
+    const selected = selectedPath ? rows.find(row => row.dataset.treePath === selectedPath) : undefined
+    setFocusedTreePath((selected ?? rows[0]).dataset.treePath ?? null)
+  }, [activeTreePath, selectedPath, tree, writingOrder, contentPins.writingFiles])
+
+  const focusProps = {
+    activeTreePath,
+    onFocusTreeNode: (path: string) => setFocusedTreePath(path),
+    treeContainerRef,
+  }
 
   const renderChild = (n: WritingTreeNode) => (
     <TreeNode key={n.path} node={n} depth={0} root={root} parentDir={root} siblingPaths={sorted.map(x => x.path)} theme={theme}
-      inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel} onPickFile={onPickFile} />
+      inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel} onPickFile={onPickFile}
+      {...focusProps} />
   )
 
   const pinnedSection = pinnedFiles.length > 0 ? (
@@ -356,7 +396,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
         <PinnedWritingFileDnd key={file.path} file={file} orderedFiles={pinnedFiles}>
           <TreeNode node={file} depth={0} root={root} parentDir={root} siblingPaths={sorted.map(x => x.path)} theme={theme}
             inlineNew={inlineNew} onStartInlineNew={onStartInlineNew} onInlineNewChange={onInlineNewChange} onInlineNewSubmit={onInlineNewSubmit} onInlineNewCancel={onInlineNewCancel}
-            pinnedView />
+            pinnedView {...focusProps} />
         </PinnedWritingFileDnd>
       ))}</div>
     </PinnedSection>
@@ -365,7 +405,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
   if (here) {
     const idx = sortedInsertIndexForFile(nodes, writingOrder[root], inlineNew.value)
     return (
-      <div className="py-1 min-h-[120px]">
+      <div ref={treeContainerRef} className="py-1 min-h-[120px]">
         {pinnedSection}
         {sorted.slice(0, idx).map(renderChild)}
         <InlineNameInput
@@ -393,6 +433,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
 
   return (
     <div
+      ref={treeContainerRef}
       className="py-1 min-h-[120px]"
       onDragOver={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); setEndDrop(true) }}
       onDragLeave={(e) => { if (e.target === e.currentTarget) setEndDrop(false) }}

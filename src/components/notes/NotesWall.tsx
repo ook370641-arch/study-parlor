@@ -15,18 +15,19 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
 import { updateNotesArchived } from './note-archive'
+import { NOTE_CATEGORY_LABELS, NOTE_SORT_LABELS } from './NotesShelf'
 
 function urlSlug(url: string): string {
   return url.split('/').pop() || 'note'
 }
 
 /** 主区专辑墙：无打开笔记时的笔记主页。排序/分类与第二列封面行共享 store 状态。 */
-export function NotesWall() {
+export function NotesWall({ showFilters = true }: { showFilters?: boolean }) {
   const notesList = useStore(s => s.notesList)
   const briefingTheme = useStore(s => s.briefingTheme)
   const isAcademic = briefingTheme !== 'newspaper'
   const optionClass = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-white text-[#2a2420]'
-  const selectClass = `text-[1em] border rounded px-1.5 py-1 outline-none ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
+  const selectClass = `text-[1em] border rounded px-1.5 py-1 ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
   const notesCategory = useStore(s => s.notesCategory)
   const setNotesCategory = useStore(s => s.setNotesCategory)
   const notesSortBy = useStore(s => s.notesSortBy)
@@ -120,33 +121,32 @@ export function NotesWall() {
 
   return (
     <AlbumWall domain="notes" testId="notes-wall" style={{ fontSize: uiSize }}>
-      <div className="flex items-center gap-2 pb-5">
-        <select
-          data-testid="notes-wall-category-select"
-          aria-label="筛选笔记来源"
-          value={notesCategory}
-          onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
-          className={selectClass}
-        >
-          <option className={optionClass} value="all">全部来源</option>
-          <option className={optionClass} value="anthropic">Anthropic</option>
-          <option className={optionClass} value="book">书籍</option>
-          <option className={optionClass} value="web">网页</option>
-          <option className={optionClass} value="unknown">未知</option>
-          <option className={optionClass} value="archived">已归档</option>
-        </select>
-        <select
-          data-testid="notes-wall-sort-select"
-          aria-label="排序笔记"
-          value={notesSortBy}
-          onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
-          className={selectClass}
-        >
-          <option className={optionClass} value="source">按类型</option>
-          <option className={optionClass} value="time">最新收录</option>
-          <option className={optionClass} value="rating">按评分</option>
-        </select>
-      </div>
+      {showFilters && (
+        <div className="flex items-center gap-2 pb-5">
+          <select
+            data-testid="notes-wall-category-select"
+            aria-label="筛选笔记来源"
+            value={notesCategory}
+            onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
+            className={selectClass}
+          >
+            {(Object.keys(NOTE_CATEGORY_LABELS) as NoteCategory[]).map(key => (
+              <option key={key} className={optionClass} value={key}>{NOTE_CATEGORY_LABELS[key]}</option>
+            ))}
+          </select>
+          <select
+            data-testid="notes-wall-sort-select"
+            aria-label="排序笔记"
+            value={notesSortBy}
+            onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
+            className={selectClass}
+          >
+            {(Object.keys(NOTE_SORT_LABELS) as NoteSortBy[]).map(key => (
+              <option key={key} className={optionClass} value={key}>{NOTE_SORT_LABELS[key]}</option>
+            ))}
+          </select>
+        </div>
+      )}
       {sorted.length === 0 && notesList !== null ? (
         <div data-testid="notes-wall-empty" className="flex h-[calc(100%-3rem)] items-center justify-center px-6">
           <p className={`text-center text-[1em] ${isAcademic ? 'text-parchment/50' : 'text-[#5c5046]'}`}>

@@ -123,7 +123,7 @@ describe('书籍笔记统一工作区', () => {
 
     const noteContent = await screen.findByTestId('book-material-note-content')
     expect(screen.getByTestId('book-note-workspace').style.getPropertyValue('--briefing-body-size')).toBe('23px')
-    expect(noteContent.style.fontSize).toBe('var(--writing-body-size)')
+    expect(noteContent.style.fontSize).toContain('clamp(')
     expect(noteContent).toHaveClass('briefing-body-academic')
 
     fireEvent.click(screen.getByTestId('book-material-tab-guide'))

@@ -183,7 +183,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
         meta: 'text-[#6b5d52]',
         summaryBox: 'bg-[#f5f2ed] border-l-4 border-l-ember',
         summaryText: 'text-[#555]',
-        link: 'text-ember',
+        link: 'text-[#9a3b24]',
         pillBorder: 'border-[#1a1a1a]/20',
         pillBg: 'bg-[#f5f2ed]',
         pillHover: 'hover:bg-[#e8e4de]',
@@ -215,6 +215,16 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
     }
     .briefing-body-newspaper p:first-of-type {
       text-indent: 0;
+    }
+    .briefing-body-newspaper a,
+    .briefing-body-newspaper .prose a {
+      color: #9a3b24 !important;
+    }
+    .briefing-body-newspaper a:hover {
+      color: #7c2d18 !important;
+    }
+    .briefing-body-newspaper .text-ember {
+      color: #9a3b24 !important;
     }
     .briefing-body-academic.prose h1, .briefing-body-academic.prose h2, .briefing-body-academic.prose h3 {
       color: #f5e6cc; line-height: 1.35; font-weight: 700;
@@ -320,7 +330,11 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                         data-testid="anthropic-reader-source-pill"
                         onClick={() => ipc.openExternal(frontmatter.source_url!)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border transition-colors ${themeClasses.pillBorder} ${themeClasses.pillBg} ${themeClasses.link} ${themeClasses.pillHover}`}
-                        style={section ? { borderColor: `${section.color}66`, color: isAcademic ? section.color : '#5c4f44' } : undefined}
+                        style={section
+                          ? isAcademic
+                            ? { borderColor: `${section.color}80`, backgroundColor: `${section.color}24`, color: '#f0bfa8' }
+                            : { borderColor: `${section.color}66`, backgroundColor: `${section.color}14`, color: '#5c4f44' }
+                          : isAcademic ? undefined : { color: '#9a3b24' }}
                       >
                         <span>{section ? section.label : 'Anthropic Engineering'}</span>
                         <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

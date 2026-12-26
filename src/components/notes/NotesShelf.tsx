@@ -9,11 +9,26 @@ import { PinnedSection } from '@/components/PinnedSection'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedNoteDnd } from './PinnedNoteDnd'
 
+export const NOTE_CATEGORY_LABELS: Record<NoteCategory, string> = {
+  all: '全部来源',
+  anthropic: 'Anthropic',
+  book: '书籍',
+  web: '网页',
+  unknown: '未知',
+  archived: '已归档',
+}
+
+export const NOTE_SORT_LABELS: Record<NoteSortBy, string> = {
+  source: '按类型',
+  time: '最新收录',
+  rating: '按评分',
+}
+
 export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspaper' }) {
   const storeTheme = useStore(s => s.briefingTheme)
   const isAcademic = (themeProp ?? storeTheme) !== 'newspaper'
   const optionClass = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-white text-[#2a2420]'
-  const selectClass = `text-[1em] border rounded px-1.5 py-0.5 outline-none ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
+  const selectClass = `text-[1em] border rounded px-1.5 py-0.5 ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
   const notesList = useStore(s => s.notesList)
   const notesSortBy = useStore(s => s.notesSortBy)
   const setNotesSortBy = useStore(s => s.setNotesSortBy)
@@ -55,16 +70,14 @@ export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspap
       <div className="flex items-center gap-2 px-3 pt-2">
         <select
           data-testid="notes-category-select"
+          aria-label="筛选笔记来源"
           value={notesCategory}
           onChange={(e) => setNotesCategory(e.target.value as NoteCategory)}
           className={selectClass}
         >
-          <option className={optionClass} value="all">全部</option>
-          <option className={optionClass} value="anthropic">Anthropic</option>
-          <option className={optionClass} value="book">书籍</option>
-          <option className={optionClass} value="web">网页</option>
-          <option className={optionClass} value="unknown">未知</option>
-          <option className={optionClass} value="archived">已归档</option>
+          {(Object.keys(NOTE_CATEGORY_LABELS) as NoteCategory[]).map(key => (
+            <option key={key} className={optionClass} value={key}>{NOTE_CATEGORY_LABELS[key]}</option>
+          ))}
         </select>
         <button data-testid="notes-new-button" onClick={() => setNewNote({ step: 'title' })}
           className={`ml-auto min-h-[28px] rounded border px-2 py-0.5 text-[1em] ${isAcademic ? 'text-parchment border-ember/50 bg-ember/15' : 'text-[#2a1f1a] border-[#b89f8d] bg-ember/15'}`}>
@@ -78,11 +91,12 @@ export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspap
           ⬆
         </button>
         <select data-testid="notes-sort-select" value={notesSortBy}
+          aria-label="排序笔记"
           onChange={(e) => setNotesSortBy(e.target.value as NoteSortBy)}
           className={selectClass}>
-          <option className={optionClass} value="source">类型</option>
-          <option className={optionClass} value="time">时间</option>
-          <option className={optionClass} value="rating">星标</option>
+          {(Object.keys(NOTE_SORT_LABELS) as NoteSortBy[]).map(key => (
+            <option key={key} className={optionClass} value={key}>{NOTE_SORT_LABELS[key]}</option>
+          ))}
         </select>
       </div>
       <div className="px-1.5 pb-3">

@@ -86,7 +86,7 @@ export function StudySourcePanel() {
     const row = (
       <div key={topic.dirName}>
         <div className="group/topic flex items-center gap-1">
-          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className={`h-7 w-5 shrink-0 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#5c5046]'}`}>{topicExpanded ? '▾' : '▸'}</button>
+          <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} aria-expanded={topicExpanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className={`inline-flex h-7 w-7 min-h-7 min-w-7 shrink-0 items-center justify-center text-sm ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>{topicExpanded ? '▾' : '▸'}</button>
           <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
           {pinnedView && <span className={`shrink-0 rounded border px-1 py-0.5 text-[11px] ${isAcademic ? 'border-parchment/20 text-parchment/80' : 'border-[#1a1a1a]/20 text-[#5c5046]'}`}>{group.name}</span>}
           {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className={`min-h-7 shrink-0 text-[11px] ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>新报告</button>}
@@ -153,7 +153,7 @@ export function StudySourcePanel() {
                     aria-label={`${expanded ? '收起' : '展开'}${group.name}`}
                     aria-expanded={expanded}
                     onClick={() => setTreeExpandedGroups(prev => ({ ...prev, [group.id]: !expanded }))}
-                    className={`h-7 w-7 shrink-0 rounded text-xs ${isAcademic ? 'text-parchment/80 hover:bg-parchment/10' : 'text-[#5c5046] hover:bg-black/5'}`}
+                    className={`inline-flex h-7 w-7 min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-sm ${isAcademic ? 'text-parchment/80 hover:bg-parchment/10' : 'text-[#5c5046] hover:bg-black/5'}`}
                   >
                     {expanded ? '▾' : '▸'}
                   </button>

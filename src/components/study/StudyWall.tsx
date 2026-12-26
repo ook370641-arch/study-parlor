@@ -112,7 +112,7 @@ export function StudyWall() {
           <StudyControlsGroup surface="home" fontMode="study" />
         </div>
       </header>
-      <div data-testid="study-strategy-row" className="mb-3 flex justify-end [&_button]:h-7 [&_button]:w-7 [&_button]:text-[11px] [&_span]:!text-xs"><StrategyToggle /></div>
+      <div data-testid="study-strategy-row" className="mb-3 flex justify-end [&_button]:min-h-7 [&_button]:h-7 [&_button]:w-auto [&_button]:px-2 [&_button]:text-xs"><StrategyToggle /></div>
       <DemoNotePopover noteId={openNote} anchorRef={helpButtonRef} onClose={() => setOpenNote(null)} theme={theme} />
       <Quote surface="home" />
 
@@ -157,7 +157,7 @@ export function StudyWall() {
                 onClick={() => useStore.getState().toggleStudyGroup(group.id)}
                 aria-label={`${collapsed ? '展开' : '收起'}${group.name}`}
                 aria-expanded={!collapsed}
-                className={`h-7 w-7 rounded hover:text-ember ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}
+                className={`inline-flex h-7 w-7 min-h-7 min-w-7 items-center justify-center rounded text-sm hover:text-ember ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}
               >
                 {collapsed ? '▸' : '▾'}
               </button>

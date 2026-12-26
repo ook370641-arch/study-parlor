@@ -220,6 +220,8 @@ describe('foundation: two-knob typography & contrast/keyboard fixes', () => {
     renderWritingTree()
     const rows = screen.getAllByTestId('writing-tree-node')
     const fileRow = rows.find(r => r.getAttribute('data-kind') === 'file')!
+    expect(rows.filter(r => r.getAttribute('tabindex') === '0')).toHaveLength(1)
+    fireEvent.focus(fileRow)
     expect(fileRow).toHaveAttribute('tabindex', '0')
     fireEvent.keyDown(fileRow, { key: 'Enter' })
     expect(selectWritingFile).toHaveBeenCalledWith('writing/a.md')

@@ -42,7 +42,7 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
   const tabIdle = isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4a3f37] hover:text-[#1a1a1a]'
   const borderCol = isAcademic ? 'border-parchment/15' : 'border-[#c9c3b8]'
   const primaryAction = isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'
-  const secondaryAction = isAcademic ? 'text-parchment/50 hover:text-ember' : 'text-[#6b5d52] hover:text-[#8a3a3a]'
+  const secondaryAction = isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#3a2f27] hover:text-[#8a3a3a]'
 
   const [prompt, setPrompt] = useState<PromptState | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -214,10 +214,10 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
         ) : (
           <div>
             <div className="p-2 flex gap-2 text-xs">
-              <button data-testid="writing-repo-new-file" title="新建文章" aria-label="新建文章" className={`px-1 text-xs ${primaryAction}`} onClick={() => startInlineNew({ root: 'repository', dir: '', value: '' })} style={{ fontSize: 'var(--writing-ui-size)' }}>＋</button>
-              <button data-testid="writing-import-files" title="导入文件…" aria-label="导入文件…" className={`px-1 text-xs ${primaryAction}`} onClick={handleImportFiles} style={{ fontSize: 'var(--writing-ui-size)' }}>⬆</button>
-              <button data-testid="writing-repo-new-folder" title="新建分组" aria-label="新建分组" className={`px-1 text-xs ${secondaryAction}`} onClick={handleCreateRepoFolder} style={{ fontSize: 'var(--writing-ui-size)' }}>🗀</button>
-              <button data-testid="writing-repo-refresh" title="重新扫描仓库（外部移入的文件）" aria-label="重新扫描仓库（外部移入的文件）" disabled={scanning} onClick={handleRefreshRepo} className={`px-1 text-xs ${scanning ? 'opacity-40 cursor-wait' : ''} ${secondaryAction}`} style={{ fontSize: 'var(--writing-ui-size)' }}>⟳</button>
+              <button data-testid="writing-repo-new-file" title="新建文章" aria-label="新建文章" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${primaryAction}`} onClick={() => startInlineNew({ root: 'repository', dir: '', value: '' })} style={{ fontSize: 'var(--writing-ui-size)' }}>＋</button>
+              <button data-testid="writing-import-files" title="导入文件…" aria-label="导入文件…" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${primaryAction}`} onClick={handleImportFiles} style={{ fontSize: 'var(--writing-ui-size)' }}>⬆</button>
+              <button data-testid="writing-repo-new-folder" title="新建分组" aria-label="新建分组" className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${secondaryAction}`} onClick={handleCreateRepoFolder} style={{ fontSize: 'var(--writing-ui-size)' }}>🗀</button>
+              <button data-testid="writing-repo-refresh" title="重新扫描仓库（外部移入的文件）" aria-label="重新扫描仓库（外部移入的文件）" disabled={scanning} onClick={handleRefreshRepo} className={`min-h-7 min-w-7 px-1.5 inline-flex items-center justify-center rounded text-xs ${scanning ? 'opacity-40 cursor-wait' : ''} ${secondaryAction}`} style={{ fontSize: 'var(--writing-ui-size)' }}>⟳</button>
             </div>
             <WritingTree
               root="repository"

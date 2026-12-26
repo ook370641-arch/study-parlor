@@ -60,11 +60,12 @@ export function ArticleDivider({ collapsed, onToggleCollapse, onResize, onResize
       <button
         data-testid="article-assistant-divider-toggle"
         type="button"
+        aria-label={collapsed ? '展开右栏面板' : '收起右栏面板'}
         onClick={(e) => {
           e.stopPropagation()
           onToggleCollapse()
         }}
-        className={`absolute top-1/2 -translate-y-1/2 -left-6 z-10 flex items-center justify-center w-5 h-8 rounded-l border border-r-0 text-[10px] ${
+        className={`absolute top-1/2 -translate-y-1/2 -left-6 z-10 flex items-center justify-center min-w-[28px] min-h-[28px] w-7 h-8 rounded-l border border-r-0 text-[10px] ${
           isAcademic
             ? 'bg-ink/80 border-parchment/20 text-parchment/70 hover:text-parchment'
             : 'bg-white border-[#1a1a1a]/20 text-[#555] hover:text-[#1a1a1a]'

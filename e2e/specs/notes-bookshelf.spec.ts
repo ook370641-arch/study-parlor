@@ -70,9 +70,9 @@ test.describe('笔记书架', () => {
 
     // 主区专辑墙可见 → 点专辑卡进正文 → 点「← 笔记墙」回墙
     await expect(window.locator('[data-testid="notes-wall"]')).toBeVisible()
-    await expect(window.locator('[data-testid="notes-wall-category-select"]')).toBeVisible()
-    await expect(window.locator('[data-testid="notes-wall-sort-select"]')).toBeVisible()
-    await window.locator('[data-testid="notes-wall-sort-select"]').selectOption('source')
+    await expect(window.locator('[data-testid="notes-category-select"]')).toBeVisible()
+    await expect(window.locator('[data-testid="notes-sort-select"]')).toBeVisible()
+    await window.locator('[data-testid="notes-sort-select"]').selectOption('source')
     await window.locator('[data-testid="wall-album-a"]').click()
     await expect(window.locator('[data-testid="note-board"]')).toBeVisible()
     await window.locator('[data-testid="note-back-to-wall"]').click()

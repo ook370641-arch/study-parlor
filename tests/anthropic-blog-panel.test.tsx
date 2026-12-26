@@ -577,7 +577,7 @@ describe('AnthropicBlogPanel', () => {
     expect(labels).toEqual(expect.arrayContaining(['Engineering', 'Institute', 'Research', 'Alignment']))
     // institute 色签走 LEGACY_SECTION_META
     const instTag = tags.find((t) => t.textContent === 'Institute')!
-    expect(instTag).toHaveStyle({ color: '#8a9a5b' })
+    expect(instTag).toHaveStyle({ color: '#f0bfa8' })
   })
 
   it('已保存文章行显示已读按钮，点击调用 markRead', async () => {

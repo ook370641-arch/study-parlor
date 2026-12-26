@@ -65,12 +65,18 @@ export function WritingBoard() {
   const root = writingRootOf(file.path)
   const rawFileName = file.path.split('/').pop() || file.path
   const documentTitle = (
-    <div
-      data-testid="writing-document-title"
-      className={`shrink-0 px-3 pt-2 text-lg font-serif ${briefingTheme === 'newspaper' ? 'text-[#1a1a1a]' : 'text-parchment'}`}
-      title={file.path}
-    >
-      {rawFileName.replace(/\.(md|html)$/i, '')}
+    <div className="shrink-0 pr-[300px]">
+      <h1
+        data-testid="writing-document-title"
+        className={`truncate px-3 pt-2 font-serif ${briefingTheme === 'newspaper' ? 'text-[#1a1a1a]' : 'text-parchment'}`}
+        style={{
+          fontSize: 'max(var(--briefing-heading-size, 24px), calc(var(--briefing-body-size, 19px) + 4px))',
+          fontWeight: 'var(--briefing-heading-weight, 700)',
+        }}
+        title={file.path}
+      >
+        {rawFileName.replace(/\.(md|html)$/i, '')}
+      </h1>
     </div>
   )
   const backToWall = root === 'writing' || root === 'repository' ? (

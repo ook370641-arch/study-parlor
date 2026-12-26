@@ -43,7 +43,7 @@ export function BlogCardActions({ article, theme = 'academic', inCollection, isR
 
   return (
     <div data-testid={`${testIdPrefix}-actions-${article.url}`}
-      className={className ?? "ml-auto flex h-7 shrink-0 flex-nowrap items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}>
+      className={className ?? `absolute bottom-2.5 right-2.5 z-10 ml-auto flex h-7 shrink-0 flex-nowrap items-center gap-1 rounded-md border px-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${isAcademic ? 'border-parchment/15 bg-[#2a1f1a]/95' : 'border-[#d0c8bc] bg-white/95'}`}>
       {archived ? (
         <button type="button" data-testid={`${testIdPrefix}-restore-${article.url}`} title="恢复" aria-label="恢复"
           onClick={event => { event.stopPropagation(); void restoreBlogArticle(article.url) }} className={actionClass()}>

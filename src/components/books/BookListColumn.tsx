@@ -14,6 +14,8 @@ interface Props {
   theme: BriefingTheme
   onRequestDelete?: (dir: string, title: string) => void
   onViewBookGuide?: (dir: string) => void
+  viewingGuideDir?: string | null
+  onToggleBookGuide?: (dir: string) => void
   onChapterSelect?: () => void
 }
 
@@ -23,7 +25,7 @@ export function formatChapterLabel(chapterTitle: string): string {
 }
 
 /** 书架列：书卡 + 导入入口。 */
-export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, onChapterSelect }: Props) {
+export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, viewingGuideDir, onToggleBookGuide, onChapterSelect }: Props) {
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({})
   const [chapterLists, setChapterLists] = useState<Record<string, BookTocItem[]>>({})
   const [loadingDirs, setLoadingDirs] = useState<Record<string, boolean>>({})
@@ -287,18 +289,23 @@ export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, onChap
                   <button
                     type="button"
                     data-testid={`book-view-guide-${i}`}
-                    aria-pressed={inlineGuideDir === b.dir}
+                    aria-pressed={viewingGuideDir !== undefined ? viewingGuideDir === b.dir : inlineGuideDir === b.dir}
                     onClick={() => {
                       if (onViewBookGuide) onViewBookGuide(b.dir)
+                      else if (onToggleBookGuide) onToggleBookGuide(b.dir)
                       else setInlineGuideDir(prev => prev === b.dir ? null : b.dir)
                     }}
                     className={`min-h-7 rounded border px-2 py-1 text-xs transition-colors ${
                       isAcademic
-                        ? 'border-ember/40 bg-ember/10 text-parchment hover:bg-ember/20'
-                        : 'border-[#8a3a3a]/35 bg-white text-[#5c2b2b] hover:bg-[#8a3a3a]/10'
+                        ? (viewingGuideDir !== undefined ? viewingGuideDir === b.dir : inlineGuideDir === b.dir)
+                          ? 'border-ember bg-ember/25 text-[#f7dfc9] hover:bg-ember/35'
+                          : 'border-ember/40 bg-ember/10 text-parchment hover:bg-ember/20'
+                        : (viewingGuideDir !== undefined ? viewingGuideDir === b.dir : inlineGuideDir === b.dir)
+                          ? 'border-[#8a3a3a] bg-[#8a3a3a]/15 text-[#5c2b2b] hover:bg-[#8a3a3a]/25'
+                          : 'border-[#8a3a3a]/35 bg-white text-[#5c2b2b] hover:bg-[#8a3a3a]/10'
                     }`}
                   >
-                    查看全书导读
+                    {(viewingGuideDir !== undefined ? viewingGuideDir === b.dir : inlineGuideDir === b.dir) ? '收起全书导读' : '查看全书导读'}
                   </button>
                 ) : (
                   <button
@@ -411,7 +418,7 @@ export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, onChap
                               style={{ fontSize: 'max(13px, var(--briefing-list-meta-size, 12px))' }}
                               className={`flex min-h-7 w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-left transition-colors ${
                                 chapterActive
-                                  ? isAcademic ? 'border-l-ember bg-ember/15 text-ember' : 'border-l-[#8a3a3a] bg-[#1a1a1a]/[0.08] text-[#2a1f1a]'
+                                  ? isAcademic ? 'border-l-ember bg-ember/15 text-[#f3c7b3]' : 'border-l-[#8a3a3a] bg-[#1a1a1a]/[0.08] text-[#2a1f1a]'
                                   : isAcademic ? 'border-l-transparent text-parchment/80 hover:bg-parchment/10' : 'border-l-transparent text-[#2a2420] hover:bg-[#1a1a1a]/[0.04]'
                               }`}
                             >

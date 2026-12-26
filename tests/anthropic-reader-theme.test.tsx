@@ -125,7 +125,7 @@ describe('AnthropicArticleReader source pill section identity', () => {
     cleanup()
   })
 
-  it('anthropic-article + section=institute → pill shows Institute with section color', async () => {
+  it('anthropic-article + section=institute → pill shows Institute with high-contrast text and section border', async () => {
     mockReadMd({
       type: 'anthropic-article',
       section: 'institute',
@@ -135,7 +135,8 @@ describe('AnthropicArticleReader source pill section identity', () => {
     const pill = await screen.findByTestId('anthropic-reader-source-pill')
     expect(pill).toHaveTextContent('Institute')
     expect(pill).not.toHaveTextContent('Anthropic Engineering')
-    expect(pill).toHaveStyle({ color: 'rgb(138, 154, 91)' })
+    expect(pill).toHaveStyle({ color: 'rgb(240, 191, 168)' })
+    expect(pill.style.borderColor).toContain('138, 154, 91')
   })
 
   it('anthropic-article without section → back-derives label from URL', async () => {
@@ -146,7 +147,8 @@ describe('AnthropicArticleReader source pill section identity', () => {
     render(<AnthropicArticleReader filePath="/tmp/test.md" theme="academic" />)
     const pill = await screen.findByTestId('anthropic-reader-source-pill')
     expect(pill).toHaveTextContent('Research')
-    expect(pill).toHaveStyle({ color: 'rgb(107, 143, 163)' })
+    expect(pill).toHaveStyle({ color: 'rgb(240, 191, 168)' })
+    expect(pill.style.borderColor).toContain('107, 143, 163')
   })
 
   it('non-anthropic article keeps hardcoded Anthropic Engineering pill', async () => {

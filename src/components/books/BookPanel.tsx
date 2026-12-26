@@ -12,6 +12,8 @@ import type { BriefingTheme } from '@shared/index'
 /** 书籍来源面板：可展开书籍列 + 章节阅读器（右栏导读/对照由阅读器挂载）。 */
 export function BookPanel({ theme }: { theme: BriefingTheme }) {
   const loadBooks = useStore((s) => s.loadBooks)
+  const increaseFontSize = useStore((s) => s.increaseBriefingFontSize)
+  const decreaseFontSize = useStore((s) => s.decreaseBriefingFontSize)
   const removeBook = useStore((s) => s.removeBook)
   const pickerOpen = useStore((s) => s.writingCompanionPicker === 'book')
   const chapter = useStore((s) => s.activeChapter)
@@ -88,7 +90,8 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
           width={64}
           title={pickerOpen ? '选对照文' : '书籍'}
           headerExtra={pickerOpen ? undefined : (
-            <span ref={bookInfoRef} className="contents">
+            <span ref={bookInfoRef} className="book-source-info-wrap contents">
+              <style>{`.book-source-info-wrap button[data-testid="demo-info-book-source"] { color: ${isAcademic ? '#e8d5b7' : '#4a4038'} !important; }`}</style>
               <DemoInfoButton
                 noteId="book-source"
                 testId="demo-info-book-source"
@@ -112,7 +115,8 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
             <BookListColumn
               theme={theme}
               onRequestDelete={(dir, title) => setPendingDelete({ dir, title })}
-              onViewBookGuide={dir => setGuideViewBookDir(dir)}
+              onViewBookGuide={dir => setGuideViewBookDir(cur => cur === dir ? null : dir)}
+              viewingGuideDir={guideViewBookDir}
               onChapterSelect={() => setGuideViewBookDir(null)}
             />
           )}
@@ -135,13 +139,36 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
                 返回阅读
               </button>
               <span className={`text-xs ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>全书导读</span>
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="book-overview-font-decrease"
+                  aria-label="减小阅读字号"
+                  onClick={() => void decreaseFontSize()}
+                  className={`flex h-9 w-9 min-w-[36px] min-h-[36px] items-center justify-center rounded border text-sm transition-colors ${
+                    isAcademic ? 'border-parchment/25 text-parchment hover:border-ember/50 hover:bg-ember/10' : 'border-[#1a1a1a]/20 bg-white text-[#2a2420] hover:border-[#8a3a3a]'
+                  }`}
+                >−</button>
+                <button
+                  type="button"
+                  data-testid="book-overview-font-increase"
+                  aria-label="增大阅读字号"
+                  onClick={() => void increaseFontSize()}
+                  className={`flex h-9 w-9 min-w-[36px] min-h-[36px] items-center justify-center rounded border text-sm transition-colors ${
+                    isAcademic ? 'border-parchment/25 text-parchment hover:border-ember/50 hover:bg-ember/10' : 'border-[#1a1a1a]/20 bg-white text-[#2a2420] hover:border-[#8a3a3a]'
+                  }`}
+                >+</button>
+              </div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="mx-auto max-w-3xl p-8">
-                <h1 className={`font-serif text-2xl font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2a2420]'}`}>{guideBook.title}</h1>
+                <h1
+                  style={{ fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) + 6px))' }}
+                  className={`font-serif font-bold ${isAcademic ? 'text-parchment' : 'text-[#2a2420]'}`}
+                >{guideBook.title}</h1>
                 <div
                   data-testid="book-overview-guide-content"
-                  style={{ fontSize: 'clamp(15px, var(--briefing-body-size, 18px), 22px)' }}
+                  style={{ fontSize: 'var(--briefing-body-size, 19px)' }}
                   className={`mt-6 font-serif leading-relaxed whitespace-pre-wrap break-words ${isAcademic ? 'text-parchment/90' : 'text-[#2a2420]'}`}
                 >
                   {guideBook.bookGuide}

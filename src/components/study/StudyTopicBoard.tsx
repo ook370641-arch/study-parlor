@@ -100,10 +100,21 @@ function LoadedStudyTopicBoard({ topic, selectedSession, tab, deleteOpen, setDel
 
   return (
     <div data-testid="study-topic-board" style={{ fontSize: bodySize }} className={`flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'briefing-body-newspaper bg-[#faf8f4] text-[#1a1a1a]'}`}>
+      <style>{`
+        [data-testid="study-report-body"] .md-body { font-size: var(--briefing-body-size, 19px) !important; line-height: 1.75; color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
+        [data-testid="study-report-body"] .md-body p,
+        [data-testid="study-report-body"] .md-body li { color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
+        [data-testid="study-report-body"] .md-body h1 { font-size: calc(var(--briefing-body-size, 19px) * 1.25) !important; font-weight: 700 !important; line-height: 1.35 !important; color: ${isAcademic ? '#f3e5cf' : '#1a1a1a'} !important; }
+        [data-testid="study-report-body"] .md-body h2 { font-size: calc(var(--briefing-body-size, 19px) * 1.12) !important; font-weight: 700 !important; line-height: 1.4 !important; color: ${isAcademic ? '#f3e5cf' : '#1a1a1a'} !important; }
+        [data-testid="study-report-body"] .md-body h3 { font-size: calc(var(--briefing-body-size, 19px) * 1.02) !important; font-weight: 600 !important; line-height: 1.45 !important; color: ${isAcademic ? '#e8d5b7' : '#1a1a1a'} !important; }
+        [data-testid="study-report-body"] .md-body h4 { font-size: var(--briefing-body-size, 19px) !important; font-weight: 600; }
+        [data-testid="study-report-body"] .md-body .md-section-label { font-size: 12px !important; line-height: 1.4 !important; color: ${isAcademic ? '#f2b39a' : '#7a2e22'} !important; }
+        [data-testid="study-report-body"] .md-body > h1:first-child { display: none; }
+      `}</style>
       <header className={`shrink-0 border-b px-6 py-3 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <div className="flex flex-wrap items-center gap-2">
           <button data-testid="session-viewer-close" onClick={() => useStore.getState().openStudyWall()} className={`min-h-7 rounded px-2 text-xs ${mutedText}`}>← 学习墙</button>
-          {actions.renaming ? <input data-testid="topic-rename-input" value={actions.renameValue} onChange={event => actions.setRenameValue(event.target.value)} onBlur={actions.cancelRename} onKeyDown={event => { if (event.key === 'Enter') void actions.submitRename(); if (event.key === 'Escape') actions.cancelRename() }} className="rounded border border-ember/50 bg-transparent px-2 py-1 font-serif text-xl outline-none" autoFocus /> : <h1 data-testid="session-viewer-title" className="min-w-0 flex-1 truncate font-serif text-2xl">{topic.title}</h1>}
+          {actions.renaming ? <input data-testid="topic-rename-input" value={actions.renameValue} onChange={event => actions.setRenameValue(event.target.value)} onBlur={actions.cancelRename} onKeyDown={event => { if (event.key === 'Enter') void actions.submitRename(); if (event.key === 'Escape') actions.cancelRename() }} className="rounded border border-ember/50 bg-transparent px-2 py-1 font-serif text-xl outline-none" autoFocus /> : <h1 data-testid="session-viewer-title" style={{ fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) * 1.4))', fontWeight: 'var(--briefing-heading-weight, 700)' }} className={`min-w-0 flex-1 truncate font-serif ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}>{topic.title}</h1>}
           <button data-testid="topic-continue-button" onClick={actions.continueStudy} className="rounded bg-ember px-3 py-1.5 text-xs text-ink">继续</button>
           <button data-testid="topic-review-button" onClick={() => setReviewFlash(true)} className={`min-h-7 rounded border px-3 py-1 text-xs ${isAcademic ? 'border-parchment/20' : 'border-[#1a1a1a]/20 bg-white'}`}>复习</button>
           <button data-testid="topic-rename-action" onClick={actions.startRename} className={`min-h-7 rounded px-2 text-xs ${mutedText}`}>重命名</button>
