@@ -8,7 +8,7 @@ import { getEchoSurface } from '@/lib/echo-surface'
 import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
 import type { EchoAgentProfile, EchoPermissionPreset } from '@shared/echo'
 
-const EFFORT_LABELS: Record<string, string> = { low: '低', medium: '中', high: '高', max: '极高' }
+const EFFORT_LABELS: Record<string, string> = { low: '低（low）', medium: '中（medium）', high: '高（high）', max: '极高（max）' }
 
 type EditorFields = {
   name: string; avatarId: string; specialty: string; soul: string; model: string; effort: string
@@ -33,6 +33,7 @@ function getFocusable(root: HTMLElement): HTMLElement[] {
 
 export function AgentEditorModal() {
   const editorOpen = useEchoTeamStore(s => s.editorOpen)
+  const lastAgentError = useEchoTeamStore(s => s.lastAgentError)
   const isOpen = Boolean(editorOpen)
   const close = useEchoTeamStore(s => s.closeEditor)
   const upsert = useEchoTeamStore(s => s.upsertAgent)
@@ -61,6 +62,9 @@ export function AgentEditorModal() {
   const [modelHighlight, setModelHighlight] = useState(0)
   const modelComboRef = useRef<HTMLDivElement | null>(null)
   const modalCardRef = useRef<HTMLDivElement | null>(null)
+  const nameInputRef = useRef<HTMLInputElement | null>(null)
+  const continueBtnRef = useRef<HTMLButtonElement | null>(null)
+  const prevDiscardConfirmRef = useRef(false)
   const initialFieldsRef = useRef<string>(serializeFields(fieldsFromAgent(null)))
 
   const isDirty = serializeFields({
@@ -69,7 +73,19 @@ export function AgentEditorModal() {
 
   useEffect(() => {
     if (!editorOpen) return
-    const f = fieldsFromAgent(editorOpen.agent)
+    const base = fieldsFromAgent(editorOpen.agent)
+    const d = editorOpen.draft
+    const f: EditorFields = d ? {
+      ...base,
+      name: d.name !== undefined ? d.name : base.name,
+      avatarId: d.avatarId !== undefined ? d.avatarId : base.avatarId,
+      specialty: d.specialty !== undefined ? d.specialty : base.specialty,
+      soul: d.soul !== undefined ? d.soul : base.soul,
+      model: d.model !== undefined ? (d.model ?? '') : base.model,
+      effort: d.reasoningEffort !== undefined ? (d.reasoningEffort ?? '') : base.effort,
+      permissionPreset: d.permissionPreset !== undefined ? d.permissionPreset : base.permissionPreset,
+      skillNames: d.skillNames !== undefined ? [...d.skillNames] : base.skillNames,
+    } : base
     initialFieldsRef.current = serializeFields(f)
     setName(f.name)
     setAvatarId(f.avatarId)
@@ -106,6 +122,12 @@ export function AgentEditorModal() {
   }, [isOpen])
 
   useEffect(() => {
+    if (showDiscardConfirm) continueBtnRef.current?.focus()
+    else if (prevDiscardConfirmRef.current) nameInputRef.current?.focus()
+    prevDiscardConfirmRef.current = showDiscardConfirm
+  }, [showDiscardConfirm])
+
+  useEffect(() => {
     if (!modelOpen) return
     const onDocDown = (e: MouseEvent) => {
       if (modelComboRef.current && !modelComboRef.current.contains(e.target as Node)) setModelOpen(false)
@@ -121,12 +143,13 @@ export function AgentEditorModal() {
       e.preventDefault()
       e.stopPropagation()
       if (modelOpen) { setModelOpen(false); return }
+      if (showDiscardConfirm) { setShowDiscardConfirm(false); return }
       if (isDirty) { setShowDiscardConfirm(true); return }
       close()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [editorOpen, modelOpen, isDirty, close])
+  }, [editorOpen, modelOpen, showDiscardConfirm, isDirty, close])
 
   if (!editorOpen) return null
   const isMain = Boolean(cur?.isMain)
@@ -172,21 +195,21 @@ export function AgentEditorModal() {
         skillNames,
       })
       setSaving(false)
-      const currentSerialized = serializeFields({ name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames })
-      initialFieldsRef.current = currentSerialized
       if (!ok) {
-        setErr(useEchoTeamStore.getState().error || '保存失败（名字不能与其他成员重复）')
+        setErr(useEchoTeamStore.getState().lastAgentError || '保存失败（名字不能与其他成员重复）')
         return
       }
+      initialFieldsRef.current = serializeFields({ name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames })
       useEchoTeamStore.getState().clearError()
       useEchoTeamStore.getState().closeEditor()
       useStore.getState().showToast?.('✓ 已保存成员设置')
     } catch (e) {
       setSaving(false)
-      initialFieldsRef.current = serializeFields({ name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames })
       setErr((e as Error)?.message || '保存失败（名字不能与其他成员重复）')
     }
   }
+
+  const shownErr = err || lastAgentError
 
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={requestClose}>
@@ -225,7 +248,7 @@ export function AgentEditorModal() {
           <div className="grid grid-cols-2 gap-4">
             <label className="block">
               <div className={labelCls}>名字（群内唯一，用户用 @名字 点名）</div>
-              <input data-testid="echo-agent-name-input" value={name} onChange={e => setName(e.target.value)} disabled={isMain} placeholder="如：代码专家" className={inputCls} />
+              <input ref={nameInputRef} data-testid="echo-agent-name-input" value={name} onChange={e => setName(e.target.value)} disabled={isMain} placeholder="如：代码专家" className={inputCls} />
             </label>
             <label className="block">
               <div className={labelCls}>专长（注入人设，帮主助理决定什么时候委派它）</div>
@@ -248,7 +271,7 @@ export function AgentEditorModal() {
 
           <div className={`grid grid-cols-2 gap-4 rounded-xl p-3 ${surface.innerClass}`}>
             <label className="block">
-              <div className={labelCls}>运行 harness</div>
+              <div className={labelCls}>运行引擎</div>
               <select value="codex" disabled className={inputCls}>
                 <option value="codex">Codex（本机 codex app-server）</option>
                 <option disabled>Claude Code（后续开放）</option>
@@ -257,12 +280,13 @@ export function AgentEditorModal() {
               </select>
             </label>
             <label className="block">
-              <div className={labelCls}>权限档位（沙箱边界在服务端强制）</div>
+              <div className={labelCls}>权限档位</div>
               <select data-testid="echo-agent-permission-select" value={permissionPreset} onChange={e => setPermissionPreset(e.target.value as EchoPermissionPreset)} className={inputCls}>
                 <option value="readonly">只读检索（不写文件，可读 Echo 记忆资料）</option>
                 <option value="workspace">工作区可写 + 越界审批（默认推荐）</option>
                 <option value="trusted-workspace">工作区可写 + 不弹命令审批（仍限目录白名单）</option>
               </select>
+              <div className={`mt-1 text-[11px] ${surface.muted}`}>不同档位决定文件写入与命令是否需要逐次审批</div>
             </label>
             <div className="block" ref={modelComboRef}>
               <div className={labelCls}>模型（留空跟随 Codex 默认）</div>
@@ -340,21 +364,27 @@ export function AgentEditorModal() {
           </div>
 
           <label className="block">
-            <div className={labelCls}>人设与工作准则（写入该 Agent 的 SOUL.md）</div>
+            <div className={labelCls}>人设与工作准则</div>
             <textarea value={soul} onChange={e => setSoul(e.target.value)} rows={5} placeholder="留空则使用默认人设模板" className={`${inputCls} rounded-xl leading-relaxed`} />
+            <div className={`mt-1 text-[11px] ${surface.muted}`}>保存后写入成员的专属人设文件（SOUL.md）</div>
           </label>
 
           {showDiscardConfirm && (
             <div role="alert" className={`flex items-center justify-between gap-3 flex-wrap rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}>
               <span>有未保存的修改，确定放弃吗？</span>
               <div className="flex gap-2">
+                <button ref={continueBtnRef} type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
                 <button type="button" data-testid="echo-agent-discard-confirm" onClick={() => close()} className="px-3 py-1 rounded-full text-xs bg-[#b04a3a] text-white border-none cursor-pointer">放弃修改</button>
-                <button type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
               </div>
             </div>
           )}
 
-          {err && <div data-testid="echo-agent-editor-error" className="text-xs text-[#b04a3a] bg-[#faf0ed] rounded-lg px-3 py-2">{err}</div>}
+          {shownErr && (
+            <div
+              data-testid="echo-agent-editor-error"
+              className={`text-xs rounded-lg px-3 py-2 border ${isAcademic ? 'bg-[#b04a3a]/15 text-[#ff9d8a] border-[#b04a3a]/30' : 'bg-[#faf0ed] text-[#9c3f1e] border-[#c96445]/20'}`}
+            >{shownErr}</div>
+          )}
 
           <div className={`flex items-center justify-between pt-2 border-t ${surface.divider}`}>
             <div>
@@ -366,7 +396,7 @@ export function AgentEditorModal() {
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={requestClose} className={`px-4 py-2 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>取消</button>
-              <button type="button" data-testid="echo-agent-save" disabled={saving} onClick={() => void save()} className="px-5 py-2 rounded-full text-xs bg-[#a84627] text-white border-none cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
+              <button type="button" data-testid="echo-agent-save" disabled={saving || showDiscardConfirm} onClick={() => void save()} className="px-5 py-2 rounded-full text-xs bg-[#a84627] text-white border-none cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
             </div>
           </div>
         </div>

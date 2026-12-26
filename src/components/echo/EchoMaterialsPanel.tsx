@@ -21,6 +21,8 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
   const detailRef = useRef<HTMLDivElement | null>(null)
   const [lastQuoted, setLastQuoted] = useState(false)
+  const [justMounted, setJustMounted] = useState(false)
+  const mountTimer = useRef<number | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
@@ -53,6 +55,9 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   useEffect(() => {
     if (open && tr && detailRef.current) detailRef.current.scrollTop = materialScrollCache.get(m.id) ?? 0
   }, [open, tr, m.id])
+  useEffect(() => () => {
+    if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
+  }, [])
 
   const removeMaterial = async () => {
     if (delBusy) return
@@ -135,6 +140,19 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                     <>
                       <button type="button" data-testid={`echo-material-open-${m.id}`} onClick={() => void toggleOpen()} className={`${actionBtnCls} ${s.sub}`}>{open ? '收起原文' : '看逐句转写'}</button>
                       <button type="button" data-testid={`echo-material-organize-${m.id}`} onClick={() => void organizeMaterial(m.id)} className={`${actionBtnCls} ${s.sub}`}>整理成卡</button>
+                      <button
+                        type="button"
+                        data-testid={`echo-material-mount-${m.id}`}
+                        title="把整段转写挂到当前输入框"
+                        onClick={() => {
+                          useEchoStore.getState().mountMaterial(m.id)
+                          useStore.getState().showToast?.('已挂载到当前对话输入框，可去对话发送')
+                          setJustMounted(true)
+                          if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
+                          mountTimer.current = window.setTimeout(() => setJustMounted(false), 2000)
+                        }}
+                        className={`${actionBtnCls} ${s.sub}`}
+                      >{justMounted ? '已挂载 ✓' : '挂载'}</button>
                       <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className={`font-medium ${actionBtnCls} ${s.accent}`}>聊聊这段 →</button>
                     </>
                   )}
@@ -277,10 +295,10 @@ export function EchoMaterialsPanel() {
         <details data-testid="echo-materials-action-guide" className={`mb-4 text-xs ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>
           <summary className={`cursor-pointer text-xs select-none ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>「引用 / 挂载 / 整理成卡 / 聊聊这段」有什么区别？</summary>
           <div style={surf.cardStyle} className={`mt-2 rounded-xl px-4 py-3 space-y-1.5 leading-relaxed ${isAcademic ? 'border border-solid border-white/10' : 'bg-[#faf8f4] border border-solid border-black/5 text-[#4b4741]'}`}>
-            <div><b>引用</b>：只把选中的那句原话（带出处和时间）放进当前对话的引用 chip，可继续挑多句再一起发送。</div>
-            <div><b>挂载</b>：把整段转写临时挂到输入框随下一条消息一起交给 Agent，不生成卡片。</div>
-            <div><b>整理成卡</b>：让 Agent 从录音提炼事件卡和待办，保存在下方「整理产出」。</div>
-            <div><b>聊聊这段</b>：直接挂载这段录音并切到对话开始讨论。</div>
+            <div><b>引用</b>：展开「看逐句转写」后点每句右侧的「引用」，只带这句原话和出处进引用 chip，可连续挑多句。</div>
+            <div><b>挂载</b>：点素材行的「挂载」（或对话 + 菜单），把整段转写挂到当前输入框随下一条消息发出，不生成卡片。</div>
+            <div><b>整理成卡</b>：点「整理成卡」让 Agent 提炼事件卡与待办，保存在下方「整理产出」。</div>
+            <div><b>聊聊这段</b>：点「聊聊这段 →」挂载这段录音并直接进入对话开聊。</div>
           </div>
         </details>
 

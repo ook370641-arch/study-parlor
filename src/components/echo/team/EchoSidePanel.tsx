@@ -46,7 +46,7 @@ const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
   exhibit: '今日展品', runtime: '运行状态', service: '模型语音',
 }
 const SOURCE_LABEL: Record<EchoLocalSearchSource, string> = { codex: 'Codex', claude: 'Claude', dsh: 'DSH', pi: 'Pi' }
-const EFFORT_LABELS: Record<string, string> = { low: '低', medium: '中', high: '高', max: '极高' }
+const EFFORT_LABELS: Record<string, string> = { low: '低（low）', medium: '中（medium）', high: '高（high）', max: '极高（max）' }
 
 function longestCommonSubstringLength(a: string, b: string): number {
   if (!a || !b) return 0
@@ -95,7 +95,7 @@ export function resolveEchoSearchHitIndex(
       if (idx !== undefined) return idx
     }
   }
-  return candidates[candidates.length - 1]
+  return -1
 }
 
 export function buildEchoSearchQuote(
@@ -103,6 +103,11 @@ export function buildEchoSearchQuote(
   opts: { hitIndex?: number; snippet?: string; query?: string; title: string; sourceLabel: string },
 ): string {
   const idx = resolveEchoSearchHitIndex(messages, opts)
+  const sourceSuffix = `（来源：本机 ${opts.sourceLabel} 历史会话《${opts.title}》，只读参考）`
+  if (idx < 0) {
+    const fallbackText = String(opts.snippet || '').replace(/\s+/g, ' ').trim() || String(opts.query || '').trim()
+    return fallbackText ? `“${fallbackText}”\n\n${sourceSuffix}` : ''
+  }
   const hitText = idx >= 0 ? messages[idx].text.slice(0, 800) : ''
   let prevText = ''
   for (let i = idx - 1; i >= 0; i--) {
@@ -111,7 +116,7 @@ export function buildEchoSearchQuote(
     break
   }
   const contextPart = prevText && prevText !== hitText.trim() ? `\n\n（上文参考：${prevText.slice(0, 300)}）` : ''
-  return `“${hitText}”${contextPart}\n\n（来源：本机 ${opts.sourceLabel} 历史会话《${opts.title}》，只读参考）`
+  return `“${hitText}”${contextPart}\n\n${sourceSuffix}`
 }
 
 const TOOL_META_BY_KIND: Partial<Record<EchoSideTabKind, string>> = {
@@ -451,7 +456,7 @@ export function EchoSidePanel() {
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
         className={`group flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
-        style={{ flex: tab.pinned ? '0 0 56px' : '0 1 140px', minWidth: tab.pinned ? 56 : 112, maxWidth: tab.pinned ? 56 : 168 }}
+        style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : (active ? 104 : 84), maxWidth: tab.pinned ? 56 : 152 }}
       >
         <button type="button" data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className="flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 pr-1 text-left text-[11px] text-inherit">
           <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className="truncate">{tab.title}</span>
@@ -459,7 +464,7 @@ export function EchoSidePanel() {
         {!tab.pinned && (
           <button
             type="button" aria-label={`关闭标签 ${tab.title}`} onClick={e => { e.stopPropagation(); closeTab(target, tab.key) }}
-            className={`flex w-6 h-6 min-w-6 min-h-6 mr-0.5 shrink-0 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100' : 'opacity-60 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}`}
+            className={`flex w-6 h-6 min-w-6 min-h-6 mr-0.5 shrink-0 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}`}
           >×</button>
         )}
       </div>
@@ -488,7 +493,7 @@ export function EchoSidePanel() {
       />
       <div className="flex items-center gap-1 px-2.5 shrink-0 relative" style={{ height: 52 }}>
         {pinned.map(renderTab)}
-        <div ref={tabsRef} className="flex items-center gap-1 overflow-x-auto min-w-0" style={{ flex: '1 1 auto', scrollbarWidth: 'thin' }}>
+        <div ref={tabsRef} className="flex items-center gap-1 overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '1 1 auto', scrollbarWidth: 'none' }}>
           {normalTabs.map(renderTab)}
         </div>
         {tabsOverflow && normalTabs.length > 0 && (
@@ -496,8 +501,8 @@ export function EchoSidePanel() {
             <button
               type="button" data-testid="echo-side-tab-overflow" aria-label="全部标签列表" title="全部标签列表"
               aria-expanded={overflowOpen} onClick={() => setOverflowOpen(v => !v)}
-              className={`h-7 px-1.5 rounded-lg flex items-center gap-1 border-none cursor-pointer text-[11px] shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
-            ><span>标签列表</span><span aria-hidden="true">▾</span></button>
+              className={`w-7 h-7 min-w-7 shrink-0 flex items-center justify-center rounded-md border-none cursor-pointer text-xs ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
+            ><span aria-hidden="true">▾</span></button>
             {overflowOpen && (
               <div
                 role="menu" data-testid="echo-side-tab-overflow-menu"
@@ -740,6 +745,7 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
   const [models, setModels] = useState<TeamModelOption[]>([])
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+  const lastAgentError = useEchoTeamStore(s => s.lastAgentError)
   const target = useEchoTeamStore(s => s.activeTarget)
 
   useEffect(() => {
@@ -777,7 +783,7 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
     })
     if (ok) { savedRef.current = true; inlineDraftCache.delete(tab.key) }
     setSaving(false)
-    if (!ok) { setErr(useEchoTeamStore.getState().error || '保存失败'); return }
+    if (!ok) { setErr(useEchoTeamStore.getState().lastAgentError || '保存失败'); return }
     useEchoTeamStore.getState().clearError()
     useEchoTeamStore.getState().closeSideTab(target, tab.key)
     useEchoTeamStore.getState().openSideTab(target, { key: 'special:members', kind: 'members', title: '成员列表' })
@@ -823,7 +829,7 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
       <label className={labelCls}>人设与工作准则
         <textarea rows={4} value={soul} onChange={e => setSoul(e.target.value)} className={inputCls} />
       </label>
-      {err && <div className="text-xs text-[#f0a082] mb-2">{err}</div>}
+      {(err || lastAgentError) && <div data-testid="echo-side-agent-error" className={`text-xs mb-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{err || lastAgentError}</div>}
       <div className="flex items-center gap-2 flex-wrap">
         <button type="button" data-testid="echo-side-agent-save" disabled={saving} onClick={() => void save()} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
         <button type="button" onClick={() => useEchoTeamStore.getState().closeSideTab(target, tab.key)} className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>取消</button>
@@ -855,12 +861,12 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
       <PageHead badge="本机历史检索" isAcademic={isAcademic} />
       <div className={`text-[11px] mb-2.5 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>只读检索 Codex / Claude / DSH / Pi，不接管原会话。</div>
       <div className="flex gap-1.5 mb-2">
-        <input data-testid="echo-local-search-input" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void run() }} placeholder="输入关键词…" className={`flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs border outline-none ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`} />
+        <input data-testid="echo-local-search-input" aria-label="本机历史检索关键词" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void run() }} placeholder="输入关键词…" className={`flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs border outline-none ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`} />
         <button type="button" data-testid="echo-local-search-run" disabled={searching} onClick={() => void run()} className="px-2.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{searching ? '…' : '搜索'}</button>
       </div>
       <div className="flex flex-wrap gap-1 mb-2">
         {(['codex', 'claude', 'dsh', 'pi'] as EchoLocalSearchSource[]).map(k => (
-          <button key={k} type="button" onClick={() => setSources(s => s.includes(k) ? (s.length > 1 ? s.filter(x => x !== k) : s) : [...s, k])} className={`px-2 py-0.5 rounded-full text-[11px] border cursor-pointer ${sources.includes(k) ? (isAcademic ? 'border-[#d97757]/40 text-[#f0a082] bg-[#d97757]/10' : 'border-[#c96445]/40 text-[#9c3f1e] bg-[#fbece5]') : (isAcademic ? 'border-parchment/15 bg-transparent text-parchment/70' : 'border-black/10 bg-transparent text-[#6f6a62]')}`}>{SOURCE_LABEL[k]}</button>
+          <button key={k} type="button" aria-pressed={sources.includes(k)} onClick={() => setSources(s => s.includes(k) ? (s.length > 1 ? s.filter(x => x !== k) : s) : [...s, k])} className={`px-2 py-0.5 rounded-full text-[11px] border cursor-pointer ${sources.includes(k) ? (isAcademic ? 'border-[#d97757]/40 text-[#f0a082] bg-[#d97757]/10' : 'border-[#c96445]/40 text-[#9c3f1e] bg-[#fbece5]') : (isAcademic ? 'border-parchment/15 bg-transparent text-parchment/70' : 'border-black/10 bg-transparent text-[#6f6a62]')}`}>{SOURCE_LABEL[k]}</button>
         ))}
       </div>
       <label className={`flex items-center gap-1.5 text-[11px] mb-1.5 cursor-pointer ${isAcademic ? 'text-parchment/75' : 'text-[#5f5348]'}`}><input data-testid="echo-local-search-subagent" type="checkbox" checked={includeSubagents} onChange={e => setIncludeSubagents(e.target.checked)} />包含子代理会话</label>
@@ -913,11 +919,16 @@ function SearchResultPreviewView({ tab, isAcademic }: { tab: EchoSideTab; isAcad
     const src = (tab.meta?.source || 'codex') as EchoLocalSearchSource
     const sourceLabel = SOURCE_LABEL[src] || String(tab.meta?.source || '').toUpperCase()
     const body = buildEchoSearchQuote(preview.messages, { hitIndex: preview.hitIndex, snippet, query, title: preview.title, sourceLabel })
+    if (!body) return
     useEchoTeamStore.getState().insertQuotedReference(body)
     setQuoted(true)
   }
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-search-preview">
+      <div className={`sticky top-0 z-10 flex items-center justify-between gap-2 px-2 py-2 rounded-b-lg backdrop-blur ${isAcademic ? 'bg-[#1b140e]/95 border-b border-white/10 text-parchment' : 'bg-[#f7f4ee] border-b border-black/10 text-[#262421]'}`}>
+        <span className="text-xs">原话命中预览</span>
+        <button type="button" data-testid="echo-local-search-quote-side" onClick={quote} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{quoted ? '✓ 已引用到当前输入框' : '引用到当前对话'}</button>
+      </div>
       <PageHead badge="只读会话预览" isAcademic={isAcademic} />
       <div className={`text-xs font-semibold mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{preview?.title || tab.title}</div>
       <div className="space-y-2 mb-3">
@@ -932,7 +943,6 @@ function SearchResultPreviewView({ tab, isAcademic }: { tab: EchoSideTab; isAcad
           </div>
         ))}
       </div>
-      <button type="button" data-testid="echo-local-search-quote-side" onClick={quote} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{quoted ? '✓ 已引用到当前输入框' : '引用到当前对话'}</button>
     </div>
   )
 }

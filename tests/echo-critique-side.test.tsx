@@ -307,7 +307,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       const nonActiveClose = screen.getByRole('button', { name: `关闭标签 ${tabTitles[0]}` })
       expect(getComputedStyle(nonActiveClose).display).not.toBe('none')
       expect(nonActiveClose.className).not.toContain('hidden')
-      expect(nonActiveClose.className).toContain('opacity-60')
+      expect(nonActiveClose.className).toContain('opacity-0')
       expect(nonActiveClose.className).toContain('group-hover:opacity-100')
       expect(nonActiveClose.className).toContain('group-focus-within:opacity-100')
       expect(nonActiveClose.className).toContain('focus-visible:opacity-100')
@@ -489,7 +489,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
 
   describe('F34 引用正文在前来源在后', () => {
     it('引用字符串以正文摘录开头、来源说明结尾', async () => {
-      openSideTabDirect({ key: 'search-result:/tmp/s1.jsonl', kind: 'search-result', title: '访谈核对会话', meta: { filePath: '/tmp/s1.jsonl', source: 'codex' } })
+      openSideTabDirect({ key: 'search-result:/tmp/s1.jsonl', kind: 'search-result', title: '访谈核对会话', meta: { filePath: '/tmp/s1.jsonl', source: 'codex', snippet: '灯火回声暗号' } })
       render(<EchoSidePanel />)
       await screen.findByText(/灯火回声暗号是今晚的关键句/)
       fireEvent.click(screen.getByTestId('echo-local-search-quote-side'))

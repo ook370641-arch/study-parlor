@@ -23,8 +23,8 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
   }
 
   const btnCls = isAcademic
-    ? 'border-parchment/25 text-parchment/50 hover:text-parchment hover:border-parchment/40'
-    : 'border-[#2a1f1a]/25 text-[#2a1f1a]/50 hover:text-[#2a1f1a] hover:border-[#2a1f1a]/40'
+    ? 'border-parchment/30 text-parchment/85 hover:text-parchment hover:border-parchment/40'
+    : 'border-[#2a1f1a]/25 text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:border-[#2a1f1a]/40'
 
   return (
     <div className={`flex items-center gap-1 ${className}`}>
@@ -44,6 +44,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
             onClick={() => void (fontMode === 'study' ? decreaseStudyFontSize() : decreaseWritingUIFontSize())}
             className={`w-7 h-7 rounded-full border flex items-center justify-center text-sm transition-colors disabled:opacity-20 disabled:cursor-not-allowed ${btnCls}`}
             title="减小界面字号"
+            aria-label="减小界面字号"
           >
             −
           </button>
@@ -54,6 +55,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
             onClick={() => void (fontMode === 'study' ? increaseStudyFontSize() : increaseWritingUIFontSize())}
             className={`w-7 h-7 rounded-full border flex items-center justify-center text-sm transition-colors disabled:opacity-20 disabled:cursor-not-allowed ${btnCls}`}
             title="增大界面字号"
+            aria-label="增大界面字号"
           >
             +
           </button>
@@ -65,6 +67,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
           onClick={toggleTheme}
           className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${btnCls}`}
           title={isAcademic ? '切换报纸版式' : '切换学术版式'}
+          aria-label={isAcademic ? '切换报纸版式' : '切换学术版式'}
         >
           {isAcademic ? (
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -257,7 +257,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(avatarBtn.getAttribute('aria-pressed')).toBe('false')
       const effort = screen.getByTestId('echo-agent-effort-select') as HTMLSelectElement
       const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
-      expect(lowOpt.textContent).toBe('低')
+      expect(lowOpt.textContent).toBe('低（low）')
       expect(effort.value).toBe('low')
     })
   })
@@ -297,23 +297,24 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(screen.queryByText('工作准则（SOUL）')).toBeNull()
       const effort = screen.getByTestId('echo-side-agent-effort') as HTMLSelectElement
       const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
-      expect(lowOpt.textContent).toBe('低')
+      expect(lowOpt.textContent).toBe('低（low）')
       expect(screen.getByRole('button', { name: '头像 一二熊猫' }).getAttribute('aria-pressed')).toBe('true')
       expect(screen.getByTestId('echo-side-agent-save').className).toContain('bg-[#a84627]')
       useEchoTeamStore.getState().closeSideTab('room', 'agent-edit:r19-check')
     })
 
-    it('R6 普通标签最小宽度 ≥110，非激活关闭键 opacity-60，＋ 与收起键紧邻', () => {
+    it('R6 普通标签按激活态设置最小宽度，非激活关闭键默认透明，＋ 与收起键紧邻', () => {
       useEchoTeamStore.getState().openSideTab('room', { key: 'w-a', kind: 'work', title: '标签甲' })
       useEchoTeamStore.getState().openSideTab('room', { key: 'w-b', kind: 'work', title: '标签乙' })
       render(<EchoSidePanel />)
       const tabBtn = screen.getByTestId('echo-side-tab-w-b')
       const wrap = tabBtn.parentElement as HTMLElement
-      expect(parseInt(wrap.style.minWidth, 10)).toBeGreaterThanOrEqual(110)
+      expect(wrap.style.minWidth).toBe('104px')
+      expect((screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement).style.minWidth).toBe('84px')
       expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBe(screen.getByTestId('echo-side-panel-toggle'))
       const closeA = screen.getByRole('button', { name: '关闭标签 标签甲' })
-      expect(closeA.className).toContain('opacity-60')
-      expect(closeA.className).not.toContain('opacity-0')
+      expect(closeA.className).toContain('opacity-0')
+      expect(closeA.className).toContain('group-hover:opacity-100')
     })
 
     it('R6 溢出按钮仅在真实溢出时出现，菜单含完整标题与独立关闭按钮且关闭不激活', () => {
@@ -336,7 +337,7 @@ describe('Round-3 Worker B · R 项修复', () => {
 
       setStripGeometry(1400, 400)
       const overflowBtn = screen.getByTestId('echo-side-tab-overflow')
-      expect(overflowBtn.textContent).toContain('标签列表')
+      expect(overflowBtn.getAttribute('aria-label')).toBe('全部标签列表')
       expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBe(screen.getByTestId('echo-side-panel-toggle'))
       fireEvent.click(overflowBtn)
       const menu = screen.getByTestId('echo-side-tab-overflow-menu')

@@ -378,7 +378,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(mountBtn.querySelector('svg')).toBeTruthy()
 
     fireEvent.click(mountBtn)
-    expect(screen.getByRole('button', { name: /挂载转写：周二复盘录音/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /挂载转写：周二复盘录音/ })).toBeTruthy()
     expect(document.querySelector('body')!.textContent).not.toContain('🎙')
 
     expect(screen.getByTestId('echo-mounted-line').innerHTML).toContain('<svg')
@@ -410,7 +410,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(input.className).not.toContain('placeholder:text-parchment/35')
     const times = screen.getAllByTestId('echo-room-item-time')
     for (const t of times) {
-      expect(t.className).toContain('text-parchment/70')
+      expect(t.className).toContain('text-parchment/85')
       expect(t.className).not.toContain('text-parchment/40')
       expect(t.className).not.toContain('text-[10.5px]')
     }

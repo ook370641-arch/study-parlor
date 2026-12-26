@@ -58,12 +58,14 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
 
   const surfaceStyle: React.CSSProperties = settled
     ? isAcademic
-      ? { backgroundColor: 'rgba(27,20,14,0.66)', color: '#d8cfc4', borderColor: 'rgba(245,226,199,0.16)' }
-      : { backgroundColor: '#f5f1ea', color: '#5f5952', borderColor: 'rgba(74,52,32,0.14)' }
+      ? { backgroundColor: 'rgba(27,20,14,0.78)', color: '#d8c9b2', borderColor: 'rgba(245,226,199,0.08)' }
+      : { backgroundColor: '#f7f4ee', color: '#5f5952', borderColor: 'rgba(74,52,32,0.12)' }
     : isAcademic
       ? { backgroundColor: 'rgba(27,20,14,0.92)', color: '#f3e7d3', borderColor: '#e07a52' }
       : { backgroundColor: '#fffdf9', color: '#29231d', borderColor: '#e07a52' }
-  const descColor = isAcademic ? 'text-[#f3e7d3]/80' : 'text-[#5f5952]'
+  const descColor = settled
+    ? (isAcademic ? 'text-[#d8c9b2]' : 'text-[#5f5952]')
+    : (isAcademic ? 'text-[#f3e7d3]/80' : 'text-[#5f5952]')
   const errColor = isAcademic ? 'text-[#f4a283]' : 'text-[#a63a22]'
   const primaryBtn = 'bg-[#a84627] text-white border border-[#a84627] hover:bg-[#933c20] cursor-pointer disabled:opacity-50'
   const secondaryBtn = isAcademic
@@ -146,13 +148,13 @@ function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
       data-testid="echo-team-clarify-card"
       style={surfaceStyle}
       className={settled
-        ? 'mt-2 rounded-xl border p-3 opacity-85 shadow-none transition-opacity'
+        ? 'mt-2 rounded-xl border p-3 shadow-none transition-colors'
         : 'mt-2 rounded-xl border-[1.5px] border-[#e07a52] p-3 shadow-md'}
     >
       {settled ? (
         <div>
           <div className={`flex items-center justify-between gap-2 text-[11px] font-medium ${descColor}`}>
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 bg-black/5">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/5'}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${done ? (isAcademic ? 'bg-[#91c49f]' : 'bg-[#3f7254]') : 'bg-[#8c8379]'}`} />
               {done ? '已处理' : '已关闭'}
             </span>
@@ -294,15 +296,15 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
   return (
     <div data-testid="echo-tool-trace-summary" className={`text-xs ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
       {reasonings.length > 0 && (
-        <details className="bg-[#f7f4ee] rounded-lg px-2.5 py-1.5 border border-black/5">
-          <summary className={`cursor-pointer text-[11.5px] ${isDark ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>思考过程（{reasonings.length} 段）</summary>
+        <details className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}>
+          <summary className={`cursor-pointer text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>思考过程（{reasonings.length} 段）</summary>
           <div className={`mt-1 whitespace-pre-wrap text-[11.5px] leading-relaxed max-h-48 overflow-y-auto ${isDark ? 'text-parchment/80' : 'text-[#5f5952]'}`}>{reasonings.map(r => r.text).join('\n')}</div>
         </details>
       )}
       {totalTools > 0 && (
         <details
           open={open}
-          className="bg-[#f7f4ee] rounded-lg px-2.5 py-1.5 border border-black/5"
+          className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}
           onToggle={e => {
             const node = e.currentTarget
             setOpen(node.open)
@@ -311,7 +313,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
             }
           }}
         >
-          <summary className="cursor-pointer flex items-center gap-2 text-[11.5px]">
+          <summary className={`cursor-pointer flex items-center gap-2 text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${pendingTools ? 'bg-[#c96445] animate-pulse' : 'bg-[#7fa68c]'}`} />
             <span>{summaryLabel}</span>
             <span className={`ml-auto ${isDark ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>{open ? '收起 ∧' : '展开 ›'}</span>
@@ -320,7 +322,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
             {allItems.map((it, idx) => {
               const info = infos[idx]
               return (
-                <div key={it.callId || idx} className="bg-white rounded-md px-2.5 py-1.5 border border-black/5">
+                <div key={it.callId || idx} className={`rounded-md px-2.5 py-1.5 border ${isDark ? 'bg-black/25 border-white/5' : 'bg-white border-black/5'}`}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`w-1.5 h-1.5 rounded-full ${it.phase === 'running' ? 'bg-[#c96445]' : it.phase === 'error' ? 'bg-[#b04a3a]' : 'bg-[#7fa68c]'}`} />
                     <span className={`font-medium ${isDark ? 'text-parchment' : 'text-[#3f3b35]'}`}>{info.action}</span>

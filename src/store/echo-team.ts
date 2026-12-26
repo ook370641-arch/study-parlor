@@ -26,8 +26,9 @@ type EchoTeamState = {
   mentionsByTarget: Record<string, string[]>
   quotedRefsByTarget: Record<string, string[]>
   error: string | null
+  lastAgentError: string | null
   preview: { title: string; content: string } | null
-  editorOpen: { agent: EchoAgentProfile | null } | null
+  editorOpen: { agent: EchoAgentProfile | null; draft?: Partial<EchoAgentProfile> } | null
   localSearchOpen: boolean
   sidePanelOpen: boolean
   sideTabsByTarget: EchoSideTabsByTarget
@@ -87,6 +88,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   mentionsByTarget: {},
   quotedRefsByTarget: {},
   error: null,
+  lastAgentError: null,
   preview: null,
   editorOpen: null,
   localSearchOpen: false,
@@ -214,7 +216,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
 
   upsertAgent: async (input) => {
     const r = await ipc.echoTeamUpsertAgent(input)
-    if (!r.ok) { set({ error: r.error || '保存成员失败' }); return false }
+    if (!r.ok) { set({ lastAgentError: r.error || '保存成员失败' }); return false }
     if (r.agent) {
       set(s => {
         const exists = s.agents.some(a => a.id === r.agent!.id)
@@ -223,9 +225,10 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
         return {
           agents,
           editorOpen: null,
+          lastAgentError: null,
         }
       })
-    }
+    } else set({ lastAgentError: null })
     return true
   },
 
@@ -239,8 +242,8 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     }))
   },
 
-  openEditor: (agent, draftOverride) => set({ editorOpen: { agent: agent && draftOverride ? ({ ...agent, ...draftOverride } as EchoAgentProfile) : (agent ? { ...agent } : null) } }),
-  closeEditor: () => set({ editorOpen: null }),
+  openEditor: (agent, draftOverride) => set({ editorOpen: { agent: agent ? { ...agent } : null, ...(draftOverride ? { draft: draftOverride } : {}) }, lastAgentError: null, error: null }),
+  closeEditor: () => set({ editorOpen: null, lastAgentError: null, error: null }),
 
   openArtifact: async (agentId, name) => {
     try {

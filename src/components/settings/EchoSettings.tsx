@@ -184,7 +184,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
             <div className="flex items-center justify-between gap-3">
               <span className={`text-xs ${muted}`}>{modelSaved}</span>
               <div className="flex flex-col items-end gap-1">
-                <Button data-testid="echo-model-save-btn" title="仅保存上方模型选择" onClick={() => void saveModel()}>保存模型选择</Button>
+                <button type="button" data-testid="echo-model-save-btn" title="仅保存上方模型选择" onClick={() => void saveModel()} className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-medium border-none cursor-pointer disabled:opacity-50 transition-colors bg-[#a84627] text-white hover:bg-[#983f20]">保存模型选择</button>
                 <span className={`text-[11px] ${muted}`}>仅保存上方模型选择</span>
               </div>
             </div>

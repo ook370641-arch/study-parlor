@@ -131,6 +131,8 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
     fireEvent.click(screen.getByTestId('echo-agent-save'))
     await screen.findByTestId('echo-agent-editor-error')
     fireEvent.keyDown(window, { key: 'Escape' })
+    await screen.findByTestId('echo-agent-discard-confirm')
+    fireEvent.click(screen.getByTestId('echo-agent-discard-confirm'))
     await waitFor(() => expect(screen.queryByTestId('echo-agent-editor-modal')).toBeNull())
   })
 })
