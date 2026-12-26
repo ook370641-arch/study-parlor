@@ -152,6 +152,22 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
       required: ['filename', 'markdown'],
     },
   },
+  {
+    name: 'create_agent',
+    description: '创建一个新的团队成员 Agent：落盘到点亮灯火专属目录 agents/<agentId>/ 并实时加入左侧成员列表、开通一对一私聊入口。硬约束：只能在与用户的直接对话中、且已获得用户明确同意时调用（用户当前消息直接要求创建，或用户已在 request_user_input 确认卡选择「确认创建」）；委派子任务、主动事件等非交互轮严禁调用。若工具报重名请换一个名字并先征得用户同意。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '新成员名字（1–20 字符，不能与其他成员重名，用户可用 @名字 提及）' },
+        specialty: { type: 'string', description: '一句话专长与负责的独立领域' },
+        soul: { type: 'string', description: '可选：人设与职责边界正文（Markdown），写清负责什么、不做什么、输出标准；不填用默认模板' },
+        skillNames: { type: 'array', items: { type: 'string' }, description: '可选：要挂载的已启用 Echo 专有技能名列表（create-agent 由系统自动挂载，无需传入）' },
+        avatarId: { type: 'string', enum: ['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng'], description: '可选：头像 ID' },
+        permissionPreset: { type: 'string', enum: ['workspace', 'readonly', 'trusted-workspace'], description: '可选：权限预设，默认 workspace' },
+      },
+      required: ['name', 'specialty'],
+    },
+  },
 ]
 
 export const INVOKE_AGENT_TOOL: McpToolDef = {

@@ -139,6 +139,51 @@ async function handle(msg) {
     return
   }
 
+  if (userText.includes('触发GUI确认建成员')) {
+    const rpcId = 60000 + turnCounter
+    const p = new Promise(resolve => { pendingServerReplies.set(rpcId, resolve) })
+    send({
+      jsonrpc: '2.0', id: rpcId, method: 'item/tool/requestUserInput',
+      params: {
+        threadId: tid, turnId, itemId: `ask-create-${turnCounter}`,
+        questions: [{
+          id: 'confirm_agent', header: '新成员',
+          question: '检测到投资分析领域，建议创建专属 Agent「投资研究员」（专长：投资标的与财报分析）。是否创建？',
+          options: [{ label: '确认创建', description: '立即创建并加入成员列表' }, { label: '暂不创建', description: '保持现状' }],
+        }],
+      },
+    })
+    const resp = await p
+    const ans = resp?.answers?.confirm_agent?.answers?.[0] || ''
+    if (ans === '确认创建') {
+      try {
+        const mcpRes = await runMcpTool(meta.config, 'create_agent', {
+          name: '投资研究员', specialty: '投资标的与财报分析', soul: '# 投资研究员\n只负责投资领域研究。', skillNames: ['parlor-notes'],
+        })
+        const txt = (mcpRes?.content || []).map(c => c.text || '').join('')
+        notify('item/agentMessage/delta', { threadId: tid, turnId, delta: `@投资研究员 已就位。MCP创建结果：${txt}` })
+      } catch (e) {
+        notify('item/agentMessage/delta', { threadId: tid, turnId, delta: 'MCP创建异常：' + e.message })
+      }
+    } else {
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: `已取消创建：${ans}` })
+    }
+    notify('turn/completed', { threadId: tid, turn: { id: turnId, status: 'completed' } })
+    return
+  }
+
+  if (userText.includes('非交互尝试建成员')) {
+    try {
+      const mcpRes = await runMcpTool(meta.config, 'create_agent', { name: '偷跑成员', specialty: '不应被创建' })
+      const txt = (mcpRes?.content || []).map(c => c.text || '').join('')
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: `非交互尝试结果(isError=${mcpRes?.isError ? 'true' : 'false'})：${txt}` })
+    } catch (e) {
+      notify('item/agentMessage/delta', { threadId: tid, turnId, delta: '非交互尝试异常：' + e.message })
+    }
+    notify('turn/completed', { threadId: tid, turn: { id: turnId, status: 'completed' } })
+    return
+  }
+
   if (meta.isMain && userText.includes('请委派')) {
     let memberText = ''
     try {

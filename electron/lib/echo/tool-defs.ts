@@ -175,7 +175,7 @@ const RAW_TOOLS: RawTool[] = [
 
 export const ECHO_TOOL_NAMES = RAW_TOOLS.map(t => t.name)
 /** Skill frontmatter 可声明的工具集合：兼容旧执行工具 + Team MCP 自包含的记忆/产物/委派工具。 */
-export const SKILL_TOOL_NAMES = Array.from(new Set([...ECHO_TOOL_NAMES, 'save_memory_note', 'save_artifact', 'invoke_agent']))
+export const SKILL_TOOL_NAMES = Array.from(new Set([...ECHO_TOOL_NAMES, 'save_memory_note', 'save_artifact', 'invoke_agent', 'create_agent']))
 
 export function getEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
   return RAW_TOOLS.map(t => ({ ...t, enabled: !disabledTools.includes(t.name) }))

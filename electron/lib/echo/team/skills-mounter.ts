@@ -9,6 +9,13 @@ export function getRuntimeBaseDir(libraryPath?: string): string {
     : path.join(os.homedir(), '.studyparlor', 'echo-team-runtime'))
 }
 
+export const TEAM_CREATE_AGENT_SKILL = 'create-agent'
+
+/** 团队基建技能：对所有 Agent 线程强制附带（不修改用户 agent.json 里的勾选列表）；技能页手动停用仍生效。 */
+export function teamSkillNamesForAgent(skillNames: readonly string[] | undefined): string[] {
+  return Array.from(new Set([...(skillNames || []), TEAM_CREATE_AGENT_SKILL]))
+}
+
 export function materializeThreadSkills(libraryPath: string, threadId: string, skillNames: string[], options?: { includeCodexSystemSkills?: boolean }): { rootDir: string; names: string[]; skillPaths: string[] } {
   const safeThread = threadId.replace(/[^a-zA-Z0-9-]/g, '-')
   const rootDir = path.join(getRuntimeBaseDir(libraryPath), 'skills', safeThread)

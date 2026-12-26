@@ -9,6 +9,7 @@ import { toolsForRole } from '@electron/lib/echo/team/mcp/tools-defs'
 import { listRoomItems } from '@electron/lib/echo/team/team-storage'
 import { saveEchoSettings } from '@electron/lib/echo/storage'
 import { getAgentPaths } from '@electron/lib/echo/team/paths'
+import { upsertAgent, listAgents } from '@electron/lib/echo/team/agent-store'
 import type { EchoTeamStreamEvent } from '@shared/echo'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -87,10 +88,12 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
     return { engine: e, events }
   }
 
-  it('工具表去重与角色隔离：成员没有 invoke_agent，MCP bridge 对成员角色硬拒绝 403', async () => {
+  it('工具表去重与角色隔离：成员没有 invoke_agent，MCP bridge 对成员角色硬拒绝 403；create_agent 对团队开放', async () => {
     expect(toolsForRole('main').some(t => t.name === 'invoke_agent')).toBe(true)
     const memberTools = toolsForRole('member').map(t => t.name)
     expect(memberTools).not.toContain('invoke_agent')
+    expect(toolsForRole('main').some(t => t.name === 'create_agent')).toBe(true)
+    expect(memberTools).toContain('create_agent')
     for (const nativeTool of ['web_search', 'update_plan', 'ask_user_question', 'load_skill']) expect(memberTools).not.toContain(nativeTool)
 
     const { engine } = makeEngine()
@@ -109,6 +112,7 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
   })
 
   it('方案 1 核心闭环：主助理调 invoke_agent 唤起资料专家，群聊生成醒目 @ 委派气泡，主助理气泡含 @资料专家，子 Agent 不反向唤起', async () => {
+    upsertAgent(lib, { id: 'agent-lib-starter', name: '资料专家', specialty: '检索学习库与核对原话', skillNames: ['parlor-notes'] })
     const { engine } = makeEngine()
     const r = await engine.sendUserMessage({ target: 'room', text: '请委派资料专家核对这段内容' })
     expect(r.ok).toBe(true)
@@ -146,6 +150,7 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
   }, 40_000)
 
   it('用户直接 @ 某成员：只唤起该成员在群里回答，不经过主助理；私聊窗口独立线程不串房间', async () => {
+    upsertAgent(lib, { id: 'agent-lib-starter', name: '资料专家', specialty: '检索学习库与核对原话', skillNames: ['parlor-notes'] })
     const { engine } = makeEngine()
     await engine.sendUserMessage({ target: 'room', text: '@资料专家 帮我单独查一下这句话' })
     await waitFor(() => listRoomItems(lib).some(i => i.authorId === 'agent-lib-starter' && i.status === 'done'), 20_000)
@@ -187,6 +192,74 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
       return items.some(i => i.kind === 'agent' && i.status === 'done' && i.text?.includes('审批结果：accept'))
     }, 20_000, '审批后 turn 完成')
   }, 40_000)
+
+  it('新引擎只初始化主助理；GUI 提问卡确认后通过真实 MCP create_agent 实时落盘并开通私聊入口', async () => {
+    expect(listAgents(lib).map(a => a.id)).toEqual(['main-assistant'])
+    const { engine, events } = makeEngine()
+    await engine.sendUserMessage({ target: 'room', text: '触发GUI确认建成员' })
+
+    let callId = ''
+    await waitFor(() => {
+      for (const i of listRoomItems(lib)) {
+        for (const b of i.childTurn?.blocks || []) {
+          if (b.kind === 'clarify' && b.question.includes('投资研究员') && b.answered === undefined) callId = b.callId
+        }
+      }
+      return Boolean(callId)
+    }, 20_000, '建成员确认卡出现')
+
+    const beforeCreate = listAgents(lib).map(a => a.id)
+    expect(beforeCreate).toEqual(['main-assistant'])
+    engine.respondApproval(callId, { answer: '确认创建' })
+
+    let createdId = ''
+    await waitFor(() => {
+      const a = listAgents(lib).find(x => x.name === '投资研究员')
+      createdId = a?.id || ''
+      return Boolean(createdId) && listRoomItems(lib).some(i => i.status === 'done' && i.text?.includes('已就位'))
+    }, 25_000, 'GUI 确认后 MCP 创建成员并回复')
+
+    const p = getAgentPaths(lib, createdId)
+    expect(fs.existsSync(p.metaPath)).toBe(true)
+    expect(fs.readFileSync(p.soulPath, 'utf8')).toContain('投资研究员')
+    expect(events.some(e => e.type === 'agents' && e.agents.some(a => a.id === createdId))).toBe(true)
+    expect(events.some(e => e.type === 'thread_update' && e.thread.scope === 'private' && e.thread.agentId === createdId)).toBe(true)
+
+    const snap = await engine.getSnapshot()
+    expect(snap.privateThreads[createdId]?.agentId).toBe(createdId)
+
+    const logLines = fs.readFileSync(logFile, 'utf8').trim().split('\n').map(l => JSON.parse(l))
+    const tStart = logLines.find(l => l.kind === 'thread_start')
+    expect(tStart.config['features.default_mode_request_user_input']).toBe(true)
+    expect(fs.existsSync(path.join(process.env.ECHO_TEAM_RUNTIME_DIR!, 'skills', 'room-main-assistant', 'create-agent', 'SKILL.md'))).toBe(true)
+  }, 45_000)
+
+  it('GUI 确认卡点「暂不创建」不建成员；主动事件非交互轮直接调 create_agent 被服务端拒绝', async () => {
+    const { engine } = makeEngine()
+    await engine.sendUserMessage({ target: 'room', text: '触发GUI确认建成员' })
+    let callId = ''
+    await waitFor(() => {
+      for (const i of listRoomItems(lib)) {
+        for (const b of i.childTurn?.blocks || []) {
+          if (b.kind === 'clarify' && b.question.includes('投资研究员') && b.answered === undefined) callId = b.callId
+        }
+      }
+      return Boolean(callId)
+    }, 20_000, '建成员确认卡出现')
+
+    engine.respondApproval(callId, { answer: '暂不创建' })
+    await waitFor(() => listRoomItems(lib).some(i => i.status === 'done' && i.text?.includes('已取消创建：暂不创建')), 20_000, '暂不创建回复完成')
+    expect(listAgents(lib).map(a => a.name)).toEqual(['主助理'])
+
+    await engine.emitAgentEvent({
+      eventId: 'nonint-create-agent-1', type: 'briefing.poll.changed', title: '非交互尝试建成员', summary: '测试非交互保护',
+      occurredAt: new Date().toISOString(), batchId: 'b-ni', changeCount: 1,
+    })
+    await engine.waitForIdleEvents()
+    await waitFor(() => listRoomItems(lib).some(i => i.text?.includes('非交互尝试结果(isError=true)')), 20_000, '非交互创建被拒绝')
+    expect(listAgents(lib).some(a => a.name === '偷跑成员')).toBe(false)
+    expect(listAgents(lib)).toHaveLength(1)
+  }, 50_000)
 
   it('主动事件真实闭环：event 卡入群、主助理回复、审批自动 decline、重复 eventId 幂等', async () => {
     const { engine } = makeEngine()
