@@ -220,8 +220,8 @@ async function bootstrap() {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           isDev
-            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
-            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
+            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' sp-echo-audio: https://api.kimi.com; frame-src 'self' sp-report:"
+            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' sp-echo-audio: https://api.kimi.com; frame-src 'self' sp-report:`
         ]
       }
     })
