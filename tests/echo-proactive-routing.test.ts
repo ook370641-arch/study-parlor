@@ -46,16 +46,41 @@ describe('主动事件重试、非交互委派与子 Agent @ 记忆', () => {
     const member = await engine.upsertAgent({ name: '写作搭档', specialty: '写作与内容结构' })
     const ctx = { role: 'main' as const, agentId: 'main-assistant', threadKey: 'main-thread-1', scopeKey: 'room' }
     ;(engine as any).nonInteractiveThreadIds.add(ctx.threadKey)
-    const spy = vi.spyOn(engine as any, 'runRoomMemberCard').mockResolvedValue({ status: 'done', finalText: '成员结论', turn: { id: 't', status: 'done', startedAt: 1, blocks: [] } })
+    const spy = vi.spyOn(engine as any, 'runThreadTurn').mockImplementation(async (opts: any) => {
+      opts.callbacks.onStart?.({} as any)
+      const turn = { id: 't', status: 'done', startedAt: 1, durationMs: 10, blocks: [] }
+      opts.callbacks.onDone?.(turn, '成员结论')
+      return { status: 'done', finalText: '成员结论', turn }
+    })
 
     const res = await (engine as any).handleMcpCall(ctx, 'invoke_agent', { agentId: '写作搭档', task: '请从写作角度点评这段录音' })
     expect(res.isError).toBe(false)
-    expect(spy.mock.calls[0].at(-1)).toBe(true)
+    expect(spy.mock.calls[0][0].nonInteractive).toBe(true)
     const memberId = listAgents(lib).find(a => a.name === '写作搭档')!.id
     const logFile = path.join(getAgentPaths(lib, memberId).memoryDir, 'room-mentions.md')
     expect(fs.readFileSync(logFile, 'utf8')).toContain('请从写作角度点评这段录音')
     expect(getAgentMemoryBundle(lib, memberId)).toContain('请从写作角度点评这段录音')
     expect(member.ok).toBe(true)
+    await engine.close()
+  })
+
+  it('主助理回复正文中的 @成员名 会写入结构化 mentionAgentIds', async () => {
+    const engine = new EchoTeamEngine({ libraryPath: lib, emit: () => {} })
+    await engine.upsertAgent({ name: '结构专家', specialty: '文章结构' })
+    const agents = listAgents(lib)
+    const member = agents.find(a => a.name === '结构专家')!
+    const main = agents.find(a => a.isMain)!
+    vi.spyOn(engine as any, 'runThreadTurn').mockImplementation(async (opts: any) => {
+      opts.callbacks.onStart?.({} as any)
+      const text = '我结合了 @结构专家 的建议。'
+      const turn = { id: 't2', status: 'done', startedAt: 1, durationMs: 5, blocks: [{ kind: 'assistant_text', text }] }
+      opts.callbacks.onUpdate(turn)
+      opts.callbacks.onDone(turn, text)
+      return { status: 'done', finalText: text, turn }
+    })
+    await (engine as any).runMainAssistantRoomTurn(main, { id: 'thread-main', agentId: main.id, scope: 'room', title: 'main', turns: [], lastRoomSeqDelivered: 0, updatedAt: '' }, 'prompt', 'disp', new AbortController(), true)
+    const reply = listRoomItems(lib).filter(i => i.kind === 'agent').at(-1)!
+    expect(reply.mentionAgentIds).toContain(member.id)
     await engine.close()
   })
 
