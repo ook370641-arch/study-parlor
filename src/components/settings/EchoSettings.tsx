@@ -51,6 +51,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [showKey, setShowKey] = useState(false)
   const [asrConfigured, setAsrConfigured] = useState(false)
   const [asrStatus, setAsrStatus] = useState('')
+  const [asrTesting, setAsrTesting] = useState(false)
   const [ws, setWs] = useState<{ rootPath: string; counts: { materials: number; transcripts: number; cards: number }; sizeBytes: number } | null>(null)
   const [err, setErr] = useState('')
 
@@ -109,11 +110,23 @@ export function EchoSettings({ section, embedded = false }: Props) {
   }
 
   const testAsr = async () => {
-    const saved = await saveAsr()
-    if (!saved) return
+    if (asrChoice === 'local' && localSaveBlocked) {
+      setAsrStatus('本地模型尚未就绪，请先安装本地模型后再自检')
+      return
+    }
+    setAsrTesting(true)
     setAsrStatus(asrChoice === 'local' ? '正在自检本地语音组件…' : '正在测试连接…')
-    const r = await ipc.echoAsrTest()
-    setAsrStatus(r.message)
+    try {
+      const r = await ipc.echoAsrTest({
+        provider: asrChoice, baseUrl, model: asrModel,
+        ...(asrChoice !== 'local' && keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
+      })
+      setAsrStatus(r.message)
+    } catch (e) {
+      setAsrStatus('测试失败：' + ((e as Error)?.message || '未知错误'))
+    } finally {
+      setAsrTesting(false)
+    }
   }
 
   const installLocalAsr = async () => {
@@ -152,7 +165,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
 
   const wrap = section === 'service' ? 'settings-echo-service' : 'settings-echo-storage'
   return (
-    <div ref={rootRef} className={`h-full overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
+    <div ref={rootRef} className={`h-full w-full max-w-[960px] overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
       {err && <div className="text-xs text-[#b04a3a] bg-red-50 rounded-lg px-3 py-2">{err}</div>}
       {section === 'service' ? (
         <>
@@ -328,9 +341,10 @@ export function EchoSettings({ section, embedded = false }: Props) {
               <span data-testid="echo-asr-status" className={`text-xs ${sub}`}>{shownAsrStatus}</span>
               <div className="flex flex-col items-end gap-1 shrink-0">
                 <div className="flex gap-2">
-                  <button type="button" data-testid="echo-asr-test-btn" onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrChoice === 'local' ? '测试本地组件' : '测试连接'}</button>
+                  <button type="button" data-testid="echo-asr-test-btn" title="使用当前输入参数测试，不会保存到磁盘" disabled={asrTesting || localSaveBlocked} onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrTesting ? (asrChoice === 'local' ? '正在自检…' : '正在测试…') : (asrChoice === 'local' ? '测试本地组件' : '测试连接')}</button>
                   <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" disabled={localSaveBlocked} onClick={() => void saveAsr()} className={localSaveBlocked ? 'opacity-50 cursor-not-allowed' : ''}>保存</Button>
                 </div>
+                {localSaveBlocked && <span data-testid="echo-asr-test-hint" className={`text-[11px] ${sub}`}>本地模型就绪后才能自检</span>}
                 <span className={`text-[11px] ${localSaveBlocked ? sub : muted}`}>{localSaveBlocked ? '本地模型就绪后才能保存本地转写' : '保存语音识别设置（不影响模型选择）'}</span>
               </div>
             </div>

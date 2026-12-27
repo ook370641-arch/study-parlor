@@ -263,7 +263,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     const target = s.activeTarget
     const cur = s.quotedRefsByTarget[target] || []
     const clean = text.trim()
-    if (!clean) return {}
+    if (!clean || cur.some(q => q.trim() === clean)) return s
     return { quotedRefsByTarget: { ...s.quotedRefsByTarget, [target]: [...cur, clean] } }
   }),
 

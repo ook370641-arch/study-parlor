@@ -30,6 +30,7 @@ type EchoState = {
   streaming: boolean
   mountedMaterialId: string | null
   mountedMaterialTitle: string
+  mountedByTarget: Record<string, string | undefined>
   sourceDrawer: { title: string; text: string; highlightIndex?: number } | null
   error: string | null
   composerDraft: string | null
@@ -233,6 +234,7 @@ export const useEchoStore = create<EchoState & {
   streaming: false,
   mountedMaterialId: null,
   mountedMaterialTitle: '',
+  mountedByTarget: {},
   sourceDrawer: null,
   error: null,
   composerDraft: null,
@@ -579,6 +581,7 @@ export const useEchoStore = create<EchoState & {
     set({
       mountedMaterialId: materialId,
       mountedMaterialTitle: m?.title || '',
+      mountedByTarget: { ...get().mountedByTarget, room: materialId },
       tab: 'chat',
       error: null,
     })
@@ -587,11 +590,15 @@ export const useEchoStore = create<EchoState & {
 
   mountMaterial: materialId => {
     const m = get().materials.find(x => x.id === materialId)
-    set({ mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
+    const target = useEchoTeamStore.getState().activeTarget || 'room'
+    set({ mountedByTarget: { ...get().mountedByTarget, [target]: materialId }, mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
   },
 
   unmountMaterial: () => {
-    set({ mountedMaterialId: null, mountedMaterialTitle: '' })
+    const target = useEchoTeamStore.getState().activeTarget || 'room'
+    const next = { ...get().mountedByTarget }
+    delete next[target]
+    set({ mountedByTarget: next, mountedMaterialId: null, mountedMaterialTitle: '' })
   },
 
   refreshOrganized: async () => {
@@ -728,4 +735,13 @@ function useStoreGoSettings(target: { primary: 'profile' | 'echo'; echo?: 'servi
     currentPage: 'settings',
   }))
 }
+
+useEchoTeamStore.subscribe((s, prev) => {
+  if (s.activeTarget === prev.activeTarget) return
+  const mid = useEchoStore.getState().mountedByTarget[s.activeTarget] || null
+  useEchoStore.setState({
+    mountedMaterialId: mid,
+    mountedMaterialTitle: mid ? (useEchoStore.getState().materials.find(m => m.id === mid)?.title || '') : '',
+  })
+})
 

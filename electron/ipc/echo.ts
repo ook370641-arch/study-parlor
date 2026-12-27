@@ -373,31 +373,38 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       })
       return handlers.echoAsrSettingsGet()
     },
-    echoAsrTest: async () => {
+    echoAsrTest: async (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string }) => {
       const lib = cfg.libraryPath
       ensureEchoWorkspace(lib)
-      const s = readEchoSettings(lib)
+      const base = readEchoSettings(lib)
+      const s = {
+        ...base,
+        ...(override?.provider ? { asrProvider: override.provider } : {}),
+        ...(typeof override?.baseUrl === 'string' && override.baseUrl.trim() ? { asrBaseUrl: override.baseUrl.trim().replace(/\/+$/, '') } : {}),
+        ...(typeof override?.model === 'string' && override.model.trim() ? { asrModel: override.model.trim() } : {}),
+      }
       if (s.asrProvider === 'local') {
         return selfCheckLocalAsr()
       }
+      const effKey = override?.apiKey?.trim() ? override.apiKey.trim() : await getAsrApiKey()
       if (s.asrProvider === 'dashscope') {
-        const key = await getAsrApiKey()
-        if (!key) return { ok: false, message: '请先输入并保存阿里云百炼 API Key' }
+        const key = effKey
+        if (!key) return { ok: false, message: '请先输入阿里云百炼 API Key' }
         return probeDashScopeApiKey({ apiKey: key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL })
       }
       if (s.asrProvider === 'volcengine') {
         if (s.volcMode === 'openspeech') {
           if (s.volcAppId) {
             // 旧版凭据格式静态检查
-            const keyOld = await getAsrApiKey()
-            return keyOld ? { ok: true, message: '已保存旧版 AppID + AccessKey 配置（完整转写需公网音频 URL）' } : { ok: false, message: '请先输入 AccessToken 作为 API Key 保存' }
+            const keyOld = effKey
+            return keyOld ? { ok: true, message: '已保存旧版 AppID + AccessKey 配置（完整转写需公网音频 URL）' } : { ok: false, message: '请先输入 AccessToken 作为 API Key' }
           }
-          const k = await getAsrApiKey()
-          return k ? { ok: true, message: '已保存新版 APP Key（完整转写需公网音频 URL，可在方舟模式直接测试本地文件）' } : { ok: false, message: '请先输入 APP Key 并保存' }
+          const k = effKey
+          return k ? { ok: true, message: '已保存新版 APP Key（完整转写需公网音频 URL，可在方舟模式直接测试本地文件）' } : { ok: false, message: '请先输入 APP Key' }
         }
       }
-      const key = await getAsrApiKey()
-      if (!key) return { ok: false, message: '请先输入并保存 ASR API Key' }
+      const key = effKey
+      if (!key) return { ok: false, message: '请先输入 ASR API Key' }
       const wavPath = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'audio', `_asr_probe_${Date.now()}.wav`))
       try {
         fs.writeFileSync(wavPath, makeTestWavBuffer())

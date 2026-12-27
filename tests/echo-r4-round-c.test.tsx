@@ -218,6 +218,9 @@ describe('Round-4 Worker C: Q8 / Q9 / Q10 / Q11', () => {
     expect(useEchoStore.getState().tab).toBe('materials')
     expect(toastSpy).toHaveBeenCalled()
     expect(mountBtn.textContent).toContain('已挂载')
+    fireEvent.click(mountBtn)
+    expect(useEchoStore.getState().mountedMaterialId).toBeNull()
+    expect(mountBtn.textContent?.trim()).toBe('挂载')
 
     const guide = screen.getByTestId('echo-materials-action-guide')
     expect(guide.tagName).toBe('DETAILS')

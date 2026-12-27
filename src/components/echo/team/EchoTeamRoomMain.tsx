@@ -256,7 +256,7 @@ export function EchoTeamRoomMain() {
   } : { backgroundColor: '#ead9cb', border: '1px solid rgba(160,90,60,0.12)', color: '#2e241d', borderRadius: '18px 18px 5px 18px' }
 
   const renderBubble = (content: React.ReactNode, key: string) => (
-    <div key={key} data-testid="echo-agent-bubble" className="max-w-[86%] px-4 py-3 leading-relaxed" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
+    <div key={key} data-testid="echo-agent-bubble" className="self-start w-fit max-w-[86%] min-w-0 px-4 py-3 leading-relaxed" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
   )
   const renderTurnContent = (turn: EchoTurn | undefined, fallbackText: string, keyPrefix: string) => {
     if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fb`) : null

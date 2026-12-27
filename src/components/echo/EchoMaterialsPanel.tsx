@@ -21,8 +21,8 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
   const detailRef = useRef<HTMLDivElement | null>(null)
   const [lastQuoted, setLastQuoted] = useState(false)
-  const [justMounted, setJustMounted] = useState(false)
-  const mountTimer = useRef<number | null>(null)
+  const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
+  const isMounted = mountedMaterialId === m.id
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
@@ -55,10 +55,6 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   useEffect(() => {
     if (open && tr && detailRef.current) detailRef.current.scrollTop = materialScrollCache.get(m.id) ?? 0
   }, [open, tr, m.id])
-  useEffect(() => () => {
-    if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
-  }, [])
-
   const removeMaterial = async () => {
     if (delBusy) return
     setDelBusy(true)
@@ -143,16 +139,17 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                       <button
                         type="button"
                         data-testid={`echo-material-mount-${m.id}`}
-                        title="把整段转写挂到当前输入框"
+                        title={isMounted ? '已挂载到当前对话输入框，点击取消挂载' : '把整段转写挂到当前输入框'}
                         onClick={() => {
+                          if (isMounted) {
+                            useEchoStore.getState().unmountMaterial()
+                            return
+                          }
                           useEchoStore.getState().mountMaterial(m.id)
-                          useStore.getState().showToast?.('已挂载到当前对话输入框，可去对话发送')
-                          setJustMounted(true)
-                          if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
-                          mountTimer.current = window.setTimeout(() => setJustMounted(false), 2000)
+                          useStore.getState().showToast?.('已挂载到当前对话输入框，可在对话页查看或发送')
                         }}
-                        className={`${actionBtnCls} ${s.sub}`}
-                      >{justMounted ? '已挂载 ✓' : '挂载'}</button>
+                        className={`${actionBtnCls} ${isMounted ? s.accent : s.sub}`}
+                      >{isMounted ? '已挂载 · 取消' : '挂载'}</button>
                       <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className={`font-medium ${actionBtnCls} ${s.accent}`}>聊聊这段 →</button>
                     </>
                   )}
