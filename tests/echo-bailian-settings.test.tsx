@@ -64,12 +64,13 @@ describe('点亮灯火设置页：本地离线 / 阿里云百炼 双选项手动
     expect('apiKey' in arg).toBe(false)
   })
 
-  it('本地模式点击「测试本地组件」自动保存 local 配置并展示自检通过结果', async () => {
+  it('本地模式点击「测试本地组件」不自动落盘配置，直接自检本地组件并展示结果', async () => {
     render(<EchoSettings section="service" />)
     await waitFor(() => expect(screen.getByTestId('echo-local-panel')).toBeVisible())
     fireEvent.click(screen.getByTestId('echo-asr-test-btn'))
     await waitFor(() => expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('本地离线语音组件自检通过'))
-    expect(ipc.echoAsrSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'local' }))
+    expect(ipc.echoAsrSettingsSave).not.toHaveBeenCalled()
+    expect(ipc.echoAsrTest).toHaveBeenCalledWith(expect.objectContaining({ provider: 'local' }))
   })
 
   it('切换到阿里云百炼：出现单 Key 输入与申请引导，模型名等技术参数默认收起，保存传完整百炼参数', async () => {

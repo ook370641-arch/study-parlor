@@ -122,7 +122,7 @@ export function TeamConfigTab() {
         <details className={`text-xs ${surf.sub}`}>
           <summary className="cursor-pointer select-none">技术细节</summary>
           <div className={`mt-2 leading-relaxed ${surf.muted}`}>
-            运行方式：本机 <code className={codeCls}>codex app-server</code>；会话目录：<code className={codeCls}>CODEX_HOME</code>（即 Echo 专属会话配置目录（CODEX_HOME）），与个人 Codex 配置隔离。
+            运行方式：本机 <code className={codeCls}>codex app-server</code>；会话目录：<code className={codeCls}>Echo 专属会话配置目录（CODEX_HOME）</code>，与个人 Codex 配置隔离。
           </div>
         </details>
         <label className="block">

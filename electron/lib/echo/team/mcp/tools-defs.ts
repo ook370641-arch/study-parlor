@@ -219,6 +219,7 @@ const TEAM_TOOL_LABELS: Record<string, string> = {
   save_memory_note: '写入长期记忆',
   save_artifact: '保存 Agent 产物',
   invoke_agent: '委派团队成员',
+  create_agent: '创建团队成员',
 }
 
 const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact', 'tag_recording_areas'])

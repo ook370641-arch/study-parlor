@@ -32,7 +32,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const roomRunning = Boolean(runningByKey.room)
 
   const itemBase = 'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] text-left border-none cursor-pointer transition-colors'
-  const activeCls = isAcademic ? 'bg-white/14 text-parchment font-semibold shadow-sm' : 'bg-white text-[#262421] font-semibold shadow-sm'
+  const activeCls = isAcademic ? 'bg-white/[0.14] text-parchment font-semibold shadow-sm' : 'bg-white text-[#262421] font-semibold shadow-sm'
   const idleCls = isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/5' : 'bg-transparent text-[#5f5a52] hover:bg-white/50'
 
   return (
@@ -120,7 +120,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   type="button"
                   data-testid={`echo-legacy-session-item-${s.id}`}
                   onClick={() => setHistoryMeta(s)}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${isAcademic ? 'text-parchment/80 hover:bg-white/8' : 'text-[#4b4741] hover:bg-white/60'}`}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${isAcademic ? 'text-parchment/80 hover:bg-white/[0.08]' : 'text-[#4b4741] hover:bg-white/60'}`}
                   title={s.title}
                 >{s.title}</button>
               ))}

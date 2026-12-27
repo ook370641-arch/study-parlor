@@ -378,17 +378,36 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       })
       return handlers.echoAsrSettingsGet()
     },
-    echoAsrTest: async () => {
+    echoAsrTest: async (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string }) => {
+      const validProviders: EchoAsrProvider[] = ['local', 'dashscope']
+      if (override?.provider !== undefined && !validProviders.includes(override.provider)) {
+        return { ok: false, message: '不支持的语音识别通道' }
+      }
       const lib = cfg.libraryPath
       ensureEchoWorkspace(lib)
-      const s = readEchoSettings(lib)
+      const base = readEchoSettings(lib)
+      const hasExplicitBaseUrl = typeof override?.baseUrl === 'string'
+      const hasExplicitWs = Boolean(override && Object.prototype.hasOwnProperty.call(override, 'dashscopeWorkspaceId'))
+      const s = {
+        ...base,
+        ...(override?.provider ? { asrProvider: override.provider } : {}),
+        ...(hasExplicitBaseUrl ? { asrBaseUrl: String(override.baseUrl).trim().replace(/\/+$/, '') } : {}),
+        ...(typeof override?.model === 'string' ? { asrModel: override.model.trim() } : {}),
+        ...(hasExplicitWs ? { dashscopeWorkspaceId: String(override?.dashscopeWorkspaceId || '').trim() } : {}),
+      }
       if (s.asrProvider === 'local') {
         return selfCheckLocalAsr()
       }
+      const effKey = override?.apiKey?.trim() ? override.apiKey.trim() : (s.asrProvider === base.asrProvider ? await getAsrApiKey() : '')
       if (s.asrProvider === 'dashscope') {
-        const key = await getAsrApiKey()
-        if (!key) return { ok: false, message: '请先输入并保存阿里云百炼 API Key' }
-        return probeDashScopeApiKey({ apiKey: key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL })
+        const key = effKey
+        if (!key) return { ok: false, message: s.asrProvider !== base.asrProvider && !override?.apiKey?.trim() ? '当前通道尚未保存 Key，请先输入 API Key 再测试' : '请先输入阿里云百炼 API Key' }
+        return probeDashScopeApiKey({
+          apiKey: key,
+          model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
+          baseUrl: s.asrBaseUrl || undefined,
+          workspaceId: (!hasExplicitBaseUrl || hasExplicitWs) ? (s.dashscopeWorkspaceId || undefined) : undefined,
+        })
       }
       return { ok: false, message: '未知的语音识别通道' }
     },

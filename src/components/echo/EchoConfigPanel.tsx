@@ -56,6 +56,7 @@ function toolGroupKey(name: string): ToolGroupKey {
 
 const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const skillDraftCache = new Map<string, { content: string; base: string }>()
+const skillViewCache: { selected: string | null; editing: boolean } = { selected: null, editing: false }
 
 function cacheSkillDraft(name: string, content: string, base: string) {
   if (content === base) skillDraftCache.delete(name)
@@ -70,16 +71,38 @@ function SkillsTab() {
   const resetSkill = useEchoStore(s => s.resetSkill)
   const createSkillItem = useEchoStore(s => s.createSkillItem)
   const useSkillInChat = useEchoStore(s => s.useSkillInChat)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+  const [selected, setSelected] = useState<string | null>(() => skillViewCache.selected)
+  const [editing, setEditing] = useState(() => skillViewCache.editing)
+  const [draft, setDraft] = useState(() => {
+    const initial = skills.find(s => s.name === skillViewCache.selected) ?? skills.find(s => s.name === 'ingest-recording') ?? skills[0]
+    return initial ? (skillDraftCache.get(initial.name)?.content ?? initial.content) : ''
+  })
   const [err, setErr] = useState('')
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
+  const [confirmSkillReset, setConfirmSkillReset] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [skillResetErr, setSkillResetErr] = useState('')
+  const didInitViewRef = useRef(false)
 
   const cur: EchoSkillMeta | undefined = skills.find(s => s.name === selected) ?? skills.find(s => s.name === 'ingest-recording') ?? skills[0]
   const skillBase = cur ? (skillDraftCache.get(cur.name)?.base ?? cur.content) : ''
   const skillDirty = Boolean(editing && cur && draft !== skillBase)
+
+  const setEditingMode = (next: boolean) => {
+    setEditing(next)
+    skillViewCache.editing = next
+  }
+
+  useEffect(() => {
+    if (didInitViewRef.current || skills.length === 0) return
+    didInitViewRef.current = true
+    const target = skills.find(s => s.name === skillViewCache.selected) ?? skills.find(s => s.name === 'ingest-recording') ?? skills[0]
+    setSelected(target.name)
+    setEditing(skillViewCache.editing)
+    setDraft(skillDraftCache.get(target.name)?.content ?? target.content)
+    skillViewCache.selected = target.name
+  }, [skills])
 
   const onSave = async () => {
     if (!cur) return
@@ -87,7 +110,7 @@ function SkillsTab() {
     try {
       await saveSkill(cur.name, draft)
       skillDraftCache.delete(cur.name)
-      setEditing(false)
+      setEditingMode(false)
     } catch (e) {
       setErr((e as Error)?.message || '保存失败')
     }
@@ -103,37 +126,57 @@ function SkillsTab() {
         {creating && (
           <div style={surf.cardStyle} className={`mb-3 flex gap-2 p-3 rounded-xl ${surf.cardClass}`}>
             <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className={`flex-1 text-xs rounded px-2 py-1 focus:ring-0 focus:ring-offset-0 ${surf.inputClass}`} />
-            <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) setSelected(name); setNewTitle(''); setCreating(false) }} className={`text-xs px-3 py-1 rounded border-none cursor-pointer ${surf.primaryBtn}`}>创建</button>
+            <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) { setSelected(name); skillViewCache.selected = name } setNewTitle(''); setCreating(false) }} className={`text-xs px-3 py-1 rounded border-none cursor-pointer ${surf.primaryBtn}`}>创建</button>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          {skills.map(sk => {
+          {skills.map((sk, idx) => {
             const selectedCard = cur?.name === sk.name
-            const selectCard = () => {
+            const selectCard = (target: EchoSkillMeta) => {
               if (editing && cur) cacheSkillDraft(cur.name, draft, skillDraftCache.get(cur.name)?.base ?? cur.content)
-              setSelected(sk.name)
-              setEditing(false)
-              setDraft(skillDraftCache.get(sk.name)?.content ?? sk.content)
+              setSelected(target.name)
+              skillViewCache.selected = target.name
+              setEditingMode(false)
+              setDraft(skillDraftCache.get(target.name)?.content ?? target.content)
               setErr('')
+              setConfirmSkillReset(false)
+              setSkillResetErr('')
             }
             return (
               <div
                 key={sk.name}
                 role="button"
-                tabIndex={0}
+                tabIndex={selectedCard ? 0 : -1}
                 aria-pressed={selectedCard}
                 data-testid={`echo-skill-card-${sk.name}`}
-                onClick={selectCard}
+                onClick={() => selectCard(sk)}
                 onKeyDown={e => {
                   if (e.target !== e.currentTarget) return
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectCard() }
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectCard(sk); return }
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    if (!skills.length) return
+                    const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight'
+                    const nextIdx = (idx + (forward ? 1 : -1) + skills.length) % skills.length
+                    const nextSkill = skills[nextIdx]
+                    if (!nextSkill) return
+                    selectCard(nextSkill)
+                    const cards = Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="button"][data-testid^="echo-skill-card-"]') ?? [])
+                    cards[nextIdx]?.focus()
+                  }
                 }}
                 style={isAcademic ? { ...surf.cardStyle, borderColor: selectedCard ? 'rgba(242,164,135,0.6)' : 'rgba(245,226,199,0.10)' } : undefined}
                 className={`rounded-xl p-3.5 cursor-pointer border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/60 ${isAcademic ? 'shadow-sm' : selectedCard ? 'bg-white border-[#c96445]/60 shadow-sm' : 'bg-[#faf8f4] border-black/5 hover:bg-white'}`}
               >
                 <div className={`flex justify-between text-[11px] ${surf.muted}`}>
-                  <span>{sk.type === 'task' ? '整理模板' : '上下文技能'}</span>
-                  <span className={`w-1.5 h-1.5 rounded-full ${sk.enabled ? 'bg-[#86b397]' : 'bg-[#d0ccc4]'}`} />
+                  <span className="inline-flex items-center gap-2">
+                    <span>{sk.type === 'task' ? '整理模板' : '上下文技能'}</span>
+                    {skillDraftCache.has(sk.name) && <span className={`text-[11px] ${isAcademic ? 'text-[#f0a082]' : 'text-[#8a5b12]'}`} data-testid={`echo-skill-card-dirty-${sk.name}`}>● 未保存</span>}
+                  </span>
+                  <span className="inline-flex items-center">
+                    <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${sk.enabled ? 'bg-[#86b397]' : 'bg-[#d0ccc4]'}`} />
+                    <span className="sr-only">{sk.enabled ? '已启用' : '已停用'}</span>
+                  </span>
                 </div>
                 <div className={`text-[13.5px] font-semibold mt-1.5 ${surf.text}`}>{sk.title}</div>
                 <div className={`text-xs mt-1 leading-relaxed line-clamp-2 ${surf.sub}`}>{sk.description}</div>
@@ -163,10 +206,40 @@ function SkillsTab() {
               </div>
               <div className={`rounded-lg p-3 text-xs leading-relaxed max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2 ${surf.innerClass}`}>{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
-                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(skillDraftCache.get(cur.name)?.content ?? cur.content); setEditing(true); setErr('') }} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>编辑</button>
-                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={async () => { skillDraftCache.delete(cur.name); await resetSkill(cur.name); setEditing(false) }} className={`text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>恢复默认</button>}
+                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(skillDraftCache.get(cur.name)?.content ?? cur.content); setEditingMode(true); setConfirmSkillReset(false); setErr(''); setSkillResetErr('') }} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>编辑</button>
+                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={() => { setSkillResetErr(''); setConfirmSkillReset(true) }} className={`text-xs min-h-[28px] bg-transparent border-none cursor-pointer ${surf.sub}`}>恢复默认</button>}
                 <button type="button" data-testid="echo-skill-try-btn" onClick={() => void useSkillInChat(cur)} className={`text-xs bg-transparent border-none cursor-pointer ${surf.accent}`}>去对话里试用 →</button>
               </div>
+              {confirmSkillReset && (
+                <div data-testid="echo-skill-reset-confirm-row" className={`mt-3 rounded-lg p-3 text-xs space-y-2 ${surf.innerClass}`}>
+                  <div className={surf.text}>将用内置默认版本覆盖当前自定义技能，确定恢复默认？</div>
+                  {skillResetErr && <div data-testid="echo-skill-reset-error" className={`text-xs ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{skillResetErr}</div>}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button" data-testid="echo-skill-reset-confirm" disabled={resetBusy}
+                      onClick={async () => {
+                        if (resetBusy) return
+                        setResetBusy(true)
+                        setSkillResetErr('')
+                        try {
+                          await resetSkill(cur.name)
+                          skillDraftCache.delete(cur.name)
+                          const freshContent = useEchoStore.getState().skills.find(s => s.name === cur.name)?.content ?? cur.content
+                          setDraft(freshContent)
+                          setEditingMode(false)
+                          setConfirmSkillReset(false)
+                        } catch (e) {
+                          setSkillResetErr((e as Error)?.message || '恢复默认失败')
+                        } finally {
+                          setResetBusy(false)
+                        }
+                      }}
+                      className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${surf.primaryBtn}`}
+                    >确认恢复</button>
+                    <button type="button" data-testid="echo-skill-reset-cancel" onClick={() => setConfirmSkillReset(false)} className={`min-h-[28px] px-3 py-1 rounded-full text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <div>
@@ -174,7 +247,7 @@ function SkillsTab() {
               {err && <div data-testid="echo-skill-error" className={`text-xs mt-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{err}</div>}
               <div className="flex items-center gap-3 mt-3">
                 <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>保存</button>
-                <button type="button" data-testid="echo-skill-cancel-btn" onClick={() => { skillDraftCache.delete(cur.name); setDraft(cur.content); setEditing(false) }} className={`text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
+                <button type="button" data-testid="echo-skill-cancel-btn" onClick={() => { skillDraftCache.delete(cur.name); setDraft(cur.content); setEditingMode(false) }} className={`text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
                 {skillDirty && <span data-testid="echo-skill-draft-dirty" className={`text-xs ${isAcademic ? 'text-[#f2b8a2]' : 'text-[#8a5b12]'}`}>● 未保存更改</span>}
               </div>
             </div>
@@ -205,6 +278,8 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
   const [baseSaving, setBaseSaving] = useState(false)
   const [baseSavedTick, setBaseSavedTick] = useState(false)
   const [baseErr, setBaseErr] = useState('')
+  const [confirmBaseReset, setConfirmBaseReset] = useState(false)
+  const [baseResetBusy, setBaseResetBusy] = useState(false)
   const savedTimer = useRef<number | null>(null)
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
   const [syncStatus, setSyncStatus] = useState<EchoBriefingSyncStatus | null>(null)
@@ -331,11 +406,37 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
                       <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => { setBaseDraftOverride(e.target.value); setBaseSavedTick(false) }} rows={8} className={`w-full text-xs rounded-lg p-2.5 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed ${surf.inputClass}`} />
                       <div className="flex flex-wrap items-center gap-3 mt-2">
                         <button type="button" data-testid="echo-base-prompt-save" disabled={baseSaving} onClick={() => void onSaveBase()} className={`px-3 py-1 rounded-full border-none text-xs cursor-pointer disabled:opacity-50 ${surf.primaryBtn}`}>{baseSaving ? '保存中…' : '保存'}</button>
-                        <button type="button" data-testid="echo-base-prompt-reset" onClick={async () => { await resetBasePrompt(); setBaseDraftOverride(null); setBaseErr('') }} className={`bg-transparent border-none text-xs cursor-pointer ${surf.muted}`}>恢复默认</button>
+                        <button type="button" data-testid="echo-base-prompt-reset" onClick={() => setConfirmBaseReset(true)} className={`bg-transparent border-none min-h-[28px] text-xs cursor-pointer ${surf.muted}`}>恢复默认</button>
                         {baseDirty && <span data-testid="echo-base-prompt-dirty" className={`text-[11px] ${surf.accent}`}>● 未保存更改</span>}
                         {baseSavedTick && <span data-testid="echo-base-prompt-saved" className={`text-xs ${isAcademic ? 'text-[#9ed1b1]' : 'text-[#2f6b49]'}`}>✓ 已保存</span>}
                         {baseErr && <span data-testid="echo-base-prompt-error" className={`text-xs ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{baseErr}</span>}
                       </div>
+                      {confirmBaseReset && (
+                        <div data-testid="echo-base-prompt-reset-confirm-row" className={`mt-2 rounded-lg p-3 text-xs space-y-2 ${surf.innerClass}`}>
+                          <div className={surf.text}>将用内置默认版本覆盖当前自定义基础提示词，确定恢复默认？</div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button" data-testid="echo-base-prompt-reset-confirm" disabled={baseResetBusy}
+                              onClick={async () => {
+                                if (baseResetBusy) return
+                                setBaseResetBusy(true)
+                                try {
+                                  await resetBasePrompt()
+                                  setBaseDraftOverride(null)
+                                  setBaseErr('')
+                                  setConfirmBaseReset(false)
+                                } catch (e) {
+                                  setBaseErr((e as Error)?.message || '恢复默认失败')
+                                } finally {
+                                  setBaseResetBusy(false)
+                                }
+                              }}
+                              className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${surf.primaryBtn}`}
+                            >确认恢复</button>
+                            <button type="button" data-testid="echo-base-prompt-reset-cancel" onClick={() => setConfirmBaseReset(false)} className={`min-h-[28px] px-3 py-1 rounded-full text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : l.key === 'profile' ? (
                     <div>

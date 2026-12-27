@@ -136,6 +136,17 @@ export function AgentEditorModal() {
     return () => document.removeEventListener('mousedown', onDocDown)
   }, [modelOpen])
 
+  const modelFilterQuery = modelFilter.trim().toLowerCase()
+  const filteredModels = modelFilterQuery
+    ? models.filter(m => m.label.toLowerCase().includes(modelFilterQuery) || m.id.toLowerCase().includes(modelFilterQuery))
+    : models
+  const clampedModelHighlight = filteredModels.length > 0 ? Math.min(Math.max(0, modelHighlight), filteredModels.length - 1) : 0
+
+  useEffect(() => {
+    if (!modelOpen) return
+    if (modelHighlight !== clampedModelHighlight) setModelHighlight(clampedModelHighlight)
+  }, [modelOpen, modelHighlight, clampedModelHighlight])
+
   useEffect(() => {
     if (!editorOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -153,8 +164,6 @@ export function AgentEditorModal() {
 
   if (!editorOpen) return null
   const isMain = Boolean(cur?.isMain)
-  const q = modelFilter.trim().toLowerCase()
-  const filteredModels = q ? models.filter(m => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) : models
   const selectedModelInfo = models.find(m => m.id === model.trim())
   const baseEfforts = selectedModelInfo && selectedModelInfo.efforts?.length ? selectedModelInfo.efforts : ['low', 'medium', 'high']
   const effortOptions = Array.from(new Set([...baseEfforts, ...(effort && !baseEfforts.includes(effort) ? [effort] : [])]))
@@ -293,7 +302,7 @@ export function AgentEditorModal() {
               <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setModelOpen(false) }}>
                 <input
                   data-testid="echo-agent-model-input" role="combobox" aria-label="成员模型" aria-expanded={modelOpen} aria-controls="echo-agent-model-listbox"
-                  aria-autocomplete="list" autoComplete="off"
+                  aria-autocomplete="list" aria-activedescendant={modelOpen && filteredModels.length > 0 ? `echo-agent-model-opt-${clampedModelHighlight}` : undefined} autoComplete="off"
                   value={model}
                   onChange={e => { setModel(e.target.value); setModelFilter(e.target.value); setModelOpen(true); setModelHighlight(0) }}
                   onFocus={() => { setModelFilter(''); setModelOpen(true); setModelHighlight(0) }}
@@ -306,10 +315,10 @@ export function AgentEditorModal() {
                     } else if (e.key === 'ArrowUp') {
                       e.preventDefault()
                       if (modelOpen) setModelHighlight(i => Math.max(0, i - 1))
-                    } else if (e.key === 'Enter' && modelOpen && filteredModels[modelHighlight]) {
+                    } else if (e.key === 'Enter' && modelOpen && filteredModels[clampedModelHighlight]) {
                       e.preventDefault()
                       e.stopPropagation()
-                      chooseModel(filteredModels[modelHighlight].id)
+                      chooseModel(filteredModels[clampedModelHighlight].id)
                     }
                   }}
                   placeholder="Codex 默认模型" className={inputCls}
@@ -322,12 +331,12 @@ export function AgentEditorModal() {
                   >
                     {filteredModels.map((m, idx) => (
                       <li
-                        key={m.id} role="option" aria-selected={model === m.id}
+                        key={m.id} id={`echo-agent-model-opt-${idx}`} role="option" aria-selected={idx === clampedModelHighlight}
                         data-testid={`echo-agent-model-option-${m.id}`}
                         onMouseEnter={() => setModelHighlight(idx)}
                         onMouseDown={e => e.preventDefault()}
                         onClick={() => chooseModel(m.id)}
-                        className={`px-2 py-1.5 rounded cursor-pointer text-xs flex items-center justify-between gap-2 ${idx === modelHighlight ? (isAcademic ? 'bg-[#3a281d] text-[#f3e7d3]' : 'bg-[#fbece5] text-[#262421]') : (isAcademic ? 'bg-[#211811] text-[#f3e7d3]' : 'bg-white text-[#262421]')}`}
+                        className={`px-2 py-1.5 rounded cursor-pointer text-xs flex items-center justify-between gap-2 ${idx === clampedModelHighlight ? (isAcademic ? 'bg-[#3a281d] text-[#f3e7d3]' : 'bg-[#fbece5] text-[#262421]') : (isAcademic ? 'bg-[#211811] text-[#f3e7d3]' : 'bg-white text-[#262421]')}`}
                       >
                         <span>{m.label}</span><span className={`text-[11px] ${surface.muted}`}>{m.id}</span>
                       </li>

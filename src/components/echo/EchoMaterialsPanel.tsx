@@ -22,8 +22,13 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
   const detailRef = useRef<HTMLDivElement | null>(null)
   const [lastQuoted, setLastQuoted] = useState(false)
-  const [justMounted, setJustMounted] = useState(false)
-  const mountTimer = useRef<number | null>(null)
+  const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
+  const isMounted = mountedMaterialId === m.id
+  const activeTarget = useEchoTeamStore(s => s.activeTarget)
+  const teamAgents = useEchoTeamStore(s => s.agents)
+  const targetLabel = !activeTarget || activeTarget === 'room'
+    ? '主群聊'
+    : (teamAgents.find(a => a.id === activeTarget)?.name || '当前成员')
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
@@ -84,10 +89,6 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   useEffect(() => {
     if (open && tr && detailRef.current) detailRef.current.scrollTop = materialScrollCache.get(m.id) ?? 0
   }, [open, tr, m.id])
-  useEffect(() => () => {
-    if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
-  }, [])
-
   const removeMaterial = async () => {
     if (delBusy) return
     setDelBusy(true)
@@ -99,7 +100,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
         materialOpenCache.delete(m.id)
         materialScrollCache.delete(m.id)
         setConfirmDel(false)
-        useEchoStore.setState({ materials: await ipc.echoListMaterials() })
+        await useEchoStore.getState().refreshMaterials()
       } else {
         setDelErr(res?.error || '删除失败，请重试')
       }
@@ -172,16 +173,17 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                       <button
                         type="button"
                         data-testid={`echo-material-mount-${m.id}`}
-                        title="把整段转写挂到当前输入框"
+                        title={isMounted ? `已挂载到：${targetLabel}，点击取消挂载` : `挂载到：${targetLabel}`}
                         onClick={() => {
+                          if (isMounted) {
+                            useEchoStore.getState().unmountMaterial()
+                            return
+                          }
                           useEchoStore.getState().mountMaterial(m.id)
-                          useStore.getState().showToast?.('已挂载到当前对话输入框，可去对话发送')
-                          setJustMounted(true)
-                          if (mountTimer.current !== null) window.clearTimeout(mountTimer.current)
-                          mountTimer.current = window.setTimeout(() => setJustMounted(false), 2000)
+                          useStore.getState().showToast?.(`已挂载到「${targetLabel}」输入框，可去对话发送`)
                         }}
-                        className={`${actionBtnCls} ${s.sub}`}
-                      >{justMounted ? '已挂载 ✓' : '挂载'}</button>
+                        className={`${actionBtnCls} ${isMounted ? s.accent : s.sub}`}
+                      >{isMounted ? '已挂载 · 取消' : '挂载'}</button>
                       <button type="button" data-testid={`echo-material-chat-${m.id}`} onClick={() => void openMaterialChat(m.id)} className={`font-medium ${actionBtnCls} ${s.accent}`}>聊聊这段 →</button>
                     </>
                   )}
@@ -293,7 +295,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                           try {
                             const r = await ipc.echoGenerateAudioInsights(m.id)
                             setInsights(r)
-                            useEchoStore.setState({ materials: await ipc.echoListMaterials() })
+                            await useEchoStore.getState().refreshMaterials()
                           } catch (e) { setActionMsg((e as Error)?.message || '生成听感报告失败') } finally { setInsightBusy(false) }
                         }}
                         className={`rounded px-2.5 py-1 border-none cursor-pointer disabled:opacity-50 ${surfBtn(isDark)}`}

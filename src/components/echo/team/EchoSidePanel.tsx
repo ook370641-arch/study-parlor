@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   EchoAgentProfile, EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource,
   EchoPlanItem, TeamRoomItem, TranscriptData,
@@ -124,6 +124,7 @@ const TOOL_META_BY_KIND: Partial<Record<EchoSideTabKind, string>> = {
 }
 
 const SIDE_WIDTH_KEY = 'studyparlor.echo.sidePanelWidth'
+const EMPTY_QUOTED_REFS: string[] = []
 export function clampEchoSidePanelWidth(w: number): number {
   if (!Number.isFinite(w)) return 312
   return Math.min(640, Math.max(260, Math.round(w)))
@@ -237,6 +238,8 @@ export function EchoSidePanel() {
   const [overflowOpen, setOverflowOpen] = useState(false)
   const [tabsOverflow, setTabsOverflow] = useState(false)
   const overflowRef = useRef<HTMLDivElement | null>(null)
+  const overflowBtnRef = useRef<HTMLButtonElement | null>(null)
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null)
   const widthRef = useRef(panelWidth)
 
   const updatePanelWidth = (w: number) => {
@@ -268,7 +271,38 @@ export function EchoSidePanel() {
     const r = root.getBoundingClientRect(), er = el.getBoundingClientRect()
     if (er.left < r.left) root.scrollLeft -= (r.left - er.left) - 4
     else if (er.right > r.right) root.scrollLeft += (er.right - r.right) + 4
-  }, [activeTab.key, tabSet.tabs.length])
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [activeTab.key, tabSet.tabs.length, tabsOverflow, panelWidth])
+
+  useEffect(() => {
+    if (!overflowOpen) return
+    const items = overflowMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    items?.[0]?.focus()
+  }, [overflowOpen])
+
+  const onOverflowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      if (!overflowOpen) return
+      e.preventDefault()
+      e.stopPropagation()
+      setOverflowOpen(false)
+      overflowBtnRef.current?.focus()
+      return
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    if (!overflowOpen) {
+      setOverflowOpen(true)
+      return
+    }
+    const items = Array.from(overflowMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])
+    if (!items.length) return
+    const currentIdx = items.indexOf(document.activeElement as HTMLElement)
+    const nextIdx = e.key === 'ArrowDown'
+      ? (currentIdx < 0 ? 0 : (currentIdx + 1) % items.length)
+      : (currentIdx < 0 ? items.length - 1 : (currentIdx - 1 + items.length) % items.length)
+    items[nextIdx]?.focus()
+  }
 
   useEffect(() => {
     if (!overflowOpen) return
@@ -278,6 +312,19 @@ export function EchoSidePanel() {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [overflowOpen])
+
+  useEffect(() => {
+    if (!tabsOverflow && overflowOpen) setOverflowOpen(false)
+  }, [tabsOverflow, overflowOpen])
+
+  const focusStripTab = (key: string) => {
+    const strip = tabsRef.current
+    const btn = strip
+      ? Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-testid]')).find(b => b.getAttribute('data-testid') === `echo-side-tab-${key}`)
+      : undefined
+    if (btn) { btn.focus(); return }
+    overflowBtnRef.current?.focus()
+  }
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -497,14 +544,16 @@ export function EchoSidePanel() {
           {normalTabs.map(renderTab)}
         </div>
         {tabsOverflow && normalTabs.length > 0 && (
-          <div ref={overflowRef} className="relative shrink-0">
+          <div ref={overflowRef} className="relative shrink-0" onKeyDown={onOverflowKeyDown}>
             <button
+              ref={overflowBtnRef}
               type="button" data-testid="echo-side-tab-overflow" aria-label="全部标签列表" title="全部标签列表"
               aria-expanded={overflowOpen} onClick={() => setOverflowOpen(v => !v)}
               className={`w-7 h-7 min-w-7 shrink-0 flex items-center justify-center rounded-md border-none cursor-pointer text-xs ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
             ><span aria-hidden="true">▾</span></button>
             {overflowOpen && (
               <div
+                ref={overflowMenuRef}
                 role="menu" data-testid="echo-side-tab-overflow-menu"
                 className={`absolute right-0 top-9 z-50 w-64 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-xl ${isAcademic ? 'bg-[#211811] border-parchment/15 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`}
               >
@@ -512,12 +561,18 @@ export function EchoSidePanel() {
                   <div key={tab.key} className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
                     <button
                       type="button" role="menuitem" data-testid={`echo-side-tab-overflow-item-${tab.key}`}
-                      title={tab.title} onClick={() => { activateTab(target, tab.key); setOverflowOpen(false) }}
+                      title={tab.title} onClick={() => { activateTab(target, tab.key); setOverflowOpen(false); focusStripTab(tab.key) }}
                       className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${tab.key === activeTab.key ? 'font-semibold' : ''}`}
                     >{tab.title}</button>
                     <button
                       type="button" aria-label={`关闭标签 ${tab.title}`} title={`关闭标签 ${tab.title}`}
-                      onClick={e => { e.stopPropagation(); closeTab(target, tab.key) }}
+                      onClick={e => {
+                        e.stopPropagation()
+                        closeTab(target, tab.key)
+                        const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
+                        if (overflowBtnRef.current) overflowBtnRef.current.focus()
+                        else activeBtn?.focus()
+                      }}
                       className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-transparent border-none cursor-pointer text-inherit hover:bg-black/10"
                     >×</button>
                   </div>
@@ -609,7 +664,11 @@ function ReadSpaceFileView({ agentId, subdir, name, label, isAcademic }: { agent
 function MaterialDetailView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic: boolean }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
   const materials = useEchoStore(s => s.materials)
+  const activeTarget = useEchoTeamStore(s => s.activeTarget)
+  const agents = useEchoTeamStore(s => s.agents)
   const m = materials.find(x => x.id === tab.refId)
+  const targetLabel = !activeTarget || activeTarget === 'room' ? '主群聊' : (agents.find(a => a.id === activeTarget)?.name ?? activeTarget)
+  const mountable = Boolean(m && m.status === 'ready' && tab.refId)
   useEffect(() => {
     let alive = true
     if (tab.refId && typeof ipc.echoGetTranscript === 'function') void ipc.echoGetTranscript(tab.refId).then(r => { if (alive) setTr(r) }).catch(() => {})
@@ -619,7 +678,12 @@ function MaterialDetailView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic:
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-material-detail">
       <PageHead badge="录音素材" isAcademic={isAcademic} />
       <h3 className={`text-sm font-semibold mt-1 mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{m?.title || tab.title}</h3>
-      <button type="button" onClick={() => tab.refId && useEchoStore.getState().mountMaterial?.(tab.refId)} className="px-3 py-1.5 rounded-lg border-none cursor-pointer bg-[#a84627] text-white text-xs">挂载到当前对话</button>
+      <button
+        type="button" disabled={!mountable}
+        title={mountable ? `挂载到：${targetLabel}` : '素材不存在或尚未转写完成'}
+        onClick={() => { if (mountable && tab.refId) useEchoStore.getState().mountMaterial?.(tab.refId) }}
+        className="px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs"
+      >挂载到当前对话</button>
       {tr && <div className={`mt-4 text-[11px] ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>共 {(tr.segments || []).length} 句</div>}
       <div className="mt-4 space-y-2">
         {(tr?.segments || []).map(seg => (
@@ -832,7 +896,16 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
       {(err || lastAgentError) && <div data-testid="echo-side-agent-error" className={`text-xs mb-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{err || lastAgentError}</div>}
       <div className="flex items-center gap-2 flex-wrap">
         <button type="button" data-testid="echo-side-agent-save" disabled={saving} onClick={() => void save()} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
-        <button type="button" onClick={() => useEchoTeamStore.getState().closeSideTab(target, tab.key)} className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>取消</button>
+        <button
+          type="button" aria-label="放弃未保存修改并关闭" title="放弃未保存修改并关闭"
+          onClick={() => {
+            savedRef.current = true
+            inlineDraftCache.delete(tab.key)
+            restoredRef.current = false
+            useEchoTeamStore.getState().closeSideTab(target, tab.key)
+          }}
+          className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}
+        >取消</button>
         <button type="button" onClick={() => useEchoTeamStore.getState().openEditor(cur, { name, avatarId, specialty, soul, model, reasoningEffort: effort })} className={`border px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${isAcademic ? 'text-parchment/80 border-parchment/25 bg-transparent hover:bg-white/10' : 'text-[#5f5348] border-black/20 bg-white hover:bg-black/5'}`}>高级设置</button>
       </div>
     </div>
@@ -846,6 +919,7 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
   const [items, setItems] = useState<EchoLocalSearchResultItem[]>([])
   const [searching, setSearching] = useState(false)
   const [meta, setMeta] = useState<number | null>(null)
+  const [hasSearched, setHasSearched] = useState(false)
   const run = useCallback(async (refresh = false) => {
     if (typeof ipc.echoLocalSearch !== 'function') return
     setSearching(true)
@@ -853,6 +927,7 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
       const r = await ipc.echoLocalSearch({ query: query.trim(), sources, includeSubagents, refresh, limit: 30 })
       setItems(r?.items || [])
       setMeta(r?.indexedFiles ?? 0)
+      setHasSearched(true)
     } catch { setItems([]) } finally { setSearching(false) }
   }, [query, sources, includeSubagents])
   useEffect(() => { if (typeof ipc.echoLocalSearch === 'function') void run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -884,7 +959,9 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
             })()}
           </button>
         ))}
-        {!searching && items.length === 0 && <div className={`text-center text-xs py-8 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>输入关键词搜索，或点击「搜索」刷新</div>}
+        {!searching && items.length === 0 && (hasSearched
+          ? <div data-testid="echo-local-search-no-results" className={`text-center text-xs py-8 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>没有找到匹配关键词的历史，试试缩短关键词或切换来源</div>
+          : <div className={`text-center text-xs py-8 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>输入关键词搜索，或点击「搜索」刷新</div>)}
       </div>
     </div>
   )
@@ -892,7 +969,9 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
 
 function SearchResultPreviewView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic: boolean }) {
   const [preview, setPreview] = useState<{ title: string; messages: EchoLocalSearchPreviewMessage[]; hitIndex?: number } | null>(null)
-  const [quoted, setQuoted] = useState(false)
+  const activeTarget = useEchoTeamStore(s => s.activeTarget)
+  const activeQuotedRefs = useEchoTeamStore(s => s.quotedRefsByTarget[s.activeTarget])
+  const qList = activeQuotedRefs || EMPTY_QUOTED_REFS
   const hitRef = useRef<HTMLDivElement | null>(null)
   const snippet = String(tab.meta?.snippet || '')
   const query = String(tab.meta?.query || '')
@@ -904,30 +983,38 @@ function SearchResultPreviewView({ tab, isAcademic }: { tab: EchoSideTab; isAcad
       void ipc.echoLocalSearchPreview({ filePath, source, ...(q ? { query: q } : {}) }).then(r => {
         if (alive) {
           setPreview({ title: r.title, messages: r.messages, ...(r.hitIndex !== undefined ? { hitIndex: r.hitIndex } : {}) })
-          setQuoted(false)
         }
       }).catch(() => {})
     }
     return () => { alive = false }
   }, [tab.key, tab.meta])
   const hitIdx = preview ? resolveEchoSearchHitIndex(preview.messages, { hitIndex: preview.hitIndex, snippet, query }) : -1
+  const src = (tab.meta?.source || 'codex') as EchoLocalSearchSource
+  const sourceLabel = SOURCE_LABEL[src] || String(tab.meta?.source || '').toUpperCase()
+  const candidateQuote = preview
+    ? buildEchoSearchQuote(preview.messages, { hitIndex: preview.hitIndex, snippet, query, title: preview.title, sourceLabel })
+    : ''
+  const alreadyQuoted = Boolean(candidateQuote) && qList.some(q => q.trim() === candidateQuote.trim())
   useEffect(() => {
     try { hitRef.current?.scrollIntoView?.({ block: 'center' }) } catch { /* ignore jsdom scroll */ }
   }, [preview, hitIdx])
   const quote = () => {
-    if (!preview) return
-    const src = (tab.meta?.source || 'codex') as EchoLocalSearchSource
-    const sourceLabel = SOURCE_LABEL[src] || String(tab.meta?.source || '').toUpperCase()
-    const body = buildEchoSearchQuote(preview.messages, { hitIndex: preview.hitIndex, snippet, query, title: preview.title, sourceLabel })
-    if (!body) return
-    useEchoTeamStore.getState().insertQuotedReference(body)
-    setQuoted(true)
+    if (!candidateQuote) return
+    const store = useEchoTeamStore.getState()
+    if (alreadyQuoted) {
+      const list = store.quotedRefsByTarget[activeTarget] || []
+      const matchIdxs: number[] = []
+      list.forEach((q, i) => { if (q.trim() === candidateQuote.trim()) matchIdxs.push(i) })
+      for (let i = matchIdxs.length - 1; i >= 0; i--) store.removeQuotedReference(activeTarget, matchIdxs[i])
+    } else {
+      store.insertQuotedReference(candidateQuote)
+    }
   }
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-search-preview">
       <div className={`sticky top-0 z-10 flex items-center justify-between gap-2 px-2 py-2 rounded-b-lg backdrop-blur ${isAcademic ? 'bg-[#1b140e]/95 border-b border-white/10 text-parchment' : 'bg-[#f7f4ee] border-b border-black/10 text-[#262421]'}`}>
         <span className="text-xs">原话命中预览</span>
-        <button type="button" data-testid="echo-local-search-quote-side" onClick={quote} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{quoted ? '✓ 已引用到当前输入框' : '引用到当前对话'}</button>
+        <button type="button" data-testid="echo-local-search-quote-side" onClick={quote} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{alreadyQuoted ? '✓ 已引用（点击取消）' : '引用到当前对话'}</button>
       </div>
       <PageHead badge="只读会话预览" isAcademic={isAcademic} />
       <div className={`text-xs font-semibold mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{preview?.title || tab.title}</div>
@@ -1010,7 +1097,7 @@ function ServiceLinksView({ isAcademic }: { isAcademic: boolean }) {
       <PageHead badge="模型与语音" isAcademic={isAcademic} />
       <p className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/75' : 'text-[#5f5348]'}`}>在这里直接设置成员模型与思考强度；运行参数与语音识别服务在配置中心管理。</p>
       <button type="button" onClick={openCurrentModelSettings} className={`w-full text-left px-3 py-2.5 rounded-xl border-none cursor-pointer text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>模型与成员设置 ›</button>
-      <button type="button" onClick={() => { setConfigSubTab('team'); setTab('config') }} className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>Agent Team 运行参数 ›</button>
+      <button type="button" onClick={() => { setConfigSubTab('team'); setTab('config') }} className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>Agent 团队运行参数 ›</button>
       <button type="button" onClick={() => void gotoSettingsSection('service')} className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>语音识别与全局模型服务 ›</button>
     </div>
   )

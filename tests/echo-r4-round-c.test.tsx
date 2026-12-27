@@ -207,7 +207,7 @@ describe('Round-4 Worker C: Q8 / Q9 / Q10 / Q11', () => {
 
     const mountBtn = screen.getByTestId('echo-material-mount-m1')
     expect(mountBtn).toHaveTextContent('挂载')
-    expect(mountBtn).toHaveAttribute('title', '把整段转写挂到当前输入框')
+    expect(mountBtn.getAttribute('title')).toContain('主群聊')
     expect(mountBtn.className).toContain('min-h-[30px]')
     expect(mountBtn.className).toContain('px-2')
     expect(mountBtn.className).toContain('inline-flex')
@@ -218,6 +218,9 @@ describe('Round-4 Worker C: Q8 / Q9 / Q10 / Q11', () => {
     expect(useEchoStore.getState().tab).toBe('materials')
     expect(toastSpy).toHaveBeenCalled()
     expect(mountBtn.textContent).toContain('已挂载')
+    fireEvent.click(mountBtn)
+    expect(useEchoStore.getState().mountedMaterialId).toBeNull()
+    expect(mountBtn.textContent?.trim()).toBe('挂载')
 
     const guide = screen.getByTestId('echo-materials-action-guide')
     expect(guide.tagName).toBe('DETAILS')

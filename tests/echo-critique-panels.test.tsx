@@ -101,12 +101,17 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(parentDrop).not.toHaveBeenCalled()
   })
 
-  it('F8: 技能卡可通过 Tab 序列聚焦并按 Enter / Space 选中', () => {
+  it('F8: 技能卡使用 roving tabindex，可通过方向键移动焦点并按 Enter / Space 选中', () => {
     useEchoStore.setState({ skills: [skillA, { ...skillA, name: 'parlor-notes', title: '学习笔记' }] } as never)
     render(<EchoConfigPanel />)
+    const first = screen.getByTestId('echo-skill-card-ingest-recording')
+    expect(first).toHaveAttribute('tabindex', '0')
     const card = screen.getByTestId('echo-skill-card-parlor-notes')
-    const isFocusable = card.tagName === 'BUTTON' || card.getAttribute('tabindex') === '0'
-    expect(isFocusable).toBe(true)
+    expect(card).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(card)
+    expect(card).toHaveAttribute('tabindex', '0')
+    expect(card).toHaveAttribute('aria-pressed', 'true')
     fireEvent.keyDown(card, { key: 'Enter' })
     expect(card).toHaveAttribute('aria-pressed', 'true')
     fireEvent.keyDown(screen.getByTestId('echo-skill-card-ingest-recording'), { key: ' ' })
