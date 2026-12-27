@@ -208,7 +208,7 @@ describe('Round-4 Worker B · Q2/Q4/Q5/Q6/Q7/Q10', () => {
     const activeWrap = screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement
     const inactiveWrap = screen.getByTestId('echo-side-tab-w-b').parentElement as HTMLElement
     expect(activeWrap.style.minWidth).toBe('104px')
-    expect(inactiveWrap.style.minWidth).toBe('84px')
+    expect(inactiveWrap.style.minWidth).toBe('104px')
     const closeBtn = screen.getByRole('button', { name: '关闭标签 非激活标签乙' })
     expect(closeBtn.className).toContain('opacity-0')
     expect(closeBtn.className).toContain('group-hover:opacity-100')

@@ -125,7 +125,7 @@ function SkillsTab() {
         </div>
         {creating && (
           <div style={surf.cardStyle} className={`mb-3 flex gap-2 p-3 rounded-xl ${surf.cardClass}`}>
-            <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className={`flex-1 text-xs rounded px-2 py-1 focus:ring-0 focus:ring-offset-0 ${surf.inputClass}`} />
+            <input data-testid="echo-skill-create-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="新技能名称" className={`flex-1 text-xs rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-[#c96445]/70 ${surf.inputClass}`} />
             <button type="button" data-testid="echo-skill-create-submit" disabled={!newTitle.trim()} onClick={async () => { const name = await createSkillItem(newTitle); if (name) { setSelected(name); skillViewCache.selected = name } setNewTitle(''); setCreating(false) }} className={`text-xs px-3 py-1 rounded border-none cursor-pointer ${surf.primaryBtn}`}>创建</button>
           </div>
         )}
@@ -156,8 +156,8 @@ function SkillsTab() {
                   if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
                     e.preventDefault()
                     if (!skills.length) return
-                    const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight'
-                    const nextIdx = (idx + (forward ? 1 : -1) + skills.length) % skills.length
+                    const delta = e.key === 'ArrowDown' ? 2 : e.key === 'ArrowUp' ? -2 : e.key === 'ArrowRight' ? 1 : -1
+                    const nextIdx = ((idx + delta) % skills.length + skills.length) % skills.length
                     const nextSkill = skills[nextIdx]
                     if (!nextSkill) return
                     selectCard(nextSkill)
@@ -243,7 +243,7 @@ function SkillsTab() {
             </>
           ) : (
             <div>
-              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => { const next = e.target.value; setDraft(next); cacheSkillDraft(cur.name, next, skillDraftCache.get(cur.name)?.base ?? cur.content) }} rows={14} className={`w-full text-xs font-mono rounded-lg p-3 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed ${surf.inputClass}`} />
+              <textarea data-testid="echo-skill-textarea" value={draft} onChange={e => { const next = e.target.value; setDraft(next); cacheSkillDraft(cur.name, next, skillDraftCache.get(cur.name)?.base ?? cur.content) }} rows={14} className={`w-full text-xs font-mono rounded-lg p-3 outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/70 leading-relaxed ${surf.inputClass}`} />
               {err && <div data-testid="echo-skill-error" className={`text-xs mt-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{err}</div>}
               <div className="flex items-center gap-3 mt-3">
                 <button type="button" data-testid="echo-skill-save-btn" onClick={() => void onSave()} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>保存</button>
@@ -403,7 +403,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
                 <div className={`pb-3 text-xs leading-relaxed ${surf.sub}`}>
                   {l.key === 'base' ? (
                     <div>
-                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => { setBaseDraftOverride(e.target.value); setBaseSavedTick(false) }} rows={8} className={`w-full text-xs rounded-lg p-2.5 outline-none focus:ring-0 focus:ring-offset-0 leading-relaxed ${surf.inputClass}`} />
+                      <textarea data-testid="echo-base-prompt-textarea" value={baseDraft} onChange={e => { setBaseDraftOverride(e.target.value); setBaseSavedTick(false) }} rows={8} className={`w-full text-xs rounded-lg p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/70 leading-relaxed ${surf.inputClass}`} />
                       <div className="flex flex-wrap items-center gap-3 mt-2">
                         <button type="button" data-testid="echo-base-prompt-save" disabled={baseSaving} onClick={() => void onSaveBase()} className={`px-3 py-1 rounded-full border-none text-xs cursor-pointer disabled:opacity-50 ${surf.primaryBtn}`}>{baseSaving ? '保存中…' : '保存'}</button>
                         <button type="button" data-testid="echo-base-prompt-reset" onClick={() => setConfirmBaseReset(true)} className={`bg-transparent border-none min-h-[28px] text-xs cursor-pointer ${surf.muted}`}>恢复默认</button>
@@ -596,10 +596,10 @@ export function EchoConfigPanel() {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-10 pt-5 pb-10" data-testid="echo-config-panel">
       <div className="max-w-[980px] mx-auto">
-        <div className={`flex gap-6 text-[13px] border-b mb-5 ${isAcademic ? 'border-parchment/15' : 'border-black/5'}`}>
-          <button type="button" data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'skills' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>技能</button>
-          <button type="button" data-testid="echo-config-tab-team" onClick={() => setSub('team')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'team' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>Agent 团队</button>
-          <button type="button" data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'context' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>上下文与提示词</button>
+        <div role="tablist" aria-label="配置分类" className={`flex gap-6 text-[13px] border-b mb-5 ${isAcademic ? 'border-parchment/15' : 'border-black/5'}`}>
+          <button type="button" role="tab" aria-selected={sub === 'skills'} data-testid="echo-config-tab-skills" onClick={() => setSub('skills')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'skills' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>技能</button>
+          <button type="button" role="tab" aria-selected={sub === 'team'} data-testid="echo-config-tab-team" onClick={() => setSub('team')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'team' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>Agent 团队</button>
+          <button type="button" role="tab" aria-selected={sub === 'context'} data-testid="echo-config-tab-context" onClick={() => setSub('context')} className={`pb-2 bg-transparent cursor-pointer border-0 border-b-2 border-solid ${sub === 'context' ? (isAcademic ? 'font-semibold text-parchment border-b-ember' : 'font-semibold text-[#262421] border-[#262421]') : (isAcademic ? 'text-parchment/75 border-b-transparent' : 'text-[#6f6a62] border-b-transparent')}`}>上下文与提示词</button>
         </div>
         {sub === 'skills' ? <SkillsTab /> : sub === 'context' ? <ContextTab openRow={openRow} setOpenRow={setOpenRow} baseDraftOverride={baseDraftOverride} setBaseDraftOverride={setBaseDraftOverride} /> : <TeamConfigTab />}
       </div>

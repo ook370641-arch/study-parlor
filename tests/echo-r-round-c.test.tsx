@@ -178,7 +178,7 @@ describe('Round-3 Worker C: 素材 / 配置 / 内嵌设置 critique 修复', () 
     expect(installBtn).toHaveTextContent('安装本地模型')
     fireEvent.click(installBtn)
     await waitFor(() => expect(installBtn).toHaveTextContent('正在安装本地模型…'))
-    expect(screen.getByRole('status')).toHaveTextContent('正在准备本地离线模型')
+    expect(screen.getAllByRole('status').some(el => el.textContent?.includes('正在准备本地离线模型'))).toBe(true)
 
     await act(async () => { finishPrepare({ ok: true, status: readyLocal }) })
     await waitFor(() => expect(saveBtn).toBeEnabled())

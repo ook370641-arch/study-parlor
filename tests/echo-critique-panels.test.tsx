@@ -108,7 +108,7 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(first).toHaveAttribute('tabindex', '0')
     const card = screen.getByTestId('echo-skill-card-parlor-notes')
     expect(card).toHaveAttribute('tabindex', '-1')
-    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    fireEvent.keyDown(first, { key: 'ArrowRight' })
     expect(document.activeElement).toBe(card)
     expect(card).toHaveAttribute('tabindex', '0')
     expect(card).toHaveAttribute('aria-pressed', 'true')

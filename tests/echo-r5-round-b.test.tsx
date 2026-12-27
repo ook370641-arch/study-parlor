@@ -331,6 +331,14 @@ describe('Round-5 Worker B', () => {
     r1.unmount()
 
     render(<EchoSidePanel />)
+    // 初始空查询加载不算已搜索，只有用户显式提交非空关键词才算
+    await waitFor(() => expect(vi.mocked(ipc.echoLocalSearch).mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(screen.queryByText('输入关键词搜索，或点击「搜索」刷新')).not.toBeNull()
+    expect(screen.queryByTestId('echo-local-search-no-results')).toBeNull()
+
+    const input = screen.getByTestId('echo-local-search-input')
+    fireEvent.change(input, { target: { value: '绝不匹配的关键词xyz' } })
+    fireEvent.click(screen.getByTestId('echo-local-search-run'))
     const noResults = await screen.findByTestId('echo-local-search-no-results')
     expect(noResults.textContent).toBe('没有找到匹配关键词的历史，试试缩短关键词或切换来源')
     expect(screen.queryByText('输入关键词搜索，或点击「搜索」刷新')).toBeNull()
