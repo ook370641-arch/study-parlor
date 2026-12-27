@@ -136,7 +136,7 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 ### 夜航简报双字号与主题约束（2026-12-27）
 
 - **双字号旋钮**：夜航简报只保留「阅读字号」（`briefingFontSize`，驱动博客/书籍/写作/笔记正文与标题、学习报告正文）与「界面字号」（`writingUIFontSize` 并同步 `studyFontSize`，驱动列表、树、工具栏等 UI）两个旋钮；右上 `BriefingReaderControls` 并排显示「阅读」「界面」两组步进器（阅读对沿用原 `-font-size-*` testid，界面对用 `-ui-font-*` testid），列表标题与 meta 由 `--briefing-list-title-size` / `--briefing-list-meta-size` 驱动。写作列表列头随 `文章/仓库/笔记` 动态显示，列表栏收起状态存 localStorage 持久化。笔记仍保留在写作内（`文章/仓库/笔记`），不单列来源。
-- **双主题硬约束**：`NotesShelf`/`NoteRow`/`NoteMetaHeader`、写作工具栏、博客列表分组头、聊天面板与下拉弹层必须按 `briefingTheme` 分支颜色，禁止 `void theme` 或硬编码浅色字；`BriefingListColumn` 报纸浅底显式设深字色作为子元素兜底色。 笔记来源/排序筛选只在 `NotesShelf` 一处渲染（`NotesWall` 经 `showFilters={false}` 关闭重复筛选），选项标签共用常量。右侧 280–360px 窄栏内的导读/笔记预览/聊天气泡使用独立受限字号（约 14–18px，聊天气泡 15px 且 h1>h2>h3>正文），不直接继承主阅读区 33px 正文；`BriefingReaderControls` 外层及画名标签不拦截点击（`pointer-events-none` + 画名绝对定位出流）。
+- **双主题硬约束**：`NotesShelf`/`NoteRow`/`NoteMetaHeader`、写作工具栏、博客列表分组头、聊天面板与下拉弹层必须按 `briefingTheme` 分支颜色，禁止 `void theme` 或硬编码浅色字；`BriefingListColumn` 报纸浅底显式设深字色作为子元素兜底色。 笔记来源/排序筛选只在 `NotesShelf` 一处渲染（`NotesWall` 经 `showFilters={false}` 关闭重复筛选），选项标签共用常量。右侧 280–360px 窄栏内的导读/笔记预览/聊天气泡使用独立受限字号（约 14–18px，聊天气泡 15px 且 h1>h2>h3>正文），不直接继承主阅读区 33px 正文；`BriefingReaderControls` 外层及画名标签不拦截点击（`pointer-events-none` + 画名绝对定位出流）。 博客「推荐记录」分组默认收起为单行摘要（新推荐 `recommendViewVersion` 递增或点击状态条/手动展开时打开），首屏优先展示阅读库；博客在 `<1600px` 且右栏展开时列表栏用 `resolveEffectiveListCollapsed` 做会话内临时收起（不写 localStorage，右栏关/窗口拉宽自动恢复，手动点击优先）；博客无封面兜底标签限制在封面顶部 38% 区域并带独立哑光底。
 - 烛光随行及其光层、开关和专属样式已移除；移除墓碑见 `docs/superpowers/plans/2026-11-11-settings-center.md` 与共享 spec。
 
 ### 会话生命周期 (`src/lib/`)
@@ -218,6 +218,10 @@ node scripts/notepad-claim.cjs release <item-id> <current-branch>
 - 正式学习页同样常驻来源列和学习第二列，二者独立收起。切来源、打开其他主题与返回前先保存快照，失败留在当前会话；后台 SSE、外部资料与摘要按 `abortId` 守卫，恢复同一 live session 时不重复 kickoff。
 - 外部资料保留资产卡，完整摘要改为学习工作区「对话／外部资料」页内页签，不再使用独立 `ExternalSummaryPanel`。
 - 新的小径本地资料除上传文件外，可经二级弹窗直接选择写作资料／仓库／笔记；复用只读挑选器与 `LocalMaterial` 注入、归档链路，单份 ≤512KB。
+
+### 博客推荐墙与学习辅助控件对比度契约
+
+- 学习推荐卡钩子（`GroupRecCard`/`WildCardRecCard`）与搜索占位符颜色统一取 `src/lib/briefing-ui-contract.ts` 的 `BRIEFING_CONTRAST_TOKENS`（由 `tests/briefing-p1p2-contract.test.tsx` 断言在其真实背景上 WCAG 对比度 ≥4.5:1），搜索框不得加 `outline-none` 吞掉全局焦点环。写作助手在报纸版下 `WritingAssistantPanel` / `WritingAssistantMessages` / `WritingAssistantInput` 三件套同步走浅底深字分支，`ArticleDivider` 传真实 `theme`；写作助手输入区用底部 `pb-16` 垂直避让右下记事本按钮。
 
 ### Anthropic 博客阅读
 

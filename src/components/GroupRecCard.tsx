@@ -3,6 +3,7 @@ import { useStore } from '@/store'
 import type { Group } from '@shared/index'
 import { ipc } from '@/lib/ipc'
 import { StarOrbit } from './StarOrbit'
+import { BRIEFING_CONTRAST_TOKENS } from '@/lib/briefing-ui-contract'
 
 export function GroupRecCard({
   group,
@@ -114,7 +115,7 @@ export function GroupRecCard({
         {loading && (
           <div className={`absolute inset-0 ${isAcademic ? 'bg-ink/60' : 'bg-white/80'} backdrop-blur-sm z-10 flex items-center justify-center gap-2`}>
             <StarOrbit starCount={3} radius={8} period={3000} showLines={false} />
-            <span className={`text-[10px] font-sans italic tracking-wide ${isAcademic ? 'text-parchment/50' : 'text-[#777]'}`}>
+          <span className="text-[10px] font-sans italic tracking-wide" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
               正在浮现…
             </span>
           </div>
@@ -124,7 +125,7 @@ export function GroupRecCard({
           <div data-testid="group-rec-title" className={`truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold`}>
             {recommendation.topic}
           </div>
-          <div data-testid="group-rec-hook" className={`mt-1 truncate text-[0.65em] ${isAcademic ? 'text-parchment/50' : 'text-[#777]'} leading-none italic`}>
+          <div data-testid="group-rec-hook" className="mt-1 truncate text-[0.65em] leading-none italic" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
             {recommendation.hook}
           </div>
         </div>

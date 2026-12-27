@@ -119,8 +119,10 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
           className="absolute left-2 top-2 z-20 cursor-grab rounded bg-black/45 px-1.5 py-0.5 text-xs text-white/85 opacity-0 transition-opacity group-hover:opacity-100"
         >⠿</span>
       ) : undefined}
-      fallback={<div data-testid={`blog-wall-cover-fallback-${article.url}`} className="absolute inset-0 flex items-center justify-center p-5 text-center font-serif text-lg text-white/65">
-        {section?.label ?? 'Anthropic'}
+      fallback={<div data-testid={`blog-wall-cover-fallback-${article.url}`} className="absolute inset-0 bg-[#241b16]">
+        <div data-testid={`blog-wall-cover-fallback-label-${article.url}`} className="absolute inset-x-0 top-0 flex h-[38%] items-center justify-center px-4 text-center font-serif text-sm leading-snug text-[#e8d5b7]">
+          {section?.label ?? 'Anthropic'}
+        </div>
       </div>}
       cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full bg-[#241b16] object-contain" /> : undefined}
       topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
@@ -145,7 +147,8 @@ export function BlogWall({
   const contentPins = useStore(state => state.contentPins)
   const historyCount = useStore(state => state.blogCollection.history.length)
   const recommendViewVersion = useStore(state => state.recommendViewVersion)
-  const [recommendationCollapsed, setRecommendationCollapsed] = useState(false)
+  // 默认收起成一行摘要，首屏优先展示用户的阅读库；新推荐批次或手动点击时自动/手动展开。
+  const [recommendationCollapsed, setRecommendationCollapsed] = useState(true)
   useEffect(() => {
     if (recommendViewVersion > 0) setRecommendationCollapsed(false)
   }, [recommendViewVersion])

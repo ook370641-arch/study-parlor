@@ -142,7 +142,8 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
       className={isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}
       toolbar={
         <div data-testid={`writing-wall-toolbar-${root}`} className="flex items-center gap-2 pb-5 pt-10">
-          <span className="font-serif text-[1.1em]">{label}专辑墙</span>
+          <h1 className="font-serif text-[1.1em] font-normal">{label}专辑墙</h1>
+          <h2 className="sr-only">{label}分组</h2>
           <span className={`text-xs ${isAcademic ? 'text-[#c9b69c]' : 'text-[#5c5046]'}`}>{groups.reduce((total, group) => total + groupFileCount(group), 0) + pinnedFiles.length} 篇</span>
           <span className="flex-1" />
           <select

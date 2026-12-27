@@ -10,6 +10,7 @@ import { STUDY_FONT_STYLES, normalizeStudyFontSize } from '@/lib/study-font-size
 import { useStore } from '@/store'
 import { PinnedSection } from '@/components/PinnedSection'
 import { PinToggleButton } from '@/components/PinToggleButton'
+import { BRIEFING_CONTRAST_TOKENS } from '@/lib/briefing-ui-contract'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedTopicDnd } from './PinnedTopicDnd'
 
@@ -121,7 +122,8 @@ export function StudySourcePanel() {
     >
       <div className="space-y-3 p-3">
         <button data-testid="new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '' })} className="w-full rounded-md bg-ember px-3 py-2 text-[0.9em] font-medium text-ink">新学习</button>
-        <input data-testid="study-topic-search" value={query} onChange={event => useStore.getState().setStudySearchQuery(event.target.value)} placeholder="搜索主题……" className={`w-full rounded border bg-transparent px-3 py-2 text-[0.8em] outline-none ${isAcademic ? 'border-parchment/15 text-parchment placeholder:text-parchment/30' : 'border-[#1a1a1a]/15 text-[#1a1a1a]'}`} />
+        <style>{`[data-testid="study-topic-search"]::placeholder { color: ${isAcademic ? BRIEFING_CONTRAST_TOKENS.placeholderAcademic : BRIEFING_CONTRAST_TOKENS.placeholderNewspaper} !important; opacity: 1; }`}</style>
+        <input data-testid="study-topic-search" value={query} onChange={event => useStore.getState().setStudySearchQuery(event.target.value)} placeholder="搜索主题……" className={`w-full rounded border bg-transparent px-3 py-2 text-[0.8em] ${isAcademic ? 'border-parchment/20 text-parchment' : 'border-[#1a1a1a]/20 text-[#1a1a1a]'}`} />
 
         {firstUnsaved && (
           <div className={`rounded-md border p-3 ${isAcademic ? 'border-ember/30 bg-ember/5' : 'border-[#d97757]/30 bg-[#d97757]/5'}`}>

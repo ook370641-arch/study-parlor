@@ -121,6 +121,8 @@ export function NotesWall({ showFilters = true }: { showFilters?: boolean }) {
 
   return (
     <AlbumWall domain="notes" testId="notes-wall" style={{ fontSize: uiSize }}>
+      <h1 className="sr-only">笔记专辑墙</h1>
+      <h2 className="sr-only">笔记分组</h2>
       {showFilters && (
         <div className="flex items-center gap-2 pb-5">
           <select

@@ -731,6 +731,8 @@ describe('AnthropicBlogPanel', () => {
 
     expect(screen.getByTestId('blog-wall')).toBeInTheDocument()
     expect(screen.getByTestId('wall-group-header-recommendation')).toBeInTheDocument()
+    expect(screen.queryByTestId('blog-rec-view')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '展开推荐记录' }))
     expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
   })
 
@@ -744,6 +746,9 @@ describe('AnthropicBlogPanel', () => {
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
 
+    expect(screen.queryByTestId('blog-rec-view')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('wall-group-header-recommendation').querySelector('button')!)
+    expect(screen.getByTestId('blog-rec-view')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('wall-group-header-recommendation').querySelector('button')!)
     expect(screen.queryByTestId('blog-rec-view')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('blog-rec-history'))
@@ -762,6 +767,7 @@ describe('AnthropicBlogPanel', () => {
       },
     } as any)
     render(<AnthropicBlogPanel theme="academic" />)
+    fireEvent.click(screen.getByRole('button', { name: '展开推荐记录' }))
 
     fireEvent.change(screen.getByTestId('list-source-select'), { target: { value: 'engineering' } })
     fireEvent.click(screen.getByTestId('blog-rec-batch-2'))
@@ -833,6 +839,7 @@ describe('AnthropicBlogPanel', () => {
       openAnthropicReader: openReader,
       selectArticleCompanion, showToast, setArticleAssistantGuideCollapsed,
     } as any)
+    Object.defineProperty(window, 'innerWidth', { value: 1920, writable: true, configurable: true })
     render(<AnthropicBlogPanel theme="academic" />)
     // 排除本地置顶的宪法报告条目，点网络文章行
     const row = screen.getAllByTestId('anthropic-article-row')
@@ -861,6 +868,7 @@ describe('AnthropicBlogPanel', () => {
       openAnthropicReader: openReader,
       showToast,
     } as any)
+    Object.defineProperty(window, 'innerWidth', { value: 1920, writable: true, configurable: true })
     render(<AnthropicBlogPanel theme="academic" />)
 
     const row = screen.getAllByTestId('anthropic-article-row')

@@ -212,6 +212,8 @@ describe('BlogWall', () => {
     current.collapsedGroups = { ...current.collapsedGroups, favorite: true }
     render(<BlogWall {...current} />)
     expect(screen.getByTestId('wall-group-header-recommendation')).toBeInTheDocument()
+    expect(screen.queryByTestId('wall-group-content-recommendation')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开推荐记录' }))
     expect(within(screen.getByTestId('wall-group-header-recommendation')).getByTestId('blog-recommendation-tools')).toBeInTheDocument()
     expect(screen.queryByTestId('blog-wall-card-favorite')).not.toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-card-saved')).toBeInTheDocument()
@@ -224,6 +226,7 @@ describe('BlogWall', () => {
     current.filter = { view: 'mine', source: 'all' }
     const { container } = render(<BlogWall {...current} />)
     const section = container.querySelector('[data-group-section="recommendation"]') as HTMLElement
+    fireEvent.click(screen.getByRole('button', { name: '展开推荐记录' }))
     const header = within(section).getByTestId('wall-group-header-recommendation')
     const tools = within(header).getByTestId('blog-recommendation-tools')
     expect(header.contains(tools)).toBe(true)

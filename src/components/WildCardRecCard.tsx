@@ -1,5 +1,6 @@
 import { useStore } from '@/store'
 import { StarOrbit } from './StarOrbit'
+import { BRIEFING_CONTRAST_TOKENS } from '@/lib/briefing-ui-contract'
 
 export function WildCardRecCard({
   onClickTopic
@@ -56,7 +57,7 @@ export function WildCardRecCard({
       {loading && (
         <div className={`absolute inset-0 ${isAcademic ? 'bg-ink/60' : 'bg-white/80'} backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-2`}>
           <StarOrbit starCount={4} radius={12} period={3000} showLines={true} />
-          <span className={`text-[10px] font-sans italic tracking-wide ${isAcademic ? 'text-parchment/50' : 'text-[#777]'}`}>
+          <span className="text-[10px] font-sans italic tracking-wide" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
             正在闯入…
           </span>
         </div>
@@ -74,7 +75,7 @@ export function WildCardRecCard({
               refresh()
             }}
             disabled={loading}
-            className={`w-5 h-5 flex items-center justify-center rounded transition-all ${loading ? 'animate-spin' : ''} ${isAcademic ? 'text-parchment/40 hover:text-wildcard hover:bg-wildcard/10' : 'text-[#aaa] hover:text-[#1a1a1a] hover:bg-[#1a1a1a]/5'}`}
+            className={`w-7 h-7 flex items-center justify-center rounded transition-all ${loading ? 'animate-spin' : ''} ${isAcademic ? 'text-parchment/80 hover:text-wildcard hover:bg-wildcard/10' : 'text-[#5c4f44] hover:text-[#1a1a1a] hover:bg-[#1a1a1a]/5'}`}
             title="换一条"
           >
             ↻
@@ -83,7 +84,7 @@ export function WildCardRecCard({
         <div data-testid="wild-card-title" className={`font-serif text-[0.95rem] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold mb-1`}>
           {recommendation.topic}
         </div>
-        <div data-testid="wild-card-hook" className={`text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#777]'} leading-relaxed italic`}>
+        <div data-testid="wild-card-hook" className="text-xs leading-relaxed italic" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
           {recommendation.hook}
         </div>
         {error && (
