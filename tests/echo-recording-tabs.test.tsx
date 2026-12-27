@@ -9,7 +9,7 @@ vi.mock('@/lib/ipc', () => ({
     echoGetTranscript: vi.fn(), echoGetAudioInsights: vi.fn(), echoLocalAsrStatus: vi.fn(),
     echoGetMaterialAudioData: vi.fn(),
     echoRetryIngest: vi.fn(), echoListMaterials: vi.fn(), echoOpenMaterialFolder: vi.fn(),
-    echoTeamRetryMaterialEvent: vi.fn(), echoDeleteMaterial: vi.fn(), echoIngestPaths: vi.fn(),
+    echoTeamRetryMaterialEvent: vi.fn().mockResolvedValue({ ok: true }), echoDeleteMaterial: vi.fn(), echoIngestPaths: vi.fn(),
     echoPickAndIngestAudio: vi.fn(), echoImportTranscriptText: vi.fn(), echoUseFixture: vi.fn(),
     echoCancelIngest: vi.fn(), echoListCards: vi.fn().mockResolvedValue([]), echoListTodos: vi.fn().mockResolvedValue([]),
     echoToggleTodo: vi.fn(), echoTeamSend: vi.fn(), echoListSessions: vi.fn().mockResolvedValue([]),
@@ -75,5 +75,18 @@ describe('录音独立标签页：录音库与解析记录、技术与说话人�
     fireEvent.click(screen.getByTestId('echo-recording-run-open-run-1'))
     expect(screen.getByTestId('echo-recording-subtab-library')).toHaveAttribute('aria-selected', 'true')
     await waitFor(() => expect(screen.getByText('这一段讲文章结构。')).toBeVisible())
+  })
+
+  it('已就绪但尚未触发主助理（无分区无状态）的录音显示「让主助理研判」按钮并可点击', async () => {
+    const localMat: RecordingMaterial = {
+      ...mats[0], id: 'm-local-plain', title: '本地录音', asrProvider: 'local', provider: 'local-sherpa',
+      model: 'SenseVoiceSmall-int8 (sherpa-onnx)', primaryArea: undefined, areas: undefined, areaReason: undefined, agentEventStatus: undefined,
+    }
+    useEchoStore.setState({ materials: [localMat] } as never)
+    vi.mocked(ipc.echoListMaterials).mockResolvedValue([localMat])
+    render(<EchoMaterialsPanel />)
+    const btn = screen.getByTestId('echo-material-trigger-agent-m-local-plain')
+    fireEvent.click(btn)
+    expect(ipc.echoTeamRetryMaterialEvent).toHaveBeenCalledWith('m-local-plain')
   })
 })

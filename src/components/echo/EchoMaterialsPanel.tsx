@@ -209,7 +209,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               )}
             </div>
           </div>
-          {(m.primaryArea || m.areaReason || (asrKind && effectiveAgentStatus)) && (
+          {(m.primaryArea || m.areaReason || (asrKind && (effectiveAgentStatus || m.status === 'ready'))) && (
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] ${s.sub}`}>
               {m.primaryArea && (
                 <span data-testid={`echo-material-area-${m.id}`} className={`px-2 py-0.5 rounded-md ${isDark ? 'bg-[#d97757]/20 text-[#f2b69d]' : 'bg-[#f3e4dc] text-[#9e4226]'}`}>
