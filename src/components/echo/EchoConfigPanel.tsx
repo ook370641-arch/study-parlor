@@ -81,6 +81,8 @@ function SkillsTab() {
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [confirmSkillReset, setConfirmSkillReset] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [skillResetErr, setSkillResetErr] = useState('')
   const didInitViewRef = useRef(false)
 
   const cur: EchoSkillMeta | undefined = skills.find(s => s.name === selected) ?? skills.find(s => s.name === 'ingest-recording') ?? skills[0]
@@ -138,6 +140,7 @@ function SkillsTab() {
               setDraft(skillDraftCache.get(target.name)?.content ?? target.content)
               setErr('')
               setConfirmSkillReset(false)
+              setSkillResetErr('')
             }
             return (
               <div
@@ -203,15 +206,36 @@ function SkillsTab() {
               </div>
               <div className={`rounded-lg p-3 text-xs leading-relaxed max-h-64 overflow-auto [&_h1]:font-semibold [&_h1]:text-sm [&_h1]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mb-1 [&_p]:mb-2 ${surf.innerClass}`}>{(() => { const body = cur.content.replace(/^---\n[\s\S]*?\n---\n/, ''); return <Markdown remarkPlugins={[remarkGfm]}>{body}</Markdown> })()}</div>
               <div className="flex items-center gap-3 mt-4">
-                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(skillDraftCache.get(cur.name)?.content ?? cur.content); setEditingMode(true); setConfirmSkillReset(false); setErr('') }} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>编辑</button>
-                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={() => setConfirmSkillReset(true)} className={`text-xs min-h-[28px] bg-transparent border-none cursor-pointer ${surf.sub}`}>恢复默认</button>}
+                <button type="button" data-testid="echo-skill-edit-btn" onClick={() => { setDraft(skillDraftCache.get(cur.name)?.content ?? cur.content); setEditingMode(true); setConfirmSkillReset(false); setErr(''); setSkillResetErr('') }} className={`text-xs px-3.5 py-1.5 rounded-full border-none cursor-pointer ${surf.primaryBtn}`}>编辑</button>
+                {cur.overridden && <button type="button" data-testid="echo-skill-reset-btn" onClick={() => { setSkillResetErr(''); setConfirmSkillReset(true) }} className={`text-xs min-h-[28px] bg-transparent border-none cursor-pointer ${surf.sub}`}>恢复默认</button>}
                 <button type="button" data-testid="echo-skill-try-btn" onClick={() => void useSkillInChat(cur)} className={`text-xs bg-transparent border-none cursor-pointer ${surf.accent}`}>去对话里试用 →</button>
               </div>
               {confirmSkillReset && (
                 <div data-testid="echo-skill-reset-confirm-row" className={`mt-3 rounded-lg p-3 text-xs space-y-2 ${surf.innerClass}`}>
                   <div className={surf.text}>将用内置默认版本覆盖当前自定义技能，确定恢复默认？</div>
+                  {skillResetErr && <div data-testid="echo-skill-reset-error" className={`text-xs ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{skillResetErr}</div>}
                   <div className="flex items-center gap-2">
-                    <button type="button" data-testid="echo-skill-reset-confirm" onClick={async () => { skillDraftCache.delete(cur.name); await resetSkill(cur.name); setDraft(''); setEditingMode(false); setConfirmSkillReset(false) }} className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surf.primaryBtn}`}>确认恢复</button>
+                    <button
+                      type="button" data-testid="echo-skill-reset-confirm" disabled={resetBusy}
+                      onClick={async () => {
+                        if (resetBusy) return
+                        setResetBusy(true)
+                        setSkillResetErr('')
+                        try {
+                          await resetSkill(cur.name)
+                          skillDraftCache.delete(cur.name)
+                          const freshContent = useEchoStore.getState().skills.find(s => s.name === cur.name)?.content ?? cur.content
+                          setDraft(freshContent)
+                          setEditingMode(false)
+                          setConfirmSkillReset(false)
+                        } catch (e) {
+                          setSkillResetErr((e as Error)?.message || '恢复默认失败')
+                        } finally {
+                          setResetBusy(false)
+                        }
+                      }}
+                      className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${surf.primaryBtn}`}
+                    >确认恢复</button>
                     <button type="button" data-testid="echo-skill-reset-cancel" onClick={() => setConfirmSkillReset(false)} className={`min-h-[28px] px-3 py-1 rounded-full text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
                   </div>
                 </div>
@@ -255,6 +279,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
   const [baseSavedTick, setBaseSavedTick] = useState(false)
   const [baseErr, setBaseErr] = useState('')
   const [confirmBaseReset, setConfirmBaseReset] = useState(false)
+  const [baseResetBusy, setBaseResetBusy] = useState(false)
   const savedTimer = useRef<number | null>(null)
   const [preview, setPreview] = useState<{ systemPrompt: string; estimatedTokens: number } | null>(null)
   const [syncStatus, setSyncStatus] = useState<EchoBriefingSyncStatus | null>(null)
@@ -390,7 +415,24 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
                         <div data-testid="echo-base-prompt-reset-confirm-row" className={`mt-2 rounded-lg p-3 text-xs space-y-2 ${surf.innerClass}`}>
                           <div className={surf.text}>将用内置默认版本覆盖当前自定义基础提示词，确定恢复默认？</div>
                           <div className="flex items-center gap-2">
-                            <button type="button" data-testid="echo-base-prompt-reset-confirm" onClick={async () => { await resetBasePrompt(); setBaseDraftOverride(null); setBaseErr(''); setConfirmBaseReset(false) }} className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surf.primaryBtn}`}>确认恢复</button>
+                            <button
+                              type="button" data-testid="echo-base-prompt-reset-confirm" disabled={baseResetBusy}
+                              onClick={async () => {
+                                if (baseResetBusy) return
+                                setBaseResetBusy(true)
+                                try {
+                                  await resetBasePrompt()
+                                  setBaseDraftOverride(null)
+                                  setBaseErr('')
+                                  setConfirmBaseReset(false)
+                                } catch (e) {
+                                  setBaseErr((e as Error)?.message || '恢复默认失败')
+                                } finally {
+                                  setBaseResetBusy(false)
+                                }
+                              }}
+                              className={`min-h-[28px] px-3 py-1 rounded-full text-xs border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${surf.primaryBtn}`}
+                            >确认恢复</button>
                             <button type="button" data-testid="echo-base-prompt-reset-cancel" onClick={() => setConfirmBaseReset(false)} className={`min-h-[28px] px-3 py-1 rounded-full text-xs bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
                           </div>
                         </div>

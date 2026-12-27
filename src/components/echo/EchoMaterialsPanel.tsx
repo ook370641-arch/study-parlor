@@ -23,6 +23,11 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [lastQuoted, setLastQuoted] = useState(false)
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const isMounted = mountedMaterialId === m.id
+  const activeTarget = useEchoTeamStore(s => s.activeTarget)
+  const teamAgents = useEchoTeamStore(s => s.agents)
+  const targetLabel = !activeTarget || activeTarget === 'room'
+    ? '主群聊'
+    : (teamAgents.find(a => a.id === activeTarget)?.name || '当前成员')
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
@@ -139,14 +144,14 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
                       <button
                         type="button"
                         data-testid={`echo-material-mount-${m.id}`}
-                        title={isMounted ? '已挂载到当前对话输入框，点击取消挂载' : '把整段转写挂到当前输入框'}
+                        title={isMounted ? `已挂载到：${targetLabel}，点击取消挂载` : `挂载到：${targetLabel}`}
                         onClick={() => {
                           if (isMounted) {
                             useEchoStore.getState().unmountMaterial()
                             return
                           }
                           useEchoStore.getState().mountMaterial(m.id)
-                          useStore.getState().showToast?.('已挂载到当前对话输入框，可在对话页查看或发送')
+                          useStore.getState().showToast?.(`已挂载到「${targetLabel}」输入框，可去对话发送`)
                         }}
                         className={`${actionBtnCls} ${isMounted ? s.accent : s.sub}`}
                       >{isMounted ? '已挂载 · 取消' : '挂载'}</button>

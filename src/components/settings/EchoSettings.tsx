@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { Button } from '@/components/Button'
 import { useStore } from '@/store'
@@ -52,6 +52,8 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [asrConfigured, setAsrConfigured] = useState(false)
   const [asrStatus, setAsrStatus] = useState('')
   const [asrTesting, setAsrTesting] = useState(false)
+  const [asrSaving, setAsrSaving] = useState(false)
+  const asrTestSeqRef = useRef(0)
   const [ws, setWs] = useState<{ rootPath: string; counts: { materials: number; transcripts: number; cards: number }; sizeBytes: number } | null>(null)
   const [err, setErr] = useState('')
 
@@ -94,7 +96,10 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const localSaveBlocked = asrChoice === 'local' && localStatus !== null && !localStatus.ready
 
   const saveAsr = async (): Promise<EchoAsrPublicSettings | null> => {
-    if (localSaveBlocked) return null
+    if (localSaveBlocked || asrSaving || asrTesting) return null
+    asrTestSeqRef.current += 1
+    setAsrTesting(false)
+    setAsrSaving(true)
     try {
       setErr('')
       const saved = await ipc.echoAsrSettingsSave({
@@ -107,6 +112,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setAsrStatus('配置已保存')
       return saved
     } catch (e) { setErr((e as Error)?.message || '保存失败'); return null }
+    finally { setAsrSaving(false) }
   }
 
   const testAsr = async () => {
@@ -114,6 +120,8 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setAsrStatus('本地模型尚未就绪，请先安装本地模型后再自检')
       return
     }
+    if (asrTesting || asrSaving) return
+    const seq = ++asrTestSeqRef.current
     setAsrTesting(true)
     setAsrStatus(asrChoice === 'local' ? '正在自检本地语音组件…' : '正在测试连接…')
     try {
@@ -121,11 +129,13 @@ export function EchoSettings({ section, embedded = false }: Props) {
         provider: asrChoice, baseUrl, model: asrModel,
         ...(asrChoice !== 'local' && keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
       })
+      if (seq !== asrTestSeqRef.current) return
       setAsrStatus(r.message)
     } catch (e) {
+      if (seq !== asrTestSeqRef.current) return
       setAsrStatus('测试失败：' + ((e as Error)?.message || '未知错误'))
     } finally {
-      setAsrTesting(false)
+      if (seq === asrTestSeqRef.current) setAsrTesting(false)
     }
   }
 
@@ -215,8 +225,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 role="radio"
                 aria-checked={asrChoice === 'local'}
                 data-testid="echo-asr-choice-local"
-                onClick={() => { setAsrChoice('local'); setAsrStatus(''); setPreselectHint(false) }}
-                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'local' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
+                disabled={asrTesting || asrSaving}
+                onClick={() => { asrTestSeqRef.current += 1; setAsrTesting(false); setAsrChoice('local'); setAsrStatus(''); setPreselectHint(false) }}
+                className={`text-left p-3 rounded-lg border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors ${asrChoice === 'local' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className={`text-xs font-semibold ${txt}`}>本地离线转写</span>
@@ -229,8 +240,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 role="radio"
                 aria-checked={asrChoice === 'dashscope'}
                 data-testid="echo-asr-choice-dashscope"
-                onClick={() => { setAsrChoice('dashscope'); setAsrStatus(''); setPreselectHint(false) }}
-                className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'dashscope' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
+                disabled={asrTesting || asrSaving}
+                onClick={() => { asrTestSeqRef.current += 1; setAsrTesting(false); setAsrChoice('dashscope'); setAsrStatus(''); setPreselectHint(false) }}
+                className={`text-left p-3 rounded-lg border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors ${asrChoice === 'dashscope' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className={`text-xs font-semibold ${txt}`}>阿里云百炼</span>
@@ -298,7 +310,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
                     <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className={`flex-1 text-xs rounded-md px-3 py-2 ${surf.inputClass}`} />
                     <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className={`text-xs px-3 rounded-md cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3] border border-white/15' : 'border border-black/15 bg-white text-[#262421]'}`}>{showKey ? '隐藏' : '显示'}</button>
                   </div>
-                  <div className={`text-[11px] mt-1.5 ${muted}`}>粘贴后点「保存」，再点「测试连接」确认可用；测试只验证 Key 权限，不会上传你的录音。</div>
+                  <div className={`text-[11px] mt-1.5 ${muted}`}>可直接点「测试连接」验证当前输入，确认可用后再点「保存」；测试只验证 Key 权限，不会上传你的录音。</div>
                 </div>
 
                 <details data-testid="echo-dashscope-advanced" className={`pt-2.5 border-t text-[11px] ${isDark ? 'border-white/10 text-[#d8c9b2]' : 'border-black/10 text-[#6f6a62]'}`}>
@@ -341,8 +353,8 @@ export function EchoSettings({ section, embedded = false }: Props) {
               <span data-testid="echo-asr-status" className={`text-xs ${sub}`}>{shownAsrStatus}</span>
               <div className="flex flex-col items-end gap-1 shrink-0">
                 <div className="flex gap-2">
-                  <button type="button" data-testid="echo-asr-test-btn" title="使用当前输入参数测试，不会保存到磁盘" disabled={asrTesting || localSaveBlocked} onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrTesting ? (asrChoice === 'local' ? '正在自检…' : '正在测试…') : (asrChoice === 'local' ? '测试本地组件' : '测试连接')}</button>
-                  <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" disabled={localSaveBlocked} onClick={() => void saveAsr()} className={localSaveBlocked ? 'opacity-50 cursor-not-allowed' : ''}>保存</Button>
+                  <button type="button" data-testid="echo-asr-test-btn" title="使用当前输入参数测试，不会保存到磁盘" disabled={asrTesting || asrSaving || localSaveBlocked} onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrTesting ? (asrChoice === 'local' ? '正在自检…' : '正在测试…') : (asrChoice === 'local' ? '测试本地组件' : '测试连接')}</button>
+                  <Button data-testid="echo-asr-save-btn" title="保存语音识别设置" disabled={asrTesting || asrSaving || localSaveBlocked} onClick={() => void saveAsr()} className={asrTesting || asrSaving || localSaveBlocked ? 'opacity-50 cursor-not-allowed' : ''}>保存</Button>
                 </div>
                 {localSaveBlocked && <span data-testid="echo-asr-test-hint" className={`text-[11px] ${sub}`}>本地模型就绪后才能自检</span>}
                 <span className={`text-[11px] ${localSaveBlocked ? sub : muted}`}>{localSaveBlocked ? '本地模型就绪后才能保存本地转写' : '保存语音识别设置（不影响模型选择）'}</span>

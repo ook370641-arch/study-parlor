@@ -373,38 +373,53 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       })
       return handlers.echoAsrSettingsGet()
     },
-    echoAsrTest: async (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string }) => {
+    echoAsrTest: async (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string }) => {
+      const validProviders: EchoAsrProvider[] = ['local', 'openai-compatible', 'volcengine', 'dashscope']
+      if (override?.provider !== undefined && !validProviders.includes(override.provider)) {
+        return { ok: false, message: '不支持的语音识别通道' }
+      }
       const lib = cfg.libraryPath
       ensureEchoWorkspace(lib)
       const base = readEchoSettings(lib)
+      const hasExplicitBaseUrl = typeof override?.baseUrl === 'string'
+      const hasExplicitWs = Boolean(override && Object.prototype.hasOwnProperty.call(override, 'dashscopeWorkspaceId'))
       const s = {
         ...base,
         ...(override?.provider ? { asrProvider: override.provider } : {}),
-        ...(typeof override?.baseUrl === 'string' && override.baseUrl.trim() ? { asrBaseUrl: override.baseUrl.trim().replace(/\/+$/, '') } : {}),
-        ...(typeof override?.model === 'string' && override.model.trim() ? { asrModel: override.model.trim() } : {}),
+        ...(hasExplicitBaseUrl ? { asrBaseUrl: String(override.baseUrl).trim().replace(/\/+$/, '') } : {}),
+        ...(typeof override?.model === 'string' ? { asrModel: override.model.trim() } : {}),
+        ...(hasExplicitWs ? { dashscopeWorkspaceId: String(override?.dashscopeWorkspaceId || '').trim() } : {}),
       }
       if (s.asrProvider === 'local') {
         return selfCheckLocalAsr()
       }
-      const effKey = override?.apiKey?.trim() ? override.apiKey.trim() : await getAsrApiKey()
+      const effKey = override?.apiKey?.trim() ? override.apiKey.trim() : (s.asrProvider === base.asrProvider ? await getAsrApiKey() : '')
       if (s.asrProvider === 'dashscope') {
         const key = effKey
-        if (!key) return { ok: false, message: '请先输入阿里云百炼 API Key' }
-        return probeDashScopeApiKey({ apiKey: key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL })
+        if (!key) return { ok: false, message: s.asrProvider !== base.asrProvider && !override?.apiKey?.trim() ? '当前通道尚未保存 Key，请先输入 API Key 再测试' : '请先输入阿里云百炼 API Key' }
+        return probeDashScopeApiKey({
+          apiKey: key,
+          model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
+          baseUrl: s.asrBaseUrl || undefined,
+          workspaceId: (!hasExplicitBaseUrl || hasExplicitWs) ? (s.dashscopeWorkspaceId || undefined) : undefined,
+        })
       }
       if (s.asrProvider === 'volcengine') {
         if (s.volcMode === 'openspeech') {
           if (s.volcAppId) {
             // 旧版凭据格式静态检查
             const keyOld = effKey
-            return keyOld ? { ok: true, message: '已保存旧版 AppID + AccessKey 配置（完整转写需公网音频 URL）' } : { ok: false, message: '请先输入 AccessToken 作为 API Key' }
+            if (!keyOld) return { ok: false, message: '请先输入 AccessToken 作为 API Key' }
+            return override ? { ok: true, message: '当前参数静态检查通过（未保存，未做真实转写）' } : { ok: true, message: '已保存旧版 AppID + AccessKey 配置（完整转写需公网音频 URL）' }
           }
           const k = effKey
-          return k ? { ok: true, message: '已保存新版 APP Key（完整转写需公网音频 URL，可在方舟模式直接测试本地文件）' } : { ok: false, message: '请先输入 APP Key' }
+          if (!k) return { ok: false, message: '请先输入 APP Key' }
+          return override ? { ok: true, message: '当前参数静态检查通过（未保存，未做真实转写）' } : { ok: true, message: '已保存新版 APP Key（完整转写需公网音频 URL，可在方舟模式直接测试本地文件）' }
         }
       }
       const key = effKey
-      if (!key) return { ok: false, message: '请先输入 ASR API Key' }
+      if (!key) return { ok: false, message: s.asrProvider !== base.asrProvider && !override?.apiKey?.trim() ? '当前通道尚未保存 Key，请先输入 API Key 再测试' : '请先输入 ASR API Key' }
+      if (s.asrProvider !== 'volcengine' && !s.asrBaseUrl) return { ok: false, message: '请填写接口 Base URL 后再测试' }
       const wavPath = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'audio', `_asr_probe_${Date.now()}.wav`))
       try {
         fs.writeFileSync(wavPath, makeTestWavBuffer())

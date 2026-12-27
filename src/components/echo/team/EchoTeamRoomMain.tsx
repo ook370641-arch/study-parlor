@@ -144,13 +144,15 @@ export function EchoTeamRoomMain() {
       return
     }
     const st = useEchoTeamStore.getState()
-    const ok: unknown = await st.send({ ...(mountedMaterialId ? { materialId: mountedMaterialId } : {}) })
+    const sendTarget = st.activeTarget || 'room'
+    const sentMaterialId = useEchoStore.getState().mountedMaterialId
+    const ok: unknown = await st.send({ ...(sentMaterialId ? { materialId: sentMaterialId } : {}) })
     if (ok === false) {
       setSendBusyHint('发送未成功，草稿已保留，请稍后重试')
       return
     }
     setSendBusyHint(null)
-    if (!useEchoTeamStore.getState().error) useEchoStore.getState().unmountMaterial?.()
+    if (sentMaterialId && !useEchoTeamStore.getState().error) useEchoStore.getState().unmountMaterial?.(sendTarget, sentMaterialId)
   }
 
   const mentionMenuAgents = agents.filter(a => isRoom || a.id !== activeTarget)

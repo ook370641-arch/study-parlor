@@ -62,6 +62,34 @@ function putCache(cache: Record<string, EchoSession>, session: EchoSession): Rec
   return next
 }
 
+function mountFlatPatch(
+  state: { mountedByTarget: Record<string, string | undefined>; materials: RecordingMaterial[] },
+  target: string,
+): Pick<EchoState, 'mountedMaterialId' | 'mountedMaterialTitle'> {
+  const mid = state.mountedByTarget[target] ?? null
+  return {
+    mountedMaterialId: mid,
+    mountedMaterialTitle: mid ? (state.materials.find(m => m.id === mid)?.title || '') : '',
+  }
+}
+
+function materialsPruneMountsPatch(
+  state: Pick<EchoState, 'mountedByTarget'>,
+  materials: RecordingMaterial[],
+  activeTarget: string,
+) {
+  const ids = new Set(materials.map(m => m.id))
+  const nextMap: Record<string, string | undefined> = {}
+  for (const [t, id] of Object.entries(state.mountedByTarget)) {
+    if (id && ids.has(id)) nextMap[t] = id
+  }
+  return {
+    materials,
+    mountedByTarget: nextMap,
+    ...mountFlatPatch({ mountedByTarget: nextMap, materials }, activeTarget),
+  }
+}
+
 function withSessionMaterialIds(get: EchoGet, set: EchoSet, sessionId: string, materialIds: string[]): void {
   const cur = get()
   const patch = (s: EchoSession): EchoSession => ({ ...s, materialIds })
@@ -199,7 +227,7 @@ export const useEchoStore = create<EchoState & {
   retryMaterial: (id: string) => Promise<void>
   openMaterialChat: (materialId: string) => Promise<void>
   mountMaterial: (materialId: string) => void
-  unmountMaterial: () => void
+  unmountMaterial: (target?: string, expectedMaterialId?: string) => void
   refreshOrganized: () => Promise<void>
   toggleTodo: (id: string, done: boolean) => Promise<void>
   organizeMaterial: (materialId: string) => Promise<void>
@@ -217,7 +245,11 @@ export const useEchoStore = create<EchoState & {
   useSkillInChat: (s: EchoSkillMeta) => Promise<void>
   gotoSettingsSection: (section: 'service' | 'storage' | 'profile') => Promise<void>
   clearDraft: () => void
-}>()((set, get) => ({
+}>()((set, get) => {
+  const applyMaterials = (materials: RecordingMaterial[]) => {
+    set(materialsPruneMountsPatch(get(), materials, useEchoTeamStore.getState().activeTarget || 'room'))
+  }
+  return ({
   initialized: false,
   tab: 'chat',
   configSubTab: 'context',
@@ -312,7 +344,7 @@ export const useEchoStore = create<EchoState & {
       }
     }
     unsubs.forEach(u => { try { u() } catch { /* ignore */ } })
-    unsubs = [ipc.echoOnStream(onStream), ipc.echoOnMaterials(m => set({ materials: m }))]
+    unsubs = [ipc.echoOnStream(onStream), ipc.echoOnMaterials(m => applyMaterials(m))]
     try {
       const [ws, metas, materials, skills, tools, settings] = await Promise.all([
         ipc.echoWorkspaceInfo(), ipc.echoListSessions(), ipc.echoListMaterials(),
@@ -320,7 +352,8 @@ export const useEchoStore = create<EchoState & {
       ])
       void ws
       if (mySeq !== initSeq) return
-      set({ sessionsMeta: metas, materials, skills, tools, settings })
+      set({ sessionsMeta: metas, skills, tools, settings })
+      applyMaterials(materials)
       void get().refreshOrganized()
       const curId = get().session?.id
       const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
@@ -331,7 +364,11 @@ export const useEchoStore = create<EchoState & {
           const st = get()
           const active = { ...st.activeTurnBySession }
           const mid = s.materialIds?.[0] ?? null
-          const mountPatch = { mountedMaterialId: mid, mountedMaterialTitle: mid ? (st.materials.find(m => m.id === mid)?.title || '') : '' }
+          const activeT = useEchoTeamStore.getState().activeTarget || 'room'
+          const nextMap = mid && st.mountedByTarget[activeT] === undefined
+            ? { ...st.mountedByTarget, [activeT]: mid }
+            : st.mountedByTarget
+          const mountPatch = { mountedByTarget: nextMap, ...mountFlatPatch({ mountedByTarget: nextMap, materials: st.materials }, activeT) }
           if ((turnEventSeq[s.id] ?? 0) === fetchEventSeq) {
             delete active[s.id]
             for (const t of s.turns) if (t.status === 'running') active[s.id] = t.id
@@ -526,7 +563,7 @@ export const useEchoStore = create<EchoState & {
     if (!paths.length) return
     try {
       const res = await ipc.echoIngestPaths(paths)
-      set({ materials: await ipc.echoListMaterials() })
+      applyMaterials(await ipc.echoListMaterials())
       const addedCount = new Set(res.materialIds || []).size
       const failed = res.failed || []
       if (addedCount > 0) {
@@ -550,28 +587,28 @@ export const useEchoStore = create<EchoState & {
 
   pickAudio: async () => {
     const res = await ipc.echoPickAndIngestAudio()
-    set({ materials: await ipc.echoListMaterials() })
+    applyMaterials(await ipc.echoListMaterials())
     return res
   },
 
   ingestBytes: async (bytes, ext, title) => {
     await ipc.echoIngestBytes(bytes, ext, title)
-    set({ materials: await ipc.echoListMaterials() })
+    applyMaterials(await ipc.echoListMaterials())
   },
 
   importText: async (text, title) => {
     await ipc.echoImportTranscriptText(text, title)
-    set({ materials: await ipc.echoListMaterials() })
+    applyMaterials(await ipc.echoListMaterials())
   },
 
   useFixture: async kind => {
     const created = await ipc.echoUseFixture(kind)
-    set({ materials: await ipc.echoListMaterials() })
+    applyMaterials(await ipc.echoListMaterials())
     return created
   },
 
-  cancelMaterial: async id => { await ipc.echoCancelIngest(id); set({ materials: await ipc.echoListMaterials() }) },
-  retryMaterial: async id => { await ipc.echoRetryIngest(id); set({ materials: await ipc.echoListMaterials() }) },
+  cancelMaterial: async id => { await ipc.echoCancelIngest(id); applyMaterials(await ipc.echoListMaterials()) },
+  retryMaterial: async id => { await ipc.echoRetryIngest(id); applyMaterials(await ipc.echoListMaterials()) },
 
   openMaterialChat: async materialId => {
     // 收口到 Team 可见会话：统一落到主群聊并挂载素材，不再写入不可见的旧会话文件
@@ -590,15 +627,22 @@ export const useEchoStore = create<EchoState & {
 
   mountMaterial: materialId => {
     const m = get().materials.find(x => x.id === materialId)
+    if (!m) return
     const target = useEchoTeamStore.getState().activeTarget || 'room'
     set({ mountedByTarget: { ...get().mountedByTarget, [target]: materialId }, mountedMaterialId: materialId, mountedMaterialTitle: m?.title || '' })
   },
 
-  unmountMaterial: () => {
-    const target = useEchoTeamStore.getState().activeTarget || 'room'
+  unmountMaterial: (target, expectedMaterialId) => {
+    const activeT = useEchoTeamStore.getState().activeTarget || 'room'
+    const t = target || activeT
+    const cur = get().mountedByTarget[t]
+    if (expectedMaterialId !== undefined && cur !== expectedMaterialId) return
     const next = { ...get().mountedByTarget }
-    delete next[target]
-    set({ mountedByTarget: next, mountedMaterialId: null, mountedMaterialTitle: '' })
+    delete next[t]
+    set({
+      mountedByTarget: next,
+      ...(activeT === t ? { mountedMaterialId: null, mountedMaterialTitle: '' } : {}),
+    })
   },
 
   refreshOrganized: async () => {
@@ -625,13 +669,15 @@ export const useEchoStore = create<EchoState & {
       return
     }
     await get().openMaterialChat(materialId)
+    const sendTarget = useEchoTeamStore.getState().activeTarget || 'room'
+    const sentMaterialId = get().mountedByTarget[sendTarget] || materialId
     const title = get().materials.find(m => m.id === materialId)?.title || '这段录音'
     const ok = await useEchoTeamStore.getState().send({
       textOverride: `请使用「录音整理成事件卡」（ingest-recording）技能整理《${title}》：分清已定结论、待办、待确认和灵感，忽略闲聊并说明忽略了什么，最后保存整理卡和待办。`,
       materialId,
     })
     if (ok !== false) {
-      get().unmountMaterial()
+      get().unmountMaterial(sendTarget, sentMaterialId)
     } else {
       useStore.getState().showToast('主群聊正在回复，本次整理未提交；已保留素材挂载，请稍后重试')
     }
@@ -719,7 +765,8 @@ export const useEchoStore = create<EchoState & {
     else useStoreGoSettings({ primary: 'echo', echo: section })
   },
   clearDraft: () => set({ composerDraft: null }),
-}))
+  })
+})
 
 function focusTeamComposerSoon() {
   if (typeof window === 'undefined') return
@@ -736,12 +783,12 @@ function useStoreGoSettings(target: { primary: 'profile' | 'echo'; echo?: 'servi
   }))
 }
 
-useEchoTeamStore.subscribe((s, prev) => {
+const unsubMountTargetSync = useEchoTeamStore.subscribe((s, prev) => {
   if (s.activeTarget === prev.activeTarget) return
-  const mid = useEchoStore.getState().mountedByTarget[s.activeTarget] || null
-  useEchoStore.setState({
-    mountedMaterialId: mid,
-    mountedMaterialTitle: mid ? (useEchoStore.getState().materials.find(m => m.id === mid)?.title || '') : '',
-  })
+  useEchoStore.setState(mountFlatPatch(useEchoStore.getState(), s.activeTarget || 'room'))
 })
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => unsubMountTargetSync())
+}
 

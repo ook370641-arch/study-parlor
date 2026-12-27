@@ -82,7 +82,7 @@ describe('Round-5 Worker C', () => {
       } as never,
       resetSkill: origResetSkill, resetBasePrompt: origResetBasePrompt,
     } as never)
-    useEchoTeamStore.setState({ agents: [] } as never)
+    useEchoTeamStore.setState({ agents: [], activeTarget: 'room' } as never)
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue({ ...baseSettings } as never)
     vi.mocked(ipc.echoSettingsSave).mockImplementation(async p => ({ ...baseSettings, ...p } as never))
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'k1', models: ['k1'] }] } as never)
@@ -219,8 +219,12 @@ describe('Round-5 Worker C', () => {
     expect(within(second).getByText('已启用').className).toContain('sr-only')
   })
 
-  it('P14: 技能恢复默认需二次确认，取消不调用且确认只调用一次', async () => {
-    const resetSkill = vi.fn().mockResolvedValue(undefined)
+  it('P14: 技能恢复默认需二次确认，取消不调用，确认后真实脏草稿与缓存彻底清除且不复活', async () => {
+    const resetSkill = vi.fn().mockImplementation(async (name: string) => {
+      useEchoStore.setState(s => ({
+        skills: s.skills.map(sk => sk.name === name ? { ...sk, content: 'DEFAULT_SKILL_V2', overridden: false } : sk),
+      }))
+    })
     useEchoStore.setState({ resetSkill, skills: [{ ...skillC, overridden: true }] } as never)
     render(<EchoConfigPanel />)
     fireEvent.click(screen.getByTestId(`echo-skill-card-${skillC.name}`))
@@ -232,29 +236,70 @@ describe('Round-5 Worker C', () => {
     expect(screen.queryByTestId('echo-skill-reset-confirm')).toBeNull()
     expect(resetSkill).not.toHaveBeenCalled()
 
+    fireEvent.click(screen.getByTestId('echo-skill-edit-btn'))
+    fireEvent.change(screen.getByTestId('echo-skill-textarea'), { target: { value: 'DIRTY_SKILL_DRAFT' } })
+    expect(screen.getByTestId('echo-skill-draft-dirty')).toBeVisible()
+    expect(screen.getByTestId(`echo-skill-card-dirty-${skillC.name}`)).toBeVisible()
+    fireEvent.click(screen.getByTestId(`echo-skill-card-${skillC.name}`))
+    expect(screen.queryByTestId('echo-skill-textarea')).toBeNull()
+    expect(screen.getByTestId(`echo-skill-card-dirty-${skillC.name}`)).toBeVisible()
+
     fireEvent.click(screen.getByTestId('echo-skill-reset-btn'))
     fireEvent.click(screen.getByTestId('echo-skill-reset-confirm'))
     await waitFor(() => expect(resetSkill).toHaveBeenCalledTimes(1))
     expect(resetSkill).toHaveBeenCalledWith(skillC.name)
     await waitFor(() => expect(screen.queryByTestId('echo-skill-reset-confirm')).toBeNull())
+    expect(screen.queryByTestId(`echo-skill-card-dirty-${skillC.name}`)).toBeNull()
+
+    fireEvent.click(screen.getByTestId('echo-skill-edit-btn'))
+    expect((screen.getByTestId('echo-skill-textarea') as HTMLTextAreaElement).value).toBe('DEFAULT_SKILL_V2')
+    expect(screen.queryByTestId('echo-skill-draft-dirty')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-skill-cancel-btn'))
+
+    fireEvent.click(screen.getByTestId('echo-config-tab-context'))
+    await screen.findByTestId('echo-briefing-sync-card')
+    fireEvent.click(screen.getByTestId('echo-config-tab-skills'))
+    fireEvent.click(screen.getByTestId(`echo-skill-card-${skillC.name}`))
+    fireEvent.click(screen.getByTestId('echo-skill-edit-btn'))
+    expect((screen.getByTestId('echo-skill-textarea') as HTMLTextAreaElement).value).toBe('DEFAULT_SKILL_V2')
+    expect(screen.queryByTestId('echo-skill-draft-dirty')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-skill-cancel-btn'))
   })
 
-  it('P14: 基础提示词恢复默认需二次确认且取消不调用', async () => {
-    const resetBasePrompt = vi.fn().mockResolvedValue(undefined)
+  it('P14: 基础提示词恢复默认需二次确认且取消不调用，确认后真实脏草稿清除且不跨页签复活', async () => {
+    const resetBasePrompt = vi.fn().mockImplementation(async () => {
+      useEchoStore.setState(s => ({
+        promptBundle: s.promptBundle ? {
+          ...s.promptBundle,
+          layers: s.promptBundle.layers.map(l => l.key === 'base' ? { ...l, content: 'DEFAULT_BASE_V2' } : l),
+        } : s.promptBundle,
+      }))
+    })
     useEchoStore.setState({ resetBasePrompt, configSubTab: 'context' } as never)
     render(<EchoConfigPanel />)
     fireEvent.click(await screen.findByTestId('echo-prompt-row-base'))
+    fireEvent.change(screen.getByTestId('echo-base-prompt-textarea'), { target: { value: 'DIRTY_BASE_DRAFT' } })
+    expect(screen.getByTestId('echo-base-prompt-dirty')).toBeVisible()
     fireEvent.click(screen.getByTestId('echo-base-prompt-reset'))
     expect(resetBasePrompt).not.toHaveBeenCalled()
     expect(screen.getByTestId('echo-base-prompt-reset-confirm')).toBeVisible()
     fireEvent.click(screen.getByTestId('echo-base-prompt-reset-cancel'))
     expect(screen.queryByTestId('echo-base-prompt-reset-confirm')).toBeNull()
     expect(resetBasePrompt).not.toHaveBeenCalled()
+    expect(screen.getByTestId('echo-base-prompt-dirty')).toBeVisible()
 
     fireEvent.click(screen.getByTestId('echo-base-prompt-reset'))
     fireEvent.click(screen.getByTestId('echo-base-prompt-reset-confirm'))
     await waitFor(() => expect(resetBasePrompt).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('echo-base-prompt-reset-confirm')).toBeNull())
+    expect(screen.queryByTestId('echo-base-prompt-dirty')).toBeNull()
+    expect((screen.getByTestId('echo-base-prompt-textarea') as HTMLTextAreaElement).value).toBe('DEFAULT_BASE_V2')
+
+    fireEvent.click(screen.getByTestId('echo-config-tab-skills'))
+    fireEvent.click(screen.getByTestId('echo-config-tab-context'))
+    if (!screen.queryByTestId('echo-base-prompt-textarea')) fireEvent.click(screen.getByTestId('echo-prompt-row-base'))
+    expect((screen.getByTestId('echo-base-prompt-textarea') as HTMLTextAreaElement).value).toBe('DEFAULT_BASE_V2')
+    expect(screen.queryByTestId('echo-base-prompt-dirty')).toBeNull()
   })
 
   it('P12: 挂载按钮由 mountedMaterialId 派生，支持取消挂载且状态跨重挂保留、无定时回退', () => {
@@ -272,7 +317,7 @@ describe('Round-5 Worker C', () => {
     const mountedBtn = screen.getByTestId('echo-material-mount-m1')
     expect(mountedBtn).toHaveTextContent('已挂载')
     expect(mountedBtn).toHaveTextContent('取消')
-    expect(mountedBtn).toHaveAttribute('title', '已挂载到当前对话输入框，点击取消挂载')
+    expect(mountedBtn.getAttribute('title')).toContain('主群聊')
     expect(mountedBtn.className).toContain('min-h-[30px]')
 
     fireEvent.click(mountedBtn)

@@ -460,7 +460,7 @@ export interface EchoIpcMethods {
   echoModelCatalog: (opts?: { refresh?: boolean }) => Promise<EchoModelCatalogResult>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
   echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
-  echoAsrTest: (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string }) => Promise<{ ok: boolean; message: string }>
+  echoAsrTest: (override?: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string }) => Promise<{ ok: boolean; message: string }>
   echoLocalAsrStatus: () => Promise<EchoLocalAsrStatus>
   echoLocalAsrPrepare: () => Promise<{ ok: boolean; status?: EchoLocalAsrStatus; error?: string }>
   echoGetAudioInsights: (materialId: string) => Promise<AudioInsightReport | null>

@@ -313,6 +313,19 @@ export function EchoSidePanel() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [overflowOpen])
 
+  useEffect(() => {
+    if (!tabsOverflow && overflowOpen) setOverflowOpen(false)
+  }, [tabsOverflow, overflowOpen])
+
+  const focusStripTab = (key: string) => {
+    const strip = tabsRef.current
+    const btn = strip
+      ? Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-testid]')).find(b => b.getAttribute('data-testid') === `echo-side-tab-${key}`)
+      : undefined
+    if (btn) { btn.focus(); return }
+    overflowBtnRef.current?.focus()
+  }
+
   useLayoutEffect(() => {
     const measure = () => {
       const el = tabsRef.current
@@ -548,12 +561,18 @@ export function EchoSidePanel() {
                   <div key={tab.key} className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
                     <button
                       type="button" role="menuitem" data-testid={`echo-side-tab-overflow-item-${tab.key}`}
-                      title={tab.title} onClick={() => { activateTab(target, tab.key); setOverflowOpen(false) }}
+                      title={tab.title} onClick={() => { activateTab(target, tab.key); setOverflowOpen(false); focusStripTab(tab.key) }}
                       className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${tab.key === activeTab.key ? 'font-semibold' : ''}`}
                     >{tab.title}</button>
                     <button
                       type="button" aria-label={`关闭标签 ${tab.title}`} title={`关闭标签 ${tab.title}`}
-                      onClick={e => { e.stopPropagation(); closeTab(target, tab.key) }}
+                      onClick={e => {
+                        e.stopPropagation()
+                        closeTab(target, tab.key)
+                        const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
+                        if (overflowBtnRef.current) overflowBtnRef.current.focus()
+                        else activeBtn?.focus()
+                      }}
                       className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-transparent border-none cursor-pointer text-inherit hover:bg-black/10"
                     >×</button>
                   </div>
@@ -645,7 +664,11 @@ function ReadSpaceFileView({ agentId, subdir, name, label, isAcademic }: { agent
 function MaterialDetailView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic: boolean }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
   const materials = useEchoStore(s => s.materials)
+  const activeTarget = useEchoTeamStore(s => s.activeTarget)
+  const agents = useEchoTeamStore(s => s.agents)
   const m = materials.find(x => x.id === tab.refId)
+  const targetLabel = !activeTarget || activeTarget === 'room' ? '主群聊' : (agents.find(a => a.id === activeTarget)?.name ?? activeTarget)
+  const mountable = Boolean(m && m.status === 'ready' && tab.refId)
   useEffect(() => {
     let alive = true
     if (tab.refId && typeof ipc.echoGetTranscript === 'function') void ipc.echoGetTranscript(tab.refId).then(r => { if (alive) setTr(r) }).catch(() => {})
@@ -655,7 +678,12 @@ function MaterialDetailView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic:
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-material-detail">
       <PageHead badge="录音素材" isAcademic={isAcademic} />
       <h3 className={`text-sm font-semibold mt-1 mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{m?.title || tab.title}</h3>
-      <button type="button" onClick={() => tab.refId && useEchoStore.getState().mountMaterial?.(tab.refId)} className="px-3 py-1.5 rounded-lg border-none cursor-pointer bg-[#a84627] text-white text-xs">挂载到当前对话</button>
+      <button
+        type="button" disabled={!mountable}
+        title={mountable ? `挂载到：${targetLabel}` : '素材不存在或尚未转写完成'}
+        onClick={() => { if (mountable && tab.refId) useEchoStore.getState().mountMaterial?.(tab.refId) }}
+        className="px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs"
+      >挂载到当前对话</button>
       {tr && <div className={`mt-4 text-[11px] ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>共 {(tr.segments || []).length} 句</div>}
       <div className="mt-4 space-y-2">
         {(tr?.segments || []).map(seg => (

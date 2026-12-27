@@ -341,13 +341,17 @@ export async function transcribeDashScopeFile(opts: {
 export async function probeDashScopeApiKey(opts: {
   apiKey: string
   model?: string
+  baseUrl?: string
+  workspaceId?: string
   signal?: AbortSignal
   fetchImpl?: FetchLike
 }): Promise<{ ok: boolean; message: string }> {
   try {
+    const { uploadBase } = resolveDashScopeEndpoints({ baseUrl: opts.baseUrl, workspaceId: opts.workspaceId })
     await getDashScopeUploadPolicy({
       apiKey: opts.apiKey,
       model: opts.model?.trim() || DASHSCOPE_DEFAULT_ASR_MODEL,
+      uploadBase,
       signal: opts.signal ?? new AbortController().signal,
       fetchImpl: opts.fetchImpl,
     })
