@@ -531,7 +531,7 @@ export function EchoSidePanel() {
               data-testid="echo-side-newtab-search" autoFocus value={q}
               onChange={e => useEchoTeamStore.getState().updateSideTabMeta(target, activeTab.key, { query: e.target.value })}
               placeholder="搜索产物、记录、设置或会话…"
-              className={`w-full rounded-xl px-3 py-2 text-xs outline-none border ${isAcademic ? 'bg-black/20 border-parchment/15 text-parchment placeholder:text-parchment/60' : 'bg-white border-black/15 text-[#2d261f]'}`}
+              className={`w-full rounded-xl px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/70 border ${isAcademic ? 'bg-black/20 border-parchment/15 text-parchment placeholder:text-parchment/60' : 'bg-white border-black/15 text-[#2d261f]'}`}
             />
             <div className="flex justify-center flex-wrap gap-1.5 mt-2.5">
               {[['all', '全部'], ['artifact', '产物'], ['memory', '记忆'], ['special', '记录与工具']].map(([k, l]) => (
@@ -557,7 +557,7 @@ export function EchoSidePanel() {
         className={`group relative flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
         style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : 104, maxWidth: tab.pinned ? 56 : 152 }}
       >
-        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${tab.pinned ? 'pr-2' : active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
           <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className="truncate">{tab.title}</span>
         </button>
         {!tab.pinned && (
@@ -636,10 +636,17 @@ export function EchoSidePanel() {
                       data-overflow-close="1" tabIndex={-1}
                       onClick={e => {
                         e.stopPropagation()
+                        const rowEl = (e.currentTarget as HTMLElement).closest('[data-overflow-row]')
+                        const allRows = Array.from(overflowMenuRef.current?.querySelectorAll('[data-overflow-row]') || [])
+                        const rowIdx = Math.max(0, rowEl ? allRows.indexOf(rowEl) : -1)
                         closeTab(target, tab.key)
                         const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
                         if (overflowBtnRef.current) overflowBtnRef.current.focus()
                         else activeBtn?.focus()
+                        window.setTimeout(() => {
+                          const items = Array.from(overflowMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])
+                          if (items.length) items[Math.min(rowIdx, items.length - 1)]?.focus()
+                        }, 0)
                         scheduleFocusFallback(() => {
                           const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
                           ;(overflowBtnRef.current || activeBtn)?.focus()
@@ -1025,7 +1032,7 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
       <PageHead badge="本机历史检索" isAcademic={isAcademic} />
       <div className={`text-[11px] mb-2.5 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>只读检索 Codex / Claude / DSH / Pi，不接管原会话。</div>
       <div className="flex gap-1.5 mb-2">
-        <input data-testid="echo-local-search-input" aria-label="本机历史检索关键词" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void run() }} placeholder="输入关键词…" className={`flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs border outline-none ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`} />
+        <input data-testid="echo-local-search-input" aria-label="本机历史检索关键词" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void run() }} placeholder="输入关键词…" className={`flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/70 ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`} />
         <button type="button" data-testid="echo-local-search-run" disabled={searching} onClick={() => void run()} className="px-2.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer">{searching ? '…' : '搜索'}</button>
       </div>
       <div className="flex flex-wrap gap-1 mb-2">

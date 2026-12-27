@@ -230,7 +230,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
             </div>
 
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 pb-1 text-xs ${sub}`}>
-              <span data-testid="echo-asr-saved-summary" className="text-xs">当前已保存生效：{savedProviderLabel || '读取中…'}</span>
+              <span data-testid="echo-asr-saved-summary" className="text-xs">当前已保存通道：{savedProviderLabel || '读取中…'}{savedProvider === 'local' && localStatus && !localStatus.ready ? '（模型未就绪）' : ''}</span>
               {savedProvider && asrChoice !== savedProvider && (
                 <span data-testid="echo-asr-unsaved-preview-hint" className={`text-xs ${errCls}`}>下方为切换预览，尚未保存</span>
               )}

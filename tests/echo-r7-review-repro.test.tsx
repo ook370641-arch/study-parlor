@@ -136,5 +136,50 @@ describe('Reviewer R7 reproductions', () => {
     console.log('INACTIVE_CLOSE_CLASSES', closeB.className)
     expect(closeB.className).toContain('pointer-events-none')
   })
+
+  it('mop-up: removing the only mention chip clears trailing whitespace completely', () => {
+    useEchoTeamStore.setState({
+      mentionsByTarget: { room: ['agent-lib'] },
+      draftsByTarget: { room: '@资料专家 ' },
+    } as never)
+    render(<EchoTeamRoomMain />)
+    fireEvent.click(screen.getByRole('button', { name: '移除 @资料专家' }))
+    expect(useEchoTeamStore.getState().draftsByTarget.room).toBe('')
+  })
+
+  it('mop-up: removing leading mention chip strips leftover separator space before following text', () => {
+    useEchoTeamStore.setState({
+      mentionsByTarget: { room: ['agent-lib'] },
+      draftsByTarget: { room: '@资料专家 请核对' },
+    } as never)
+    render(<EchoTeamRoomMain />)
+    fireEvent.click(screen.getByRole('button', { name: '移除 @资料专家' }))
+    expect(useEchoTeamStore.getState().draftsByTarget.room).toBe('请核对')
+  })
+
+  it('mop-up: pinned home keeps compact padding and composer has visible focus ring classes', () => {
+    useEchoTeamStore.setState({
+      sideTabsByTarget: {
+        room: {
+          tabs: [
+            { key: 'home', kind: 'home', title: '概览', pinned: true },
+            { key: 'w-a', kind: 'work', title: '标签甲' },
+          ],
+          activeKey: 'home',
+        },
+      },
+    } as never)
+    render(<div><EchoSidePanel /><EchoTeamRoomMain /></div>)
+    const homeBtn = screen.getByTestId('echo-side-tab-home')
+    expect(homeBtn.className).toContain('pr-2')
+    expect(homeBtn.className).not.toContain('pr-6')
+    expect(screen.getByTestId('echo-team-composer-input').className).toContain('focus-visible:ring-2')
+  })
+
+  it('mop-up: academic delete agent button uses high contrast light coral', () => {
+    render(<AgentEditorModal />)
+    act(() => { useEchoTeamStore.getState().openEditor(libAgent) })
+    expect(screen.getByTestId('echo-agent-delete').className).toContain('text-[#ff9d8a]')
+  })
 })
 

@@ -425,7 +425,7 @@ export function AgentEditorModal() {
               {cur && !isMain && (
                 confirmDel
                   ? <button type="button" data-testid="echo-agent-confirm-delete" onClick={() => void del(cur.id)} className="px-3 py-1.5 rounded-lg text-xs bg-[#b04a3a] text-white border-none cursor-pointer">确认删除此 Agent</button>
-                  : <button type="button" data-testid="echo-agent-delete" onClick={() => setConfirmDel(true)} className="px-3 py-1.5 rounded-lg text-xs text-[#b04a3a] bg-transparent border border-[#b04a3a]/30 cursor-pointer">删除成员</button>
+                  : <button type="button" data-testid="echo-agent-delete" onClick={() => setConfirmDel(true)} className={`px-3 py-1.5 rounded-lg text-xs bg-transparent border cursor-pointer ${isAcademic ? 'text-[#ff9d8a] border-[#ff9d8a]/35' : 'text-[#b04a3a] border-[#b04a3a]/30'}`}>删除成员</button>
               )}
             </div>
             <div className="flex gap-2">
