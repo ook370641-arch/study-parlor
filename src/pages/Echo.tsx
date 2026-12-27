@@ -32,6 +32,9 @@ export function Echo() {
   useEffect(() => {
     void useEchoStore.getState().init()
     void useEchoTeamStore.getState().init()
+    if (typeof ipc.echoBriefingEntrySync === 'function') {
+      void ipc.echoBriefingEntrySync().catch(() => {})
+    }
     return () => { useEchoStore.getState().dispose(); useEchoTeamStore.getState().dispose() }
   }, [])
 
@@ -90,7 +93,7 @@ export function Echo() {
 
           <div className="space-y-0.5">
             {(['chat', 'materials', 'config'] as const).map(t => {
-              const label = t === 'chat' ? '对话' : t === 'materials' ? '素材' : '配置'
+              const label = t === 'chat' ? '对话' : t === 'materials' ? '录音' : '配置'
               return (
                 <button
                   key={t}

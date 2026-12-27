@@ -319,11 +319,22 @@ export function EchoTeamRoomMain() {
     return (
       <div key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`rounded-2xl border px-4 py-3 space-y-2 ${isAcademic ? 'bg-white/[0.06] border-white/15' : 'bg-[#f5f1ea]/90 border-black/10'}`}>
         <div className="flex items-center justify-between gap-3">
-          <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${isAcademic ? 'text-ember' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 简报轮询事件' : '◉ 录音文件事件'}</span>
+          <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${isAcademic ? 'text-ember' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 学习库轮询事件' : '◉ 录音文件事件'}</span>
           <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? 'text-[#e8917d]' : isAcademic ? 'text-parchment/55' : 'text-[#8b857c]'}`}>{statusLabel}</span>
         </div>
         <div className={`text-sm font-medium ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>{ev.title}</div>
         <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{ev.summary}</div>
+        {item.eventStatus === 'error' && (
+          <div className="space-y-1">
+            {item.errorMessage && <div className={`text-[11px] ${isAcademic ? 'text-[#f2a487]' : 'text-[#b04a3a]'}`}>{item.errorMessage.slice(0, 220)}</div>}
+            <button
+              type="button"
+              data-testid={`echo-event-retry-${item.id}`}
+              onClick={() => { if (typeof ipc.echoTeamRetryEvent === 'function') void ipc.echoTeamRetryEvent(item.id) }}
+              className={`text-xs px-2.5 py-1 rounded-full border-none cursor-pointer ${isAcademic ? 'bg-white/15 text-parchment' : 'bg-[#c96445]/10 text-[#9e4226]'}`}
+            >重试助理研判</button>
+          </div>
+        )}
         {ev.changes && ev.changes.length > 0 && (
           <div className={`flex flex-wrap gap-1.5 text-[11px] ${isAcademic ? 'text-parchment/65' : 'text-[#7c766d]'}`}>
             {ev.changes.slice(0, 6).map(c => (

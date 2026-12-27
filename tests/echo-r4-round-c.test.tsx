@@ -47,7 +47,7 @@ const readyLocal = { ready: true, detail: '本地离线模型与推理组件已�
 
 const baseSettings = {
   followGlobalModel: true, asrProvider: 'local', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1', asrModel: 'asr-model',
-  volcMode: 'ark', volcResourceId: '', volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
+  disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
   teamCodexCommand: 'codex', teamMaxDelegationsPerTurn: 6, teamDefaultPermissionPreset: 'workspace',
 }
 

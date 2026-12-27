@@ -11,18 +11,19 @@ import {
   ensureEchoWorkspace, getEchoDir, readEchoSettings, saveEchoSettings, assertInsideEchoDir, readJsonSafe,
 } from '../lib/echo/storage'
 import { IngestEngine } from '../lib/echo/ingest'
-import { transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
-import { transcribeVolcArk, transcribeVolcOpenspeech } from '../lib/echo/asr-volc'
+import { convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
+import { registerEchoAudioProtocol } from '../lib/echo/audio-protocol'
+import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { getTeamEngine } from '../lib/echo/team/team-engine'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
 import { getAgentPaths } from '../lib/echo/team/paths'
 import { LocalSearchService } from '../lib/echo/local-search/service'
 import type { EchoLocalSearchSource } from '../../src/types/echo'
 import { sanitizeAgentHistory } from '../../src/lib/echo-context'
-import { resolveEchoCreds, makeTestWavBuffer } from '../lib/echo/creds'
+import { resolveEchoCreds } from '../lib/echo/creds'
 import { getEchoModelCatalog, lookupModelCapability } from '../lib/echo/model-catalog'
 import { createLlmConfigActions } from '../lib/llm-configs'
 import { getPromptBundle, saveBasePrompt, resetBasePrompt } from '../lib/echo/prompt-builder'
@@ -59,6 +60,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     const win = getMainWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
   }
+  registerEchoAudioProtocol(materialId => {
+    try { return findOriginalAudioPath(cfg.libraryPath, materialId) } catch { return null }
+  })
 
   const engines = new Map<string, IngestEngine>()
   const getEngine = (): IngestEngine => {
@@ -67,47 +71,37 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     if (!e) {
       e = new IngestEngine({
         libraryPath: lib,
-        convert: (src, dst, signal) => {
-          if (readEchoSettings(lib).asrProvider === 'local') return Promise.resolve(src)
+        resolveAsrProvider: () => readEchoSettings(lib).asrProvider,
+        convert: (src, dst, signal, asrProvider) => {
+          if ((asrProvider ?? readEchoSettings(lib).asrProvider) === 'local') return Promise.resolve(src)
           return convertAudioToMp3(src, dst, signal)
         },
-        transcribe: async (filePath, signal, onProgress) => {
+        transcribe: async (filePath, signal, onProgress, asrProvider) => {
           const s = readEchoSettings(lib)
-          if (s.asrProvider === 'local') {
+          const provider = asrProvider ?? s.asrProvider
+          if (provider === 'local') {
             return transcribeLocalOffline({ filePath, signal, onProgress })
           }
-          if (s.asrProvider === 'dashscope') {
+          if (provider === 'dashscope') {
             const dKey = await getAsrApiKey()
             if (!dKey) throw new Error('未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写百炼 API Key 并保存')
             return transcribeDashScopeFile({
               filePath, apiKey: dKey, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
-              baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal,
+              baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
             })
           }
-          if (s.asrProvider === 'volcengine') {
-            const vKey = await getAsrApiKey()
-            if (!vKey) throw new Error('未配置火山 API Key：请到 设置 → 点亮灯火 → 模型与语音识别 填写方舟 API Key 或新版 APP Key 并保存，或先用「载入示例录音」')
-            if (s.volcMode === 'openspeech') throw new Error('火山「录音文件识别（openspeech）」需要公网音频链接，本地录音请切换到「火山方舟本地直传」模式')
-            const arkBase = s.asrBaseUrl.includes('volces.com') ? s.asrBaseUrl : undefined
-            return transcribeVolcArk({ filePath, apiKey: vKey, model: s.asrModel || 'doubao-seed-2-2-turbo-261215', ...(arkBase ? { baseUrl: arkBase } : {}), signal })
-          }
-          const key = await getAsrApiKey()
-          if (!key) throw new Error('未配置 ASR API Key：请到 设置 → 点亮灯火 → 模型与语音识别 填写 Key 并保存，或先使用「载入示例录音」')
-          return transcribeWithProvider({ filePath, baseUrl: s.asrBaseUrl, model: s.asrModel, apiKey: key, signal })
+          throw new Error(`不支持的语音识别通道：${provider}（仅支持本地离线或阿里云百炼）`)
         },
-        audioLimits: () => {
-          const s = readEchoSettings(lib)
-          if (s.asrProvider === 'local') {
+        audioLimits: (asrProvider) => {
+          const provider = asrProvider ?? readEchoSettings(lib).asrProvider
+          if (provider === 'local') {
             return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 30 * 60_000 }
           }
-          if (s.asrProvider === 'dashscope') {
-            return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
-          }
-          return {}
+          return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
         },
         afterTranscript: async (material, transcript, signal) => {
           const s = readEchoSettings(lib)
-          if (s.asrProvider !== 'dashscope' || s.audioInsightEnabled === false) return
+          if ((material.asrProvider || s.asrProvider) !== 'dashscope' || s.audioInsightEnabled === false) return
           const key = await getAsrApiKey()
           if (!key) return
           const e = getEngine()
@@ -137,14 +131,15 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         emit: list => send('echo:materials-progress', list),
         onMaterialReady: async material => {
           if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return
-          await dispatchBriefingAgentEvent(lib, {
+          const res = await dispatchBriefingAgentEvent(lib, {
             eventId: `recording:${material.id}`,
             type: 'recording.ready',
             title: `录音转写就绪：《${material.title}》`,
             summary: material.summary || '录音转写与概览已生成，可读取原文做进一步研判。',
             occurredAt: material.agentEventAt || new Date().toISOString(),
             materialId: material.id,
-          })
+          }) as { ok?: boolean; skipped?: string } | undefined
+          if (res && res.ok === false && !res.skipped) throw new Error('录音主动事件投递失败')
         },
       })
       engines.set(lib, e)
@@ -234,8 +229,18 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoUseFixture: (kind: 'meeting' | 'cafe') => getEngine().useFixture(kind),
     echoCancelIngest: (materialId: string) => { getEngine().cancel(materialId) },
     echoDeleteMaterial: (materialId: string) => getEngine().deleteMaterial(materialId),
-    echoRetryIngest: (materialId: string) => { getEngine().retry(materialId) },
+    echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => { getEngine().retry(materialId, asrProvider) },
     echoGetTranscript: (materialId: string) => getEngine().getTranscript(materialId),
+    echoOpenMaterialFolder: async (materialId: string) => {
+      const m = getEngine().listMaterials().find(x => x.id === materialId)
+      const filePath = m ? findOriginalAudioPath(cfg.libraryPath, m) : null
+      if (isE2E()) {
+        fs.writeFileSync(path.join(cfg.libraryPath, `.e2e-open-material-folder-${materialId}`), filePath || 'none', 'utf8')
+        return
+      }
+      if (filePath) shell.showItemInFolder(filePath)
+      else await shell.openPath(getEchoDir(cfg.libraryPath))
+    },
     echoListCards: () => {
       ensureEchoWorkspace(cfg.libraryPath)
       const dir = path.join(getEchoDir(cfg.libraryPath), 'cards')
@@ -317,6 +322,10 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoSettingsGet: () => readEchoSettings(cfg.libraryPath),
     echoSettingsSave: (partial: Partial<EchoSettings>) => saveEchoSettings(cfg.libraryPath, partial),
     echoBriefingSyncStatus: () => getBriefingSyncService(cfg.libraryPath).getStatus(),
+    echoBriefingEntrySync: async () => {
+      const r = await getBriefingSyncService(cfg.libraryPath).tick()
+      return { ran: r.ran }
+    },
     echoBriefingSyncNow: async () => {
       const r = await getBriefingSyncService(cfg.libraryPath).runSync({
         trigger: 'manual', refreshRemote: true,
@@ -327,7 +336,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         baseline: r.baseline, ...(r.error ? { error: r.error } : {}),
       }
     },
-    echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; limit?: number; order?: 'asc' | 'desc' }) =>
+    echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; domain?: string; limit?: number; order?: 'asc' | 'desc' }) =>
       listBriefingChanges(cfg.libraryPath, a ?? {}),
     echoBriefingDiff: (a: { eventIds?: string[]; itemId?: string; maxChars?: number }) =>
       getBriefingDiff(cfg.libraryPath, a ?? {}),
@@ -353,20 +362,16 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const s = readEchoSettings(cfg.libraryPath)
       return {
         provider: s.asrProvider, baseUrl: s.asrBaseUrl, model: s.asrModel,
-        volcMode: s.volcMode || 'ark', volcResourceId: s.volcResourceId || 'volc.seedasr.auc', volcAppId: s.volcAppId || '',
         dashscopeWorkspaceId: s.dashscopeWorkspaceId || '', audioModel: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
         audioInsightEnabled: s.audioInsightEnabled !== false, configured: await hasAsrApiKey(),
       }
     },
-    echoAsrSettingsSave: async (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => {
+    echoAsrSettingsSave: async (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => {
       if (a.apiKey && a.apiKey.trim()) await setAsrApiKey(a.apiKey.trim())
       saveEchoSettings(cfg.libraryPath, {
-        ...(a.provider ? { asrProvider: a.provider } : {}),
+        ...(a.provider === 'local' || a.provider === 'dashscope' ? { asrProvider: a.provider } : {}),
         ...(typeof a.baseUrl === 'string' && a.baseUrl.trim() ? { asrBaseUrl: a.baseUrl.trim().replace(/\/+$/, '') } : {}),
         ...(typeof a.model === 'string' && a.model.trim() ? { asrModel: a.model.trim() } : {}),
-        ...(a.volcMode ? { volcMode: a.volcMode } : {}),
-        ...(typeof a.volcResourceId === 'string' && a.volcResourceId.trim() ? { volcResourceId: a.volcResourceId.trim() } : {}),
-        ...(typeof a.volcAppId === 'string' ? { volcAppId: a.volcAppId.trim() } : {}),
         ...(typeof a.dashscopeWorkspaceId === 'string' ? { dashscopeWorkspaceId: a.dashscopeWorkspaceId.trim() } : {}),
         ...(typeof a.audioModel === 'string' && a.audioModel.trim() ? { audioModel: a.audioModel.trim() } : {}),
         ...(typeof a.audioInsightEnabled === 'boolean' ? { audioInsightEnabled: a.audioInsightEnabled } : {}),
@@ -385,37 +390,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         if (!key) return { ok: false, message: '请先输入并保存阿里云百炼 API Key' }
         return probeDashScopeApiKey({ apiKey: key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL })
       }
-      if (s.asrProvider === 'volcengine') {
-        if (s.volcMode === 'openspeech') {
-          if (s.volcAppId) {
-            // 旧版凭据格式静态检查
-            const keyOld = await getAsrApiKey()
-            return keyOld ? { ok: true, message: '已保存旧版 AppID + AccessKey 配置（完整转写需公网音频 URL）' } : { ok: false, message: '请先输入 AccessToken 作为 API Key 保存' }
-          }
-          const k = await getAsrApiKey()
-          return k ? { ok: true, message: '已保存新版 APP Key（完整转写需公网音频 URL，可在方舟模式直接测试本地文件）' } : { ok: false, message: '请先输入 APP Key 并保存' }
-        }
-      }
-      const key = await getAsrApiKey()
-      if (!key) return { ok: false, message: '请先输入并保存 ASR API Key' }
-      const wavPath = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'audio', `_asr_probe_${Date.now()}.wav`))
-      try {
-        fs.writeFileSync(wavPath, makeTestWavBuffer())
-        if (s.asrProvider === 'volcengine') {
-          const mp3Path = wavPath.replace(/\.wav$/, '.mp3')
-          try {
-            await convertAudioToMp3(wavPath, mp3Path, new AbortController().signal)
-            await transcribeVolcArk({ filePath: mp3Path, apiKey: key, model: s.asrModel || 'doubao-seed-2-2-turbo-261215', ...(s.asrBaseUrl.includes('volces.com') ? { baseUrl: s.asrBaseUrl } : {}), signal: new AbortController().signal, splitFn: async () => [{ path: mp3Path, format: 'mp3' }] })
-          } finally { try { if (fs.existsSync(mp3Path)) fs.unlinkSync(mp3Path) } catch { /* ignore */ } }
-        } else {
-          await transcribeWithProvider({ filePath: wavPath, baseUrl: s.asrBaseUrl, model: s.asrModel, apiKey: key, signal: new AbortController().signal })
-        }
-        return { ok: true, message: 'ASR 端点与密钥鉴权连接成功（测试音频已发送）' }
-      } catch (err) {
-        return { ok: false, message: (err as Error)?.message || 'ASR 测试失败' }
-      } finally {
-        try { if (fs.existsSync(wavPath)) fs.unlinkSync(wavPath) } catch { /* ignore */ }
-      }
+      return { ok: false, message: '未知的语音识别通道' }
     },
     echoGetAudioInsights: (materialId: string) => readAudioInsights(cfg.libraryPath, materialId),
     echoGenerateAudioInsights: async (materialId: string) => {
@@ -468,6 +443,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }) => team().sendUserMessage(a),
     echoTeamStop: (a: { target: string }) => { team().stop(a.target); return { ok: true } },
     echoTeamApprovalRespond: (a: { callId: string; decision?: string; answer?: string }) => team().respondApproval(a.callId, a),
+    echoTeamRetryEvent: (itemId: string) => team().retryAgentEvent(itemId),
+    echoTeamRetryMaterialEvent: (materialId: string) => team().retryMaterialEvent(materialId),
     echoTeamListArtifacts: (a: { agentId: string }) => team().listArtifacts(a.agentId),
     echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => ({ content: readAgentSpaceFile(cfg.libraryPath, a.agentId, a.subdir, a.name) }),
     echoTeamOpenDir: async (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => {

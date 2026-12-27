@@ -18,6 +18,8 @@ vi.mock('electron', () => ({
   app: { getAppPath: () => process.cwd(), on: () => {} },
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: { openPath: vi.fn(async () => '') },
+  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
+  net: { fetch: vi.fn() },
   safeStorage: {
     isEncryptionAvailable: () => true,
     encryptString: (s: string) => Buffer.from(s),

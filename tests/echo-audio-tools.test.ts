@@ -113,7 +113,7 @@ describe('T17 语音工具挂载：get_audio_insights 与 listen_audio_segment',
   })
 
   it('listen_audio_segment 非百炼通道或无 Key 时返回降级指引，不抛崩对话', async () => {
-    saveEchoSettings(lib, { asrProvider: 'openai-compatible' })
+    saveEchoSettings(lib, { asrProvider: 'local' })
     const wrongProvider = await executeEchoTool({ id: 'l1', name: 'listen_audio_segment', args: { material_id: MID, start_sec: 10, end_sec: 60 } }, { libraryPath: lib })
     expect(wrongProvider.isError).toBe(true)
     expect(wrongProvider.modelText).toContain('阿里云百炼')

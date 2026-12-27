@@ -22,6 +22,8 @@ vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: () => {} },
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: { openPath: vi.fn(async () => '') },
+  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
+  net: { fetch: vi.fn() },
   safeStorage: {
     isEncryptionAvailable: () => true,
     encryptString: (s: string) => Buffer.from(s),
@@ -219,7 +221,7 @@ describe('F3/F4/F35 录音导入幂等、容错报告与删除', () => {
     expect(report.failed.map(f => f.path)).toEqual(expect.arrayContaining([missing, badExt]))
     await engine.waitForIdle()
     expect(engine.listMaterials()).toHaveLength(2)
-    expect(fs.readdirSync(path.join(getEchoDir(lib), 'audio')).filter(f => !f.includes('16k'))).toHaveLength(2)
+    expect(fs.readdirSync(path.join(getEchoDir(lib), 'recordings'))).toHaveLength(2)
     expect(() => engine.enqueuePaths([missing, good1])).not.toThrow()
     expect(() => makeIngestEngine(tempDir('echo-single-lib-')).enqueuePaths([missing])).toThrow(/文件不存在/)
   })

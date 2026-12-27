@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import type { EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
+import type { EchoAsrProvider, EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
 import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 
-const SUBDIRS = ['audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
+const SUBDIRS = ['recordings', 'audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
 
 export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   followGlobalModel: true,
@@ -14,9 +14,6 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   asrProvider: 'local',
   asrBaseUrl: DASHSCOPE_DEFAULT_API_BASE,
   asrModel: DASHSCOPE_DEFAULT_ASR_MODEL,
-  volcMode: 'ark',
-  volcResourceId: 'volc.seedasr.auc',
-  volcAppId: '',
   dashscopeWorkspaceId: '',
   audioModel: DASHSCOPE_DEFAULT_AUDIO_MODEL,
   audioInsightEnabled: true,
@@ -134,6 +131,7 @@ export function readEchoSettings(libraryPath: string): EchoSettings {
   return {
     ...DEFAULT_ECHO_SETTINGS,
     ...raw,
+    asrProvider: normalizeEchoAsrProvider(raw.asrProvider),
     disabledTools: Array.isArray(raw.disabledTools) ? raw.disabledTools : [],
     disabledDomains: Array.isArray(raw.disabledDomains) ? raw.disabledDomains : [],
     disabledSkills: Array.isArray(raw.disabledSkills) ? raw.disabledSkills : [],
@@ -142,7 +140,12 @@ export function readEchoSettings(libraryPath: string): EchoSettings {
 
 export function saveEchoSettings(libraryPath: string, partial: Partial<EchoSettings>): EchoSettings {
   ensureEchoWorkspace(libraryPath)
-  const next = { ...readEchoSettings(libraryPath), ...partial }
+  const next = { ...readEchoSettings(libraryPath), ...partial, asrProvider: normalizeEchoAsrProvider(partial.asrProvider ?? readEchoSettings(libraryPath).asrProvider) }
   writeJsonAtomic(path.join(getEchoDir(libraryPath), 'settings.json'), next)
   return next
+}
+
+export function normalizeEchoAsrProvider(value: unknown): EchoAsrProvider {
+  if (value === 'local' || value === 'dashscope') return value
+  return 'local'
 }

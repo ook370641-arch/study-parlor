@@ -231,13 +231,14 @@ export async function runBriefingChangeBatch(
 
 export function listBriefingChanges(
   lib: string,
-  opts: { sinceSeq?: number; batchId?: string; itemId?: string; changeType?: string; limit?: number; order?: 'asc' | 'desc' } = {},
+  opts: { sinceSeq?: number; batchId?: string; itemId?: string; domain?: string; changeType?: string; limit?: number; order?: 'asc' | 'desc' } = {},
 ): { events: BriefingChangeEvent[]; nextCursor: number | null; total: number } {
   const journal = loadJournal(lib)
   const filtered = journal.events.filter(e =>
     (opts.sinceSeq == null || e.seq > opts.sinceSeq) &&
     (!opts.batchId || e.batchId === opts.batchId) &&
     (!opts.itemId || e.itemId === opts.itemId) &&
+    (!opts.domain || e.domain === opts.domain) &&
     (!opts.changeType || e.changeType === opts.changeType))
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200)
   const ordered = opts.order === 'desc' ? [...filtered].reverse() : filtered

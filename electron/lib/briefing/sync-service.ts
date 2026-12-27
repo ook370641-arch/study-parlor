@@ -7,19 +7,29 @@ import { runBriefingChangeBatch, type BriefingBatchResult } from './change-journ
 import { collectObservedBriefingItems, type ObservedBriefingItem } from './source-scanner'
 import { getEchoDir, readJsonSafe, writeJsonAtomic } from '../echo/storage'
 
+export const POLL_INTERVAL_MS = 24 * 60 * 60 * 1000
+export const DUE_CHECK_INTERVAL_MS = 60 * 60 * 1000
+
 export type BriefingSyncSettings = {
   enabled: boolean
-  time: string
-  catchUp: boolean
   triggerOnChange: boolean
+  time?: string
+  catchUp?: boolean
 }
 
 type SyncStateFile = {
   lastStartedAt: string | null
   lastSuccessAt: string | null
-  lastScheduledSuccessDate: string | null
-  nextRunAt: string | null
-  lastResult: { batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string } | null
+  lastFullPollSuccessAt?: string | null
+  nextRunAt?: string | null
+  lastResult: {
+    batchId: string
+    changeCount: number
+    summaryUpdated: number
+    baseline: boolean
+    error?: string
+    remoteError?: string
+  } | null
 }
 
 export type BriefingSyncRunOptions = {
@@ -44,40 +54,27 @@ export type BriefingSyncDeps = {
   emitAgentEvent?: (event: EchoAgentEventInput) => Promise<unknown>
 }
 
-function localDateKey(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-function timeParts(time: string): { h: number; m: number } {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(time)
-  if (!match) return { h: 8, m: 0 }
-  const h = Math.min(23, Math.max(0, Number(match[1])))
-  const m = Math.min(59, Math.max(0, Number(match[2])))
-  return { h, m }
-}
-
-export function nextDailyRunAt(nowMs: number, time: string): number {
-  const { h, m } = timeParts(time)
-  const d = new Date(nowMs)
-  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0)
-  if (next.getTime() <= nowMs) next.setDate(next.getDate() + 1)
-  return next.getTime()
+type AnthropicBackgroundItem = {
+  itemId: string
+  title: string
+  changeType: string
+  summary: string
+  sourceUrl?: string
+  changedAt: string
 }
 
 function statePath(lib: string): string { return path.join(getEchoDir(lib), 'briefing-sync.json') }
+function backgroundPath(lib: string): string { return path.join(getEchoDir(lib), 'anthropic-background.json') }
 
 export class BriefingSyncService {
   private inflight: Promise<BriefingBatchResult> | null = null
   private timer: NodeJS.Timeout | null = null
-  private startupTimer: NodeJS.Timeout | null = null
-  private baselineTimer: NodeJS.Timeout | null = null
 
   constructor(private deps: BriefingSyncDeps) {}
 
   private readState(): SyncStateFile {
     return readJsonSafe<SyncStateFile>(statePath(this.deps.libraryPath), {
-      lastStartedAt: null, lastSuccessAt: null, lastScheduledSuccessDate: null, nextRunAt: null, lastResult: null,
+      lastStartedAt: null, lastSuccessAt: null, lastFullPollSuccessAt: null, nextRunAt: null, lastResult: null,
     })
   }
 
@@ -85,53 +82,49 @@ export class BriefingSyncService {
     writeJsonAtomic(statePath(this.deps.libraryPath), { ...this.readState(), ...patch })
   }
 
+  private lastFullPollMs(): number | null {
+    const s = this.readState()
+    const iso = s.lastFullPollSuccessAt || s.lastSuccessAt || ''
+    const ms = Date.parse(iso)
+    return Number.isFinite(ms) ? ms : null
+  }
+
   getStatus() {
     const s = this.readState()
     const cfg = this.deps.loadSettings()
+    const lastFull = this.lastFullPollMs()
+    const nextMs = lastFull ? lastFull + POLL_INTERVAL_MS : Date.now()
     return {
-      ...s, enabled: cfg.enabled, time: cfg.time,
+      enabled: cfg.enabled,
+      time: '24h',
       running: this.inflight !== null,
-      nextRunAt: cfg.enabled ? new Date(nextDailyRunAt(Date.now(), cfg.time)).toISOString() : null,
+      lastStartedAt: s.lastStartedAt,
+      lastSuccessAt: s.lastSuccessAt,
+      lastFullPollSuccessAt: s.lastFullPollSuccessAt || null,
+      nextRunAt: cfg.enabled ? new Date(nextMs).toISOString() : null,
+      lastResult: s.lastResult,
     }
   }
 
   start(): void {
     if (this.timer) return
     const tickSafe = () => { void this.tick().catch(() => {}) }
-    this.timer = setInterval(tickSafe, 30_000)
+    tickSafe()
+    this.timer = setInterval(tickSafe, DUE_CHECK_INTERVAL_MS)
     this.timer.unref?.()
-    // 先做一次本地扫描建档（不抓远端、不主动唤醒模型），保证后续增量有基线。
-    this.baselineTimer = setTimeout(() => {
-      void this.runSync({ trigger: 'startup', refreshRemote: false, emitAgent: false }).then(() => tickSafe()).catch(() => {})
-    }, 5_000)
-    this.baselineTimer.unref?.()
-    this.startupTimer = setTimeout(tickSafe, 15_000)
-    this.startupTimer.unref?.()
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
-    if (this.startupTimer) clearTimeout(this.startupTimer)
-    if (this.baselineTimer) clearTimeout(this.baselineTimer)
     this.timer = null
-    this.startupTimer = null
-    this.baselineTimer = null
   }
 
   async tick(nowMs = Date.now()): Promise<{ ran: boolean; result?: BriefingBatchResult }> {
     const cfg = this.deps.loadSettings()
     if (!cfg.enabled) return { ran: false }
-    const today = localDateKey(nowMs)
-    const st = this.readState()
-    if (st.lastScheduledSuccessDate === today) return { ran: false }
-    const { h, m } = timeParts(cfg.time)
-    const d = new Date(nowMs)
-    const dueMs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime()
-    if (nowMs < dueMs) return { ran: false }
-    if (!cfg.catchUp && nowMs - dueMs > 60 * 60_000) return { ran: false }
-    const result = await this.runSync({ trigger: 'schedule', refreshRemote: true })
-    if (result.error || !result.batchId) return { ran: false, result }
-    this.writeState({ lastScheduledSuccessDate: today })
+    const last = this.lastFullPollMs()
+    if (last !== null && nowMs - last < POLL_INTERVAL_MS) return { ran: false }
+    const result = await this.runSync({ trigger: 'schedule', refreshRemote: true, emitAgent: true })
     return { ran: true, result }
   }
 
@@ -142,67 +135,87 @@ export class BriefingSyncService {
     return p
   }
 
+  private recordAnthropicBackground(lib: string, events: Array<{ itemId: string; title: string; changeType: string; summaryAfter: string; sourceUrl?: string }>, nowIso: string): void {
+    if (!events.length) return
+    const prev = readJsonSafe<{ items?: AnthropicBackgroundItem[] }>(backgroundPath(lib), { items: [] })
+    const byId = new Map<string, AnthropicBackgroundItem>()
+    for (const item of prev.items || []) byId.set(item.itemId, item)
+    for (const e of events) {
+      byId.set(e.itemId, {
+        itemId: e.itemId, title: e.title, changeType: e.changeType,
+        summary: (e.summaryAfter || '').slice(0, 240), ...(e.sourceUrl ? { sourceUrl: e.sourceUrl } : {}), changedAt: nowIso,
+      })
+    }
+    const items = [...byId.values()].sort((a, b) => b.changedAt.localeCompare(a.changedAt)).slice(0, 100)
+    writeJsonAtomic(backgroundPath(lib), { updatedAt: nowIso, items })
+  }
+
   private async executeSync(opts: BriefingSyncRunOptions): Promise<BriefingBatchResult & { error?: string }> {
     const lib = this.deps.libraryPath
     const startedAt = new Date().toISOString()
     this.writeState({ lastStartedAt: startedAt })
     let remoteResult: RemoteRefreshResult | undefined
     if (opts.refreshRemote && this.deps.refreshRemote) {
-      try { remoteResult = await this.deps.refreshRemote() } catch (e) { remoteResult = { ok: false, error: (e as Error)?.message || String(e) } }
-      if (remoteResult && !remoteResult.ok) {
-        const batchId = `brief-${crypto.randomUUID()}`
-        const errMsg = remoteResult.error || '夜航简报远端轮询失败'
-        this.writeState({ lastResult: { batchId, changeCount: 0, summaryUpdated: 0, baseline: false, error: errMsg } })
-        return { batchId, baseline: false, observedCount: 0, changeCount: 0, summaryUpdated: 0, summaryErrors: 0, eventIds: [], events: [], error: errMsg }
+      try {
+        remoteResult = await this.deps.refreshRemote()
+      } catch (e) {
+        remoteResult = { ok: false, error: (e as Error)?.message || String(e) }
       }
     }
-
-    const listingArticles = remoteResult?.articles ?? this.deps.getListingArticles?.() ?? []
+    const remoteError = remoteResult && !remoteResult.ok ? (remoteResult.error || 'A 社博客远端抓取失败') : undefined
+    const listingArticles = remoteResult?.ok && remoteResult.articles ? remoteResult.articles : this.deps.getListingArticles?.() ?? []
     const scan = collectObservedBriefingItems(lib, { listingArticles })
-    const completeScopes = new Set<string>(scan.completeLocalScopes)
-    if (remoteResult?.sectionStatus) {
-      for (const [section, st] of Object.entries(remoteResult.sectionStatus)) {
-        if (!st?.error) completeScopes.add(`listing:${section}`)
+    const completeScopes = [...scan.completeLocalScopes]
+    if (remoteResult?.ok) {
+      for (const [section, st] of Object.entries(remoteResult.sectionStatus || {})) {
+        if (!st?.error) completeScopes.push(`listing:${section}`)
       }
-    } else {
-      for (const item of scan.items) if (item.origin === 'listing') completeScopes.add(item.scope)
     }
 
     const result = await runBriefingChangeBatch(lib, scan.items, {
       batchId: `brief-${opts.trigger}-${crypto.randomUUID()}`,
       trigger: opts.trigger,
-      completeScopes: Array.from(completeScopes),
+      completeScopes: Array.from(new Set(completeScopes)),
       summarize: this.deps.summarize,
     })
+    const finishedIso = new Date().toISOString()
+    const localChanges = result.events.filter(e => e.domain !== 'anthropic')
+    const anthropicChanges = result.events.filter(e => e.domain === 'anthropic')
+    this.recordAnthropicBackground(lib, anthropicChanges, finishedIso)
+
+    const counts = { added: 0, modified: 0, removed: 0 }
+    for (const e of localChanges) {
+      if (e.changeType === 'added') counts.added++
+      else if (e.changeType === 'modified') counts.modified++
+      else counts.removed++
+    }
     this.writeState({
-      lastSuccessAt: new Date().toISOString(),
-      lastResult: { batchId: result.batchId, changeCount: result.changeCount, summaryUpdated: result.summaryUpdated, baseline: result.baseline },
+      lastSuccessAt: finishedIso,
+      ...(opts.refreshRemote ? { lastFullPollSuccessAt: finishedIso } : {}),
+      lastResult: {
+        batchId: result.batchId, changeCount: result.changeCount, summaryUpdated: result.summaryUpdated, baseline: result.baseline,
+        ...(remoteError ? { remoteError } : {}),
+      },
     })
 
     const shouldEmit = opts.emitAgent ?? (opts.trigger === 'schedule')
-    if (shouldEmit && !result.baseline && result.changeCount > 0 && this.deps.loadSettings().triggerOnChange && this.deps.emitAgentEvent) {
-      const counts = { added: 0, modified: 0, removed: 0 }
-      for (const e of result.events) {
-        if (e.changeType === 'added') counts.added++
-        else if (e.changeType === 'modified') counts.modified++
-        else counts.removed++
-      }
-      const topTitles = result.events.slice(0, 5).map(e => `《${e.title}》`).join('、')
+    if (shouldEmit && !result.baseline && localChanges.length > 0 && this.deps.loadSettings().triggerOnChange && this.deps.emitAgentEvent) {
+      const topTitles = localChanges.slice(0, 5).map(e => `《${e.title}》`).join('、')
       await this.deps.emitAgentEvent({
         eventId: `briefing:${result.batchId}`,
         type: 'briefing.poll.changed',
-        title: `夜航简报轮询发现 ${result.changeCount} 项变化`,
-        summary: `新增 ${counts.added}、修改 ${counts.modified}、移除 ${counts.removed}。${topTitles}${result.changeCount > 5 ? ' 等' : ''}`,
-        occurredAt: new Date().toISOString(),
+        title: `学习库轮询发现 ${localChanges.length} 项资料变化`,
+        summary: `新增 ${counts.added}、修改 ${counts.modified}、移除 ${counts.removed}。${topTitles}${localChanges.length > 5 ? ' 等' : ''}`,
+        occurredAt: finishedIso,
         batchId: result.batchId,
-        changeCount: result.changeCount,
+        changeCount: localChanges.length,
         changeSummary: counts,
-        changes: result.events.slice(0, 30).map(e => ({
+        changes: localChanges.slice(0, 30).map(e => ({
           eventId: e.eventId, itemId: e.itemId, title: e.title, changeType: e.changeType,
           ...(e.sourceUrl ? { sourceUrl: e.sourceUrl } : {}),
         })),
       })
     }
-    return result
+    return { ...result, ...(remoteError ? { error: remoteError } : {}) }
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildSegmentsFromText, cleanSegments, transcribeWithProvider, convertAudioToMp3, defaultFindFfmpeg } from '@electron/lib/echo/asr'
+import { buildSegmentsFromText, cleanSegments, formatTimestamp, transcriptToMarkdown, convertAudioToMp3, defaultFindFfmpeg } from '@electron/lib/echo/asr'
 import type { TranscriptSegment } from '@shared/echo'
 
 describe('ASR 转写适配与清洗', () => {
@@ -27,23 +27,14 @@ describe('ASR 转写适配与清洗', () => {
     }
   })
 
-  it('verbose_json 返回带时间戳的 segments', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-asr-'))
-    const file = path.join(dir, 'a.mp3')
-    fs.writeFileSync(file, Buffer.from('fake'))
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      text: '你好。我们聊聊排期。',
-      segments: [{ start: 0.5, end: 2.1, text: '你好。' }, { start: 2.2, end: 5.8, text: '我们聊聊排期。' }],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
-    try {
-      const res = await transcribeWithProvider({ filePath: file, baseUrl: 'https://api.example.com/v1/', model: 'm1', apiKey: 'sk-x', signal: new AbortController().signal, fetchImpl: fetchMock })
-      expect(res.segments).toHaveLength(2)
-      expect(res.segments[0].startSec).toBe(0.5)
-      expect(res.estimatedTimestamps).toBe(false)
-      const call = (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
-      expect(String(call[0])).toBe('https://api.example.com/v1/audio/transcriptions')
-      expect((call[1].headers as Record<string, string>).Authorization).toBe('Bearer sk-x')
-    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  it('Markdown 导出包含时间戳与说话人标签', () => {
+    const md = transcriptToMarkdown({
+      title: '访谈', durationSec: 65, provider: 'dashscope-filetrans', model: 'qwen-test', createdAt: '2026-12-27T00:00:00.000Z',
+      segments: [{ index: 1, startSec: 5, endSec: 12, speaker: '说话人1', text: '你好。' }],
+    })
+    expect(md).toContain('00:00:05 - 00:00:12')
+    expect(md).toContain('说话人1：你好。')
+    expect(formatTimestamp(3661)).toBe('01:01:01')
   })
 
   it('只返回纯文本时按句切分并标 estimatedTimestamps', () => {
@@ -57,16 +48,6 @@ describe('ASR 转写适配与清洗', () => {
     expect(cleaned).toHaveLength(2)
     expect(cleaned[0].text).toContain('第一句话')
     expect(cleaned.map(s => s.index)).toEqual([1, 2])
-  })
-
-  it('ASR 非 200 抛出含状态码的可读错误', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-asr-'))
-    const file = path.join(dir, 'a.mp3')
-    fs.writeFileSync(file, Buffer.from('fake'))
-    const fetchMock = vi.fn(async () => new Response('invalid api key', { status: 401 })) as unknown as typeof fetch
-    try {
-      await expect(transcribeWithProvider({ filePath: file, baseUrl: 'https://api.example.com/v1', model: 'm', apiKey: 'bad', signal: new AbortController().signal, fetchImpl: fetchMock })).rejects.toThrow(/401/)
-    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('找不到 ffmpeg 时给出明确安装提示', async () => {

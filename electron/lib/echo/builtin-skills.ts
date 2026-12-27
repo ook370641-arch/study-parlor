@@ -3,7 +3,7 @@ export const BUILTIN_SKILL_FILES: { name: string; content: string }[] = [
     name: 'parlor-notes',
     content: [
       '---', 'name: parlor-notes', 'title: 学习笔记与资料', 'description: 检索学习笔记与主题资料（notes/repository）时的方法与引用规范', 'type: context',
-      'tools: [search_parlor_context, read_parlor_items]', '---',
+      'tools: [search_parlor_context, read_parlor_items, list_briefing_changes, get_briefing_diff]', '---',
       '# 学习笔记与资料检索指南',
       '- 先调 `search_parlor_context` 用 2–4 个核心关键词（不要整句长问题）定位候选。',
       '- 命中后用 `read_parlor_items` 一次批量读取最相关的 2–5 篇 `item_ids`，不要一篇一篇反复读。',
@@ -44,12 +44,13 @@ export const BUILTIN_SKILL_FILES: { name: string; content: string }[] = [
   {
     name: 'parlor-anthropic',
     content: [
-      '---', 'name: parlor-anthropic', 'title: Anthropic 博客上下文', 'description: 检索已保存的 Anthropic 技术博客文章与导读', 'type: context',
+      '---', 'name: parlor-anthropic', 'title: Anthropic 博客上下文', 'description: 检索已保存的 Anthropic 技术博客文章、导读与后台静默更新（不主动在群里广播 A 社动态）', 'type: context',
       'tools: [search_parlor_context, read_parlor_items]', '---',
       '# Anthropic 博客检索指南',
       '- 博客内容在 `Anthropic博客/`；适合查 Agent 架构、context engineering、tool use、eval 等方法论原文。',
       '- 远端新发现但尚未保存到本地的文章 item_id 形如 `url:<url>`，可用 `read_parlor_items` 读其快照/列表摘要；不要把列表短摘要冒充全文。',
       '- 用户问最近改了什么时，优先用 `list_briefing_changes` 再按需 `get_briefing_diff`，不要凭记忆猜变更。',
+      '- 后台静默规则：自动轮询发现的 A 社新文章/变更只写入后台摘要与变更库（`domain="anthropic"`，本地文件 `<学习库>/点亮灯火/anthropic-background.json`），不在主群透出事件卡。由你按需筛选；用户没问且与当前话题无关时，不主动倾倒 A 社更新列表。',
       '- 引用时给出文章标题与核心结论，不把二手转述冒充原文。',
     ].join('\n'),
   },

@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-26
+verified: 2026-12-27
 ---
 
 # Agents 模块 · 身份、三空间、记忆与技能分配
@@ -13,6 +13,7 @@ verified: 2026-12-26
   - `SOUL.md`：人设与角色约束；`MEMORY.md` + `memory/<topic>.md`：长期记忆索引与主题事实。
   - `workspace/`（工作区 cwd）、`artifacts/`（产物空间）、`memory/`（记忆空间）。
 - 主群卡片、消息序号与 thread 本地状态在 `<学习库>/点亮灯火/rooms/` 与 `<学习库>/点亮灯火/team-threads/`。Agent 配置和会话均随学习库走，不再依赖用户级目录存放 Echo 会话配置。
+- 成员除专属 `room` thread 与近期公开消息增量外，还会把用户在主群 @ 自己、以及主助理委派给自己的记录压缩写入 `memory/room-mentions.md`（最近 32 条、上限约 5KB，随 `getAgentMemoryBundle` 自动注入长期记忆），并提示模型对重要结论/偏好用 `save_memory_note` 提炼进主题记忆。主助理主动事件非交互轮调用 `invoke_agent` 时，成员子轮继承 `nonInteractive`（审批拒绝、追问跳过、禁建 Agent）。
 
 ## 2. 权限、技能与默认成员（D32）
 

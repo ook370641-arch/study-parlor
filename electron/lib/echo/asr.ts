@@ -45,40 +45,6 @@ export type RawAsrResult = {
   model?: string
 }
 
-export async function transcribeWithProvider(opts: {
-  filePath: string
-  baseUrl: string
-  model: string
-  apiKey: string
-  signal: AbortSignal
-  fetchImpl?: typeof fetch
-}): Promise<RawAsrResult> {
-  const doFetch = opts.fetchImpl ?? fetch
-  const url = `${opts.baseUrl.trim().replace(/\/+$/, '')}/audio/transcriptions`
-  const form = new FormData()
-  const bytes = fs.readFileSync(opts.filePath)
-  const ext = path.extname(opts.filePath).toLowerCase()
-  const mime = ext === '.wav' ? 'audio/wav' : ext === '.m4a' ? 'audio/mp4' : 'audio/mpeg'
-  form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), path.basename(opts.filePath))
-  form.append('model', opts.model)
-  form.append('response_format', 'verbose_json')
-
-  const res = await doFetch(url, { method: 'POST', headers: { Authorization: `Bearer ${opts.apiKey}` }, body: form, signal: opts.signal })
-  const text = await res.text()
-  if (!res.ok) throw new Error(`ASR 接口返回 HTTP ${res.status}：${text.slice(0, 200)}`)
-  let data: { text?: string; duration?: number; segments?: { start?: number; end?: number; text?: string; speaker?: string }[] }
-  try { data = JSON.parse(text) } catch { data = { text } }
-  const fullText = (data.text ?? '').trim()
-  if (Array.isArray(data.segments) && data.segments.length > 0) {
-    const segs = cleanSegments(data.segments.map((s, i) => ({ index: i + 1, startSec: Number(s.start ?? 0), endSec: Number(s.end ?? s.start ?? 0), text: String(s.text ?? ''), ...(s.speaker ? { speaker: String(s.speaker) } : {}) })))
-    const lastEnd = segs.length ? segs[segs.length - 1].endSec : 0
-    const dur = Math.round(Number(data.duration) || lastEnd || 1)
-    return { text: fullText || segs.map(s => s.text).join(''), segments: segs, durationSec: dur, estimatedTimestamps: false, provider: 'openai-compatible', model: opts.model }
-  }
-  const dur = Math.round(Number(data.duration) || Math.max(5, fullText.length / 4))
-  return { text: fullText, segments: buildSegmentsFromText(fullText, dur), durationSec: dur, estimatedTimestamps: true, provider: 'openai-compatible', model: opts.model }
-}
-
 export function defaultFindFfmpeg(): string | null {
   if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH
   try {

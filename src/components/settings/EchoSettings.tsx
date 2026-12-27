@@ -37,7 +37,6 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [modelSaved, setModelSaved] = useState('')
 
   const [asrChoice, setAsrChoice] = useState<'local' | 'dashscope'>('local')
-  const [preselectHint, setPreselectHint] = useState(false)
   const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
   const [installing, setInstalling] = useState(false)
   const [installError, setInstallError] = useState('')
@@ -63,9 +62,6 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setCfgId(s.llmConfigId || l.activeId || '')
       setModelName(s.model || '')
       setAsrChoice(a.provider === 'dashscope' ? 'dashscope' : 'local')
-      if (a.provider !== 'local' && a.provider !== 'dashscope') {
-        setPreselectHint(true)
-      }
       const isBailian = a.provider === 'dashscope'
       setBaseUrl(isBailian && a.baseUrl ? a.baseUrl : DASHSCOPE_DEFAULT_API_BASE)
       setAsrModel(isBailian && a.model ? a.model : DASHSCOPE_DEFAULT_ASR_MODEL)
@@ -148,7 +144,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const preselectStatus = localStatus?.ready === false
     ? '本地离线模型尚未就绪，请先安装本地模型，或选择其他语音识别方式后再保存'
     : '已为你预选好免费的本地离线转写，点「保存」生效'
-  const shownAsrStatus = asrStatus || (preselectHint && asrChoice === 'local' ? preselectStatus : '')
+  const shownAsrStatus = asrStatus || (asrChoice === 'local' ? preselectStatus : '')
 
   const wrap = section === 'service' ? 'settings-echo-service' : 'settings-echo-storage'
   return (
@@ -202,7 +198,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 role="radio"
                 aria-checked={asrChoice === 'local'}
                 data-testid="echo-asr-choice-local"
-                onClick={() => { setAsrChoice('local'); setAsrStatus(''); setPreselectHint(false) }}
+                onClick={() => { setAsrChoice('local'); setAsrStatus('') }}
                 className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'local' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">
@@ -216,7 +212,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 role="radio"
                 aria-checked={asrChoice === 'dashscope'}
                 data-testid="echo-asr-choice-dashscope"
-                onClick={() => { setAsrChoice('dashscope'); setAsrStatus(''); setPreselectHint(false) }}
+                onClick={() => { setAsrChoice('dashscope'); setAsrStatus('') }}
                 className={`text-left p-3 rounded-lg border cursor-pointer transition-colors ${asrChoice === 'dashscope' ? (isDark ? 'border-[#f2a487]/70 bg-white/10' : 'border-[#b67b4e] bg-[#fbf6ee]') : (isDark ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/12 bg-white/70 hover:bg-[#faf8f4]')}`}
               >
                 <div className="flex items-center justify-between mb-1">

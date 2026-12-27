@@ -145,9 +145,24 @@ const RAW_TOOLS: RawTool[] = [
       type: 'object',
       properties: {
         since_seq: { type: 'number' }, batch_id: { type: 'string' }, item_id: { type: 'string' },
+        domain: { type: 'string', enum: ['notes', 'study', 'books', 'writing', 'anthropic'], description: '可选来源域过滤；anthropic 为后台静默更新，不在主群主动广播' },
         change_type: { type: 'string', enum: ['added', 'modified', 'removed'] }, limit: { type: 'number' },
         order: { type: 'string', enum: ['asc', 'desc'] },
       },
+    },
+  },
+  {
+    name: 'tag_recording_areas', label: '标记录音内容分区', risk: 'write-own',
+    description: '把一段已解析录音按内容归入生活/写作/工作/学习等大分区（一个主分区 + 可选次要分区），结果写回点亮灯火素材元数据并在录音页展示。只写素材标签，不修改原笔记。',
+    parameters: {
+      type: 'object',
+      properties: {
+        material_id: { type: 'string', description: '录音素材 ID' },
+        primary_area: { type: 'string', enum: ['工作', '学习', '写作', '生活'], description: '最主要的内容分区' },
+        secondary_areas: { type: 'array', items: { type: 'string', enum: ['工作', '学习', '写作', '生活'] }, description: '可选次要分区（0–2 个）' },
+        reason: { type: 'string', description: '一句话说明分区依据' },
+      },
+      required: ['material_id', 'primary_area'],
     },
   },
   {

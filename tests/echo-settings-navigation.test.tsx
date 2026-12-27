@@ -27,8 +27,8 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 const echoSettings: EchoSettings = {
-  followGlobalModel: true, asrProvider: 'openai-compatible', asrBaseUrl: 'https://api.siliconflow.cn/v1',
-  asrModel: 'm', volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
+  followGlobalModel: true, asrProvider: 'dashscope', asrBaseUrl: 'https://api.siliconflow.cn/v1',
+  asrModel: 'm',
   disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
 }
 
@@ -62,7 +62,7 @@ describe('Echo 专属设置入口与外壳', () => {
     vi.mocked(ipc.echoToolsList).mockResolvedValue([])
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(echoSettings)
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'k3.1-pro', models: ['k3.1-pro'] }] })
-    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'openai-compatible', baseUrl: echoSettings.asrBaseUrl, model: 'm', volcMode: 'ark', volcResourceId: echoSettings.volcResourceId, volcAppId: '', configured: false })
+    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'dashscope', baseUrl: echoSettings.asrBaseUrl, model: 'm', configured: false })
     vi.mocked(ipc.llmConfigList).mockResolvedValue({ configs: [], activeId: '' } as never)
     vi.mocked(ipc.getConfig).mockResolvedValue({ apiKey: '', baseUrl: '', model: '', libraryPath: '' } as never)
     vi.mocked(ipc.searchCheckConfig).mockResolvedValue({ configured: false } as never)

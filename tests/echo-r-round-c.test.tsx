@@ -47,7 +47,7 @@ const missingLocal = { ready: false, detail: '本地模型缺少 model.onnx。�
 
 const baseSettings = {
   followGlobalModel: true, asrProvider: 'local', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1', asrModel: 'asr-model',
-  volcMode: 'ark', volcResourceId: '', volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
+  disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
 }
 
 const allTools: EchoToolDescriptor[] = [

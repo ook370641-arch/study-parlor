@@ -49,6 +49,7 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
     : (basePrefix.includes('app-server') ? basePrefix : [...basePrefix, 'app-server', '--listen', 'stdio://'])
   const child: ChildProcess = spawn(command, args, {
     cwd: opts.cwd,
+    ...(process.platform === 'win32' && /\.(cmd|bat)$/i.test(command) ? { shell: true } : {}),
     env: { ...process.env, PATH: opts.env?.PATH || getHydratedPathEnv(), ...(opts.env || {}), ...(opts.env?.PATH ? { PATH: opts.env.PATH } : {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

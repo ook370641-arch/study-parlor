@@ -49,7 +49,7 @@ const TOOL_GROUP_META: { key: ToolGroupKey; label: string }[] = [
 ]
 
 function toolGroupKey(name: string): ToolGroupKey {
-  if (name === 'listen_audio_segment' || name === 'get_audio_insights' || name.startsWith('save_')) return 'write'
+  if (name === 'listen_audio_segment' || name === 'get_audio_insights' || name === 'tag_recording_areas' || name.startsWith('save_')) return 'write'
   if (/^(get|search|read|list)_/.test(name)) return 'read'
   return 'collab'
 }
@@ -376,8 +376,9 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
         <div data-testid="echo-briefing-sync-card" style={surf.cardStyle} className={`rounded-xl p-4 mb-6 shadow-sm space-y-3 ${surf.cardClass} ${surf.text}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-[13px] font-medium">每日同步变更摘要</div>
-              <div className={`text-xs ${surf.muted}`}>将沿用夜航简报共享摘要库中的现成摘要；自动补跑错过的到点任务</div>
+              <div className="text-[13px] font-medium">每 24 小时轮询与摘要更新</div>
+              <div className={`text-xs ${surf.muted}`}>将沿用夜航简报共享摘要库中的现成摘要；随应用启动与进入点亮灯火时检查，距上次完整轮询满 24 小时自动同步</div>
+              <div className={`text-[11px] mt-1 ${surf.muted}`}>A 社新博客只进后台摘要与变更库供主助理按需查询，不在主群透出事件卡。</div>
               <details className={`mt-1 text-xs ${surf.muted}`}>
                 <summary className="cursor-pointer select-none">技术细节</summary>
                 <div>共享摘要库文件：<code className="font-mono">.catalog.json</code></div>
@@ -387,18 +388,12 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
               checked={syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)}
               onClick={() => void saveSetting({ briefingDailySyncEnabled: !(syncStatus?.enabled ?? (settings?.briefingDailySyncEnabled !== false)) })}
               testId="echo-briefing-sync-switch"
-              label="每日同步变更摘要"
+              label="24 小时轮询变更摘要"
             />
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span>每天执行时间（本地时区）</span>
-            <input
-              type="time"
-              data-testid="echo-briefing-sync-time"
-              defaultValue={settings?.briefingDailySyncTime || '08:00'}
-              onBlur={e => { if (e.target.value && e.target.value !== (settings?.briefingDailySyncTime || '08:00')) void saveSetting({ briefingDailySyncTime: e.target.value }) }}
-              className={`rounded px-2 py-1 text-xs ${surf.inputClass}`}
-            />
+          <div className={`flex items-center justify-between text-xs ${surf.muted}`}>
+            <span>轮询周期</span>
+            <span data-testid="echo-briefing-sync-interval">每 24 小时一次（进入页面或启动时检查）</span>
           </div>
           <div className="flex items-center justify-between text-xs">
             <span>轮询有变更时发主群聊 Agent 事件</span>
@@ -410,7 +405,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
           </div>
           <div className="flex items-center justify-between pt-1">
             <span className={`text-xs ${surf.muted}`}>
-              {syncStatus?.lastResult?.error ? `上次同步失败：${syncStatus.lastResult.error}` : syncStatus?.lastSuccessAt ? `上次成功 ${new Date(syncStatus.lastSuccessAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · ${syncStatus.lastResult?.baseline ? '已建基线' : `${syncStatus.lastResult?.changeCount ?? 0} 项变更`}` : '尚未完成首次同步'}
+              {syncStatus?.lastResult?.remoteError ? `本地摘要已更新；A 社远端失败：${syncStatus.lastResult.remoteError}` : syncStatus?.lastResult?.error ? `上次同步失败：${syncStatus.lastResult.error}` : (syncStatus?.lastFullPollSuccessAt || syncStatus?.lastSuccessAt) ? `上次完整轮询 ${new Date(syncStatus.lastFullPollSuccessAt || syncStatus.lastSuccessAt || '').toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}` : '尚未完成首次完整轮询'}
             </span>
             <button
               type="button"

@@ -38,6 +38,20 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: 'tag_recording_areas',
+    description: '给一段录音打上内容分区标签（主分区：工作/学习/写作/生活，加可选次要分区与一句话理由），只写素材元数据，不改用户原笔记。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        material_id: { type: 'string' },
+        primary_area: { type: 'string', enum: ['工作', '学习', '写作', '生活'] },
+        secondary_areas: { type: 'array', items: { type: 'string', enum: ['工作', '学习', '写作', '生活'] } },
+        reason: { type: 'string' },
+      },
+      required: ['material_id', 'primary_area'],
+    },
+  },
+  {
     name: 'save_event_card',
     description: '把录音或访谈整理成 Echo 事件整理卡（结论/待办/待确认/灵感），保存在点亮灯火专属目录。事件卡（category=event）必须提供 quote_refs（至少 1 条带逐字原话 quote 与可选秒数 startSec 的引用）。',
     inputSchema: {
@@ -97,7 +111,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        since_seq: { type: 'number' }, batch_id: { type: 'string' }, item_id: { type: 'string' },
+        since_seq: { type: 'number' }, batch_id: { type: 'string' }, item_id: { type: 'string' }, domain: { type: 'string', enum: ['notes', 'study', 'books', 'writing', 'anthropic'] },
         change_type: { type: 'string', enum: ['added', 'modified', 'removed'] }, limit: { type: 'number' },
         order: { type: 'string', enum: ['asc', 'desc'] },
       },
@@ -195,6 +209,7 @@ const TEAM_TOOL_LABELS: Record<string, string> = {
   search_echo: '搜录音与事件',
   save_event_card: '保存事件整理卡',
   save_todos: '保存待办',
+  tag_recording_areas: '标记录音分区',
   search_parlor_context: '检索学习库',
   read_parlor_items: '读学习库原文',
   list_briefing_changes: '查简报与文件变更',
@@ -206,7 +221,7 @@ const TEAM_TOOL_LABELS: Record<string, string> = {
   invoke_agent: '委派团队成员',
 }
 
-const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact'])
+const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact', 'tag_recording_areas'])
 
 export function getTeamEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
   return [...ECHO_MCP_BASE_TOOLS, INVOKE_AGENT_TOOL].map(t => ({

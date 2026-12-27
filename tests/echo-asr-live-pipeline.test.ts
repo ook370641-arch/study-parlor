@@ -6,12 +6,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { IngestEngine } from '@electron/lib/echo/ingest'
 import { ensureEchoWorkspace } from '@electron/lib/echo/storage'
-import { convertAudioToMp3, defaultFindFfmpeg, transcribeWithProvider } from '@electron/lib/echo/asr'
+import { convertAudioToMp3, defaultFindFfmpeg } from '@electron/lib/echo/asr'
+import { transcribeDashScopeFile } from '@electron/lib/echo/asr-dashscope'
 import { makeTestWavBuffer } from '@electron/lib/echo/creds'
 
 const hasFfmpeg = Boolean(defaultFindFfmpeg())
 
-describe('录音引擎真实链路：真 WAV → 真 ffmpeg 转 mp3 → 真 HTTP multipart ASR 接口', () => {
+describe('录音引擎真实链路：真 WAV → 真 ffmpeg 转 mp3 → 百炼协议（上传/提交/轮询/结果）完整落盘', () => {
   let lib: string
   let srcDir: string
   beforeEach(() => {
@@ -24,52 +25,75 @@ describe('录音引擎真实链路：真 WAV → 真 ffmpeg 转 mp3 → 真 HTTP
     fs.rmSync(srcDir, { recursive: true, force: true })
   })
 
-  it.runIf(hasFfmpeg)('本地模拟 ASR HTTP 服务收到 ffmpeg 转出的真实 mp3 并返回转写，引擎完整落盘', async () => {
-    let receivedContentType = ''
-    let receivedAuth = ''
-    let receivedSize = 0
+  it.runIf(hasFfmpeg)('百炼说话人转写协议链路跑通并落独立录音目录、说话人标签与转写副本', async () => {
+    let uploadedBytes = 0
+    let authHeader = ''
+    let origin = ''
     const server = http.createServer((req, res) => {
-      receivedContentType = String(req.headers['content-type'] || '')
-      receivedAuth = String(req.headers.authorization || '')
-      const chunks: Buffer[] = []
-      req.on('data', c => chunks.push(c))
-      req.on('end', () => {
-        receivedSize = Buffer.concat(chunks).length
-        res.writeHead(200, { 'Content-Type': 'application/json' })
+      const url = new URL(req.url || '/', origin || 'http://127.0.0.1')
+      res.setHeader('Content-Type', 'application/json')
+      if (req.method === 'GET' && url.pathname === '/api/v1/uploads') {
+        res.writeHead(200)
         res.end(JSON.stringify({
-          text: '真实引擎链路测试通过。',
-          segments: [{ start: 0, end: 1.5, text: '真实引擎链路测试通过。' }],
+          data: { policy: 'p', signature: 's', oss_access_key_id: 'ak', upload_host: origin, upload_dir: 'asr-upload', 'x-oss-object-acl': 'private', 'x-oss-forbid-overwrite': 'false' },
         }))
-      })
+        return
+      }
+      if (req.method === 'POST' && (url.pathname === '/' || url.pathname.startsWith('/asr-upload'))) {
+        req.on('data', () => {})
+        req.on('end', () => { uploadedBytes++; res.writeHead(200); res.end('') })
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/services/audio/asr/transcription') {
+        authHeader = String(req.headers.authorization || '')
+        res.writeHead(200)
+        res.end(JSON.stringify({ output: { task_id: 'task-1', task_status: 'PENDING' } }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/api/v1/tasks/task-1') {
+        res.writeHead(200)
+        res.end(JSON.stringify({ output: { task_status: 'SUCCEEDED', results: [{ transcription_url: `${origin}/transcript.json`, subtask_status: 'SUCCEEDED' }] } }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/transcript.json') {
+        res.writeHead(200)
+        res.end(JSON.stringify({ transcripts: [{ content_duration_in_milliseconds: 2500, sentences: [{ begin_time: 0, end_time: 1800, text: '真实引擎链路测试通过。', speaker_id: 0 }] }] }))
+        return
+      }
+      res.writeHead(404)
+      res.end('{}')
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()))
     const addr = server.address()
     const port = typeof addr === 'object' && addr ? addr.port : 0
+    origin = `http://127.0.0.1:${port}`
 
     try {
       const wavPath = path.join(srcDir, 'meeting-clip.wav')
       fs.writeFileSync(wavPath, makeTestWavBuffer(2.5, 330))
       const engine = new IngestEngine({
         libraryPath: lib,
+        resolveAsrProvider: () => 'dashscope',
         convert: (input, output, sig) => convertAudioToMp3(input, output, sig),
-        transcribe: (filePath, sig) => transcribeWithProvider({
-          filePath, baseUrl: `http://127.0.0.1:${port}/v1`, model: 'sensevoice-test', apiKey: 'sk-pipeline-test', signal: sig,
+        transcribe: (filePath, sig, _progress, provider) => transcribeDashScopeFile({
+          filePath, baseUrl: `${origin}/api/v1`, model: 'qwen-audio-3.1-asr-flash-filetrans', apiKey: 'sk-pipeline-test', signal: sig, pollIntervalMs: 20,
         }),
-        summarize: async () => ({ title: '测试录音片段', summary: '真实引擎链路测试通过。', tags: ['测试'] }),
+        summarize: async () => ({ title: '测试录音片段', summary: '真实链路验证', tags: ['测试'] }),
       })
-      engine.enqueuePaths([wavPath], 'pick')
+      const m = engine.enqueuePaths([wavPath])[0]
       await engine.waitForIdle()
-
-      const [m] = engine.listMaterials()
-      expect(m.status).toBe('ready')
-      expect(receivedContentType).toContain('multipart/form-data')
-      expect(receivedAuth).toBe('Bearer sk-pipeline-test')
-      expect(receivedSize).toBeGreaterThan(500)
+      const after = engine.listMaterials().find(x => x.id === m.id)!
+      expect(after.status).toBe('ready')
+      expect(uploadedBytes).toBe(1)
+      expect(authHeader).toBe('Bearer sk-pipeline-test')
       const tr = engine.getTranscript(m.id)!
-      expect(tr.provider).toBe('openai-compatible')
-      expect(tr.segments[0].text).toBe('真实引擎链路测试通过。')
-      const mdPath = path.join(lib, '点亮灯火', 'transcripts', m.id + '.md')
-      expect(fs.readFileSync(mdPath, 'utf8')).toContain('真实引擎链路测试通过。')
+      expect(tr.provider).toBe('dashscope-filetrans')
+      expect(tr.segments[0].text).toContain('真实引擎链路测试通过')
+      expect(tr.segments[0].speaker).toBe('说话人1')
+      expect(after.audioPath && fs.existsSync(after.audioPath)).toBe(true)
+      expect(fs.existsSync(path.join(lib, '点亮灯火', 'recordings', m.id, 'transcript.md'))).toBe(true)
+      expect(fs.existsSync(path.join(lib, '点亮灯火', 'recordings', m.id, 'runs.json'))).toBe(true)
+      expect(fs.existsSync(path.join(lib, '点亮灯火', 'transcripts', `${m.id}.md`))).toBe(true)
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()))
     }

@@ -230,23 +230,49 @@ export function createMockAsrState(): MockAsrState {
 }
 
 export async function startMockAsrServer(state: MockAsrState): Promise<{ url: string; close: () => Promise<void> }> {
+  let origin = ''
   const server = http.createServer(async (req, res) => {
-    if (req.method !== 'POST' || !req.url?.includes('/audio/transcriptions')) {
-      res.writeHead(404)
-      res.end()
+    const url = new URL(req.url || '/', origin || 'http://127.0.0.1')
+    const sendJson = (status: number, body: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v1/uploads') {
+      if (state.mode === 'fail401') { sendJson(401, { code: 'InvalidApiKey', message: 'invalid api key' }); return }
+      sendJson(200, { data: { policy: 'p', signature: 's', oss_access_key_id: 'ak', upload_host: origin, upload_dir: 'mock-upload', 'x-oss-object-acl': 'private', 'x-oss-forbid-overwrite': 'false' } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/mock-upload/')) {
+      const chunks: Buffer[] = []
+      req.on('data', c => chunks.push(Buffer.from(c)))
+      await new Promise<void>(resolve => req.on('end', resolve))
+      res.writeHead(200)
+      res.end('')
+      return
+    }
+    if (req.method !== 'POST' || url.pathname !== '/api/v1/services/audio/asr/transcription') {
+      if (req.method === 'GET' && url.pathname.startsWith('/api/v1/tasks/')) {
+        sendJson(200, { output: { task_status: 'SUCCEEDED', results: [{ transcription_url: `${origin}/mock-transcript.json`, subtask_status: 'SUCCEEDED' }] } })
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/mock-transcript.json') {
+        sendJson(200, { transcripts: [{ sentences: state.replyText.split('。').map(s => s.trim()).filter(Boolean).map((s, i) => ({ begin_time: i * 3000, end_time: i * 3000 + 2500, text: `${s}。` })) }] })
+        return
+      }
+      sendJson(404, {})
       return
     }
     const chunks: Buffer[] = []
     req.on('data', c => chunks.push(Buffer.from(c)))
     await new Promise<void>(resolve => req.on('end', resolve))
     const raw = Buffer.concat(chunks)
-    const asText = raw.toString('latin1')
-    const modelMatch = asText.match(/name="model"\r?\n\r?\n([^\r\n]+)/)
+    let parsed: any = {}
+    try { parsed = JSON.parse(raw.toString('utf8')) } catch { /* keep {} */ }
     state.calls.push({
       auth: String(req.headers.authorization ?? ''),
       bytes: raw.length,
-      hasModel: Boolean(modelMatch && modelMatch[1].trim()),
-      filename: (asText.match(/filename="([^"]+)"/) || [])[1] || '',
+      hasModel: Boolean(parsed?.model),
+      filename: String(parsed?.input?.file_urls?.[0] || ''),
     })
     state.activeCount++
     state.activePeak = Math.max(state.activePeak, state.activeCount)
@@ -263,14 +289,12 @@ export async function startMockAsrServer(state: MockAsrState): Promise<{ url: st
     })
 
     if (state.mode === 'fail401') {
-      res.writeHead(401, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'invalid api key' }))
+      sendJson(401, { code: 'InvalidApiKey', message: 'invalid api key' })
       return
     }
     if (state.failCountdown > 0) {
       state.failCountdown--
-      res.writeHead(500, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'mock asr overload' }))
+      sendJson(500, { code: 'MockOverload', message: 'mock asr overload' })
       return
     }
     const delay = state.mode === 'slow' ? 8000 : state.delayMs
@@ -281,17 +305,8 @@ export async function startMockAsrServer(state: MockAsrState): Promise<{ url: st
       })
     }
     if (clientAborted || res.writableEnded) { done(); return }
-    const segs = state.replyText.split('。').map(s => s.trim()).filter(Boolean).map((s, i) => ({ start: i * 3, end: i * 3 + 2.5, text: `${s}。` }))
-    res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({
-      text: state.replyText,
-      duration: Math.max(5, segs.length * 3),
-      segments: [
-        { start: 0, end: 0.5, text: '[音乐]' },
-        ...segs,
-        ...(segs.length ? [{ start: 1, end: 1.5, text: segs[0].text.slice(0, 1) }] : []),
-      ],
-    }))
+    done()
+    sendJson(200, { output: { task_id: `mock-${Date.now()}`, task_status: 'PENDING' } })
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -299,8 +314,9 @@ export async function startMockAsrServer(state: MockAsrState): Promise<{ url: st
   })
   const addr = server.address()
   const port = typeof addr === 'object' && addr ? addr.port : 0
+  origin = `http://127.0.0.1:${port}`
   return {
-    url: `http://127.0.0.1:${port}/v1`,
+    url: `${origin}/api/v1`,
     close: () => new Promise<void>(resolve => { server.closeAllConnections?.(); server.close(() => resolve()) }),
   }
 }
@@ -308,7 +324,7 @@ export async function startMockAsrServer(state: MockAsrState): Promise<{ url: st
 export async function configureMockAsr(window: Page, asrUrl: string) {
   return window.evaluate(async (baseUrl) => {
     const api = (window as any).api
-    await api.echoAsrSettingsSave({ provider: 'openai-compatible', baseUrl, model: 'mock-asr-model', apiKey: 'e2e-mock-asr-key-123' })
+    await api.echoAsrSettingsSave({ provider: 'dashscope', baseUrl, model: 'mock-asr-model', apiKey: 'e2e-mock-asr-key-123' })
     return api.echoAsrSettingsGet()
   }, asrUrl)
 }

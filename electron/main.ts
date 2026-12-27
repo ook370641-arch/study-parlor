@@ -14,12 +14,14 @@ import { patchState, getCurrentState } from './ipc/state'
 import { resolveAppPaths } from './lib/app-paths'
 import { createStartupWatchdog } from './lib/startup-watchdog'
 import { registerReportSchemePrivileges, registerReportProtocol } from './lib/report-protocol'
+import { registerEchoAudioSchemePrivileges } from './lib/echo/audio-protocol'
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
 
 // sp-report:// 特权注册必须在 app ready 之前
 registerReportSchemePrivileges()
+registerEchoAudioSchemePrivileges()
 
 // In packaged builds cwd is not writable for our config — macOS launches the
 // .app with cwd=/ (read-only system volume → EROFS), Windows uses the install
@@ -218,8 +220,8 @@ async function bootstrap() {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           isDev
-            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
-            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
+            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
+            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file:; media-src 'self' blob: sp-echo-audio:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
         ]
       }
     })

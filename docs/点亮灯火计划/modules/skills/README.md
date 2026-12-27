@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-26
+verified: 2026-12-27
 ---
 
 # 技能模块（Skills）· 模块总纲
@@ -49,7 +49,7 @@ frontmatter 字段：
 - **L1 摘要与事件索引**：统一存 `<学习库>/.catalog.json`，Agent 用 `search_parlor_context`、`list_briefing_changes` 检索标题/摘要/标签/变更；首轮基线或手动抓取先写现成摘要与快照。
 - **L2 原文与 diff 工具**：按需用 `read_parlor_items`（支持 `offset` 分页）、`get_briefing_diff` 拉取正文片段或前后行级 diff；结果带字符预算与截断提示。
 
-配置页「上下文与提示词」子 Tab 新增「夜航简报摘要与主动事件」卡片（`data-testid="echo-briefing-sync-card"`），展示每日开关、时间、事件触发开关、上次同步状态和最近变更，并支持「立即同步」与展开前后 diff。
+配置页「上下文与提示词」子 Tab 的「夜航简报摘要与主动事件」卡片（`data-testid="echo-briefing-sync-card"`）展示 **24 小时周期**开关、事件触发开关、上次完整轮询时间和最近变更，并支持「立即同步」与展开前后 diff（不再提供固定几点几分输入框）。
 
 ## 本模块已锁定决策
 
@@ -60,4 +60,5 @@ frontmatter 字段：
 | D29（已锁定） | 12-26 | **每日轮询更新变更文档摘要并复用已有摘要**：按本地时间每日定时增量同步，复用 `.catalog.json`/`progress_summary`/frontmatter/guide 现成摘要，缺摘要变更正文才走 LLM | 首次基线只建档不刷全库 LLM、不发全量新增事件；变更项写入统一 `.catalog.json` 后夜航简报 UI 与 Agent 共享；0 变更轮询记录运行账但不触发 Agent | `BriefingSyncService`、`source-scanner.ts`、`change-journal.ts` |
 | D30（已锁定） | 12-26 | **跨模块共用 A 社实时抓取与变更检测**：博客页已有抓取直接复用，不单独做抓取器；变更检测跨夜航简报和 Echo 共用 | 抽出 `runAnthropicBlogRefresh`（原 `discoverArticles` + 缓存 + 回填合并，进程级 single-flight）供博客 IPC 与轮询共用；博客手动 discover/import 后做防抖增量同步但只更新摘要/diff 库不唤醒模型；非完整 scope 不判删除 | `anthropic-refresh.ts`、`anthropic.ts`、`briefing/runtime.ts`、`summary-context-and-diff.md` |
 | D31（已锁定） | 12-26 | **主动事件是主群聊一等公民（Q3=B）**：当前事件包括录音文件就绪与夜航简报轮询变更；事件本身在主群展示并触发主助理正式回复 | `kind=event` 结构化事件卡 + 主助理群聊 turn（不插伪造用户气泡）；eventId 幂等、串行队列、重启恢复、用户轮优先；无人值守 `nonInteractive` 审批立即 decline、跳过提问 | `team-engine.ts`、`turn-runner.ts`、`ingest.ts`、`EchoTeamRoomMain.tsx`、`triggers-and-agent-events.md` |
+| D33（已锁定，调整 D29/D31 透出边界） | 12-27 | **24 小时滚动周期 + A 社新博客后台静默不透出**：取消固定 08:00 与自然日去重，取消启动 5s/15s/30s 短定时；改为随应用启动检查与进入点亮灯火时检查 `lastFullPollSuccessAt` 是否满 24 小时（小时级兜底），`single-flight` 去重。A 社新博客仍共用 `runAnthropicBlogRefresh` 并更新摘要/diff 与 `<学习库>/点亮灯火/anthropic-background.json`，但**不发主群事件卡、不由主助理主动播报**；只有非 A 社本地资料变化发 `briefing.poll.changed` | `blog-realtime` 只更新摘要且不污染 `lastFullPollSuccessAt`；A 社远端抓取失败不阻断本地变更扫描且不判 listing 伪删除；A 社后台讯息由主助理负责（`parlor-anthropic` skill + developer 说明），不预置「A社观察员」成员；失败事件卡支持手动重试（`retryAgentEvent`），主助理主动轮可选 `invoke_agent` 分流（成员侧继承 `nonInteractive`）并在正文 @ 成员 | `sync-service.ts`、`runtime.ts`、`Echo.tsx`、`EchoConfigPanel.tsx`、`team-engine.ts`、`team-instructions.ts`、`builtin-skills.ts` |
 | D4 | 12-22 | **Skill 方案**：选双层（上下文数据技能 + 任务模板技能），**必须可在一个单独入口查看、管理、可视化** | 在 Echo 工作台设独立一级入口「技能中心」，不只藏在配置页 Tab；`load_skill` 工具动态加载 | 技能系统、UI |

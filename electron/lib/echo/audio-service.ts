@@ -4,6 +4,7 @@ import type { AudioInsightReport, EchoListenAudioSegmentResult, RecordingMateria
 import { assertInsideEchoDir, getEchoDir, readJsonSafe, writeJsonAtomic } from './storage'
 import { generateAudioInsightsReport, audioInsightsToMarkdown } from './audio-insights'
 import { listenAudioSegment } from './listen-segment'
+import { findOriginalAudioPath, getRecordingDir } from './recording-store'
 
 export function assertSafeMaterialId(materialId: string): string {
   const id = String(materialId || '').trim()
@@ -22,24 +23,34 @@ function insightsPaths(libraryPath: string, materialId: string): { jsonPath: str
 
 export function readAudioInsights(libraryPath: string, materialId: string): AudioInsightReport | null {
   const { jsonPath } = insightsPaths(libraryPath, materialId)
-  return readJsonSafe<AudioInsightReport | null>(jsonPath, null)
+  const legacy = readJsonSafe<AudioInsightReport | null>(jsonPath, null)
+  if (legacy) return legacy
+  try {
+    const mirror = path.join(getRecordingDir(libraryPath, materialId), 'insights.json')
+    return readJsonSafe<AudioInsightReport | null>(mirror, null)
+  } catch { return null }
 }
 
 export function writeAudioInsights(libraryPath: string, report: AudioInsightReport, title: string): AudioInsightReport {
   const { jsonPath, mdPath } = insightsPaths(libraryPath, report.recordingId)
   writeJsonAtomic(jsonPath, report)
   fs.writeFileSync(mdPath, audioInsightsToMarkdown(report, title), 'utf8')
+  const recDir = getRecordingDir(libraryPath, report.recordingId)
+  if (fs.existsSync(recDir)) {
+    writeJsonAtomic(path.join(recDir, 'insights.json'), report)
+    fs.writeFileSync(path.join(recDir, 'insights.md'), audioInsightsToMarkdown(report, title), 'utf8')
+  }
   return report
 }
 
 export function findMaterialAudioPath(libraryPath: string, material: RecordingMaterial): string {
   const audioDir = assertInsideEchoDir(libraryPath, path.join(getEchoDir(libraryPath), 'audio'))
+  const recMp3 = path.join(getRecordingDir(libraryPath, material.id), 'audio-16k.mp3')
+  if (fs.existsSync(recMp3)) return recMp3
   const mp3 = assertInsideEchoDir(libraryPath, path.join(audioDir, `${material.id}-16k.mp3`))
   if (fs.existsSync(mp3)) return mp3
-  const raw = assertInsideEchoDir(libraryPath, path.join(audioDir, `${material.id}${path.extname(material.fileName || '')}`))
-  if (fs.existsSync(raw)) return raw
-  const candidates = fs.existsSync(audioDir) ? fs.readdirSync(audioDir).filter(f => f.startsWith(material.id + '.') && !f.includes('-16k')) : []
-  if (candidates.length) return assertInsideEchoDir(libraryPath, path.join(audioDir, candidates[0]))
+  const original = findOriginalAudioPath(libraryPath, material)
+  if (original) return original
   throw new Error('找不到该素材的原始音频文件（示例录音或纯文本导入没有可复听的音频）')
 }
 

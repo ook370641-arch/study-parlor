@@ -15,7 +15,7 @@ vi.mock('@/lib/ipc', () => ({
 
 import { Settings } from '@/pages/Settings'
 
-const st: EchoSettings = { followGlobalModel: true, asrProvider: 'openai-compatible', asrBaseUrl: 'https://api.siliconflow.cn/v1', asrModel: 'FunAudioLLM/SenseVoiceSmall', volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false }
+const st: EchoSettings = { followGlobalModel: true, asrProvider: 'dashscope', asrBaseUrl: 'https://api.siliconflow.cn/v1', asrModel: 'FunAudioLLM/SenseVoiceSmall', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false }
 
 describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配置入口）', () => {
   beforeEach(() => {
@@ -26,8 +26,8 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(st)
     vi.mocked(ipc.echoSettingsSave).mockImplementation(async p => ({ ...st, ...p }))
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'kimi-k3.1-pro', models: ['k3.1-pro', 'kimi-k3'] }] })
-    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'openai-compatible', baseUrl: st.asrBaseUrl, model: st.asrModel, volcMode: 'ark', volcResourceId: st.volcResourceId, volcAppId: '', configured: false })
-    vi.mocked(ipc.echoAsrSettingsSave).mockImplementation(async a => ({ provider: a.provider ?? 'openai-compatible', baseUrl: a.baseUrl ?? st.asrBaseUrl, model: a.model ?? st.asrModel, volcMode: a.volcMode ?? 'ark', volcResourceId: a.volcResourceId ?? st.volcResourceId, volcAppId: a.volcAppId ?? '', configured: true }))
+    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'dashscope', baseUrl: st.asrBaseUrl, model: st.asrModel, dashscopeWorkspaceId: '', audioModel: '', audioInsightEnabled: true, configured: false })
+    vi.mocked(ipc.echoAsrSettingsSave).mockImplementation(async a => ({ provider: a.provider ?? 'dashscope', baseUrl: a.baseUrl ?? st.asrBaseUrl, model: a.model ?? st.asrModel, configured: true }))
     vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: 'C:/lib/点亮灯火', counts: { materials: 1, transcripts: 1, cards: 0 }, sizeBytes: 2048 })
   })
   afterEach(cleanup)

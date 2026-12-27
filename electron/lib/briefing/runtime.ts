@@ -19,8 +19,6 @@ function loadSettings(lib: string) {
   const s = readEchoSettings(lib)
   return {
     enabled: s.briefingDailySyncEnabled !== false,
-    time: s.briefingDailySyncTime || '08:00',
-    catchUp: s.briefingDailySyncCatchUp !== false,
     triggerOnChange: s.briefingDailyTriggerEnabled !== false,
   }
 }

@@ -1,25 +1,30 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import type { RecordingMaterial, TranscriptData, TranscriptSegment } from '@shared/echo'
+import type { EchoAsrProvider, RecordingMaterial, RecordingParseRun, TranscriptData, TranscriptSegment } from '@shared/echo'
 import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readJsonSafe, writeJsonAtomic } from './storage'
 import { buildSegmentsFromText, cleanSegments, transcriptToMarkdown, type RawAsrResult } from './asr'
 import { getFixtureData } from './fixtures'
 import { classifyIngestFailure } from './ingest-error'
+import {
+  deleteRecordingFiles, ensureRecordingDir, findOriginalAudioPath, getRecordingTranscodePath,
+  patchMaterialRecord, readRecordingTranscript, writeRecordingRuns, writeRecordingTranscript,
+} from './recording-store'
 
 type JobKind = 'audio' | 'fixture' | 'text'
-type QueueJob = { materialId: string; kind: JobKind; fixtureKind?: 'meeting' | 'cafe'; presetText?: string; sourcePath?: string }
+type QueueJob = { materialId: string; kind: JobKind; fixtureKind?: 'meeting' | 'cafe'; presetText?: string; sourcePath?: string; asrProvider?: EchoAsrProvider }
 type SummaryOut = { title: string; summary: string; tags: string[] }
 
 export type IngestDeps = {
   libraryPath: string
-  transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void) => Promise<RawAsrResult>
-  convert: (inputPath: string, outputPath: string, signal: AbortSignal) => Promise<string>
+  transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void, asrProvider?: EchoAsrProvider) => Promise<RawAsrResult>
+  convert: (inputPath: string, outputPath: string, signal: AbortSignal, asrProvider?: EchoAsrProvider) => Promise<string>
+  resolveAsrProvider?: () => EchoAsrProvider
   summarize: (text: string) => Promise<SummaryOut>
   emit?: (materials: RecordingMaterial[]) => void
   sizeThresholdBytes?: number
   splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
-  audioLimits?: () => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
+  audioLimits?: (asrProvider?: EchoAsrProvider) => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
   summaryTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
   onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | Promise<void>
@@ -70,13 +75,21 @@ export class IngestEngine {
   }
 
   private patch(id: string, patch: Partial<RecordingMaterial>): RecordingMaterial | null {
-    const list = this.listMaterials()
-    const idx = list.findIndex(m => m.id === id)
-    if (idx < 0) return null
-    const next = { ...list[idx], ...patch }
-    list[idx] = next
-    this.saveMaterials(list)
+    const next = patchMaterialRecord(this.deps.libraryPath, id, patch)
+    if (next) this.deps.emit?.(this.listMaterials())
     return next
+  }
+
+  private currentAsrProvider(): EchoAsrProvider {
+    return this.deps.resolveAsrProvider?.() ?? 'dashscope'
+  }
+
+  private patchRun(id: string, runId: string, patch: Partial<RecordingParseRun>): void {
+    const current = this.listMaterials().find(m => m.id === id)
+    if (!current?.parseRuns) return
+    const runs = current.parseRuns.map(r => r.id === runId ? { ...r, ...patch } : r)
+    this.patch(id, { parseRuns: runs })
+    writeRecordingRuns(this.deps.libraryPath, id, runs)
   }
 
   updateMaterialMeta(id: string, partial: Partial<RecordingMaterial>): RecordingMaterial | null {
@@ -97,7 +110,8 @@ export class IngestEngine {
   } {
     const out: RecordingMaterial[] = []
     const failed: { path: string; reason: string }[] = []
-    const maxBytes = this.deps.audioLimits?.().maxInputBytes ?? 60 * 1024 * 1024
+    const asrProvider = this.currentAsrProvider()
+    const maxBytes = this.deps.audioLimits?.(asrProvider).maxInputBytes ?? 60 * 1024 * 1024
     const now = Date.now()
     for (const [key, entry] of this.recentFingerprints) {
       if (now - entry.at > FINGERPRINT_TTL_MS) this.recentFingerprints.delete(key)
@@ -128,22 +142,23 @@ export class IngestEngine {
 
     for (const c of candidates) {
       const id = crypto.randomUUID()
-      const dst = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${id}${c.ext}`))
+      const dst = path.join(ensureRecordingDir(this.deps.libraryPath, id), `original${c.ext}`)
       try {
         fs.copyFileSync(c.src, dst)
         const m: RecordingMaterial = {
           id, title: c.fileName.replace(/\.[^.]+$/, ''), fileName: c.fileName, format: c.ext.replace('.', ''),
           sizeBytes: c.size, durationSec: 0, sourceType: sourceType === 'drop' || sourceType === 'pick' ? sourceType : 'pick',
           status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
+          asrProvider, audioPath: dst,
         }
         this.upsert(m)
-        const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst }
+        const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst, asrProvider }
         this.meta.set(id, job)
         this.queue.push(job)
         this.recentFingerprints.set(c.fingerprint, { materialId: id, at: Date.now() })
         out.push(m)
       } catch (err) {
-        try { fs.rmSync(dst, { force: true }) } catch { /* ignore partial copy cleanup */ }
+        try { fs.rmSync(path.dirname(dst), { recursive: true, force: true }) } catch { /* ignore partial copy cleanup */ }
         failed.push({ path: c.src, reason: (err as Error)?.message || '音频复制失败' })
       }
     }
@@ -156,15 +171,17 @@ export class IngestEngine {
     if (!ALLOWED_AUDIO_EXTS.has(normExt)) throw new Error(`不支持的录音格式：${normExt}`)
     const id = crypto.randomUUID()
     const fileName = `${title?.trim() || '现场录音'}${normExt}`
-    const dst = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${id}${normExt}`))
+    const dst = path.join(ensureRecordingDir(this.deps.libraryPath, id), `original${normExt}`)
     fs.writeFileSync(dst, bytes)
+    const asrProvider = this.currentAsrProvider()
     const m: RecordingMaterial = {
       id, title: title?.trim() || `现场录音 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
       fileName, format: normExt.slice(1), sizeBytes: bytes.length, durationSec: 0, sourceType: 'mic',
       status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
+      asrProvider, audioPath: dst,
     }
     this.upsert(m)
-    const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst }
+    const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst, asrProvider }
     this.meta.set(id, job)
     this.queue.push(job)
     this.pump()
@@ -228,29 +245,27 @@ export class IngestEngine {
     }
     this.saveMaterials(list.filter(m => m.id !== id))
 
-    const echoDir = getEchoDir(this.deps.libraryPath)
-    const audioDir = assertInsideEchoDir(this.deps.libraryPath, path.join(echoDir, 'audio'))
-    if (fs.existsSync(audioDir)) {
-      for (const file of fs.readdirSync(audioDir)) {
-        if (!file.startsWith(`${id}.`) && !file.startsWith(`${id}-`)) continue
-        const target = assertInsideEchoDir(this.deps.libraryPath, path.join(audioDir, file))
-        fs.rmSync(target, { force: true })
-      }
-    }
-    for (const ext of ['.json', '.md']) {
-      const target = assertInsideEchoDir(this.deps.libraryPath, path.join(echoDir, 'transcripts', `${id}${ext}`))
-      fs.rmSync(target, { force: true })
-    }
+    deleteRecordingFiles(this.deps.libraryPath, id)
     this.checkIdle()
     return { ok: true }
   }
 
-  retry(id: string): void {
+  retry(id: string, asrProvider?: EchoAsrProvider): void {
     const m = this.listMaterials().find(x => x.id === id)
-    const job = this.meta.get(id)
+    let job = this.meta.get(id)
+    if (!job && m && m.sourceType !== 'text' && m.sourceType !== 'fixture') {
+      const original = findOriginalAudioPath(this.deps.libraryPath, m)
+      if (original) {
+        job = { materialId: id, kind: 'audio', sourcePath: original, asrProvider: asrProvider ?? m.asrProvider }
+        this.meta.set(id, job)
+      }
+    }
     if (!m || !job) throw new Error('找不到可重试的任务记录（重启后的音频任务请重新拖入原文件）')
     if (this.queue.some(j => j.materialId === id) || this.activeId === id) return
-    this.patch(id, { status: 'queued', errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
+    const nextProvider = asrProvider ?? job.asrProvider ?? m.asrProvider ?? this.currentAsrProvider()
+    job = { ...job, sourcePath: job.sourcePath || findOriginalAudioPath(this.deps.libraryPath, m) || undefined, asrProvider: nextProvider }
+    this.meta.set(id, job)
+    this.patch(id, { status: 'queued', asrProvider: nextProvider, agentEventAt: undefined, agentEventStatus: undefined, agentEventError: undefined, errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
     this.queue.push(job)
     this.pump()
   }
@@ -263,18 +278,28 @@ export class IngestEngine {
     this.activeId = job.materialId
     const ctl = new AbortController()
     this.activeCtl = ctl
+    let activeRunId = ''
     try {
-      const limits = this.deps.audioLimits?.() ?? {}
       const m = this.listMaterials().find(x => x.id === job.materialId)
       if (!m) throw new Error('素材记录不存在')
+      const chosenAsr = job.asrProvider ?? m.asrProvider ?? this.currentAsrProvider()
+      const limits = this.deps.audioLimits?.(chosenAsr) ?? {}
       let raw: RawAsrResult
       let provider = m.provider || 'asr'
       let model = ''
       let mp3Path = ''
       if (job.kind === 'audio') {
-        this.patch(m.id, { status: 'transcoding', progressText: '音频转码中（16kHz 单声道）', errorMessage: undefined, errorDetail: undefined })
-        mp3Path = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'audio', `${m.id}-16k.mp3`))
-        const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal)
+        const run: RecordingParseRun = {
+          id: crypto.randomUUID(), startedAt: new Date().toISOString(), asrProvider: chosenAsr,
+          provider: chosenAsr === 'dashscope' ? 'dashscope-filetrans' : 'local-sherpa', model: '', status: 'running',
+        }
+        activeRunId = run.id
+        this.patch(m.id, {
+          status: 'transcoding', progressText: chosenAsr === 'local' ? '本地音频解码准备中' : '音频转码中（16kHz 单声道）',
+          asrProvider: chosenAsr, parseRuns: [...(m.parseRuns || []), run], errorMessage: undefined, errorDetail: undefined,
+        })
+        mp3Path = getRecordingTranscodePath(this.deps.libraryPath, m.id)
+        const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal, chosenAsr)
         const mp3Final = converted || mp3Path
         const threshold = this.deps.sizeThresholdBytes ?? 16 * 1024 * 1024
         const fsize = fs.existsSync(mp3Final) ? fs.statSync(mp3Final).size : 0
@@ -290,7 +315,7 @@ export class IngestEngine {
           let mergedModel = ''
           for (let ci = 0; ci < chunks.length; ci++) {
             this.patch(m.id, { status: 'transcribing', progressText: `语音识别中（第 ${ci + 1}/${chunks.length} 段）` })
-            const r = await this.deps.transcribe(chunks[ci].path, ctl.signal)
+            const r = await this.deps.transcribe(chunks[ci].path, ctl.signal, undefined, chosenAsr)
             if (!mergedProvider && r.provider) mergedProvider = r.provider
             if (!mergedModel && r.model) mergedModel = r.model
             const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
@@ -304,7 +329,7 @@ export class IngestEngine {
           }
           raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
         } else {
-          raw = await this.step(m.id, 'transcribing', '语音识别中（可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal, text => this.patch(m.id, { progressText: text })), ctl, limits.stepTimeoutMs)
+          raw = await this.step(m.id, 'transcribing', '语音识别中（可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal, text => this.patch(m.id, { progressText: text }), chosenAsr), ctl, limits.stepTimeoutMs)
         }
         provider = raw.provider || provider
         model = raw.model || model
@@ -327,6 +352,7 @@ export class IngestEngine {
       const transcript: TranscriptData = {
         recordingId: m.id, title: m.title, sourceType: m.sourceType, provider, model, durationSec,
         createdAt: new Date().toISOString(), estimatedTimestamps: raw.estimatedTimestamps, rawText: raw.text, segments,
+        ...(findOriginalAudioPath(this.deps.libraryPath, m) ? { audioPath: findOriginalAudioPath(this.deps.libraryPath, m)! } : {}),
       }
       this.writeTranscript(transcript)
 
@@ -351,17 +377,34 @@ export class IngestEngine {
       if (job.kind === 'audio' && this.deps.onMaterialReady) {
         const current = this.listMaterials().find(x => x.id === m.id)
         if (current && current.status === 'ready' && !current.agentEventAt) {
-          const marked = this.patch(current.id, { agentEventAt: new Date().toISOString() }) || current
-          try { await this.deps.onMaterialReady(marked, transcript) } catch { /* 事件投递失败不回滚已完成的录音 */ }
+          const marked = this.patch(current.id, { agentEventAt: new Date().toISOString(), agentEventStatus: 'queued', agentEventError: undefined }) || current
+          try {
+            await this.deps.onMaterialReady(marked, transcript)
+          } catch {
+            this.patch(current.id, { agentEventAt: undefined, agentEventStatus: 'error', agentEventError: '主动事件投递失败，可稍后重试' })
+          }
+        }
+      }
+      if (job.kind === 'audio' && activeRunId) {
+        const after = this.listMaterials().find(x => x.id === m.id)
+        if (after) {
+          this.patchRun(after.id, activeRunId, {
+            finishedAt: new Date().toISOString(), status: 'ready', provider, model,
+            durationSec, segmentCount: segments.length,
+            speakerCount: new Set(segments.map(s => s.speaker).filter(Boolean)).size,
+            ...(after.audioInsightsStatus ? { audioInsightsStatus: after.audioInsightsStatus } : {}),
+          })
         }
       }
     } catch (err) {
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'
       if (aborted) {
         this.patch(job.materialId, { status: 'canceled', progressText: '已取消', errorMessage: undefined, errorDetail: undefined })
+        if (activeRunId) this.patchRun(job.materialId, activeRunId, { finishedAt: new Date().toISOString(), status: 'canceled' })
       } else {
         const f = classifyIngestFailure(err)
         this.patch(job.materialId, { status: 'failed', progressText: f.message, errorMessage: f.message, errorDetail: f.detail })
+        if (activeRunId) this.patchRun(job.materialId, activeRunId, { finishedAt: new Date().toISOString(), status: 'failed', errorMessage: f.message })
       }
     } finally {
       this.activeCtl = null
@@ -379,16 +422,11 @@ export class IngestEngine {
   }
 
   private writeTranscript(t: TranscriptData): void {
-    const dir = path.join(getEchoDir(this.deps.libraryPath), 'transcripts')
-    const jsonPath = assertInsideEchoDir(this.deps.libraryPath, path.join(dir, `${t.recordingId}.json`))
-    const mdPath = assertInsideEchoDir(this.deps.libraryPath, path.join(dir, `${t.recordingId}.md`))
-    writeJsonAtomic(jsonPath, t)
-    fs.writeFileSync(mdPath, transcriptToMarkdown(t), 'utf8')
+    writeRecordingTranscript(this.deps.libraryPath, t)
   }
 
   getTranscript(materialId: string): TranscriptData | null {
-    const p = assertInsideEchoDir(this.deps.libraryPath, path.join(getEchoDir(this.deps.libraryPath), 'transcripts', `${materialId}.json`))
-    return readJsonSafe<TranscriptData | null>(p, null)
+    return readRecordingTranscript(this.deps.libraryPath, materialId)
   }
 
   private checkIdle(): void {

@@ -10,6 +10,21 @@ export type AgentMessage =
 
 export type MaterialStatus = 'queued' | 'transcoding' | 'transcribing' | 'summarizing' | 'ready' | 'failed' | 'canceled'
 
+export type RecordingParseRun = {
+  id: string
+  startedAt: string
+  finishedAt?: string
+  asrProvider: EchoAsrProvider
+  provider: string
+  model: string
+  status: 'running' | 'ready' | 'failed' | 'canceled'
+  errorMessage?: string
+  durationSec?: number
+  segmentCount?: number
+  speakerCount?: number
+  audioInsightsStatus?: 'pending' | 'ready' | 'failed'
+}
+
 export type RecordingMaterial = {
   id: string
   title: string
@@ -32,6 +47,14 @@ export type RecordingMaterial = {
   audioInsightsStatus?: 'pending' | 'ready' | 'failed'
   audioInsightsError?: string
   agentEventAt?: string
+  asrProvider?: EchoAsrProvider
+  audioPath?: string
+  primaryArea?: string
+  areas?: string[]
+  areaReason?: string
+  parseRuns?: RecordingParseRun[]
+  agentEventStatus?: 'queued' | 'running' | 'done' | 'error'
+  agentEventError?: string
 }
 
 export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
@@ -50,7 +73,7 @@ export type TranscriptData = {
   segments: TranscriptSegment[]
 }
 
-export type EchoAsrProvider = 'local' | 'openai-compatible' | 'volcengine' | 'dashscope'
+export type EchoAsrProvider = 'local' | 'dashscope'
 
 export const DASHSCOPE_DEFAULT_ASR_MODEL = 'qwen-audio-3.1-asr-flash-filetrans'
 export const DASHSCOPE_DEFAULT_AUDIO_MODEL = 'qwen3.8-omni-flash'
@@ -203,9 +226,6 @@ export type EchoSettings = {
   asrProvider: EchoAsrProvider
   asrBaseUrl: string
   asrModel: string
-  volcMode: 'ark' | 'openspeech'
-  volcResourceId: string
-  volcAppId: string
   dashscopeWorkspaceId?: string
   audioModel?: string
   audioInsightEnabled?: boolean
@@ -227,9 +247,6 @@ export type EchoAsrPublicSettings = {
   provider: EchoAsrProvider
   baseUrl: string
   model: string
-  volcMode: 'ark' | 'openspeech'
-  volcResourceId: string
-  volcAppId: string
   dashscopeWorkspaceId: string
   audioModel: string
   audioInsightEnabled: boolean
@@ -296,8 +313,9 @@ export type EchoBriefingSyncStatus = {
   running: boolean
   lastStartedAt: string | null
   lastSuccessAt: string | null
+  lastFullPollSuccessAt?: string | null
   nextRunAt: string | null
-  lastResult: { batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string } | null
+  lastResult: { batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string; remoteError?: string } | null
 }
 
 
@@ -423,8 +441,9 @@ export interface EchoIpcMethods {
   echoUseFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial>
   echoCancelIngest: (materialId: string) => Promise<void>
   echoDeleteMaterial: (materialId: string) => Promise<{ ok: boolean; error?: string }>
-  echoRetryIngest: (materialId: string) => Promise<void>
+  echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => Promise<void>
   echoGetTranscript: (materialId: string) => Promise<TranscriptData | null>
+  echoOpenMaterialFolder: (materialId: string) => Promise<void>
   echoListCards: () => Promise<EchoEventCard[]>
   echoListTodos: () => Promise<EchoTodo[]>
   echoToggleTodo: (id: string, done: boolean) => Promise<EchoTodo[]>
@@ -453,13 +472,14 @@ export interface EchoIpcMethods {
   echoSettingsGet: () => Promise<EchoSettings>
   echoSettingsSave: (partial: Partial<EchoSettings>) => Promise<EchoSettings>
   echoBriefingSyncStatus: () => Promise<EchoBriefingSyncStatus>
+  echoBriefingEntrySync: () => Promise<{ ran: boolean; reason?: string }>
   echoBriefingSyncNow: () => Promise<{ batchId: string; changeCount: number; summaryUpdated: number; baseline: boolean; error?: string }>
-  echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; limit?: number; order?: 'asc' | 'desc' }) => Promise<{ events: import('./briefing').BriefingChangeEvent[]; nextCursor: number | null; total: number }>
+  echoBriefingChanges: (a?: { sinceSeq?: number; batchId?: string; itemId?: string; domain?: string; limit?: number; order?: 'asc' | 'desc' }) => Promise<{ events: import('./briefing').BriefingChangeEvent[]; nextCursor: number | null; total: number }>
   echoBriefingDiff: (a: { eventIds?: string[]; itemId?: string; maxChars?: number }) => Promise<{ items: Array<{ eventId?: string; itemId: string; title: string; changeType: string; diff: string }>; truncated: boolean }>
   echoLlmOptions: () => Promise<{ options: { id: string; label: string; model: string; models: string[] }[]; activeId: string }>
   echoModelCatalog: (opts?: { refresh?: boolean }) => Promise<EchoModelCatalogResult>
   echoAsrSettingsGet: () => Promise<EchoAsrPublicSettings>
-  echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; volcMode?: 'ark' | 'openspeech'; volcResourceId?: string; volcAppId?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
+  echoAsrSettingsSave: (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => Promise<EchoAsrPublicSettings>
   echoAsrTest: () => Promise<{ ok: boolean; message: string }>
   echoLocalAsrStatus: () => Promise<EchoLocalAsrStatus>
   echoLocalAsrPrepare: () => Promise<{ ok: boolean; status?: EchoLocalAsrStatus; error?: string }>
@@ -473,6 +493,8 @@ export interface EchoIpcMethods {
   echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }) => Promise<{ ok: boolean; error?: string }>
   echoTeamStop: (a: { target: string }) => Promise<{ ok: boolean }>
   echoTeamApprovalRespond: (a: { callId: string; decision?: 'accept' | 'acceptForSession' | 'decline' | 'cancel'; answer?: string }) => Promise<{ ok: boolean }>
+  echoTeamRetryEvent: (itemId: string) => Promise<{ ok: boolean; error?: string }>
+  echoTeamRetryMaterialEvent: (materialId: string) => Promise<{ ok: boolean; error?: string }>
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
   echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => Promise<{ content: string }>
   echoTeamOpenDir: (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => Promise<void>

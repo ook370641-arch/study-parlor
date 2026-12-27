@@ -47,7 +47,7 @@ const skillA = {
 
 const baseSettings = {
   followGlobalModel: true, asrProvider: 'local', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1', asrModel: 'asr-model',
-  volcMode: 'ark', volcResourceId: '', volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
+  disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
 } as never
 
 const origIngestPaths = useEchoStore.getState().ingestPaths
@@ -83,7 +83,7 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     vi.mocked(ipc.echoBriefingChanges).mockResolvedValue({ events: [], nextCursor: null, total: 0 } as never)
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(baseSettings)
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'kimi-k3.1-pro', models: ['kimi-k3.1-pro'] }] } as never)
-    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'openai-compatible', baseUrl: 'https://x', model: 'm', configured: false } as never)
+    vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({ provider: 'local', baseUrl: 'https://x', model: 'm', configured: false } as never)
     vi.mocked(ipc.echoLocalAsrStatus).mockResolvedValue({ ready: false, detail: '本地模型文件不完整，缺少权重', modelDir: '/m', missing: ['model.onnx'], modelName: 'SenseVoice', license: 'l', nativeAddonLoaded: false } as never)
     vi.mocked(ipc.echoAsrSettingsSave).mockImplementation(async a => ({ provider: a.provider ?? 'local', baseUrl: a.baseUrl ?? '', model: a.model ?? '', configured: true } as never))
   })
@@ -182,7 +182,8 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     const card = await screen.findByTestId('echo-briefing-sync-card')
     expect(card.className).not.toContain('bg-[#faf8f4]')
     expect(card.style.backgroundColor.replace(/\s+/g, '')).toContain('rgba(27,20,14')
-    expect(card.querySelector('input')!.className).toContain('text-[#f3e7d3]')
+    expect(card.querySelector('[data-testid="echo-briefing-sync-switch"]')).not.toBeNull()
+    expect(card.className).toContain('text-[#f3e7d3]')
   })
 
   it('F33: 内嵌 Echo 的 EchoSettings 学术版去 bg-white/80 用暗磨砂，独立设置页不受影响', async () => {

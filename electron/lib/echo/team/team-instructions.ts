@@ -43,6 +43,15 @@ export function buildAgentDeveloperInstructions(
       '- 你没有 `invoke_agent` 权限，不能唤起其他成员；如需其他领域信息，说明你需要的资料并尽力用 Echo 检索工具自行查找。',
       '- 与用户直接对话且用户确认后，可按 create-agent 技能规则用 `create_agent` 创建新成员（这属于注册新身份，不是唤起委派）。',
       '- 产物文件请用 `save_artifact` 写入你的产物空间，不要在回答里只口头描述已保存。',
+      '- 主群聊里你过往被用户 @ 或被委派的记录保存在 `memory/room-mentions.md`（已随长期记忆注入）。请从中记住别人对你交代过的事；对重要结论、用户偏好或明确承诺，用 `save_memory_note` 提炼进长期主题记忆，不要把闲聊流水再抄进记忆。',
+    ].join('\n'))
+  }
+
+  if (agent.isMain) {
+    parts.push([
+      '# A 社博客后台讯息（静默数据面）',
+      '- A 社博客更新只做后台抓取、摘要与 diff 更新，不在主群产生轮询事件卡，也不由你主动发起 A 社播报。',
+      '- 你负责 A 社讯息的消费与判断：当用户聊到 A 社、AI 安全/对齐前沿或相关话题时，可用 `list_briefing_changes`（domain="anthropic"）或 `search_parlor_context`（domains=["anthropic"]）按需检索后台更新与已保存文章；平时不主动把 A 社新博客塞进对话。',
     ].join('\n'))
   }
 

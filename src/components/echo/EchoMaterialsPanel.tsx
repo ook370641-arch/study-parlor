@@ -4,8 +4,9 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { getEchoSurface } from '@/lib/echo-surface'
-import type { RecordingMaterial, TranscriptData, EchoIpcMethods } from '@shared/echo'
+import type { AudioInsightReport, EchoLocalAsrStatus, RecordingMaterial, RecordingParseRun, TranscriptData, EchoIpcMethods } from '@shared/echo'
 import { EchoOrganizedSection } from './EchoOrganizedSection'
+import { describeRecordingTech, inferAsrProvider, recordingAgentStatusLabel } from '@/lib/echo-recording'
 
 const fmtDur = (sec: number) => sec ? `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒` : ''
 const actionBtnCls = 'inline-flex items-center justify-center min-h-[30px] px-2 leading-none rounded-md bg-transparent border-none cursor-pointer'
@@ -26,8 +27,19 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
+  const [insights, setInsights] = useState<AudioInsightReport | null>(null)
+  const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
+  const [insightBusy, setInsightBusy] = useState(false)
+  const [actionMsg, setActionMsg] = useState('')
   const isDark = useStore(s => s.briefingTheme !== 'newspaper')
   const s = getEchoSurface(isDark)
+  const tech = describeRecordingTech(m)
+  const asrKind = inferAsrProvider(m)
+  const teamEventStatus = useEchoTeamStore(st => {
+    const found = [...(st.roomItems || [])].reverse().find(i => i.kind === 'event' && i.event?.materialId === m.id)
+    return found?.eventStatus
+  })
+  const effectiveAgentStatus = teamEventStatus || m.agentEventStatus
   const isWorking = m.status === 'queued' || m.status === 'transcoding' || m.status === 'transcribing' || m.status === 'summarizing'
   const rawProgress = (m as RecordingMaterial & { progress?: number }).progress
   const progressPct = typeof rawProgress === 'number' && Number.isFinite(rawProgress)
@@ -52,6 +64,23 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   useEffect(() => {
     if (open && !tr) void ipc.echoGetTranscript(m.id).then(t => setTr(t))
   }, [open, m.id, tr])
+  useEffect(() => {
+    if (!open) return
+    if (typeof ipc.echoGetAudioInsights === 'function') void ipc.echoGetAudioInsights(m.id).then(r => setInsights(r)).catch(() => {})
+    if (typeof ipc.echoLocalAsrStatus === 'function') void ipc.echoLocalAsrStatus().then(st => setLocalStatus(st)).catch(() => {})
+  }, [open, m.id, m.audioInsightsStatus])
+  useEffect(() => {
+    const onOpen = (ev: Event) => {
+      const id = (ev as CustomEvent<{ id?: string }>).detail?.id
+      if (id !== m.id) return
+      materialOpenCache.add(m.id)
+      setOpen(true)
+      void ipc.echoGetTranscript(m.id).then(t => setTr(t))
+    }
+    window.addEventListener('echo:open-material', onOpen)
+    return () => window.removeEventListener('echo:open-material', onOpen)
+  }, [m.id])
+  const speakerCount = tr ? new Set(tr.segments.map(x => x.speaker).filter(Boolean)).size : 0
   useEffect(() => {
     if (open && tr && detailRef.current) detailRef.current.scrollTop = materialScrollCache.get(m.id) ?? 0
   }, [open, tr, m.id])
@@ -125,9 +154,9 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               )}
             </div>
           )}
-          <div className="flex items-center justify-between mt-2">
-            <div className={`text-[11px] ${s.muted}`}>
-              {m.provider === 'fixture' ? '示例转写' : m.provider === 'text' || m.sourceType === 'text' ? '文字导入（纯文字无原声）' : m.provider === 'asr' ? '接口转写' : m.provider} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
+          <div className="flex items-center justify-between gap-3 mt-2 flex-wrap">
+            <div className={`text-[11px] ${s.muted}`} data-testid={`echo-material-tech-${m.id}`}>
+              {tech.label}{tech.model ? `（${tech.model}）` : ''}{speakerCount ? ` · ${speakerCount} 位说话人` : ''} {m.tags?.length ? `· ${m.tags.join(' · ')}` : ''}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs">
               {isWorking ? (
@@ -161,6 +190,38 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               )}
             </div>
           </div>
+          {(m.primaryArea || m.areaReason || (asrKind && effectiveAgentStatus)) && (
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] ${s.sub}`}>
+              {m.primaryArea && (
+                <span data-testid={`echo-material-area-${m.id}`} className={`px-2 py-0.5 rounded-md ${isDark ? 'bg-[#d97757]/20 text-[#f2b69d]' : 'bg-[#f3e4dc] text-[#9e4226]'}`}>
+                  分区：{m.areas?.length ? m.areas.join(' / ') : m.primaryArea}
+                </span>
+              )}
+              {asrKind && effectiveAgentStatus && (
+                <span data-testid={`echo-material-agent-status-${m.id}`}>{recordingAgentStatusLabel(effectiveAgentStatus)}</span>
+              )}
+              {effectiveAgentStatus === 'error' && (
+                <button
+                  type="button"
+                  data-testid={`echo-material-retry-agent-${m.id}`}
+                  onClick={() => {
+                    setActionMsg('')
+                    if (typeof ipc.echoTeamRetryMaterialEvent !== 'function') { setActionMsg('当前环境不支持重试助理事件'); return }
+                    void ipc.echoTeamRetryMaterialEvent(m.id).then(r => {
+                      if (!r.ok) setActionMsg(r.error || '重试失败')
+                    }).catch(e => setActionMsg((e as Error)?.message || '重试失败'))
+                  }}
+                  className={`bg-transparent border-none cursor-pointer p-0 underline-offset-2 hover:underline ${s.accent}`}
+                >重试助理研判</button>
+              )}
+              {actionMsg && <span className="text-[#b04a3a]">{actionMsg}</span>}
+            </div>
+          )}
+          {asrKind && !isWorking && m.status !== 'canceled' && (
+            <div className="mt-2 max-w-xl">
+              <audio controls preload="none" data-testid={`echo-material-audio-${m.id}`} src={`sp-echo-audio://audio/${encodeURIComponent(m.id)}`} className="w-full h-8" />
+            </div>
+          )}
           {confirmDel && (
             <div className={`mt-2.5 rounded-lg px-3 py-2.5 text-xs space-y-2 border border-solid ${isDark ? 'bg-white/[0.06] border-white/10 text-[#f3e7d3]' : 'bg-[#fdf5f1] border-[#e9d2c8] text-[#4b4741]'}`}>
               <div>将同时删除该录音原文件与逐字稿，已生成的事件卡会保留。确定删除「{m.title}」吗？</div>
@@ -192,7 +253,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
           {tr ? tr.segments.map(s => (
             <div key={s.index} className="flex items-start gap-2 group/seg">
               <span className={`font-mono w-11 shrink-0 ${isDark ? 'text-[#d8c9b2]' : 'text-[#5f5952]'}`}>[{Math.floor(s.startSec / 60)}:{String(Math.floor(s.startSec % 60)).padStart(2, '0')}]</span>
-              <span className="flex-1 min-w-0">{s.text}</span>
+              <span className="flex-1 min-w-0">{s.speaker && <b className={`mr-1.5 font-medium ${isDark ? 'text-[#f2a487]' : 'text-[#9e4226]'}`} data-testid={`echo-material-speaker-${m.id}-${s.index}`}>{s.speaker}：</b>}{s.text}</span>
               <button
                 type="button"
                 title="把这句原话加入当前对话的引用（不离开本页）"
@@ -206,8 +267,138 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               >引用</button>
             </div>
           )) : <div>加载原文中…</div>}
+          {tr && (
+            <div className={`pt-3 mt-3 border-t space-y-2.5 ${isDark ? 'border-white/10' : 'border-black/10'}`} data-testid={`echo-material-parse-info-${m.id}`}>
+              <div className={`text-xs ${s.sub}`}>本次解析：{describeRecordingTech({ ...m, model: tr.model || m.model }).label}{tr.model ? ` · ${tr.model}` : ''} · 生成于 {new Date(tr.createdAt).toLocaleString('zh-CN', { hour12: false })}</div>
+              {m.areaReason && <div className={`text-xs ${s.sub}`}>分区理由：{m.areaReason}</div>}
+              {(insights || asrKind === 'dashscope' || asrKind === 'local') && (
+                <div data-testid={`echo-material-insights-${m.id}`} className="text-xs space-y-1">
+                  {insights ? (
+                    <>
+                      <div className="font-medium">声学洞察（{insights.model}）</div>
+                      <div className="whitespace-pre-wrap leading-relaxed">{insights.overview}</div>
+                      {insights.speakers?.length > 0 && <div className={s.sub}>声线特征：{insights.speakers.map(sp => `${sp.label}（${sp.traits}）`).join('；')}</div>}
+                      {insights.events?.length > 0 && <div className={s.sub}>关键听感片段：{insights.events.slice(0, 4).map(ev => `${Math.floor(ev.startSec)}s–${Math.floor(ev.endSec)}s ${ev.detail}`).join('；')}{insights.events.length > 4 ? ' 等' : ''}</div>}
+                    </>
+                  ) : asrKind === 'dashscope' ? (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={s.muted}>{m.audioInsightsStatus === 'pending' ? '听感报告生成中…' : m.audioInsightsStatus === 'failed' ? `听感报告失败：${m.audioInsightsError || ''}` : '尚未生成声学洞察报告（不影响逐字稿）。'}</span>
+                      <button
+                        type="button"
+                        disabled={insightBusy}
+                        data-testid={`echo-material-gen-insights-${m.id}`}
+                        onClick={async () => {
+                          if (typeof ipc.echoGenerateAudioInsights !== 'function') return
+                          setInsightBusy(true)
+                          try {
+                            const r = await ipc.echoGenerateAudioInsights(m.id)
+                            setInsights(r)
+                            useEchoStore.setState({ materials: await ipc.echoListMaterials() })
+                          } catch (e) { setActionMsg((e as Error)?.message || '生成听感报告失败') } finally { setInsightBusy(false) }
+                        }}
+                        className={`rounded px-2.5 py-1 border-none cursor-pointer disabled:opacity-50 ${surfBtn(isDark)}`}
+                      >{insightBusy ? '生成中…' : insights ? '刷新听感报告' : '生成听感报告'}</button>
+                    </div>
+                  ) : <div className={s.muted}>本地离线模式专注逐字转写，不含说话人分离与声学听感报告；可切到百炼重新解析获得。</div>}
+                </div>
+              )}
+              {m.parseRuns && m.parseRuns.length > 0 && (
+                <div className={`text-xs ${s.muted}`}>累计解析 {m.parseRuns.length} 次（最近一次：{m.parseRuns[m.parseRuns.length - 1].status === 'ready' ? '成功' : m.parseRuns[m.parseRuns.length - 1].status === 'running' ? '进行中' : '未成功'}）</div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={asrKind === 'dashscope' && !m.status ? true : false}
+                  data-testid={`echo-material-reparse-dashscope-${m.id}`}
+                  onClick={() => void retryMaterial(m.id, 'dashscope')}
+                  className={`text-xs rounded-full px-3 py-1.5 border-none cursor-pointer ${surfBtn(isDark, true)}`}
+                >用百炼重新解析</button>
+                <button
+                  type="button"
+                  disabled={Boolean(localStatus && !localStatus.ready)}
+                  title={localStatus && !localStatus.ready ? localStatus.detail : '切换为本地离线引擎重跑'}
+                  data-testid={`echo-material-reparse-local-${m.id}`}
+                  onClick={() => void retryMaterial(m.id, 'local')}
+                  className={`text-xs rounded-full px-3 py-1.5 border-none cursor-pointer disabled:opacity-50 ${surfBtn(isDark)}`}
+                >用本地离线重跑</button>
+                {localStatus && !localStatus.ready && <span className={`text-[11px] ${s.muted}`}>本地模型未就绪（可在设置页安装）</span>}
+                <button
+                  type="button"
+                  data-testid={`echo-material-open-folder-${m.id}`}
+                  onClick={() => { if (typeof ipc.echoOpenMaterialFolder === 'function') void ipc.echoOpenMaterialFolder(m.id) }}
+                  className={`text-xs rounded-full px-3 py-1.5 border-none cursor-pointer ${surfBtn(isDark)}`}
+                >打开原文件位置</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
+    </div>
+  )
+}
+
+function surfBtn(isDark: boolean, primary = false): string {
+  if (primary) return isDark ? 'bg-[#c96445] text-white' : 'bg-[#c96445] text-white'
+  return isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-white text-[#3f3a34] border border-solid border-black/10'
+}
+
+function RecordingRunsView({ materials, isDark, onShowMaterial }: {
+  materials: RecordingMaterial[]
+  isDark: boolean
+  onShowMaterial: (materialId: string) => void
+}) {
+  const surf = getEchoSurface(isDark)
+  const rows: Array<{ m: RecordingMaterial; run: RecordingParseRun }> = []
+  for (const m of materials) {
+    if (m.sourceType === 'text' || m.provider === 'fixture') continue
+    if (m.parseRuns?.length) {
+      for (const run of m.parseRuns) rows.push({ m, run })
+    } else {
+      const asrProvider = inferAsrProvider(m)
+      if (!asrProvider) continue
+      const status: RecordingParseRun['status'] = m.status === 'ready' ? 'ready' : m.status === 'failed' ? 'failed' : m.status === 'canceled' ? 'canceled' : 'running'
+      rows.push({
+        m,
+        run: {
+          id: `legacy-${m.id}`, startedAt: m.createdAt, asrProvider, provider: m.provider, model: m.model,
+          status, ...(m.errorMessage ? { errorMessage: m.errorMessage } : {}),
+        },
+      })
+    }
+  }
+  rows.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
+  const statusText = (s: RecordingParseRun['status']) => s === 'ready' ? '解析成功' : s === 'failed' ? '解析失败' : s === 'canceled' ? '已取消' : '进行中'
+
+  return (
+    <div data-testid="echo-recording-runs-panel" className="space-y-3">
+      <div className={`text-xs ${surf.muted}`}>每次导入、重试或切换技术重新解析都会追加一条记录，不会覆盖历史流水（共 {rows.length} 次）。</div>
+      {rows.length === 0 && <div style={surf.cardStyle} className={`rounded-xl p-6 text-xs text-center ${surf.muted}`}>还没有录音解析记录。去「录音库」上传一段录音试试。</div>}
+      {rows.map(({ m, run }) => {
+        const tech = describeRecordingTech({ ...m, asrProvider: run.asrProvider, provider: run.provider, model: run.model })
+        const costMs = run.finishedAt ? new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime() : 0
+        return (
+          <div key={run.id} data-testid={`echo-recording-run-${run.id}`} style={surf.cardStyle} className={`rounded-xl px-4 py-3 border ${isDark ? 'border-white/10' : 'border-black/5'} space-y-1.5`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className={`text-sm font-semibold ${surf.text}`}>{m.title}</div>
+              <span data-testid={`echo-recording-run-status-${run.id}`} className={`text-xs ${run.status === 'failed' ? 'text-[#d97757]' : run.status === 'ready' ? (isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]') : surf.muted}`}>{statusText(run.status)}</span>
+            </div>
+            <div className={`text-xs ${surf.text}`}>{tech.label}{run.model ? ` · ${run.model}` : ''}</div>
+            <div className={`text-[11px] ${surf.muted}`}>
+              {new Date(run.startedAt).toLocaleString('zh-CN', { hour12: false })}
+              {costMs > 0 ? ` · 耗时 ${(costMs / 1000).toFixed(1)} 秒` : ''}
+              {run.segmentCount != null ? ` · ${run.segmentCount} 句` : ''}
+              {run.speakerCount != null ? ` · ${run.speakerCount} 位说话人` : ''}
+            </div>
+            {run.errorMessage && <div className="text-xs text-[#d97757]">{run.errorMessage}</div>}
+            <button
+              type="button"
+              data-testid={`echo-recording-run-open-${run.id}`}
+              onClick={() => onShowMaterial(m.id)}
+              className={`text-xs bg-transparent border-none cursor-pointer p-0 ${surf.accent}`}
+            >查看录音与逐字稿 ›</button>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -224,6 +415,8 @@ export function EchoMaterialsPanel() {
   const [txt, setTxt] = useState('')
   const [title, setTitle] = useState('')
   const [showAll, setShowAll] = useState(false)
+  const [subTab, setSubTab] = useState<'library' | 'runs'>('library')
+  const [areaFilter, setAreaFilter] = useState<string>('全部')
   const hasMaterials = materials.length > 0
   const [recording, setRecording] = useState(false)
   const [micError, setMicError] = useState('')
@@ -279,19 +472,38 @@ export function EchoMaterialsPanel() {
   const busy = materials.filter(m => ['queued', 'transcoding', 'transcribing', 'summarizing'].includes(m.status))
   const attention = materials.filter(m => m.status === 'failed' || m.status === 'canceled')
   const ready = materials.filter(m => m.status === 'ready')
-  const shownReady = showAll ? ready : ready.slice(0, 8)
+  const filteredReady = areaFilter === '全部' ? ready : ready.filter(m => m.primaryArea === areaFilter || m.areas?.includes(areaFilter))
+  const shownReady = showAll ? filteredReady : filteredReady.slice(0, 8)
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-10 pt-4 pb-10" data-testid="echo-materials-panel">
       <div className="max-w-[820px] mx-auto">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className={`text-xl font-semibold m-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>素材</h2>
-            <p className={`text-xs mt-1 mb-5 ${isAcademic ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>把完整录音交给这里的引擎统一转写与预处理；转好后你想聊哪段就点哪段。</p>
+            <h2 className={`text-xl font-semibold m-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>录音</h2>
+            <p className={`text-xs mt-1 mb-4 ${isAcademic ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>原声、逐字稿、听感洞察与每次解析记录都保存在学习库的独立录音目录；转好后可自动交给主助理研判。</p>
           </div>
-          <button type="button" data-testid="echo-materials-import-text-btn" onClick={() => setTextOpen(v => !v)} className={`text-xs rounded-full px-3 py-1.5 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#5f5952] bg-[#faf8f4] border-black/10'}`}>导入转写文字</button>
+          <button type="button" data-testid="echo-materials-import-text-btn" onClick={() => { setSubTab('library'); setTextOpen(v => !v) }} className={`text-xs rounded-full px-3 py-1.5 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#5f5952] bg-[#faf8f4] border-black/10'}`}>导入转写文字</button>
         </div>
 
+        <div className="flex items-center gap-2 mb-4" role="tablist" aria-label="录音页子标签">
+          <button type="button" role="tab" aria-selected={subTab === 'library'} data-testid="echo-recording-subtab-library" onClick={() => setSubTab('library')} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${subTab === 'library' ? surf.primaryBtn : `${surf.secondaryBtn} ${isAcademic ? 'text-parchment/80' : ''}`}`}>录音库</button>
+          <button type="button" role="tab" aria-selected={subTab === 'runs'} data-testid="echo-recording-subtab-runs" onClick={() => setSubTab('runs')} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer ${subTab === 'runs' ? surf.primaryBtn : `${surf.secondaryBtn} ${isAcademic ? 'text-parchment/80' : ''}`}`}>解析记录</button>
+        </div>
+
+        {subTab === 'runs' ? (
+          <RecordingRunsView
+            materials={materials}
+            isDark={isAcademic}
+            onShowMaterial={id => {
+              materialOpenCache.add(id)
+              setAreaFilter('全部')
+              setSubTab('library')
+              window.setTimeout(() => window.dispatchEvent(new CustomEvent('echo:open-material', { detail: { id } })), 30)
+            }}
+          />
+        ) : (
+        <>
         <details data-testid="echo-materials-action-guide" className={`mb-4 text-xs ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>
           <summary className={`cursor-pointer text-xs select-none ${isAcademic ? 'text-[#d8c9b2]' : 'text-[#6f6a62]'}`}>「引用 / 挂载 / 整理成卡 / 聊聊这段」有什么区别？</summary>
           <div style={surf.cardStyle} className={`mt-2 rounded-xl px-4 py-3 space-y-1.5 leading-relaxed ${isAcademic ? 'border border-solid border-white/10' : 'bg-[#faf8f4] border border-solid border-black/5 text-[#4b4741]'}`}>
@@ -356,16 +568,24 @@ export function EchoMaterialsPanel() {
         {ready.length > 0 && (
           <div>
             <div className={`flex items-center gap-2 text-xs font-medium mb-2 px-1 ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}><span className="w-1.5 h-1.5 rounded-full bg-[#8ab598]" />已就绪（{ready.length}）</div>
+            <div className="flex flex-wrap items-center gap-1.5 mb-2 px-1" data-testid="echo-recording-area-filters">
+              {(['全部', '工作', '学习', '写作', '生活'] as const).map(a => (
+                <button key={a} type="button" data-testid={`echo-recording-area-filter-${a}`} onClick={() => setAreaFilter(a)} className={`text-[11px] px-2.5 py-1 rounded-full border-none cursor-pointer ${areaFilter === a ? surf.primaryBtn : `${surf.secondaryBtn} ${isAcademic ? 'text-parchment/80' : ''}`}`}>{a}</button>
+              ))}
+            </div>
             <div style={surf.cardStyle} className={`rounded-xl px-4 shadow-sm ${surf.cardClass}`}>
               {shownReady.map(m => <MaterialRow key={m.id} m={m} />)}
-              {ready.length > 8 && (
-                <button type="button" data-testid="echo-materials-show-more" onClick={() => setShowAll(v => !v)} className={`w-full text-left py-3 text-xs bg-transparent border-none cursor-pointer ${surf.muted}`}>{showAll ? '收起' : `显示更多 (${ready.length - 8})`}</button>
+              {shownReady.length === 0 && <div className={`py-4 text-xs ${surf.muted}`}>该分区下还没有已就绪的录音。</div>}
+              {filteredReady.length > 8 && (
+                <button type="button" data-testid="echo-materials-show-more" onClick={() => setShowAll(v => !v)} className={`w-full text-left py-3 text-xs bg-transparent border-none cursor-pointer ${surf.muted}`}>{showAll ? '收起' : `显示更多 (${filteredReady.length - 8})`}</button>
               )}
             </div>
           </div>
         )}
 
         <EchoOrganizedSection />
+        </>
+        )}
       </div>
     </div>
   )

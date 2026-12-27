@@ -7,6 +7,7 @@ import type {
 } from '@shared/echo'
 import { readEchoSettings, readJsonSafe, assertInsideEchoDir, getEchoDir } from '../storage'
 import { executeEchoTool } from '../tools'
+import { patchMaterialRecord, readMaterialRecords } from '../recording-store'
 import { listSkills } from '../skills'
 import { resolveCodexCommand, getHydratedPathEnv } from './codex-command'
 import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
@@ -108,6 +109,14 @@ export class EchoTeamEngine {
     if (item) {
       this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
       this.emitRoom(item, false)
+      if (item.kind === 'event' && item.event?.type === 'recording.ready' && item.event.materialId && item.eventStatus) {
+        try {
+          patchMaterialRecord(this.opts.libraryPath, item.event.materialId, {
+            agentEventStatus: item.eventStatus,
+            agentEventError: item.errorMessage || undefined,
+          })
+        } catch { /* 素材可能已被删除 */ }
+      }
     }
     return item
   }
@@ -211,6 +220,18 @@ export class EchoTeamEngine {
   private listMemoryFiles(agentId: string): string[] {
     const d = getAgentPaths(this.opts.libraryPath, agentId).memoryDir
     return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.md')).sort() : []
+  }
+
+  private recordMemberMention(member: EchoAgentProfile, fromName: string, text: string): void {
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 180)
+    if (!clean) return
+    const dir = getAgentPaths(this.opts.libraryPath, member.id).memoryDir
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, 'room-mentions.md')
+    const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []
+    lines.push(`- [${new Date().toISOString().slice(0, 10)}] ${fromName}：${clean}`)
+    while (lines.length > 32 || lines.join('\n').length > 5200) lines.shift()
+    fs.writeFileSync(file, lines.join('\n') + '\n', 'utf8')
   }
 
   private emitMemoryFiles(agentId: string) {
@@ -543,6 +564,7 @@ export class EchoTeamEngine {
         // 有 @ 具体成员：只唤起被 @ 的成员，串行依次回答（Q3A + Q11A）
         for (const member of mentionedMembers) {
           if (controller.signal.aborted) break
+          this.recordMemberMention(member, '用户', userTextForDisplay)
           const thread = getTeamThread(lib, roomThreadIdFor(member.id), { agentId: member.id, scope: 'room', title: `主群聊 · ${member.name}` })
           const roomCtx = this.recentRoomContext(thread, member.id)
           const promptParts = [
@@ -584,7 +606,7 @@ export class EchoTeamEngine {
   private async runMainAssistantRoomTurn(mainAgent: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, nonInteractive = false) {
     const lib = this.opts.libraryPath
     let item: TeamRoomItem | null = null
-    await this.runThreadTurn({
+    return this.runThreadTurn({
       threadRecord: thread,
       agent: mainAgent,
       scopeKey: MAIN_ROOM_KEY,
@@ -613,14 +635,19 @@ export class EchoTeamEngine {
           if (next) item = next
         },
         onDone: (turn, finalText) => {
+          const knownAgents = listAgents(lib).filter(a => a.name).sort((a, b) => b.name.length - a.name.length)
+          const mentionIds = extractTextMentionIds(finalText || '', knownAgents)
           if (!item) {
             item = appendRoomItem(lib, {
               id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
               authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
               status: turn.status === 'done' ? 'done' : 'error',
               text: finalText || '', ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}), childTurn: turn,
+              ...(mentionIds.length ? { mentionAgentIds: mentionIds } : {}),
             })
             this.emitRoom(item, true)
+          } else if (mentionIds.length) {
+            item = this.patchRoom(item.id, { mentionAgentIds: mentionIds }) || item
           }
           thread.turns = thread.turns.slice(-200); saveTeamThread(lib, thread)
         },
@@ -628,7 +655,7 @@ export class EchoTeamEngine {
     })
   }
 
-  private async runRoomMemberCard(member: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, existingItem?: TeamRoomItem, taskLabel?: string) {
+  private async runRoomMemberCard(member: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, existingItem?: TeamRoomItem, taskLabel?: string, nonInteractive = false) {
     const lib = this.opts.libraryPath
     let item: TeamRoomItem = existingItem || appendRoomItem(lib, {
       id: crypto.randomUUID(), createdAt: Date.now(), kind: existingItem ? 'delegation' : 'agent',
@@ -645,6 +672,7 @@ export class EchoTeamEngine {
       displayText: taskLabel || displayUserText,
       promptText: prompt,
       existingController: controller,
+      nonInteractive,
       callbacks: {
         onUpdate: (turn) => {
           const text = turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<TraceBlock, { kind: 'assistant_text' }>).text).join('')
@@ -864,9 +892,12 @@ export class EchoTeamEngine {
       roomCtx ? `# 主群聊中你上次发言后新出现的公开信息\n${roomCtx}` : '',
       `# 主助理 @${target.name} 委派给你的任务\n${task}`,
       extraCtx ? `# 主助理附给你的背景资料\n${extraCtx}` : '',
+      `# 记忆要求\n若本次任务产生了值得长期记住的结论或用户偏好，请调用 save_memory_note 精炼记录（不要记录闲聊流水）。`,
     ].filter(Boolean)
 
-    const res = await this.runRoomMemberCard(target, thread, promptParts.join('\n\n'), task, controller, item, task)
+    this.recordMemberMention(target, '主助理委派', task)
+    const nonInteractive = this.nonInteractiveThreadIds.has(ctx.threadKey)
+    const res = await this.runRoomMemberCard(target, thread, promptParts.join('\n\n'), task, controller, item, task, nonInteractive)
     return {
       content: [{
         type: 'text',
@@ -897,6 +928,10 @@ export class EchoTeamEngine {
     const lib = this.opts.libraryPath
     const existing = listRoomItems(lib).find(i => i.kind === 'event' && i.event?.eventId === input.eventId)
     if (existing) {
+      if (existing.eventStatus === 'error') {
+        const r = this.retryAgentEvent(existing.id)
+        return Promise.resolve({ ok: r.ok, eventId: input.eventId, duplicate: true, ...(r.error ? { error: r.error } : {}) })
+      }
       if (existing.eventStatus === 'queued' && !this.eventQueue.includes(existing.id)) this.eventQueue.push(existing.id)
       this.scheduleEventDrain()
       return { ok: true, eventId: input.eventId, duplicate: true }
@@ -910,7 +945,37 @@ export class EchoTeamEngine {
     this.emitRoom(item, true)
     this.eventQueue.push(item.id)
     this.scheduleEventDrain()
+    if (input.type === 'recording.ready' && input.materialId) {
+      try { patchMaterialRecord(lib, input.materialId, { agentEventStatus: 'queued', agentEventError: undefined }) } catch { /* ignore */ }
+    }
     return { ok: true, eventId: input.eventId, queued: true }
+  }
+
+  retryAgentEvent(itemId: string): { ok: boolean; error?: string } {
+    const item = listRoomItems(this.opts.libraryPath).find(i => i.id === itemId)
+    if (!item || item.kind !== 'event' || !item.event) return { ok: false, error: '事件卡不存在' }
+    if (item.eventStatus === 'running' || this.eventQueue.includes(item.id)) {
+      this.scheduleEventDrain()
+      return { ok: true }
+    }
+    this.patchRoom(item.id, { eventStatus: 'queued', errorMessage: undefined })
+    this.eventQueue.push(item.id)
+    this.scheduleEventDrain()
+    return { ok: true }
+  }
+
+  async retryMaterialEvent(materialId: string): Promise<{ ok: boolean; error?: string }> {
+    const items = listRoomItems(this.opts.libraryPath)
+    const item = [...items].reverse().find(i => i.kind === 'event' && i.event?.type === 'recording.ready' && i.event.materialId === materialId)
+    if (item) return this.retryAgentEvent(item.id)
+    const m = readMaterialRecords(this.opts.libraryPath).find(x => x.id === materialId)
+    if (!m || m.status !== 'ready') return { ok: false, error: '该录音尚未转写就绪' }
+    const r = await this.emitAgentEvent({
+      eventId: `recording:${m.id}`, type: 'recording.ready',
+      title: `录音转写就绪：《${m.title}》`, summary: m.summary || '录音转写已就绪，可读取原文研判。',
+      occurredAt: new Date().toISOString(), materialId: m.id,
+    })
+    return { ok: r.ok, ...(r.error ? { error: r.error } : {}) }
   }
 
   resumePendingEvents(): void {
@@ -942,12 +1007,16 @@ export class EchoTeamEngine {
     const safeJson = JSON.stringify(ev, null, 2).replace(/</g, '\\u003c')
     const guide = ev.type === 'briefing.poll.changed'
       ? [
-          '这是夜航简报轮询产生的变更事件。先用 list_briefing_changes（batch_id 见事件 JSON）核对变更清单，再按需用 get_briefing_diff（event_ids）读取修改前后 diff、search_parlor_context 关联已有学习资料。',
-          '不要把 diff 原文大段照搬给用户；给出「哪些变化值得关注、和用户当前学习/写作有什么关系、建议的下一步」，引用文章标题。',
+          '这是本地学习库资料轮询产生的变更事件（A 社博客更新已剥离到后台，不在此透出）。事件 JSON 的 changes 字段列出了本次要研判的 event_id。',
+          '先用 list_briefing_changes（batch_id 见事件 JSON）核对，只研判 changes 里列出的本地资料条目，再按需用 get_briefing_diff（event_ids）读取前后 diff、search_parlor_context 关联已有学习资料。',
+          '如果团队成员名单中有与变更主题高度相关的成员，可用 invoke_agent 委派最多 1 位成员做简短补充，并在正文明确写 @成员名字；没有合适成员就自己回答。',
+          '不要把 diff 原文大段照搬给用户；给出「哪些变化值得关注、和用户当前学习/写作有什么关系、建议的下一步」，总字数控制在 280 字以内。',
         ].join('\n')
       : [
-          '这是一条录音素材转写与概览就绪事件。可用 get_transcript（material_id 见事件 JSON）读取转写原文、get_audio_insights 查看声学洞察（如有），并用 search_parlor_context 关联用户已有笔记。',
-          '请给出简明的内容研判（核心观点、值得追问或沉淀的点、与已有学习的连接），不要只复述标题。',
+          '这是一条录音素材转写与概览就绪事件（materialId 在事件 JSON 中）。先调用 get_transcript（recording_id=materialId，max_chars 控制在 6000 以内；长录音可用 query_hint 或时间段分段取样）核对原文，必要时用 get_audio_insights 看听感报告。',
+          '内容分区硬要求：判断这段录音的主分区（工作 / 学习 / 写作 / 生活 四选一）与可选次分区，并调用 tag_recording_areas（material_id, primary_area, secondary_areas, reason）写回素材元数据。',
+          '分流选择：查看开发者说明里的当前团队成员名单。若存在成员专长与录音主分区/核心话题匹配的子 Agent，优先用 invoke_agent 委派给最相关的 1 位（最多 2 位）成员做深入研判（task 写清 material_id、目标与侧重点，context 可放关键原话摘要），让它结合自己的记忆回答；没有匹配成员或暂无子 Agent 时由你自己完成研判。',
+          '汇总格式（总长 ≤300 字）：1) 一句话核心研判；2) 分区结论与理由（标明主分区）；3) 若委派了成员，正文必须醒目写出 @成员名字 并提炼其补充结论；4) 一个值得用户确认的下一步问题或建议。',
         ].join('\n')
     return [
       roomCtx ? `# 主群聊近期公开记录\n${roomCtx}` : '',
@@ -980,8 +1049,9 @@ export class EchoTeamEngine {
         const thread = getTeamThread(lib, roomThreadIdFor(MAIN_AGENT_ID), { agentId: mainAgent.id, scope: 'room', title: '主助理群聊线程' })
         const roomCtx = this.recentRoomContext(thread, mainAgent.id)
         const prompt = this.buildAgentEventPrompt(current.event, roomCtx)
-        await this.runMainAssistantRoomTurn(mainAgent, thread, prompt, `[主动事件] ${current.event.title}`, controller, true)
-        this.patchRoom(itemId, { eventStatus: controller.signal.aborted ? 'error' : 'done' })
+        const res = await this.runMainAssistantRoomTurn(mainAgent, thread, prompt, `[主动事件] ${current.event.title}`, controller, true)
+        const failed = controller.signal.aborted || res?.status === 'error'
+        this.patchRoom(itemId, { eventStatus: failed ? 'error' : 'done', errorMessage: failed ? (res?.turn?.errorMessage || (controller.signal.aborted ? '已中止' : '主动事件处理失败')) : undefined })
       } catch (e) {
         this.patchRoom(itemId, { eventStatus: 'error', errorMessage: (e as Error)?.message || String(e) })
       } finally {

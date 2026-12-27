@@ -16,8 +16,7 @@ vi.mock('@/lib/ipc', () => ({
 
 const baseSettings: EchoSettingsType = {
   followGlobalModel: true, asrProvider: 'local', asrBaseUrl: 'https://dashscope.aliyuncs.com/api/v1',
-  asrModel: 'qwen-audio-3.1-asr-flash-filetrans', volcMode: 'ark', volcResourceId: 'volc.seedasr.auc',
-  volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
+  asrModel: 'qwen-audio-3.1-asr-flash-filetrans', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false,
 }
 
 describe('点亮灯火设置页：本地离线 / 阿里云百炼 双选项手动切换', () => {
@@ -28,7 +27,6 @@ describe('点亮灯火设置页：本地离线 / 阿里云百炼 双选项手动
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'k', models: ['k'] }] })
     vi.mocked(ipc.echoAsrSettingsGet).mockResolvedValue({
       provider: 'local', baseUrl: 'https://dashscope.aliyuncs.com/api/v1', model: 'qwen-audio-3.1-asr-flash-filetrans',
-      volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
       dashscopeWorkspaceId: '', audioModel: 'qwen3.8-omni-flash', audioInsightEnabled: true, configured: false,
     } as EchoAsrPublicSettings)
     vi.mocked(ipc.echoLocalAsrStatus).mockResolvedValue({
@@ -38,7 +36,6 @@ describe('点亮灯火设置页：本地离线 / 阿里云百炼 双选项手动
     })
     vi.mocked(ipc.echoAsrSettingsSave).mockImplementation(async a => ({
       provider: a.provider ?? 'local', baseUrl: a.baseUrl ?? '', model: a.model ?? '',
-      volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '',
       dashscopeWorkspaceId: a.dashscopeWorkspaceId ?? '', audioModel: a.audioModel ?? 'qwen3.8-omni-flash',
       audioInsightEnabled: a.audioInsightEnabled ?? true, configured: true,
     }))

@@ -10,6 +10,7 @@ import { getSkillContent } from './skills'
 import { getSearchApiKey, getAsrApiKey } from '../credentials'
 import { searchWeb } from '../search'
 import { readAudioInsights, runListenOnMaterial } from './audio-service'
+import { patchMaterialRecord, readRecordingTranscript } from './recording-store'
 import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
@@ -30,8 +31,7 @@ function findRecordingMaterial(lib: string, id: string): RecordingMaterial | und
 }
 
 function readTranscriptData(lib: string, id: string): TranscriptData | null {
-  const p = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'transcripts', `${id}.json`))
-  return readJsonSafe<TranscriptData | null>(p, null)
+  return readRecordingTranscript(lib, id)
 }
 
 const fmtSec = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
@@ -56,8 +56,7 @@ export async function executeEchoTool(
       case 'get_transcript': {
         const rid = String(args.recording_id ?? '')
         if (!safeId(rid)) return { modelText: `recording_id 格式无效：${rid}，请先用 search_echo 查询真实素材 ID。`, humanSummary: '素材 ID 无效', isError: true }
-        const p = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'transcripts', `${rid}.json`))
-        const data = readJsonSafe<{ segments?: { index: number; startSec: number; endSec: number; text: string; speaker?: string }[]; title?: string } | null>(p, null)
+        const data = readRecordingTranscript(lib, rid)
         if (!data?.segments) return { modelText: `没有找到 ID 为 ${rid} 的转写文件，请先用 search_echo 确认素材 ID 和转写是否已完成。`, humanSummary: '未找到该录音转写', isError: true }
         let segs = data.segments
         const hint = String(args.query_hint ?? '').trim()
@@ -250,6 +249,7 @@ export async function executeEchoTool(
           ...(args.since_seq != null ? { sinceSeq: Number(args.since_seq) } : {}),
           ...(args.batch_id ? { batchId: String(args.batch_id) } : {}),
           ...(args.item_id ? { itemId: String(args.item_id) } : {}),
+          ...(args.domain ? { domain: String(args.domain) } : {}),
           ...(args.change_type ? { changeType: String(args.change_type) } : {}),
           ...(args.limit != null ? { limit: Number(args.limit) } : {}),
           ...(args.order === 'desc' || args.order === 'asc' ? { order: args.order as 'asc' | 'desc' } : {}),
@@ -258,6 +258,24 @@ export async function executeEchoTool(
           ? out.events.map(e => `#${e.seq} [${e.changeType}] 《${e.title}》 item_id=${e.itemId} event_id=${e.eventId} batch=${e.batchId}\n原摘要：${e.summaryBefore || '（无）'}\n新摘要：${e.summaryAfter || '（已移除）'}`).join('\n\n') + `\n\nnext_cursor=${out.nextCursor ?? 'null'}`
           : '指定条件下没有变更记录（首次基线扫描只建档、不制造变更）。'
         return { modelText: cap(text, 14000), humanSummary: `查到 ${out.events.length} 条简报变更`, isError: false, structured: out }
+      }
+      case 'tag_recording_areas': {
+        const mid = String(args.material_id || '').trim()
+        const allowed = ['工作', '学习', '写作', '生活']
+        const primary = String(args.primary_area || '').trim()
+        if (!safeId(mid) || !findRecordingMaterial(lib, mid)) return { modelText: `素材 ${mid || '(空)'} 不存在。`, humanSummary: '录音不存在', isError: true }
+        if (!allowed.includes(primary)) return { modelText: 'primary_area 只能是 工作 / 学习 / 写作 / 生活。', humanSummary: '分区参数无效', isError: true }
+        const secondary = Array.isArray(args.secondary_areas)
+          ? Array.from(new Set(args.secondary_areas.map(x => String(x).trim()).filter(x => allowed.includes(x) && x !== primary))).slice(0, 2)
+          : []
+        const reason = String(args.reason || '').trim().slice(0, 200)
+        const updated = patchMaterialRecord(lib, mid, { primaryArea: primary, areas: [primary, ...secondary], ...(reason ? { areaReason: reason } : {}) })
+        return {
+          modelText: `已为《${updated?.title || mid}》标记分区：主分区=${primary}${secondary.length ? `，次分区=${secondary.join('、')}` : ''}。`,
+          humanSummary: `分区：${[primary, ...secondary].join(' / ')}`,
+          isError: false,
+          structured: { materialId: mid, primaryArea: primary, areas: [primary, ...secondary] },
+        }
       }
       case 'get_briefing_diff': {
         const eventIds = Array.isArray(args.event_ids) ? args.event_ids.map(String).filter(Boolean).slice(0, 30) : []

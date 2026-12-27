@@ -26,7 +26,7 @@ vi.mock('@/lib/ipc', () => ({
 import { Echo } from '@/pages/Echo'
 
 const skill: EchoSkillMeta = { name: 'ingest-recording', title: '录音整理成事件卡', description: '把录音整理为结论与待办', type: 'task', tools: ['get_transcript', 'save_event_card'], enabled: true, overridden: false, callCount: 0, content: '---\nname: ingest-recording\n---\n默认规则' }
-const settings: EchoSettings = { followGlobalModel: true, asrProvider: 'openai-compatible', asrBaseUrl: 'https://api.siliconflow.cn/v1', asrModel: 'm', volcMode: 'ark', volcResourceId: 'volc.seedasr.auc', volcAppId: '', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false }
+const settings: EchoSettings = { followGlobalModel: true, asrProvider: 'dashscope', asrBaseUrl: 'https://api.siliconflow.cn/v1', asrModel: 'm', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false }
 
 describe('Echo 配置页（技能 + 上下文与提示词合并在一个标签页）', () => {
   beforeEach(() => {
