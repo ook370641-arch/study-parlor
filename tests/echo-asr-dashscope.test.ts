@@ -57,6 +57,32 @@ describe('阿里云百炼说话人转写适配器', () => {
     }
   })
 
+  it('OSS Policy 条件基准：从签名 policy base64 解析 eq 条件，x-oss-forbid-overwrite 用 true 而非错误默认 false', async () => {
+    const tmp = path.join(os.tmpdir(), `echo-ds-upload-pol-${Date.now()}.mp3`)
+    fs.writeFileSync(tmp, Buffer.alloc(512, 1))
+    const policyB64 = Buffer.from(JSON.stringify({
+      expiration: '2027-01-01T00:00:00Z',
+      conditions: [
+        ['starts-with', '$key', 'dashscope-instant/dir'],
+        ['eq', '$x-oss-object-acl', 'private'],
+        ['eq', '$x-oss-forbid-overwrite', 'true'],
+      ],
+    }), 'utf8').toString('base64')
+    let posted: FormData | null = null
+    const mockFetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/uploads?action=getPolicy')) {
+        return jsonRes({ data: { policy: policyB64, signature: 'sig', oss_access_key_id: 'ak', upload_host: 'https://oss.example.com', upload_dir: 'dashscope-instant/dir' } })
+      }
+      posted = init.body as FormData
+      return new Response('', { status: 200 })
+    }) as unknown as typeof fetch
+    try {
+      await uploadToDashScopeTempOss({ filePath: tmp, model: 'm', apiKey: 'k', signal: new AbortController().signal, fetchImpl: mockFetch })
+      expect(posted!.get('x-oss-forbid-overwrite')).toBe('true')
+      expect(posted!.get('x-oss-object-acl')).toBe('private')
+    } finally { fs.rmSync(tmp, { force: true }) }
+  })
+
   it('提交任务：异步头、OSS 解析头、file_urls 数组与 diarization_enabled=true 参数', async () => {
     const mockFetch = vi.fn(async () => jsonRes({ output: { task_id: 'task-xyz', task_status: 'PENDING' } })) as unknown as typeof fetch
     const taskId = await submitDashScopeAsrTask({

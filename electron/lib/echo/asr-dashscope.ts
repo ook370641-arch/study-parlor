@@ -88,6 +88,20 @@ export type DashScopeUploadPolicy = {
   forbidOverwrite: string
 }
 
+function readPolicyEqConditions(policyB64: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  try {
+    const decoded = JSON.parse(Buffer.from(policyB64, 'base64').toString('utf8'))
+    const conditions: unknown[] = Array.isArray(decoded?.conditions) ? decoded.conditions : []
+    for (const c of conditions) {
+      if (Array.isArray(c) && c[0] === 'eq' && typeof c[1] === 'string' && c[1].startsWith('$') && c.length >= 3) {
+        out[c[1].slice(1)] = String(c[2])
+      }
+    }
+  } catch { /* 非标准 base64 policy 时回退到 data 字段 */ }
+  return out
+}
+
 export async function getDashScopeUploadPolicy(opts: {
   apiKey: string
   model: string
@@ -106,14 +120,15 @@ export async function getDashScopeUploadPolicy(opts: {
   if (!d?.policy || !d?.signature || !d?.upload_host || !d?.upload_dir || !d?.oss_access_key_id) {
     throw new Error('百炼临时上传凭证返回不完整，请检查模型名称与 API Key 权限')
   }
+  const cond = readPolicyEqConditions(String(d.policy))
   return {
     policy: String(d.policy),
     signature: String(d.signature),
     ossAccessKeyId: String(d.oss_access_key_id),
     uploadHost: String(d.upload_host),
     uploadDir: String(d.upload_dir).replace(/^\/+|\/+$/g, ''),
-    objectAcl: String(d['x-oss-object-acl'] || 'private'),
-    forbidOverwrite: String(d['x-oss-forbid-overwrite'] || 'false'),
+    objectAcl: cond['x-oss-object-acl'] ?? String(d['x-oss-object-acl'] ?? d['x_oss_object_acl'] ?? 'private'),
+    forbidOverwrite: cond['x-oss-forbid-overwrite'] ?? String(d['x-oss-forbid-overwrite'] ?? d['x_oss_forbid_overwrite'] ?? 'true'),
   }
 }
 
