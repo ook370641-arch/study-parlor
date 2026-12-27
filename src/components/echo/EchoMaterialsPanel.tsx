@@ -219,6 +219,20 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               {asrKind && effectiveAgentStatus && (
                 <span data-testid={`echo-material-agent-status-${m.id}`}>{recordingAgentStatusLabel(effectiveAgentStatus)}</span>
               )}
+              {m.status === 'ready' && asrKind && !effectiveAgentStatus && (
+                <>
+                  <span data-testid={`echo-material-agent-status-${m.id}`} className={s.muted}>未自动触发主助理</span>
+                  <button
+                    type="button"
+                    data-testid={`echo-material-trigger-agent-${m.id}`}
+                    onClick={() => {
+                      if (typeof ipc.echoTeamRetryMaterialEvent !== 'function') return
+                      void ipc.echoTeamRetryMaterialEvent(m.id).then(r => { if (!r.ok) setActionMsg(r.error || '触发失败') }).catch(e => setActionMsg((e as Error)?.message || '触发失败'))
+                    }}
+                    className={`bg-transparent border-none cursor-pointer p-0 underline-offset-2 hover:underline ${s.accent}`}
+                  >让主助理研判</button>
+                </>
+              )}
               {effectiveAgentStatus === 'error' && (
                 <button
                   type="button"

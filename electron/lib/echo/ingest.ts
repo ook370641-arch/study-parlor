@@ -27,7 +27,7 @@ export type IngestDeps = {
   audioLimits?: (asrProvider?: EchoAsrProvider) => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
   summaryTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
-  onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | Promise<void>
+  onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | boolean | Promise<void | boolean>
 }
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
@@ -379,7 +379,8 @@ export class IngestEngine {
         if (current && current.status === 'ready' && !current.agentEventAt) {
           const marked = this.patch(current.id, { agentEventAt: new Date().toISOString(), agentEventStatus: 'queued', agentEventError: undefined }) || current
           try {
-            await this.deps.onMaterialReady(marked, transcript)
+            const dispatched = await this.deps.onMaterialReady(marked, transcript)
+            if (dispatched === false) this.patch(current.id, { agentEventAt: undefined, agentEventStatus: undefined })
           } catch {
             this.patch(current.id, { agentEventAt: undefined, agentEventStatus: 'error', agentEventError: '主动事件投递失败，可稍后重试' })
           }

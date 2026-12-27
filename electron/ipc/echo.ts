@@ -126,7 +126,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         },
         emit: list => send('echo:materials-progress', list),
         onMaterialReady: async material => {
-          if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return
+          if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return false
           const res = await dispatchBriefingAgentEvent(lib, {
             eventId: `recording:${material.id}`,
             type: 'recording.ready',
@@ -136,6 +136,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             materialId: material.id,
           }) as { ok?: boolean; skipped?: string } | undefined
           if (res && res.ok === false && !res.skipped) throw new Error('录音主动事件投递失败')
+          if (res?.skipped) return false
+          return true
         },
       })
       engines.set(lib, e)
