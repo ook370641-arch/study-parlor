@@ -131,7 +131,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
           <div ref={containerRef} style={immersiveStyle} className={`relative px-8 py-6 ${immersive ? 'mx-auto' : 'w-full'}`}>
             {/* 画作 + 语录与文章/笔记阅读区同款：画作受左下角「并置画框」开关控制 */}
             {isAcademic && <PaintingPlate />}
-            <div className="mb-1 flex items-start gap-3">
+            <div className="mb-1 flex items-start gap-3 pr-[310px]">
               <h1
                 style={{
                   fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) * 1.35))',

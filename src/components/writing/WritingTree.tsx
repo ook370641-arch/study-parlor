@@ -60,7 +60,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
   const pinned = contentPins.writingFiles.includes(node.path)
   const isFocusedRow = activeTreePath === node.path
   const syncActionTabIndex = (el: HTMLDivElement | null) => {
-    el?.querySelectorAll('button').forEach(button => { button.tabIndex = isFocusedRow ? 0 : -1 })
+    el?.querySelectorAll('button').forEach(button => { button.tabIndex = -1 })
   }
 
   // 展开/收起持久化：显式记录优先；无记录时默认——writing 顶层展开、其余收起（仓库默认全收起）
@@ -124,6 +124,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
         tabIndex={isFocusedRow ? 0 : -1}
         data-tree-path={node.path}
         aria-label={displayWritingName(node)}
+        title={!onPickFile ? `${displayWritingName(node)}（Shift+F10 打开操作菜单）` : displayWritingName(node)}
         aria-expanded={isDir ? open : undefined}
         data-kind={isDir ? 'dir' : 'file'}
         data-companion={isCompanion || undefined}
@@ -144,21 +145,6 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             handleClick()
-          } else if (isDir && e.key === 'ArrowRight' && !open) {
-            e.preventDefault()
-            setWritingGroupExpanded(node.path, true)
-          } else if (isDir && e.key === 'ArrowLeft' && open) {
-            e.preventDefault()
-            setWritingGroupExpanded(node.path, false)
-          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            const rows = Array.from(treeContainerRef.current?.querySelectorAll<HTMLElement>('[data-testid="writing-tree-node"]') ?? [])
-            const index = rows.indexOf(e.currentTarget)
-            const next = rows[index + (e.key === 'ArrowDown' ? 1 : -1)]
-            if (next) {
-              onFocusTreeNode(next.dataset.treePath ?? node.path)
-              next.focus()
-            }
           }
         }}
         draggable={!pinnedView}
@@ -242,7 +228,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-path={node.path}
                 title="在此分组新建文章"
                 aria-label="在此分组新建文章"
-                tabIndex={isFocusedRow ? 0 : -1}
+                tabIndex={-1}
                 className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFile() }}
               >
@@ -253,7 +239,7 @@ function TreeNode({ node, depth, root, parentDir, siblingPaths, theme = 'academi
                 data-path={node.path}
                 title="在此分组新建子分组"
                 aria-label="在此分组新建子分组"
-                tabIndex={isFocusedRow ? 0 : -1}
+                tabIndex={-1}
                 className={`min-w-7 min-h-7 px-1 text-xs ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#4a3f37] hover:text-[#8a3a3a]'}`}
                 onClick={(e) => { e.stopPropagation(); doNewFolder() }}
               >
@@ -390,6 +376,36 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
       {...focusProps} />
   )
 
+  const handleTreeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null
+    if (!target || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+    const row = target.closest?.('[data-testid="writing-tree-node"]') as HTMLElement | null
+    if (!row || !treeContainerRef.current?.contains(row)) return
+    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      e.preventDefault()
+      e.stopPropagation()
+      row.querySelector<HTMLButtonElement>('[data-testid="writing-node-more"]')?.click()
+      return
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const rows = Array.from(treeContainerRef.current.querySelectorAll<HTMLElement>('[data-testid="writing-tree-node"]'))
+      const index = rows.indexOf(row)
+      const next = rows[index + (e.key === 'ArrowDown' ? 1 : -1)]
+      if (next) {
+        setFocusedTreePath(next.dataset.treePath ?? null)
+        next.focus()
+      }
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      if (row.dataset.kind !== 'dir') return
+      const expandedNow = row.getAttribute('aria-expanded') === 'true'
+      if ((e.key === 'ArrowRight' && !expandedNow) || (e.key === 'ArrowLeft' && expandedNow)) {
+        e.preventDefault()
+        useStore.getState().setWritingGroupExpanded(row.dataset.treePath ?? '', e.key === 'ArrowRight')
+      }
+    }
+  }
+
   const pinnedSection = pinnedFiles.length > 0 ? (
     <PinnedSection scope="writingFiles" count={pinnedFiles.length}>
       <div>{pinnedFiles.map(file => (
@@ -405,7 +421,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
   if (here) {
     const idx = sortedInsertIndexForFile(nodes, writingOrder[root], inlineNew.value)
     return (
-      <div ref={treeContainerRef} className="py-1 min-h-[120px]">
+      <div ref={treeContainerRef} className="py-1 min-h-[120px]" onKeyDown={handleTreeKeyDown}>
         {pinnedSection}
         {sorted.slice(0, idx).map(renderChild)}
         <InlineNameInput
@@ -435,6 +451,7 @@ export function WritingTree({ root, theme = 'academic', inlineNew, onStartInline
     <div
       ref={treeContainerRef}
       className="py-1 min-h-[120px]"
+      onKeyDown={handleTreeKeyDown}
       onDragOver={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); setEndDrop(true) }}
       onDragLeave={(e) => { if (e.target === e.currentTarget) setEndDrop(false) }}
       onDrop={async (e) => {

@@ -187,8 +187,8 @@ describe('Mop-up Worker A fixes', () => {
     const rows = screen.getAllByTestId('writing-tree-node')
     expect(rows.filter(row => row.getAttribute('tabindex') === '0')).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('tabindex', '0')
-    rows.forEach((row, index) => {
-      row.querySelectorAll('button').forEach(btn => expect(btn.tabIndex).toBe(index === 0 ? 0 : -1))
+    rows.forEach(row => {
+      row.querySelectorAll('button').forEach(btn => expect(btn.tabIndex).toBe(-1))
     })
 
     fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
@@ -198,6 +198,9 @@ describe('Mop-up Worker A fixes', () => {
 
     fireEvent.keyDown(rows[1], { key: 'ArrowUp' })
     expect(document.activeElement).toBe(rows[0])
+    fireEvent.keyDown(rows[0], { key: 'F10', shiftKey: true })
+    expect(screen.getByTestId('item-action-menu')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.keyDown(rows[2], { key: 'Enter' })
     expect(selectWritingFile).toHaveBeenCalledWith('writing/文章.md')
   })

@@ -25,8 +25,10 @@ export function NoteMetaHeader({ entry }: { entry: NoteEntry }) {
 
   return (
     <div className="relative pb-5">
+      <h1 className="sr-only">{meta.title || '未命名笔记'}</h1>
       {showMeta && <input
         data-testid="note-meta-title"
+        aria-label="笔记标题"
         className={`${inputCls} w-full leading-snug ${isAcademic ? 'text-[#f0e2c8]' : 'text-[#1f1a17]'}`}
         style={{ fontSize: titleFontSize, fontWeight: Math.max(headingSize.weight, 600), lineHeight: 1.3 }}
         defaultValue={meta.title}

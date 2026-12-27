@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '@/store'
 
-const STRATEGY_META: Record<string, { label: string; color: string }> = {
-  v1: { label: '领域盲区', color: '#d97757' },
-  v2: { label: '知识树分支', color: '#7c9cb5' },
-  v3: { label: '知识闭环', color: '#6b8f71' },
+const STRATEGY_META: Record<string, { label: string }> = {
+  v1: { label: '领域盲区' },
+  v2: { label: '知识树分支' },
+  v3: { label: '知识闭环' },
 }
 
 export function StrategyToggle() {
@@ -22,7 +22,6 @@ export function StrategyToggle() {
   }
 
   const meta = STRATEGY_META[inspirationStrategy]
-  const borderColor = meta.color + '80' // 50% opacity
   const fullName = `${meta.label}（${inspirationStrategy}）`
   const fullDescription = `当前推荐策略：${fullName}。点击切换到下一策略`
 
@@ -36,15 +35,13 @@ export function StrategyToggle() {
         onFocus={() => setHovered(true)}
         onBlur={() => setHovered(false)}
         aria-label={`推荐策略：${fullName}，点击切换`}
-        className="h-7 min-h-7 w-auto min-w-7 px-2 flex items-center justify-center rounded text-xs font-sans font-medium whitespace-nowrap transition-all"
+        className={`h-7 min-h-7 w-auto min-w-7 px-2 flex items-center justify-center rounded text-xs font-sans font-medium whitespace-nowrap transition-all ${isAcademic ? 'text-parchment/90' : 'text-[#5c5046]'}`}
         style={{
-          color: meta.color,
-          border: `1px solid ${hovered ? meta.color : borderColor}`,
+          border: `1px solid ${isAcademic ? (hovered ? '#c9b69c80' : '#c9b69c40') : (hovered ? '#5c504680' : '#5c504640')}`,
         }}
         title={fullDescription}
       >
-        <span>{inspirationStrategy}</span>
-        <span className="ml-1">{meta.label}</span>
+        <span>{meta.label}</span>
       </button>
       <span role="status" aria-live="polite" className="sr-only">当前推荐策略：{meta.label}</span>
       {hovered && (

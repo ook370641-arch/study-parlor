@@ -69,7 +69,7 @@ export function NotesWall({ showFilters = true }: { showFilters?: boolean }) {
         className="transition-transform hover:-translate-y-0.5"
         style={{ boxShadow: '0 6px 16px rgba(0,0,0,.5)' }}
         cover={<NoteCover entry={coverEntry} className="absolute inset-0 w-full h-full" />}
-        scrimStyle={{ background: 'linear-gradient(180deg, rgba(20,12,8,0) 40%, rgba(20,12,8,.88))' }}
+          scrimStyle={{ background: 'linear-gradient(180deg, rgba(20,12,8,0) 26%, rgba(20,12,8,.78) 50%, rgba(20,12,8,.94) 72%, rgba(20,12,8,.97) 100%)' }}
         footerClassName="p-2.5"
         titleClassName="text-[1em] text-[#f0e2c8] line-clamp-2"
         meta={(
@@ -121,6 +121,8 @@ export function NotesWall({ showFilters = true }: { showFilters?: boolean }) {
 
   return (
     <AlbumWall domain="notes" testId="notes-wall" style={{ fontSize: uiSize }}>
+      <h1 className="sr-only">笔记专辑墙</h1>
+      <h2 className="sr-only">笔记分组</h2>
       {showFilters && (
         <div className="flex items-center gap-2 pb-5">
           <select

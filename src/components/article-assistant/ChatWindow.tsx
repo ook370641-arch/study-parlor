@@ -204,7 +204,8 @@ export function ChatWindow() {
       {session.pendingSelection && (
         <div
           data-testid="pending-selection"
-          className={`relative mx-2 mb-1 shrink-0 rounded-r border-l-2 border-ember bg-ember/10 p-2 pr-7 ${isAcademic ? 'text-parchment/90' : 'text-[#2a2420]'}`}
+          title={session.pendingSelection}
+          className={`relative mx-2 mb-1 max-h-24 shrink-0 overflow-y-auto rounded-r border-l-2 border-ember bg-ember/10 p-2 pr-7 ${isAcademic ? 'text-parchment/90' : 'text-[#2a2420]'}`}
           style={{ fontSize: uiSmall }}
         >
           <div className="opacity-60 mb-1">你选中了：</div>
@@ -220,65 +221,69 @@ export function ChatWindow() {
         </div>
       )}
 
-      {/* Input area：input(min-w-0) 可收缩，发送(shrink-0) 常驻。 */}
+      {/* Input area：工具行与输入行分离，避免窄栏里工具按钮挤压输入框。 */}
       <div
         data-testid="article-assistant-composer"
-        className={`flex shrink-0 items-center gap-1.5 ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} border-t ${placement === 'sidebar' ? 'px-3 pt-2 pb-16' : 'py-2 pl-2 pr-14'}`}
+        className={`flex shrink-0 flex-col ${isAcademic ? 'border-parchment/10' : 'border-[#d8d0c4]'} border-t ${placement === 'sidebar' ? 'px-3 pt-2 pb-16' : 'py-2 pl-2 pr-14'}`}
       >
-        <input
-          data-testid="article-assistant-input"
-          aria-label="旁读提问输入"
-          className={`h-10 min-w-0 w-full flex-1 rounded border px-2 text-ellipsis outline-none ${isAcademic ? 'border-parchment/25 bg-[#0c0806] text-parchment placeholder:text-parchment/60 focus:border-ember' : 'border-[#c9c0b4] bg-white text-[#1a1a1a] placeholder:text-[#5c5046] focus:border-[#8a3a3a]'}`}
-          style={{ fontSize: '15px', lineHeight: 'normal' }}
-          placeholder="提问，或说“带我学懂这篇”……"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              handleSend()
-            }
-          }}
-        />
-        <div
-          data-testid="assistant-extras"
-          className={`items-center gap-1.5 ${placement === 'floating' && frame.width < 320 ? 'hidden' : 'flex'}`}
-        >
-          <button
-            data-testid="article-assistant-thinking-btn"
-            className={`relative flex h-8 min-w-8 items-center justify-center rounded px-1 text-sm transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed ${
-              thinkingEffort !== 'off' ? (isAcademic ? 'text-sky-400' : 'text-sky-700') : (isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4f463e] hover:text-[#1a1a1a]')
-            }`}
-            onClick={cycleAssistantThinkingEffort}
-            disabled={session.streaming || session.searchLoading}
-            aria-label={`深度思考：${thinkingEffort === 'off' ? '关闭' : thinkingEffort === 'high' ? '高' : '最高'}`}
-            title={`深度思考：${thinkingEffort === 'off' ? '关闭' : thinkingEffort === 'high' ? '高' : '最高（MAX）'} — 点击切换`}
+        <div className="mb-1.5 flex items-center gap-1">
+          <div
+            data-testid="assistant-extras"
+            className={`items-center gap-1.5 ${placement === 'floating' && frame.width < 320 ? 'hidden' : 'flex'}`}
           >
-            🧠
-            {thinkingEffort === 'max' && (
-              <span className="absolute -top-1 -right-1 text-[8px] leading-none font-bold">MAX</span>
-            )}
-          </button>
+            <button
+              data-testid="article-assistant-thinking-btn"
+              className={`relative flex h-8 min-w-8 items-center justify-center rounded px-1 text-sm transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed ${
+                thinkingEffort !== 'off' ? (isAcademic ? 'text-sky-400' : 'text-sky-700') : (isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#4f463e] hover:text-[#1a1a1a]')
+              }`}
+              onClick={cycleAssistantThinkingEffort}
+              disabled={session.streaming || session.searchLoading}
+              aria-label={`深度思考：${thinkingEffort === 'off' ? '关闭' : thinkingEffort === 'high' ? '高' : '最高'}`}
+              title={`深度思考：${thinkingEffort === 'off' ? '关闭' : thinkingEffort === 'high' ? '高' : '最高（MAX）'} — 点击切换`}
+            >
+              🧠
+              {thinkingEffort === 'max' && (
+                <span className="absolute -top-1 -right-1 text-[8px] leading-none font-bold">MAX</span>
+              )}
+            </button>
+          </div>
         </div>
-        {session.streaming ? (
-          <button
-            data-testid="article-assistant-stop-btn"
-            className={`min-h-8 shrink-0 whitespace-nowrap rounded px-1.5 ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#9a3b24]'}`}
-            style={{ fontSize: uiSmall }}
-            onClick={abortAssistantStream}
-          >
-            停止
-          </button>
-        ) : (
-          <button
-            data-testid="article-assistant-send-btn"
-            className={`min-h-8 min-w-11 shrink-0 whitespace-nowrap rounded px-1.5 font-medium ${isAcademic ? 'text-parchment hover:bg-ember/15 hover:text-ember' : 'text-[#2a2420] hover:bg-black/5 hover:text-[#8a3a3a]'}`}
-            style={{ fontSize: uiSmall }}
-            onClick={() => handleSend()}
-          >
-            发送
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <input
+            data-testid="article-assistant-input"
+            aria-label="旁读提问输入"
+            className={`h-10 min-w-0 w-full flex-1 rounded border px-2 text-ellipsis outline-none ${isAcademic ? 'border-parchment/25 bg-[#0c0806] text-parchment placeholder:text-parchment/60 focus:border-ember' : 'border-[#c9c0b4] bg-white text-[#1a1a1a] placeholder:text-[#5c5046] focus:border-[#8a3a3a]'}`}
+            style={{ fontSize: '15px', lineHeight: 'normal' }}
+            placeholder="提问，或说“带我学懂这篇”……"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                handleSend()
+              }
+            }}
+          />
+          {session.streaming ? (
+            <button
+              data-testid="article-assistant-stop-btn"
+              className={`min-h-8 shrink-0 whitespace-nowrap rounded px-1.5 ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#9a3b24]'}`}
+              style={{ fontSize: uiSmall }}
+              onClick={abortAssistantStream}
+            >
+              停止
+            </button>
+          ) : (
+            <button
+              data-testid="article-assistant-send-btn"
+              className={`min-h-8 min-w-11 shrink-0 whitespace-nowrap rounded px-1.5 font-medium ${isAcademic ? 'text-parchment hover:bg-ember/15 hover:text-ember' : 'text-[#2a2420] hover:bg-black/5 hover:text-[#8a3a3a]'}`}
+              style={{ fontSize: uiSmall }}
+              onClick={() => handleSend()}
+            >
+              发送
+            </button>
+          )}
+        </div>
       </div>
 
       {placement === 'floating' && (

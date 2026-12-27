@@ -119,8 +119,10 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
           className="absolute left-2 top-2 z-20 cursor-grab rounded bg-black/45 px-1.5 py-0.5 text-xs text-white/85 opacity-0 transition-opacity group-hover:opacity-100"
         >⠿</span>
       ) : undefined}
-      fallback={<div data-testid={`blog-wall-cover-fallback-${article.url}`} className="absolute inset-0 flex items-center justify-center p-5 text-center font-serif text-lg text-white/65">
-        {section?.label ?? 'Anthropic'}
+      fallback={<div data-testid={`blog-wall-cover-fallback-${article.url}`} className="absolute inset-0 bg-[#241b16]">
+        <div data-testid={`blog-wall-cover-fallback-label-${article.url}`} className="absolute inset-x-0 top-0 flex h-[38%] items-center justify-center px-4 text-center font-serif text-sm leading-snug text-[#e8d5b7]">
+          {section?.label ?? 'Anthropic'}
+        </div>
       </div>}
       cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full bg-[#241b16] object-contain" /> : undefined}
       topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
@@ -131,7 +133,8 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
           className="flex h-7 items-center gap-1 rounded bg-black/35 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
       </div>}
       titleClassName="line-clamp-3 text-[13px] group-hover:line-clamp-none"
-      meta={<div className="mt-2 text-[#f0e2c8]/90" style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}>{section?.label ?? 'Anthropic'}{article.publishedAt ? ` · ${article.publishedAt.slice(0, 10)}` : ''}</div>}
+      scrimStyle={{ background: 'linear-gradient(180deg, rgba(16,10,7,0) 24%, rgba(16,10,7,.55) 46%, rgba(16,10,7,.90) 66%, rgba(16,10,7,.97) 100%)' }}
+      meta={<div className="mt-2 text-[#f0e2c8]" style={{ fontSize: 'max(12px, var(--briefing-list-meta-size, 12px))' }}>{section?.label ?? 'Anthropic'}{article.publishedAt ? <> · <span className="whitespace-nowrap">{article.publishedAt.slice(0, 10)}</span></> : ''}</div>}
     />
   )
 }
@@ -145,7 +148,8 @@ export function BlogWall({
   const contentPins = useStore(state => state.contentPins)
   const historyCount = useStore(state => state.blogCollection.history.length)
   const recommendViewVersion = useStore(state => state.recommendViewVersion)
-  const [recommendationCollapsed, setRecommendationCollapsed] = useState(false)
+  // 默认收起成一行摘要，首屏优先展示用户的阅读库；新推荐批次或手动点击时自动/手动展开。
+  const [recommendationCollapsed, setRecommendationCollapsed] = useState(true)
   useEffect(() => {
     if (recommendViewVersion > 0) setRecommendationCollapsed(false)
   }, [recommendViewVersion])
@@ -164,7 +168,7 @@ export function BlogWall({
   const sourceRemaining = normalAll.filter(article => !sourceGroupedUrls.has(article.url))
 
   const grid = (items: AnthropicArticleMeta[], group?: BlogMineGroup, pinnedView = false, reorder = true) => (
-    <AlbumGrid testId={group ? `blog-wall-${group}-order` : undefined} order={group ? items.map(article => article.url).join(',') : undefined}>
+    <AlbumGrid minWidth={210} testId={group ? `blog-wall-${group}-order` : undefined} order={group ? items.map(article => article.url).join(',') : undefined}>
       {items.map(article => {
         const card = <WallCard key={article.url} article={article} group={group} onOpenArticle={onOpenArticle} onReorder={onReorder} pinnedView={pinnedView} reorder={reorder} theme={theme} />
         return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={items}>{card}</PinnedBlogArticleDnd> : card
@@ -230,9 +234,7 @@ export function BlogWall({
                   onGroupDragOver={event => { if (event.dataTransfer.types.includes(GROUP_MIME)) event.preventDefault() }}
                   onGroupDrop={event => dropGroup(event, group)}
                 >
-                  {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : (
-                    <p className={`py-3 text-xs ${isAcademic ? 'text-parchment/80' : 'text-[#5c4f44]'}`}>暂无文章</p>
-                  )}
+                  {normalGroups[group].length > 0 ? grid(normalGroups[group], group) : null}
                 </BlogMineGroupSection>
               ))}
             </div>

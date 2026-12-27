@@ -23,6 +23,7 @@ import { PinnedBlogArticleDnd } from './PinnedBlogArticleDnd'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { blogPinKey } from '@/lib/blog-groups'
 import { deriveArchivedBlogArticles, deriveBlogMineGroups, reconcileBlogOrder } from '@/lib/blog-groups'
+import { isNarrowBriefingViewport, resolveEffectiveListCollapsed } from '@/lib/briefing-ui-contract'
 import type { AnthropicArticleMeta, AnthropicError, BlogMineGroup, BriefingTheme } from '@shared/index'
 
 type PendingDelete = BlogDeleteRequest
@@ -114,7 +115,22 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     : null
 
   const [query, setQuery] = useState('')
-  const [listCollapsed, setListCollapsed] = useState(false)
+  const [listCollapsed, setListCollapsed] = useState(false) // 手动/持久偏好态（本组件会话内）
+  const guideRailCollapsed = useStore(s => s.articleAssistantGuideCollapsed)
+  const [viewportWidth, setViewportWidth] = useState(() => typeof window !== 'undefined' ? window.innerWidth : 2560)
+  const [autoCollapsedByRail, setAutoCollapsedByRail] = useState(false)
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const rightRailVisible = Boolean(readerFilePath) && !constitutionReportOpen && !guideRailCollapsed
+  const shouldAutoCollapseList = rightRailVisible && isNarrowBriefingViewport(viewportWidth)
+  useEffect(() => {
+    setAutoCollapsedByRail(shouldAutoCollapseList)
+  }, [shouldAutoCollapseList])
+  // 有效收起 = 手动收起 || 窄屏右栏临时收起；临时收起不写 localStorage，右栏关闭/窗口拉宽自动恢复。
+  const effectiveListCollapsed = resolveEffectiveListCollapsed(listCollapsed, autoCollapsedByRail)
   const immersive = useStore((s) => s.immersiveMode)
   const [newArticleCount, setNewArticleCount] = useState(0)
   const [pendingArticles, setPendingArticles] = useState<AnthropicArticleMeta[]>([])
@@ -330,9 +346,12 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
       <style>{KEYFRAME_STYLES}</style>
       {!immersive && (
       <BriefingListColumn
-        collapsed={listCollapsed}
+        collapsed={effectiveListCollapsed}
         renderWhenCollapsed
-        onToggle={() => setListCollapsed((c) => !c)}
+        onToggle={() => {
+          setAutoCollapsedByRail(false)
+          setListCollapsed(!effectiveListCollapsed)
+        }}
         theme={theme}
         width={80}
         stableScrollbar
@@ -344,7 +363,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
             currentArticle={pickerCurrentArticle ? { url: pickerCurrentArticle.url, title: pickerCurrentArticle.title } : null}
             onPickFile={(p) => void useStore.getState().selectArticleCompanion('anthropic', useStore.getState().anthropicReaderFilePath ?? 'anthropic-main', p)}
           />
-        ) : listCollapsed ? (
+        ) : effectiveListCollapsed ? (
           <div className="flex flex-col items-center py-3 gap-3 overflow-y-auto h-full">
             {newArticleCount > 0 && (
               <span
@@ -450,7 +469,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索标题或摘要…"
-                className={`w-full px-3 py-1.5 rounded text-sm outline-none border ${themeClasses.inputBg} ${themeClasses.inputText} ${themeClasses.inputPlaceholder} ${themeClasses.inputBorder}`}
+                className={`w-full px-3 py-1.5 rounded text-sm border ${themeClasses.inputBg} ${themeClasses.inputText} ${themeClasses.inputPlaceholder} ${themeClasses.inputBorder}`}
               />
             </div>
 

@@ -1,5 +1,6 @@
 import { useStore } from '@/store'
 import { SwapPaintingButton } from './SwapPaintingButton'
+import { BRIEFING_CONTRAST_TOKENS } from '@/lib/briefing-ui-contract'
 
 interface Props {
   surface: 'home' | 'study' | 'briefing'
@@ -25,6 +26,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
   const btnCls = isAcademic
     ? 'border-parchment/30 text-parchment/85 hover:text-parchment hover:border-parchment/40'
     : 'border-[#2a1f1a]/25 text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:border-[#2a1f1a]/40'
+  const btnStyle = { color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }
 
   return (
     <div className={`flex items-center gap-1 ${className}`}>
@@ -43,6 +45,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
             disabled={fontMode === 'study' ? studyFontSize === 'sm' : writingUIFontSize === 'sm'}
             onClick={() => void (fontMode === 'study' ? decreaseStudyFontSize() : decreaseWritingUIFontSize())}
             className={`w-7 h-7 rounded-full border flex items-center justify-center text-sm transition-colors disabled:opacity-20 disabled:cursor-not-allowed ${btnCls}`}
+            style={btnStyle}
             title="减小界面字号"
             aria-label="减小界面字号"
           >
@@ -54,6 +57,7 @@ export function StudyControlsGroup({ surface, className = '', fontMode = 'theme'
             disabled={fontMode === 'study' ? studyFontSize === '3xl' : writingUIFontSize === '7xl'}
             onClick={() => void (fontMode === 'study' ? increaseStudyFontSize() : increaseWritingUIFontSize())}
             className={`w-7 h-7 rounded-full border flex items-center justify-center text-sm transition-colors disabled:opacity-20 disabled:cursor-not-allowed ${btnCls}`}
+            style={btnStyle}
             title="增大界面字号"
             aria-label="增大界面字号"
           >
