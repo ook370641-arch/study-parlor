@@ -57,7 +57,7 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
           aria-label="按来源筛选"
           value={value.source}
           onChange={event => onChange(selectBlogSource(value, event.target.value as BlogSourceFilter))}
-          className={`min-h-8 min-w-0 max-w-full rounded border px-2 py-1 text-xs outline-none ${isAcademic ? 'border-parchment/25 bg-[#2a1f1a] text-parchment' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
+          className={`min-h-8 min-w-0 max-w-full rounded border px-2 py-1 text-xs ${isAcademic ? 'border-parchment/25 bg-[#2a1f1a] text-parchment' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
         >
           <option data-testid={`${area}-source-all`} value="all">全部来源</option>
           {ANTHROPIC_SOURCES.map(source => (

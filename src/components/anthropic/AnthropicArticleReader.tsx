@@ -400,7 +400,7 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
                     )}
                   </div>
                   {frontmatter.summary && (
-                    <div data-testid="anthropic-reader-summary" className={`mt-6 p-5 rounded-lg italic leading-relaxed ${themeClasses.summaryBox} ${themeClasses.summaryText}`}>
+                    <div data-testid="anthropic-reader-summary" className={`mt-6 p-5 rounded-lg italic leading-relaxed ${themeClasses.summaryBox} ${themeClasses.summaryText}`} style={{ fontSize: 'max(17px, calc(var(--briefing-body-size, 19px) * 0.8))', maxWidth: '65ch' }}>
                       {frontmatter.summary}
                     </div>
                   )}

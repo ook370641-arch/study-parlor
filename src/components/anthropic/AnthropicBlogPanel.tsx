@@ -469,7 +469,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索标题或摘要…"
-                className={`w-full px-3 py-1.5 rounded text-sm outline-none border ${themeClasses.inputBg} ${themeClasses.inputText} ${themeClasses.inputPlaceholder} ${themeClasses.inputBorder}`}
+                className={`w-full px-3 py-1.5 rounded text-sm border ${themeClasses.inputBg} ${themeClasses.inputText} ${themeClasses.inputPlaceholder} ${themeClasses.inputBorder}`}
               />
             </div>
 

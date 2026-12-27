@@ -129,11 +129,19 @@ export function WritingBoard() {
       {documentTitle}
       <WritingToolbar />
       {/* Save status indicator */}
-      <div data-testid="writing-save-status" className="flex items-center justify-end gap-2 px-3 py-0.5 shrink-0 text-[10px]">
+      <div data-testid="writing-save-status" role="status" aria-live="polite" className="flex items-center justify-end gap-2 px-3 py-0.5 shrink-0 text-[10px]">
         <CopyFullTextButton content={file.body} theme={briefingTheme} testId="writing-copy-full-text" />
-        {file.saving === 'saving' ? <span className="text-parchment/50">保存中…</span>
-         : file.saving === 'saved' ? <span className="text-emerald-400/70">已保存 ✓</span>
-         : file.saving === 'error' ? <span className="text-red-400/70">保存失败</span>
+        {file.saving === 'saving' ? <span className={briefingTheme === 'newspaper' ? 'text-[#5c4f44]' : 'text-parchment/80'}>保存中…</span>
+         : file.saving === 'saved' ? <span className={briefingTheme === 'newspaper' ? 'text-[#166534]' : 'text-emerald-300'}>已保存 ✓</span>
+         : file.saving === 'error' ? (
+           <button
+             type="button"
+             data-testid="writing-save-retry"
+             title={file.previewError ? `保存失败：${file.previewError}（点击重试）` : '保存失败，点击重试'}
+             onClick={() => { void saveWritingFile() }}
+             className={`min-h-[28px] rounded px-2 py-0.5 font-medium ${briefingTheme === 'newspaper' ? 'text-[#b42318] hover:bg-[#b42318]/10' : 'text-red-300 hover:bg-red-400/10'}`}
+           >保存失败，点击重试</button>
+         )
          : null}
       </div>
       {/* Editor area */}

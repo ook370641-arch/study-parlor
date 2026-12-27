@@ -99,20 +99,23 @@ export function WritingAssistantInput() {
         {streaming ? (
           <button
             data-testid="writing-assistant-stop-btn"
+            aria-label="停止生成"
             className="min-w-7 min-h-7 text-xs text-ember whitespace-nowrap px-2 py-1 shrink-0"
             style={isAcademic ? undefined : { color: '#8a3a22' }}
             onClick={abort}
           >
-            ■
+            停止
           </button>
         ) : (
           <button
             data-testid="writing-assistant-send-btn"
-            className={`min-w-7 min-h-7 text-xs whitespace-nowrap px-2 py-1 shrink-0 disabled:opacity-30 ${isAcademic ? 'text-parchment/85 hover:text-ember' : 'text-[#2a1f1a]'}`}
+            aria-label="发送消息"
+            title="发送消息"
+            className={`min-w-[48px] min-h-[32px] text-xs whitespace-nowrap px-2 py-1 shrink-0 disabled:opacity-30 ${isAcademic ? 'text-parchment/85 hover:text-ember' : 'text-[#2a1f1a]'}`}
             onClick={handleSend}
             disabled={noArticle || input.trim().length === 0}
           >
-            ↑
+            发送
           </button>
         )}
       </div>
