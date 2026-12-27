@@ -278,6 +278,7 @@ const api: IpcApi = {
   echoDeleteMaterial: (...args: any[]) => ipcRenderer.invoke('echo:delete-material', ...args),
   echoRetryIngest: (...args: any[]) => ipcRenderer.invoke('echo:retry-ingest', ...args),
   echoGetTranscript: (...args: any[]) => ipcRenderer.invoke('echo:get-transcript', ...args),
+  echoGetMaterialAudioData: (...args: any[]) => ipcRenderer.invoke('echo:get-material-audio-data', ...args),
   echoOpenMaterialFolder: (...args: any[]) => ipcRenderer.invoke('echo:open-material-folder', ...args),
   echoListCards: (...args: any[]) => ipcRenderer.invoke('echo:list-cards', ...args),
   echoListTodos: (...args: any[]) => ipcRenderer.invoke('echo:list-todos', ...args),

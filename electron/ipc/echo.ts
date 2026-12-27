@@ -15,8 +15,8 @@ import { convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
-import { registerEchoAudioProtocol } from '../lib/echo/audio-protocol'
 import { findOriginalAudioPath } from '../lib/echo/recording-store'
+import { audioMimeType } from '../../src/lib/echo-recording'
 import { getTeamEngine } from '../lib/echo/team/team-engine'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
 import { getAgentPaths } from '../lib/echo/team/paths'
@@ -60,10 +60,6 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     const win = getMainWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
   }
-  registerEchoAudioProtocol(materialId => {
-    try { return findOriginalAudioPath(cfg.libraryPath, materialId) } catch { return null }
-  })
-
   const engines = new Map<string, IngestEngine>()
   const getEngine = (): IngestEngine => {
     const lib = cfg.libraryPath
@@ -231,6 +227,12 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoDeleteMaterial: (materialId: string) => getEngine().deleteMaterial(materialId),
     echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => { getEngine().retry(materialId, asrProvider) },
     echoGetTranscript: (materialId: string) => getEngine().getTranscript(materialId),
+    echoGetMaterialAudioData: (materialId: string) => {
+      const m = getEngine().listMaterials().find(x => x.id === materialId)
+      const filePath = m ? findOriginalAudioPath(cfg.libraryPath, m) : null
+      if (!filePath || !fs.existsSync(filePath)) return null
+      return { data: new Uint8Array(fs.readFileSync(filePath)), mimeType: audioMimeType(filePath) }
+    },
     echoOpenMaterialFolder: async (materialId: string) => {
       const m = getEngine().listMaterials().find(x => x.id === materialId)
       const filePath = m ? findOriginalAudioPath(cfg.libraryPath, m) : null

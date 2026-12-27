@@ -36,6 +36,8 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
   const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
   const [insightBusy, setInsightBusy] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const audioUrlRef = useRef<string | null>(null)
   const isDark = useStore(s => s.briefingTheme !== 'newspaper')
   const s = getEchoSurface(isDark)
   const tech = describeRecordingTech(m)
@@ -86,6 +88,21 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
     return () => window.removeEventListener('echo:open-material', onOpen)
   }, [m.id])
   const speakerCount = tr ? new Set(tr.segments.map(x => x.speaker).filter(Boolean)).size : 0
+  useEffect(() => {
+    if (!open || !asrKind || audioUrlRef.current || typeof ipc.echoGetMaterialAudioData !== 'function') return
+    let alive = true
+    void ipc.echoGetMaterialAudioData(m.id).then(res => {
+      if (!alive || !res) return
+      const bytes = new Uint8Array(res.data)
+      const url = URL.createObjectURL(new Blob([bytes], { type: res.mimeType }))
+      audioUrlRef.current = url
+      setAudioUrl(url)
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [open, m.id, asrKind])
+  useEffect(() => () => {
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
+  }, [])
   useEffect(() => {
     if (open && tr && detailRef.current) detailRef.current.scrollTop = materialScrollCache.get(m.id) ?? 0
   }, [open, tr, m.id])
@@ -219,9 +236,9 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
               {actionMsg && <span className="text-[#b04a3a]">{actionMsg}</span>}
             </div>
           )}
-          {asrKind && !isWorking && m.status !== 'canceled' && (
+          {asrKind && !isWorking && m.status !== 'canceled' && audioUrl && (
             <div className="mt-2 max-w-xl">
-              <audio controls preload="none" data-testid={`echo-material-audio-${m.id}`} src={`sp-echo-audio://audio/${encodeURIComponent(m.id)}`} className="w-full h-8" />
+              <audio controls preload="metadata" data-testid={`echo-material-audio-${m.id}`} src={audioUrl} className="w-full h-8" />
             </div>
           )}
           {confirmDel && (

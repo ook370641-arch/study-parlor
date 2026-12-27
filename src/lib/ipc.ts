@@ -186,6 +186,7 @@ export const ipc = {
   get echoDeleteMaterial() { return ensure().echoDeleteMaterial },
   get echoRetryIngest() { return ensure().echoRetryIngest },
   get echoGetTranscript() { return ensure().echoGetTranscript },
+  get echoGetMaterialAudioData() { return ensure().echoGetMaterialAudioData },
   get echoOpenMaterialFolder() { return ensure().echoOpenMaterialFolder },
   get echoListCards() { return ensure().echoListCards },
   get echoListTodos() { return ensure().echoListTodos },

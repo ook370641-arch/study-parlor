@@ -443,6 +443,7 @@ export interface EchoIpcMethods {
   echoDeleteMaterial: (materialId: string) => Promise<{ ok: boolean; error?: string }>
   echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => Promise<void>
   echoGetTranscript: (materialId: string) => Promise<TranscriptData | null>
+  echoGetMaterialAudioData: (materialId: string) => Promise<{ data: Uint8Array; mimeType: string } | null>
   echoOpenMaterialFolder: (materialId: string) => Promise<void>
   echoListCards: () => Promise<EchoEventCard[]>
   echoListTodos: () => Promise<EchoTodo[]>

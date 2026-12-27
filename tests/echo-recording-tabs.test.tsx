@@ -7,6 +7,7 @@ import { useStore } from '@/store'
 vi.mock('@/lib/ipc', () => ({
   ipc: {
     echoGetTranscript: vi.fn(), echoGetAudioInsights: vi.fn(), echoLocalAsrStatus: vi.fn(),
+    echoGetMaterialAudioData: vi.fn(),
     echoRetryIngest: vi.fn(), echoListMaterials: vi.fn(), echoOpenMaterialFolder: vi.fn(),
     echoTeamRetryMaterialEvent: vi.fn(), echoDeleteMaterial: vi.fn(), echoIngestPaths: vi.fn(),
     echoPickAndIngestAudio: vi.fn(), echoImportTranscriptText: vi.fn(), echoUseFixture: vi.fn(),
@@ -44,20 +45,22 @@ describe('录音独立标签页：录音库与解析记录、技术与说话人�
       segments: [{ index: 1, startSec: 0, endSec: 4, speaker: '说话人1', text: '这一段讲文章结构。' }],
     })
     vi.mocked(ipc.echoGetAudioInsights).mockResolvedValue({ recordingId: 'm-dash', model: 'qwen-omni', generatedAt: 'x', overview: '语气平稳，讨论聚焦。', speakers: [{ label: '说话人1', traits: '清晰' }], events: [] })
+    vi.mocked(ipc.echoGetMaterialAudioData).mockResolvedValue({ data: new Uint8Array([1, 2, 3]), mimeType: 'audio/mpeg' })
+    vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:test-audio'), revokeObjectURL: vi.fn() })
     vi.mocked(ipc.echoLocalAsrStatus).mockResolvedValue({ ready: false, modelDir: '/m', missing: ['model.int8.onnx'], modelName: 'SenseVoice', license: 'l', nativeAddonLoaded: false, detail: '模型未安装' })
     vi.mocked(ipc.echoRetryIngest).mockResolvedValue(undefined)
     vi.mocked(ipc.echoOpenMaterialFolder).mockResolvedValue(undefined)
   })
-  afterEach(cleanup)
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
   it('默认在录音库，展开显示技术/模型/说话人/原声播放/听感，支持按技术重跑', async () => {
     render(<EchoMaterialsPanel />)
     expect(screen.getByTestId('echo-recording-subtab-library')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('echo-material-tech-m-dash')).toHaveTextContent('阿里云百炼 · 说话人分离 + 听感洞察')
     expect(screen.getByTestId('echo-material-area-m-dash')).toHaveTextContent('写作')
-    expect(screen.getByTestId('echo-material-audio-m-dash')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('echo-material-open-m-dash'))
+    await waitFor(() => expect(screen.getByTestId('echo-material-audio-m-dash')).toBeInTheDocument())
     await waitFor(() => expect(screen.getByTestId('echo-material-speaker-m-dash-1')).toHaveTextContent('说话人1'))
     expect(screen.getByTestId('echo-material-insights-m-dash')).toHaveTextContent('语气平稳')
     expect(screen.getByTestId('echo-material-reparse-local-m-dash')).toBeDisabled()

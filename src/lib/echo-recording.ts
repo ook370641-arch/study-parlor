@@ -27,3 +27,12 @@ export function recordingAgentStatusLabel(status?: RecordingMaterial['agentEvent
   if (status === 'error') return '主助理触发失败'
   return ''
 }
+
+export function audioMimeType(fileName: string): string {
+  const ext = (fileName.match(/\.[^.]+$/)?.[0] || '').toLowerCase()
+  const map: Record<string, string> = {
+    '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm',
+    '.ogg': 'audio/ogg', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac',
+  }
+  return map[ext] || 'audio/mpeg'
+}
