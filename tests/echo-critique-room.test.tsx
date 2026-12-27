@@ -202,7 +202,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(screen.getByTestId('echo-delegation-mention-dlg1').className).not.toContain('#f2a487')
     const card = screen.getByTestId('echo-team-delegation-card')
     expect(card.innerHTML).not.toContain('#91c49f')
-    expect(card.innerHTML).toContain('#3f7254')
+    expect(card.innerHTML).toContain('#356346')
     expect(card.innerHTML).toContain('#8a4a2e')
 
     act(() => setTheme('academic'))
@@ -263,16 +263,32 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
   })
 
   describe('F31 / F32 过程轨迹在结论之前 + 人类可读摘要', () => {
-    it('工具轨迹渲染在 assistant_text 结论气泡之前（即使 block 数组顺序交错）', () => {
+    it('工具在结论前时轨迹仍在结论前，且轨迹宽度收缩', () => {
       setRoomItems([agentItemWithBlocks('r-order', [
-        { kind: 'assistant_text', text: '先到的结论句' },
         { kind: 'tool_group', id: 'tg1', items: [{ callId: 'tc1', name: 'read_file', label: '读取文件', risk: 'read', phase: 'done', args: { path: 'notes/a.md' }, startedAt: 1, durationMs: 1200, modelText: 'RAW_SECRET_SNIPPET' }] },
-        { kind: 'assistant_text', text: '后到的结论句' },
+        { kind: 'assistant_text', text: '最终结论句' },
       ])])
       render(<EchoTeamRoomMain />)
       const trace = screen.getByTestId('echo-tool-trace-summary')
-      const conclusion = screen.getByText('先到的结论句').closest('[data-testid="echo-agent-bubble"]')!
+      const conclusion = screen.getByText('最终结论句').closest('[data-testid="echo-agent-bubble"]')!
       expect(trace.compareDocumentPosition(conclusion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(trace.className).toContain('w-fit')
+      expect(trace.parentElement?.className).toContain('w-fit')
+    })
+
+    it('assistant_text 前言 -> 工具 -> 最终结论按 block 原顺序自然交错', () => {
+      setRoomItems([agentItemWithBlocks('r-interleaved', [
+        { kind: 'assistant_text', text: '模型前言' },
+        { kind: 'tool_group', id: 'tg-mid', items: [{ callId: 'tc-mid', name: 'read_file', label: '读取文件', risk: 'read', phase: 'done', args: { path: 'notes/a.md' }, startedAt: 1, durationMs: 1200 }] },
+        { kind: 'assistant_text', text: '最终结论' },
+      ])])
+      render(<EchoTeamRoomMain />)
+      const preface = screen.getByText('模型前言').closest('[data-testid="echo-agent-bubble"]')!
+      const conclusion = screen.getByText('最终结论').closest('[data-testid="echo-agent-bubble"]')!
+      const traces = screen.getAllByTestId('echo-tool-trace-summary')
+      expect(traces).toHaveLength(1)
+      expect(preface.compareDocumentPosition(traces[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(traces[0].compareDocumentPosition(conclusion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it('ToolTraceSummary 摘要含时长与动作分组、展开/收起文案切换、原始参数收二级折叠', () => {

@@ -285,7 +285,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(screen.queryByText('主助理 · 主助理')).toBeNull()
       const ts = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
       expect(ts.tabs.find(t => t.kind === 'members')?.title).toBe('成员列表')
-      fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[1])
+      fireEvent.click(screen.getAllByRole('button', { name: /^编辑/ })[1])
       const ts2 = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
       expect(ts2.tabs.find(t => t.key === ts2.activeKey)?.title).toBe('资料专家')
     })
@@ -310,7 +310,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       const tabBtn = screen.getByTestId('echo-side-tab-w-b')
       const wrap = tabBtn.parentElement as HTMLElement
       expect(wrap.style.minWidth).toBe('104px')
-      expect((screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement).style.minWidth).toBe('84px')
+      expect((screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement).style.minWidth).toBe('104px')
       expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBe(screen.getByTestId('echo-side-panel-toggle'))
       const closeA = screen.getByRole('button', { name: '关闭标签 标签甲' })
       expect(closeA.className).toContain('opacity-0')

@@ -168,13 +168,13 @@ export function Echo() {
 
       {sourceDrawer && createPortal(
         <div className="fixed inset-0 z-[65] bg-black/35" onClick={closeSource}>
-          <div role="dialog" aria-modal="true" aria-label={sourceDrawer.title || '来源原文'} className="absolute right-0 top-0 bottom-0 w-[380px] max-w-[92vw] bg-white text-[#262421] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} data-testid="echo-source-drawer">
-            <div className="px-5 py-4 border-b border-black/10 flex items-start justify-between gap-3">
+          <div role="dialog" aria-modal="true" aria-label={sourceDrawer.title || '来源原文'} className={`absolute right-0 top-0 bottom-0 w-[380px] max-w-[92vw] shadow-2xl flex flex-col ${isAcademic ? 'bg-[#211913] text-[#f3e7d3]' : 'bg-white text-[#262421]'}`} onClick={e => e.stopPropagation()} data-testid="echo-source-drawer">
+            <div className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${isAcademic ? 'border-white/10' : 'border-black/10'}`}>
               <div>
-                <div className="text-sm font-semibold text-[#262421]">{sourceDrawer.title}</div>
-                <div className="text-[11px] text-[#8b857c] mt-0.5">逐句转写原文 · 高亮行为引用的原话位置</div>
+                <div className={`text-sm font-semibold ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>{sourceDrawer.title}</div>
+                <div className={`text-[11px] mt-0.5 ${isAcademic ? 'text-parchment/70' : 'text-[#8b857c]'}`}>逐句转写原文 · 高亮行为引用的原话位置</div>
               </div>
-              <button ref={sourceCloseBtnRef} type="button" aria-label="关闭来源原文" data-testid="echo-source-close" onClick={closeSource} className="text-xs text-[#4b4741] bg-transparent border-none cursor-pointer px-1.5 py-0.5">关闭 ✕</button>
+              <button ref={sourceCloseBtnRef} type="button" aria-label="关闭来源原文" data-testid="echo-source-close" onClick={closeSource} className={`text-xs bg-transparent border-none cursor-pointer px-1.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c96445] ${isAcademic ? 'text-parchment' : 'text-[#4b4741]'}`}>关闭 ✕</button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
               {sourceDrawer.text.split('\n').map((line, i) => {
@@ -183,7 +183,7 @@ export function Echo() {
                   <div
                     key={i}
                     data-echo-source-hl={isHl ? '1' : '0'}
-                    className={`text-xs leading-relaxed rounded-md px-2.5 py-1.5 ${isHl ? 'bg-[#fbece5] text-[#9c3f1e] font-medium border-l-2 border-[#c96445]' : 'text-[#4b4741]'}`}
+                    className={`text-xs leading-relaxed rounded-md px-2.5 py-1.5 ${isHl ? (isAcademic ? 'bg-[#c96445]/25 text-[#ffd9c7] font-medium border-l-2 border-[#e07c58]' : 'bg-[#fbece5] text-[#9c3f1e] font-medium border-l-2 border-[#c96445]') : (isAcademic ? 'text-[#f3e7d3]/90' : 'text-[#4b4741]')}`}
                   >{line}</div>
                 )
               })}

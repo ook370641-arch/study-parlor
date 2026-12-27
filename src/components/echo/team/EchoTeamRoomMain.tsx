@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EchoTurn, TeamRoomItem } from '@shared/echo'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -6,7 +6,7 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { ipc } from '@/lib/ipc'
 import { EchoAvatar } from '../EchoAvatar'
 import { MentionText, MentionMarkdown } from './MentionText'
-import { ToolTraceSummary } from './TraceBlocksView'
+import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoSidePanel } from './EchoSidePanel'
 
@@ -60,16 +60,19 @@ export function EchoTeamRoomMain() {
   const [memberMenuOpen, setMemberMenuOpen] = useState(false)
   const [mentionMenuIndex, setMentionMenuIndex] = useState(0)
   const [materialMenuIndex, setMaterialMenuIndex] = useState(0)
+  const [mentionQuery, setMentionQuery] = useState<{ start: number; query: string } | null>(null)
   const [sendBusyHint, setSendBusyHint] = useState<string | null>(null)
   const [expandedQuotes, setExpandedQuotes] = useState<Record<string, boolean>>({})
   const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(null)
   const [eventDiffs, setEventDiffs] = useState<Record<string, string>>({})
   const codexMissing = codexInfo ? !codexInfo.installed : false
   const streamRef = useRef<HTMLDivElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const materialTriggerRef = useRef<HTMLButtonElement | null>(null)
   const mentionTriggerRef = useRef<HTMLButtonElement | null>(null)
   const stickToBottomRef = useRef(true)
   const wasRunningRef = useRef(false)
+  const pendingCaretRef = useRef<number | null>(null)
 
   const isRoom = activeTarget === 'room'
   const currentAgent = isRoom ? (agents.find(a => a.isMain) || agents[0]) : agents.find(a => a.id === activeTarget)
@@ -93,6 +96,7 @@ export function EchoTeamRoomMain() {
 
   useEffect(() => {
     setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false)
+    setMentionQuery(null)
     setSendBusyHint(null)
   }, [activeTarget])
   useEffect(() => {
@@ -106,9 +110,10 @@ export function EchoTeamRoomMain() {
       if (t?.closest('[data-echo-composer-popover], [data-testid="echo-team-mention-btn"], [data-testid="echo-team-mount-material-btn"]')) return
       if (t?.closest('[data-echo-member-popover], [data-testid="echo-room-member-cluster"]')) return
       setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false)
+      setMentionQuery(null)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false) }
+      if (e.key === 'Escape') { setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false); setMentionQuery(null) }
     }
     document.addEventListener('pointerdown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -136,6 +141,25 @@ export function EchoTeamRoomMain() {
     return () => observer.disconnect()
   }, [])
 
+  const closeComposerMenus = () => {
+    setMentionMenuOpen(false)
+    setMaterialMenuOpen(false)
+    setMentionMenuIndex(0)
+    setMaterialMenuIndex(0)
+    setMentionQuery(null)
+  }
+
+  useLayoutEffect(() => {
+    const pos = pendingCaretRef.current
+    if (pos == null) return
+    pendingCaretRef.current = null
+    const el = textareaRef.current
+    if (el) {
+      el.focus()
+      try { el.setSelectionRange(pos, pos) } catch { /* ignore */ }
+    }
+  }, [draft])
+
   const doSend = async () => {
     if (!draft.trim()) return
     const busyText = '当前回复尚未结束，草稿已保留'
@@ -152,18 +176,34 @@ export function EchoTeamRoomMain() {
       return
     }
     setSendBusyHint(null)
+    closeComposerMenus()
     if (sentMaterialId && !useEchoTeamStore.getState().error) useEchoStore.getState().unmountMaterial?.(sendTarget, sentMaterialId)
   }
 
-  const mentionMenuAgents = agents.filter(a => isRoom || a.id !== activeTarget)
+  const mentionMenuAgents = agents
+    .filter(a => isRoom || a.id !== activeTarget)
+    .filter(a => {
+      if (!mentionQuery) return true
+      const q = mentionQuery.query.toLowerCase()
+      return !q || a.name.toLowerCase().includes(q) || (a.specialty || '').toLowerCase().includes(q)
+    })
   const readyMaterials = materials.filter(m => m.status === 'ready')
-  const closeComposerMenus = () => {
-    setMentionMenuOpen(false)
-    setMaterialMenuOpen(false)
-    setMentionMenuIndex(0)
-    setMaterialMenuIndex(0)
-  }
   const pickMentionMember = (id: string) => {
+    const agent = agents.find(a => a.id === id)
+    if (mentionQuery && agent) {
+      const tail = draft.slice(mentionQuery.start)
+      const matched = tail.match(/^@[^\s@]* */)
+      const endOffset = mentionQuery.start + (matched ? matched[0].length : 1)
+      const replacement = `@${agent.name} `
+      const nextDraft = draft.slice(0, mentionQuery.start) + replacement + draft.slice(endOffset)
+      const nextCaret = mentionQuery.start + replacement.length
+      pendingCaretRef.current = nextCaret
+      useEchoTeamStore.getState().setDraft(activeTarget, nextDraft)
+      const curMentions = useEchoTeamStore.getState().mentionsByTarget[activeTarget] ?? []
+      if (!curMentions.includes(id)) useEchoTeamStore.getState().toggleMention(activeTarget, id)
+      closeComposerMenus()
+      return
+    }
     useEchoTeamStore.getState().toggleMention(activeTarget, id)
     closeComposerMenus()
   }
@@ -193,6 +233,7 @@ export function EchoTeamRoomMain() {
       if (opts?.openFromClosed && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault()
         e.stopPropagation()
+        setMentionQuery(null)
         if (kind === 'mention') {
           setMentionMenuIndex(0); setMentionMenuOpen(true); setMaterialMenuOpen(false)
         } else {
@@ -264,14 +305,38 @@ export function EchoTeamRoomMain() {
     if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fb`) : null
     const blocks = turn.blocks || []
     const nodes: React.ReactNode[] = []
-    const processBlocks = blocks.filter(b => b.kind !== 'assistant_text')
-    const textBlocks = blocks.filter(b => b.kind === 'assistant_text')
-    if (processBlocks.length > 0) {
-      nodes.push(<div key={`${keyPrefix}-trace`} className="max-w-[88%]"><ToolTraceSummary turn={{ ...turn, blocks: processBlocks }} dark={isAcademic} /></div>)
+    let runBlocks: EchoTurn['blocks'] = []
+    let runStart = 0
+    let runCategory: 'reasoning' | 'tool_group' | null = null
+    const flushRun = () => {
+      if (!runBlocks.length) return
+      const batch = runBlocks
+      nodes.push(<div key={`${keyPrefix}-trace-${runStart}`} className="self-start w-fit max-w-[86%]"><ToolTraceSummary turn={{ ...turn, blocks: batch }} dark={isAcademic} /></div>)
+      runBlocks = []
+      runCategory = null
     }
-    textBlocks.forEach((b, i) => {
-      if (b.text.trim()) nodes.push(renderBubble(<MentionMarkdown text={b.text} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-txt-${i}`))
+    blocks.forEach((b, i) => {
+      if (b.kind === 'assistant_text') {
+        if (b.text.trim()) {
+          flushRun()
+          nodes.push(renderBubble(<MentionMarkdown text={b.text} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-txt-${i}`))
+        }
+        return
+      }
+      if (b.kind === 'clarify') {
+        flushRun()
+        nodes.push(<div key={`${keyPrefix}-clarify-${b.id}`} className="self-start w-full max-w-[86%]"><ClarifyInline b={b} dark={isAcademic} /></div>)
+        return
+      }
+      const category = b.kind === 'reasoning' ? 'reasoning' : 'tool_group'
+      if (!runBlocks.length || runCategory !== category) {
+        flushRun()
+        runStart = i
+        runCategory = category
+      }
+      runBlocks.push(b)
     })
+    flushRun()
     if (!nodes.length && fallbackText) nodes.push(renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fallback`))
     return nodes
   }
@@ -287,7 +352,7 @@ export function EchoTeamRoomMain() {
       <button type="button" onClick={() => openWorkInSide(item)} data-testid={`echo-delegation-open-${item.id}`} title="在右侧侧栏查看任务、工具轨迹与完整结果" className={`max-w-full inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs border-none cursor-pointer ${isAcademic ? 'bg-black/45 backdrop-blur-sm text-parchment/90 hover:bg-black/55' : 'bg-black/[0.06] text-[#5f5348] hover:bg-black/[0.08]'}`}>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>↳</span>
         <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 16)}</span>
-        <span className={`shrink-0 ${item.status === 'done' ? (isAcademic ? 'text-[#91c49f]' : 'text-[#3f7254]') : (isAcademic ? 'text-[#f0a082]' : 'text-[#8a4a2e]')}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
+        <span className={`shrink-0 ${item.status === 'done' ? (isAcademic ? 'text-[#91c49f]' : 'text-[#356346]') : (isAcademic ? 'text-[#f0a082]' : 'text-[#8a4a2e]')}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#8a4a2e]'}`}>详情 ›</span>
       </button>
     </div>
@@ -441,8 +506,8 @@ export function EchoTeamRoomMain() {
                     <div className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</div>
                   </div>
                   {a.isMain
-                    ? <button type="button" onClick={() => openAgentEditInSide(a.id)} className={`px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/70 hover:bg-white/10' : 'text-[#6f6256]'}`}>设置</button>
-                    : <><button type="button" data-testid={`echo-member-popover-private-${a.id}`} onClick={() => { useEchoTeamStore.getState().selectTarget(a.id); setMemberMenuOpen(false) }} className="px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent text-ember">私聊</button><button type="button" aria-label={`编辑 ${a.name}`} onClick={() => openAgentEditInSide(a.id)} className={`px-1.5 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/75 hover:bg-white/10' : 'text-[#7c7064]'}`}>编辑</button></>}
+                    ? <button type="button" aria-label={`设置 ${a.name}`} onClick={() => openAgentEditInSide(a.id)} className={`px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/70 hover:bg-white/10' : 'text-[#6f6256]'}`}>设置</button>
+                    : <><button type="button" aria-label={`私聊 ${a.name}`} data-testid={`echo-member-popover-private-${a.id}`} onClick={() => { useEchoTeamStore.getState().selectTarget(a.id); setMemberMenuOpen(false) }} className="px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent text-ember">私聊</button><button type="button" aria-label={`编辑 ${a.name}`} onClick={() => openAgentEditInSide(a.id)} className={`px-1.5 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/75 hover:bg-white/10' : 'text-[#7c7064]'}`}>编辑</button></>}
                 </div>
               ))}
             </div>
@@ -538,8 +603,33 @@ export function EchoTeamRoomMain() {
 
           <div className="max-w-[860px] mx-auto rounded-2xl p-3 transition-colors relative" style={isAcademic ? { backgroundColor: 'rgba(24,18,13,0.80)', backdropFilter: 'blur(20px)', border: '1px solid rgba(245,226,199,0.09)', boxShadow: '0 16px 40px rgba(0,0,0,0.24)' } : { backgroundColor: '#fffdf9', border: '1px solid rgba(74,52,32,0.12)', boxShadow: '0 12px 28px rgba(64,45,25,0.09)' }}>
             <textarea
-              data-testid="echo-team-composer-input" value={draft} onChange={e => useEchoTeamStore.getState().setDraft(activeTarget, e.target.value)}
-              aria-activedescendant={mentionMenuOpen && mentionMenuAgents[mentionMenuIndex] ? `echo-mention-opt-${mentionMenuAgents[mentionMenuIndex].id}` : materialMenuOpen ? `echo-material-opt-${materialMenuIndex}` : undefined}
+              ref={textareaRef}
+              data-testid="echo-team-composer-input" value={draft} onChange={e => {
+                const val = e.target.value
+                useEchoTeamStore.getState().setDraft(activeTarget, val)
+                if (isRoom && !(e.nativeEvent as InputEvent).isComposing) {
+                  const caret = e.target.selectionStart ?? val.length
+                  const match = val.slice(0, caret).match(/(?:^|[\s\p{Script=Han}，。、：；（）「」『』])@([^\s@]{0,20})$/u)
+                  if (match) {
+                    const q = match[1]
+                    setMentionQuery({ start: caret - q.length - 1, query: q })
+                    setMentionMenuOpen(true)
+                    setMaterialMenuOpen(false)
+                    setMentionMenuIndex(0)
+                  } else {
+                    setMentionQuery(null)
+                    if (mentionMenuOpen) setMentionMenuOpen(false)
+                  }
+                }
+              }}
+              onSelect={e => {
+                if (!mentionQuery) return
+                const sel = e.currentTarget.selectionStart
+                if (sel < mentionQuery.start || sel > mentionQuery.start + mentionQuery.query.length + 1) {
+                  setMentionQuery(null)
+                  setMentionMenuOpen(false)
+                }
+              }}
               onKeyDown={e => {
                 if (handleMenuKeyDown(e, 'mention', { returnFocus: false }) || handleMenuKeyDown(e, 'material', { returnFocus: false })) return
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void doSend() }
@@ -551,7 +641,7 @@ export function EchoTeamRoomMain() {
             <div className="flex items-center justify-between mt-1.5 relative">
               <div className="flex items-center gap-1.5 relative">
                 <div className="relative" onKeyDown={e => { handleMenuKeyDown(e, 'material', { openFromClosed: true }) }}>
-                  <button ref={materialTriggerRef} type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音转写" title="挂载已有录音转写" aria-haspopup="menu" aria-expanded={materialMenuOpen} onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false); setMaterialMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
+                  <button ref={materialTriggerRef} type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音转写" title="挂载已有录音转写" aria-haspopup="menu" aria-expanded={materialMenuOpen} onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false); setMentionQuery(null); setMaterialMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
                   </button>
                   {materialMenuOpen && (
@@ -560,7 +650,6 @@ export function EchoTeamRoomMain() {
                       data-testid="echo-team-material-menu"
                       role="menu"
                       aria-label="素材与添加材料"
-                      aria-activedescendant={`echo-material-opt-${materialMenuIndex}`}
                       className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 max-h-64 overflow-y-auto ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}
                     >
                       {readyMaterials.length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音素材</div>}
@@ -610,14 +699,13 @@ export function EchoTeamRoomMain() {
                 </div>
                 {isRoom && (
                   <div className="relative" onKeyDown={e => { handleMenuKeyDown(e, 'mention', { openFromClosed: true }) }}>
-                    <button ref={mentionTriggerRef} type="button" data-testid="echo-team-mention-btn" aria-label="@ 成员" title="点名成员" aria-haspopup="menu" aria-expanded={mentionMenuOpen} onClick={() => { setMentionMenuOpen(v => !v); setMaterialMenuOpen(false); setMentionMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer text-sm font-semibold ${isAcademic ? 'bg-transparent text-[#f2a487] hover:bg-white/10' : 'bg-transparent text-[#b44e2d] hover:bg-black/5'}`}>@</button>
+                    <button ref={mentionTriggerRef} type="button" data-testid="echo-team-mention-btn" aria-label="@ 成员" title="点名成员" aria-haspopup="menu" aria-expanded={mentionMenuOpen} onClick={() => { setMentionMenuOpen(v => !v); setMentionQuery(null); setMaterialMenuOpen(false); setMentionMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer text-sm font-semibold ${isAcademic ? 'bg-transparent text-[#f2a487] hover:bg-white/10' : 'bg-transparent text-[#b44e2d] hover:bg-black/5'}`}>@</button>
                     {mentionMenuOpen && (
                       <div
                         data-echo-composer-popover="1"
                         data-testid="echo-team-mention-menu"
                         role="menu"
                         aria-label="点名成员"
-                        aria-activedescendant={mentionMenuAgents[mentionMenuIndex] ? `echo-mention-opt-${mentionMenuAgents[mentionMenuIndex].id}` : undefined}
                         className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 space-y-0.5 ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}
                       >
                         {mentionMenuAgents.map((a, idx) => {
@@ -639,6 +727,9 @@ export function EchoTeamRoomMain() {
                             </button>
                           )
                         })}
+                        {mentionMenuAgents.length === 0 && (
+                          <div className={`px-2.5 py-2 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>无匹配成员</div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -71,7 +71,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
         materialOpenCache.delete(m.id)
         materialScrollCache.delete(m.id)
         setConfirmDel(false)
-        useEchoStore.setState({ materials: await ipc.echoListMaterials() })
+        await useEchoStore.getState().refreshMaterials()
       } else {
         setDelErr(res?.error || '删除失败，请重试')
       }

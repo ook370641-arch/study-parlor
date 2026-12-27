@@ -156,8 +156,8 @@ function SkillsTab() {
                   if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
                     e.preventDefault()
                     if (!skills.length) return
-                    const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight'
-                    const nextIdx = (idx + (forward ? 1 : -1) + skills.length) % skills.length
+                    const delta = e.key === 'ArrowDown' ? 2 : e.key === 'ArrowUp' ? -2 : e.key === 'ArrowRight' ? 1 : -1
+                    const nextIdx = ((idx + delta) % skills.length + skills.length) % skills.length
                     const nextSkill = skills[nextIdx]
                     if (!nextSkill) return
                     selectCard(nextSkill)
@@ -496,6 +496,7 @@ function ContextTab({ openRow, setOpenRow, baseDraftOverride, setBaseDraftOverri
             <input
               type="time"
               data-testid="echo-briefing-sync-time"
+              aria-label="每天执行时间（本地时区）"
               defaultValue={settings?.briefingDailySyncTime || '08:00'}
               onBlur={e => { if (e.target.value && e.target.value !== (settings?.briefingDailySyncTime || '08:00')) void saveSetting({ briefingDailySyncTime: e.target.value }) }}
               className={`rounded px-2 py-1 text-xs ${surf.inputClass}`}

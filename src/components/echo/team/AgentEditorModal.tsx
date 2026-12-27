@@ -64,12 +64,15 @@ export function AgentEditorModal() {
   const modalCardRef = useRef<HTMLDivElement | null>(null)
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   const continueBtnRef = useRef<HTMLButtonElement | null>(null)
+  const discardBoxRef = useRef<HTMLDivElement | null>(null)
   const prevDiscardConfirmRef = useRef(false)
   const initialFieldsRef = useRef<string>(serializeFields(fieldsFromAgent(null)))
+  const errorRef = useRef<HTMLDivElement | null>(null)
 
   const isDirty = serializeFields({
     name, avatarId, specialty, soul, model, effort, permissionPreset, includeGlobalProfile, skillNames,
   }) !== initialFieldsRef.current
+  const shownErr = err || lastAgentError
 
   useEffect(() => {
     if (!editorOpen) return
@@ -84,9 +87,10 @@ export function AgentEditorModal() {
       model: d.model !== undefined ? (d.model ?? '') : base.model,
       effort: d.reasoningEffort !== undefined ? (d.reasoningEffort ?? '') : base.effort,
       permissionPreset: d.permissionPreset !== undefined ? d.permissionPreset : base.permissionPreset,
+      includeGlobalProfile: d.includeGlobalProfile !== undefined ? d.includeGlobalProfile : base.includeGlobalProfile,
       skillNames: d.skillNames !== undefined ? [...d.skillNames] : base.skillNames,
     } : base
-    initialFieldsRef.current = serializeFields(f)
+    initialFieldsRef.current = serializeFields(d ? base : f)
     setName(f.name)
     setAvatarId(f.avatarId)
     setSpecialty(f.specialty)
@@ -162,6 +166,11 @@ export function AgentEditorModal() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [editorOpen, modelOpen, showDiscardConfirm, isDirty, close])
 
+  useEffect(() => {
+    if (!shownErr) return
+    try { errorRef.current?.scrollIntoView?.({ block: 'nearest' }) } catch { /* ignore */ }
+  }, [shownErr])
+
   if (!editorOpen) return null
   const isMain = Boolean(cur?.isMain)
   const selectedModelInfo = models.find(m => m.id === model.trim())
@@ -218,8 +227,6 @@ export function AgentEditorModal() {
     }
   }
 
-  const shownErr = err || lastAgentError
-
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={requestClose}>
       <div
@@ -233,6 +240,18 @@ export function AgentEditorModal() {
         onClick={e => e.stopPropagation()}
         onKeyDown={e => {
           if (e.key !== 'Tab' || !modalCardRef.current) return
+          if (showDiscardConfirm) {
+            const btns = discardBoxRef.current ? Array.from(discardBoxRef.current.querySelectorAll('button')) : []
+            if (!btns.length) return
+            e.preventDefault()
+            const currentEl = e.target instanceof HTMLElement ? e.target : document.activeElement
+            const idx = btns.indexOf(currentEl as HTMLButtonElement)
+            const nextIdx = idx < 0
+              ? (e.shiftKey ? btns.length - 1 : 0)
+              : (e.shiftKey ? (idx - 1 + btns.length) % btns.length : (idx + 1) % btns.length)
+            btns[nextIdx]?.focus()
+            return
+          }
           const items = getFocusable(modalCardRef.current)
           if (!items.length) return
           const first = items[0], last = items[items.length - 1]
@@ -248,7 +267,7 @@ export function AgentEditorModal() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 id="echo-agent-editor-title" className={`text-base font-semibold m-0 ${surface.text}`}>{cur ? (isMain ? '设置主助理' : '编辑团队成员') : '新增团队成员'}</h3>
-            <p className={`text-[11px] mt-1 mb-0 ${surface.muted}`}>成员完整配置：名字、专长、模型与思考强度、权限、技能与人设</p>
+            <p className={`text-xs mt-1 mb-0 ${surface.muted}`}>成员完整配置：名字、专长、模型与思考强度、权限、技能与人设</p>
           </div>
           <button type="button" aria-label="关闭" onClick={requestClose} className={`text-sm bg-transparent border-none cursor-pointer ${surface.muted}`}>✕</button>
         </div>
@@ -295,7 +314,7 @@ export function AgentEditorModal() {
                 <option value="workspace">工作区可写 + 越界审批（默认推荐）</option>
                 <option value="trusted-workspace">工作区可写 + 不弹命令审批（仍限目录白名单）</option>
               </select>
-              <div className={`mt-1 text-[11px] ${surface.muted}`}>不同档位决定文件写入与命令是否需要逐次审批</div>
+              <div className={`mt-1 text-xs ${surface.muted}`}>不同档位决定文件写入与命令是否需要逐次审批</div>
             </label>
             <div className="block" ref={modelComboRef}>
               <div className={labelCls}>模型（留空跟随 Codex 默认）</div>
@@ -375,11 +394,17 @@ export function AgentEditorModal() {
           <label className="block">
             <div className={labelCls}>人设与工作准则</div>
             <textarea value={soul} onChange={e => setSoul(e.target.value)} rows={5} placeholder="留空则使用默认人设模板" className={`${inputCls} rounded-xl leading-relaxed`} />
-            <div className={`mt-1 text-[11px] ${surface.muted}`}>保存后写入成员的专属人设文件（SOUL.md）</div>
+            <div className={`mt-1 text-xs ${surface.muted}`}>保存后写入成员的专属人设文件（SOUL.md）</div>
           </label>
 
           {showDiscardConfirm && (
-            <div role="alert" className={`flex items-center justify-between gap-3 flex-wrap rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}>
+            <div
+              ref={discardBoxRef}
+              role="alertdialog"
+              aria-label="放弃未保存修改确认"
+              aria-modal="true"
+              className={`flex items-center justify-between gap-3 flex-wrap rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}
+            >
               <span>有未保存的修改，确定放弃吗？</span>
               <div className="flex gap-2">
                 <button ref={continueBtnRef} type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
@@ -390,6 +415,8 @@ export function AgentEditorModal() {
 
           {shownErr && (
             <div
+              ref={errorRef}
+              role="alert"
               data-testid="echo-agent-editor-error"
               className={`text-xs rounded-lg px-3 py-2 border ${isAcademic ? 'bg-[#b04a3a]/15 text-[#ff9d8a] border-[#b04a3a]/30' : 'bg-[#faf0ed] text-[#9c3f1e] border-[#c96445]/20'}`}
             >{shownErr}</div>

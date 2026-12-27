@@ -241,6 +241,20 @@ export function EchoSidePanel() {
   const overflowBtnRef = useRef<HTMLButtonElement | null>(null)
   const overflowMenuRef = useRef<HTMLDivElement | null>(null)
   const widthRef = useRef(panelWidth)
+  const focusTimerRef = useRef<number | null>(null)
+
+  const scheduleFocusFallback = (task: () => void) => {
+    if (focusTimerRef.current != null) window.clearTimeout(focusTimerRef.current)
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null
+      const active = document.activeElement
+      if (active === document.body || !active || !active.isConnected) task()
+    }, 0)
+  }
+
+  useEffect(() => () => {
+    if (focusTimerRef.current != null) window.clearTimeout(focusTimerRef.current)
+  }, [])
 
   const updatePanelWidth = (w: number) => {
     const clamped = clampEchoSidePanelWidth(w)
@@ -289,6 +303,26 @@ export function EchoSidePanel() {
       overflowBtnRef.current?.focus()
       return
     }
+    if (e.key === 'Tab' && overflowOpen) {
+      e.preventDefault()
+      setOverflowOpen(false)
+      const newTabBtn = overflowBtnRef.current?.parentElement?.parentElement?.querySelector<HTMLButtonElement>('[data-testid="echo-side-panel-new-tab"]') || null
+      const target = e.shiftKey ? overflowBtnRef.current : (newTabBtn || overflowBtnRef.current)
+      target?.focus()
+      return
+    }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && overflowOpen) {
+      const activeEl = document.activeElement as HTMLElement | null
+      const row = activeEl?.closest('[data-overflow-row="1"]') as HTMLElement | null
+      if (row && overflowMenuRef.current?.contains(row)) {
+        e.preventDefault()
+        const itemBtn = row.querySelector<HTMLButtonElement>('[role="menuitem"]')
+        const closeBtn = row.querySelector<HTMLButtonElement>('[data-overflow-close="1"]')
+        if (e.key === 'ArrowRight') closeBtn?.focus()
+        else itemBtn?.focus()
+      }
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     if (!overflowOpen) {
@@ -314,10 +348,14 @@ export function EchoSidePanel() {
   }, [overflowOpen])
 
   useEffect(() => {
-    if (!tabsOverflow && overflowOpen) setOverflowOpen(false)
-  }, [tabsOverflow, overflowOpen])
+    if (!tabsOverflow && overflowOpen) {
+      const focusInside = Boolean(overflowMenuRef.current && overflowMenuRef.current.contains(document.activeElement))
+      setOverflowOpen(false)
+      if (focusInside) scheduleFocusFallback(() => focusStripTab(activeTab.key))
+    }
+  }, [tabsOverflow, overflowOpen, activeTab.key])
 
-  const focusStripTab = (key: string) => {
+  function focusStripTab(key: string) {
     const strip = tabsRef.current
     const btn = strip
       ? Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-testid]')).find(b => b.getAttribute('data-testid') === `echo-side-tab-${key}`)
@@ -330,7 +368,18 @@ export function EchoSidePanel() {
     const measure = () => {
       const el = tabsRef.current
       if (!el) return
-      setTabsOverflow(el.scrollWidth > el.clientWidth + 1)
+      const nextOverflow = el.scrollWidth > el.clientWidth + 1
+      const focusInside = !nextOverflow && Boolean(overflowMenuRef.current?.contains(document.activeElement))
+      setTabsOverflow(nextOverflow)
+      if (!nextOverflow) {
+        setOverflowOpen(false)
+        if (focusInside) {
+          scheduleFocusFallback(() => {
+            const st = useEchoTeamStore.getState()
+            focusStripTab(getTargetTabSet(st.sideTabsByTarget, st.activeTarget).activeKey)
+          })
+        }
+      }
     }
     measure()
     window.addEventListener('resize', measure)
@@ -503,7 +552,7 @@ export function EchoSidePanel() {
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
         className={`group flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
-        style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : (active ? 104 : 84), maxWidth: tab.pinned ? 56 : 152 }}
+        style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : 104, maxWidth: tab.pinned ? 56 : 152 }}
       >
         <button type="button" data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className="flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 pr-1 text-left text-[11px] text-inherit">
           <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className="truncate">{tab.title}</span>
@@ -511,6 +560,7 @@ export function EchoSidePanel() {
         {!tab.pinned && (
           <button
             type="button" aria-label={`关闭标签 ${tab.title}`} onClick={e => { e.stopPropagation(); closeTab(target, tab.key) }}
+            title={tab.kind === 'agent-edit' ? `关闭标签 ${tab.title}（暂存草稿，重开可恢复）` : undefined}
             className={`flex w-6 h-6 min-w-6 min-h-6 mr-0.5 shrink-0 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}`}
           >×</button>
         )}
@@ -548,30 +598,40 @@ export function EchoSidePanel() {
             <button
               ref={overflowBtnRef}
               type="button" data-testid="echo-side-tab-overflow" aria-label="全部标签列表" title="全部标签列表"
-              aria-expanded={overflowOpen} onClick={() => setOverflowOpen(v => !v)}
+              aria-expanded={overflowOpen && tabsOverflow} onClick={() => setOverflowOpen(v => !v)}
               className={`w-7 h-7 min-w-7 shrink-0 flex items-center justify-center rounded-md border-none cursor-pointer text-xs ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
             ><span aria-hidden="true">▾</span></button>
-            {overflowOpen && (
+            {overflowOpen && tabsOverflow && (
               <div
                 ref={overflowMenuRef}
                 role="menu" data-testid="echo-side-tab-overflow-menu"
                 className={`absolute right-0 top-9 z-50 w-64 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-xl ${isAcademic ? 'bg-[#211811] border-parchment/15 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`}
               >
                 {normalTabs.map(tab => (
-                  <div key={tab.key} className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
+                  <div key={tab.key} data-overflow-row="1" className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
                     <button
                       type="button" role="menuitem" data-testid={`echo-side-tab-overflow-item-${tab.key}`}
-                      title={tab.title} onClick={() => { activateTab(target, tab.key); setOverflowOpen(false); focusStripTab(tab.key) }}
+                      title={tab.title} onClick={() => {
+                        activateTab(target, tab.key)
+                        setOverflowOpen(false)
+                        focusStripTab(tab.key)
+                        scheduleFocusFallback(() => focusStripTab(tab.key))
+                      }}
                       className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${tab.key === activeTab.key ? 'font-semibold' : ''}`}
                     >{tab.title}</button>
                     <button
                       type="button" aria-label={`关闭标签 ${tab.title}`} title={`关闭标签 ${tab.title}`}
+                      data-overflow-close="1" tabIndex={-1}
                       onClick={e => {
                         e.stopPropagation()
                         closeTab(target, tab.key)
                         const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
                         if (overflowBtnRef.current) overflowBtnRef.current.focus()
                         else activeBtn?.focus()
+                        scheduleFocusFallback(() => {
+                          const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
+                          ;(overflowBtnRef.current || activeBtn)?.focus()
+                        })
                       }}
                       className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-transparent border-none cursor-pointer text-inherit hover:bg-black/10"
                     >×</button>
@@ -782,7 +842,7 @@ function MembersHomeView({ isAcademic, openSpecial }: { isAcademic: boolean; ope
             <div className={`text-xs font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{a.isMain ? `${a.name} · 掌管` : a.name}</div>
             <div className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</div>
           </div>
-          <button type="button" onClick={() => openSpecial('agent-edit', a.name || '成员设置', a.id)} className={`px-2 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>编辑</button>
+          <button type="button" aria-label={`编辑 ${a.name || '成员设置'}`} onClick={() => openSpecial('agent-edit', a.name || '成员设置', a.id)} className={`px-2 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>编辑</button>
         </div>
       ))}
       <button type="button" data-testid="echo-side-add-agent" onClick={() => openSpecial('agent-edit', '新增成员', undefined, { isNew: true })} className={`mt-2 w-full py-2 rounded-xl border-none cursor-pointer text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>＋ 新增成员</button>
@@ -809,7 +869,12 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
   const [models, setModels] = useState<TeamModelOption[]>([])
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
-  const lastAgentError = useEchoTeamStore(s => s.lastAgentError)
+  const agentErrorRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!err) return
+    try { agentErrorRef.current?.scrollIntoView?.({ block: 'nearest' }) } catch { /* ignore */ }
+  }, [err])
   const target = useEchoTeamStore(s => s.activeTarget)
 
   useEffect(() => {
@@ -893,7 +958,7 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
       <label className={labelCls}>人设与工作准则
         <textarea rows={4} value={soul} onChange={e => setSoul(e.target.value)} className={inputCls} />
       </label>
-      {(err || lastAgentError) && <div data-testid="echo-side-agent-error" className={`text-xs mb-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{err || lastAgentError}</div>}
+      {err && <div ref={agentErrorRef} role="alert" data-testid="echo-side-agent-error" className={`text-xs mb-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{err}</div>}
       <div className="flex items-center gap-2 flex-wrap">
         <button type="button" data-testid="echo-side-agent-save" disabled={saving} onClick={() => void save()} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
         <button
@@ -908,6 +973,7 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
         >取消</button>
         <button type="button" onClick={() => useEchoTeamStore.getState().openEditor(cur, { name, avatarId, specialty, soul, model, reasoningEffort: effort })} className={`border px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${isAcademic ? 'text-parchment/80 border-parchment/25 bg-transparent hover:bg-white/10' : 'text-[#5f5348] border-black/20 bg-white hover:bg-black/5'}`}>高级设置</button>
       </div>
+      <p data-testid="echo-inline-draft-rule-hint" className={`text-[11px] mt-2 mb-0 ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>草稿规则：关闭标签（×）会暂存草稿、重开可恢复；点「取消」放弃本次未保存修改。</p>
     </div>
   )
 }
@@ -920,17 +986,28 @@ function SideLocalSearchView({ isAcademic, openResult }: { isAcademic: boolean; 
   const [searching, setSearching] = useState(false)
   const [meta, setMeta] = useState<number | null>(null)
   const [hasSearched, setHasSearched] = useState(false)
+  const searchSeqRef = useRef(0)
   const run = useCallback(async (refresh = false) => {
     if (typeof ipc.echoLocalSearch !== 'function') return
+    const seq = ++searchSeqRef.current
+    const q = query.trim()
     setSearching(true)
     try {
-      const r = await ipc.echoLocalSearch({ query: query.trim(), sources, includeSubagents, refresh, limit: 30 })
+      const r = await ipc.echoLocalSearch({ query: q, sources, includeSubagents, refresh, limit: 30 })
+      if (seq !== searchSeqRef.current) return
       setItems(r?.items || [])
       setMeta(r?.indexedFiles ?? 0)
-      setHasSearched(true)
-    } catch { setItems([]) } finally { setSearching(false) }
+      setHasSearched(Boolean(q))
+    } catch {
+      if (seq === searchSeqRef.current) setItems([])
+    } finally {
+      if (seq === searchSeqRef.current) setSearching(false)
+    }
   }, [query, sources, includeSubagents])
-  useEffect(() => { if (typeof ipc.echoLocalSearch === 'function') void run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (typeof ipc.echoLocalSearch === 'function') void run()
+    return () => { searchSeqRef.current += 1 }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex-1 min-h-0 flex flex-col px-3 pb-4" data-testid="echo-side-search-tab">
       <PageHead badge="本机历史检索" isAcademic={isAcademic} />

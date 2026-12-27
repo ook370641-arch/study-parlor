@@ -225,6 +225,7 @@ export const useEchoStore = create<EchoState & {
   useFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial | undefined>
   cancelMaterial: (id: string) => Promise<void>
   retryMaterial: (id: string) => Promise<void>
+  refreshMaterials: () => Promise<void>
   openMaterialChat: (materialId: string) => Promise<void>
   mountMaterial: (materialId: string) => void
   unmountMaterial: (target?: string, expectedMaterialId?: string) => void
@@ -609,6 +610,7 @@ export const useEchoStore = create<EchoState & {
 
   cancelMaterial: async id => { await ipc.echoCancelIngest(id); applyMaterials(await ipc.echoListMaterials()) },
   retryMaterial: async id => { await ipc.echoRetryIngest(id); applyMaterials(await ipc.echoListMaterials()) },
+  refreshMaterials: async () => { applyMaterials(await ipc.echoListMaterials()) },
 
   openMaterialChat: async materialId => {
     // 收口到 Team 可见会话：统一落到主群聊并挂载素材，不再写入不可见的旧会话文件

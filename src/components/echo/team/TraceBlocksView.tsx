@@ -35,7 +35,7 @@ function compactPath(p: string): string {
   return `…/${segs.slice(-2).join('/')}`
 }
 
-function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
+export function ClarifyInline({ b, dark }: { b: ClarifyBlock; dark?: boolean }) {
   const themeAcademic = useStore(s => s.briefingTheme !== 'newspaper')
   const isAcademic = dark ?? themeAcademic
   const [free, setFree] = useState('')
@@ -294,7 +294,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
       : actionPhrase
 
   return (
-    <div data-testid="echo-tool-trace-summary" className={`text-xs ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
+    <div data-testid="echo-tool-trace-summary" className={`text-xs w-fit max-w-full ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
       {reasonings.length > 0 && (
         <details className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}>
           <summary className={`cursor-pointer text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>思考过程（{reasonings.length} 段）</summary>
@@ -331,7 +331,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
                   </div>
                   {(it.error || it.humanSummary) && <div className={`mt-1 text-[11.5px] ${isDark ? 'text-parchment/80' : 'text-[#5f5952]'}`}>{it.error || it.humanSummary}</div>}
                   {(it.modelText || Object.keys(it.args || {}).length > 0) && (
-                    <details className="mt-1.5">
+                    <details className="mt-1.5 rounded-md px-2.5 py-1.5">
                       <summary className={`cursor-pointer text-[11px] ${isDark ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>原始参数与输出</summary>
                       {Object.keys(it.args || {}).length > 0 && (
                         <pre className={`mt-1 font-mono text-[11px] whitespace-pre-wrap break-all max-h-24 overflow-y-auto m-0 ${isDark ? 'text-parchment/70' : 'text-[#5f5952]'}`}>{JSON.stringify(it.args, null, 2)}</pre>
