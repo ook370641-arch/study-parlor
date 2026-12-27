@@ -230,6 +230,7 @@ export function EchoSidePanel() {
   const tabSet = getTargetTabSet(tabMap, target)
   const activeTab = tabSet.tabs.find(t => t.key === tabSet.activeKey) || tabSet.tabs[0]
   const tabsRef = useRef<HTMLDivElement | null>(null)
+  const tabsHeaderRef = useRef<HTMLDivElement | null>(null)
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({ todo: true, work: true, artifacts: true, memory: true, context: true })
   const [moreArtifacts, setMoreArtifacts] = useState(false)
   const [scopeAll, setScopeAll] = useState(false)
@@ -356,12 +357,13 @@ export function EchoSidePanel() {
   }, [tabsOverflow, overflowOpen, activeTab.key])
 
   function focusStripTab(key: string) {
-    const strip = tabsRef.current
-    const btn = strip
-      ? Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-testid]')).find(b => b.getAttribute('data-testid') === `echo-side-tab-${key}`)
+    const header = tabsHeaderRef.current
+    const btn = header
+      ? Array.from(header.querySelectorAll<HTMLButtonElement>('button[data-testid]')).find(b => b.dataset.testid === `echo-side-tab-${key}`)
       : undefined
     if (btn) { btn.focus(); return }
-    overflowBtnRef.current?.focus()
+    const fallback = header?.querySelector<HTMLButtonElement>('[data-testid="echo-side-panel-new-tab"]') || overflowBtnRef.current
+    fallback?.focus()
   }
 
   useLayoutEffect(() => {
@@ -551,17 +553,25 @@ export function EchoSidePanel() {
     return (
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
-        className={`group flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
+        role="presentation"
+        className={`group relative flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
         style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : 104, maxWidth: tab.pinned ? 56 : 152 }}
       >
-        <button type="button" data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className="flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 pr-1 text-left text-[11px] text-inherit">
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
           <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className="truncate">{tab.title}</span>
         </button>
         {!tab.pinned && (
           <button
-            type="button" aria-label={`关闭标签 ${tab.title}`} onClick={e => { e.stopPropagation(); closeTab(target, tab.key) }}
+            type="button" aria-label={`关闭标签 ${tab.title}`}
+            onClick={e => {
+              e.stopPropagation()
+              closeTab(target, tab.key)
+              const nextActiveKey = getTargetTabSet(useEchoTeamStore.getState().sideTabsByTarget, target).activeKey
+              focusStripTab(nextActiveKey)
+              scheduleFocusFallback(() => focusStripTab(nextActiveKey))
+            }}
             title={tab.kind === 'agent-edit' ? `关闭标签 ${tab.title}（暂存草稿，重开可恢复）` : undefined}
-            className={`flex w-6 h-6 min-w-6 min-h-6 mr-0.5 shrink-0 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}`}
+            className={`absolute right-0.5 top-1/2 -translate-y-1/2 flex w-6 h-6 min-w-6 min-h-6 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}
           >×</button>
         )}
       </div>
@@ -588,9 +598,11 @@ export function EchoSidePanel() {
         }}
         className={`absolute left-0 top-0 bottom-0 w-1.5 z-30 cursor-col-resize focus:outline-none ${isAcademic ? 'hover:bg-[#d97757]/40 focus:bg-[#d97757]/50' : 'hover:bg-[#c96445]/30 focus:bg-[#c96445]/40'}`}
       />
-      <div className="flex items-center gap-1 px-2.5 shrink-0 relative" style={{ height: 52 }}>
-        {pinned.map(renderTab)}
-        <div ref={tabsRef} className="flex items-center gap-1 overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '1 1 auto', scrollbarWidth: 'none' }}>
+      <div ref={tabsHeaderRef} className="flex items-center gap-1 px-2.5 shrink-0 relative" style={{ height: 52 }}>
+        <div role="tablist" aria-label="固定标签" className="flex items-center gap-1 shrink-0">
+          {pinned.map(renderTab)}
+        </div>
+        <div ref={tabsRef} role="tablist" aria-label="聊天标签" className="flex items-center gap-1 overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '0 1 auto', scrollbarWidth: 'none' }}>
           {normalTabs.map(renderTab)}
         </div>
         {tabsOverflow && normalTabs.length > 0 && (

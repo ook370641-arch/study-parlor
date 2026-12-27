@@ -127,8 +127,21 @@ export function AgentEditorModal() {
 
   useEffect(() => {
     if (showDiscardConfirm) continueBtnRef.current?.focus()
-    else if (prevDiscardConfirmRef.current) nameInputRef.current?.focus()
+    else if (prevDiscardConfirmRef.current) {
+      const root = modalCardRef.current
+      const target = (nameInputRef.current && !nameInputRef.current.disabled ? nameInputRef.current : null)
+        || root?.querySelector<HTMLElement>('[data-testid="echo-agent-name-input"]:not([disabled])')
+        || (root ? getFocusable(root)[0] : null)
+      target?.focus()
+    }
     prevDiscardConfirmRef.current = showDiscardConfirm
+  }, [showDiscardConfirm])
+
+  useEffect(() => {
+    const el = modalCardRef.current as (HTMLElement & { inert?: boolean }) | null
+    if (!el) return
+    try { el.inert = showDiscardConfirm } catch { /* ignore */ }
+    return () => { try { el.inert = false } catch { /* ignore */ } }
   }, [showDiscardConfirm])
 
   useEffect(() => {
@@ -228,6 +241,7 @@ export function AgentEditorModal() {
   }
 
   return createPortal(
+    <>
     <div className="fixed inset-0 z-[60] bg-black/35 flex items-center justify-center p-6" onClick={requestClose}>
       <div
         ref={modalCardRef}
@@ -397,22 +411,6 @@ export function AgentEditorModal() {
             <div className={`mt-1 text-xs ${surface.muted}`}>保存后写入成员的专属人设文件（SOUL.md）</div>
           </label>
 
-          {showDiscardConfirm && (
-            <div
-              ref={discardBoxRef}
-              role="alertdialog"
-              aria-label="放弃未保存修改确认"
-              aria-modal="true"
-              className={`flex items-center justify-between gap-3 flex-wrap rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}
-            >
-              <span>有未保存的修改，确定放弃吗？</span>
-              <div className="flex gap-2">
-                <button ref={continueBtnRef} type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
-                <button type="button" data-testid="echo-agent-discard-confirm" onClick={() => close()} className="px-3 py-1 rounded-full text-xs bg-[#b04a3a] text-white border-none cursor-pointer">放弃修改</button>
-              </div>
-            </div>
-          )}
-
           {shownErr && (
             <div
               ref={errorRef}
@@ -437,7 +435,44 @@ export function AgentEditorModal() {
           </div>
         </div>
       </div>
-    </div>,
+    </div>
+    {showDiscardConfirm && (
+      <div
+        className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-6"
+        onMouseDown={e => { e.preventDefault(); e.stopPropagation() }}
+        onClick={e => e.stopPropagation()}
+      >
+        <div
+          ref={discardBoxRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="放弃未保存修改确认"
+          onClick={e => e.stopPropagation()}
+          onKeyDown={e => {
+            if (e.key === 'Tab') {
+              e.stopPropagation()
+              const btns = discardBoxRef.current ? Array.from(discardBoxRef.current.querySelectorAll('button')) : []
+              if (!btns.length) return
+              e.preventDefault()
+              const currentEl = e.target instanceof HTMLElement ? e.target : document.activeElement
+              const idx = btns.indexOf(currentEl as HTMLButtonElement)
+              const nextIdx = idx < 0
+                ? (e.shiftKey ? btns.length - 1 : 0)
+                : (e.shiftKey ? (idx - 1 + btns.length) % btns.length : (idx + 1) % btns.length)
+              btns[nextIdx]?.focus()
+            }
+          }}
+          className={`w-full max-w-md rounded-2xl p-5 shadow-2xl border space-y-4 ${isAcademic ? 'bg-[#3a2419] border-[#e07c58]/40 text-[#f3e7d3]' : 'bg-[#faf0ed] border-[#c96445]/30 text-[#7a2e1d]'}`}
+        >
+          <p className="m-0 text-sm font-medium">有未保存的修改，确定放弃吗？</p>
+          <div className="flex justify-end gap-2">
+            <button ref={continueBtnRef} type="button" data-testid="echo-agent-discard-continue" onClick={() => setShowDiscardConfirm(false)} className={`px-3 py-1.5 rounded-full text-xs border-none cursor-pointer ${surface.secondaryBtn}`}>继续编辑</button>
+            <button type="button" data-testid="echo-agent-discard-confirm" onClick={() => close()} className="px-3 py-1.5 rounded-full text-xs bg-[#b04a3a] text-white border-none cursor-pointer">放弃修改</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>,
     document.body,
   )
 }

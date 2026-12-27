@@ -272,8 +272,10 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
       const trace = screen.getByTestId('echo-tool-trace-summary')
       const conclusion = screen.getByText('最终结论句').closest('[data-testid="echo-agent-bubble"]')!
       expect(trace.compareDocumentPosition(conclusion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(trace.className).toContain('w-fit')
-      expect(trace.parentElement?.className).toContain('w-fit')
+      expect(trace.className).toContain('w-full')
+      expect(trace.parentElement?.className).toContain('w-full')
+      expect(trace.querySelector('details')?.className).toContain('w-fit')
+      expect(trace.querySelector('details')?.className).toContain('open:w-full')
     })
 
     it('assistant_text 前言 -> 工具 -> 最终结论按 block 原顺序自然交错', () => {

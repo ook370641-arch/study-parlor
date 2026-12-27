@@ -294,9 +294,9 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
       : actionPhrase
 
   return (
-    <div data-testid="echo-tool-trace-summary" className={`text-xs w-fit max-w-full ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
+    <div data-testid="echo-tool-trace-summary" className={`text-xs w-full max-w-full ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
       {reasonings.length > 0 && (
-        <details className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}>
+        <details className={`w-fit open:w-full rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}>
           <summary className={`cursor-pointer text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>思考过程（{reasonings.length} 段）</summary>
           <div className={`mt-1 whitespace-pre-wrap text-[11.5px] leading-relaxed max-h-48 overflow-y-auto ${isDark ? 'text-parchment/80' : 'text-[#5f5952]'}`}>{reasonings.map(r => r.text).join('\n')}</div>
         </details>
@@ -304,7 +304,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
       {totalTools > 0 && (
         <details
           open={open}
-          className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}
+          className={`w-fit open:w-full rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}
           onToggle={e => {
             const node = e.currentTarget
             setOpen(node.open)

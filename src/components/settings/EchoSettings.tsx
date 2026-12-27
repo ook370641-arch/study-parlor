@@ -8,6 +8,12 @@ import { DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFA
 
 type Props = { section: 'service' | 'storage'; embedded?: boolean }
 
+const ASR_PROVIDER_LABELS: Record<string, string> = {
+  local: '本地离线转写',
+  dashscope: '阿里云百炼',
+  'openai-compatible': 'OpenAI 兼容接口',
+}
+
 const cleanLocalDetail = (detail: string) => detail
   .replace(/[^。]*prepare-local-asr\.cjs[^。]*。?/g, '可点击下方「安装本地模型」自动准备模型。')
   .replace(/\bnode\s+[^\s。]*prepare-local-asr\.cjs[^\s。]*/gi, '「安装本地模型」')
@@ -37,6 +43,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [modelSaved, setModelSaved] = useState('')
 
   const [asrChoice, setAsrChoice] = useState<'local' | 'dashscope'>('local')
+  const [savedProvider, setSavedProvider] = useState('')
   const [preselectHint, setPreselectHint] = useState(false)
   const [localStatus, setLocalStatus] = useState<EchoLocalAsrStatus | null>(null)
   const [installing, setInstalling] = useState(false)
@@ -66,6 +73,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setCfgId(s.llmConfigId || l.activeId || '')
       setModelName(s.model || '')
       setAsrChoice(a.provider === 'dashscope' ? 'dashscope' : 'local')
+      setSavedProvider(a.provider)
       if (a.provider !== 'local' && a.provider !== 'dashscope') {
         setPreselectHint(true)
       }
@@ -108,6 +116,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
         ...(asrChoice === 'dashscope' && keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
       })
       setAsrConfigured(saved.configured)
+      setSavedProvider(saved.provider)
       setKeyInput('')
       setAsrStatus('配置已保存')
       return saved
@@ -172,10 +181,11 @@ export function EchoSettings({ section, embedded = false }: Props) {
     ? '本地离线模型尚未就绪，请先安装本地模型，或选择其他语音识别方式后再保存'
     : '已为你预选好免费的本地离线转写，点「保存」生效'
   const shownAsrStatus = asrStatus || (preselectHint && asrChoice === 'local' ? preselectStatus : '')
+  const savedProviderLabel = savedProvider ? (ASR_PROVIDER_LABELS[savedProvider] || savedProvider) : ''
 
   const wrap = section === 'service' ? 'settings-echo-service' : 'settings-echo-storage'
   return (
-    <div ref={rootRef} className={`h-full w-full max-w-[960px] overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
+    <div ref={rootRef} className={`h-full w-full max-w-[960px] mx-auto overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
       {err && <div className="text-xs text-[#b04a3a] bg-red-50 rounded-lg px-3 py-2">{err}</div>}
       {section === 'service' ? (
         <>
@@ -217,6 +227,13 @@ export function EchoSettings({ section, embedded = false }: Props) {
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-sm m-0">语音转写与理解</h3>
               <span className={`text-[11px] ${muted}`}>可选本地离线（免费）或阿里云百炼（云端增强）</span>
+            </div>
+
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 pb-1 text-xs ${sub}`}>
+              <span data-testid="echo-asr-saved-summary" className="text-xs">当前已保存生效：{savedProviderLabel || '读取中…'}</span>
+              {savedProvider && asrChoice !== savedProvider && (
+                <span data-testid="echo-asr-unsaved-preview-hint" className={`text-xs ${errCls}`}>下方为切换预览，尚未保存</span>
+              )}
             </div>
 
             <div role="radiogroup" aria-label="语音识别方式" data-testid="echo-asr-provider-group" className="grid grid-cols-2 gap-2.5">
@@ -307,7 +324,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
                     </button>
                   </div>
                   <div className="flex gap-2">
-                    <input data-testid="echo-asr-key-input" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className={`flex-1 text-xs rounded-md px-3 py-2 ${surf.inputClass}`} />
+                    <input data-testid="echo-asr-key-input" aria-label="百炼 API Key" type={showKey ? 'text' : 'password'} value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={asrConfigured ? '已保存，输入新 Key 可覆盖' : '粘贴你的百炼 API Key（sk- 开头）…'} className={`flex-1 text-xs rounded-md px-3 py-2 ${surf.inputClass}`} />
                     <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className={`text-xs px-3 rounded-md cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3] border border-white/15' : 'border border-black/15 bg-white text-[#262421]'}`}>{showKey ? '隐藏' : '显示'}</button>
                   </div>
                   <div className={`text-[11px] mt-1.5 ${muted}`}>可直接点「测试连接」验证当前输入，确认可用后再点「保存」；测试只验证 Key 权限，不会上传你的录音。</div>
@@ -329,19 +346,19 @@ export function EchoSettings({ section, embedded = false }: Props) {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <div className={`text-[11px] mb-1 ${muted}`}>业务空间 ID（默认业务空间可留空）</div>
-                        <input data-testid="echo-dashscope-workspace-input" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空即可" className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
+                        <input data-testid="echo-dashscope-workspace-input" aria-label="百炼业务空间 ID" value={dashscopeWorkspaceId} onChange={e => setDashscopeWorkspaceId(e.target.value)} placeholder="留空即可" className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
                         <div className={`text-[11px] mb-1 ${muted}`}>语音理解模型</div>
-                        <input data-testid="echo-audio-model-input" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
+                        <input data-testid="echo-audio-model-input" aria-label="语音理解模型" value={audioModel} onChange={e => setAudioModel(e.target.value)} placeholder={DASHSCOPE_DEFAULT_AUDIO_MODEL} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
                         <div className={`text-[11px] mb-1 ${muted}`}>接口地址（Base URL）</div>
-                        <input data-testid="echo-asr-base-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
+                        <input data-testid="echo-asr-base-input" aria-label="接口地址（Base URL）" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://dashscope.aliyuncs.com/api/v1" className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                       <div>
                         <div className={`text-[11px] mb-1 ${muted}`}>转写模型</div>
-                        <input data-testid="echo-asr-model-input" value={asrModel} onChange={e => setAsrModel(e.target.value)} className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
+                        <input data-testid="echo-asr-model-input" aria-label="转写模型" value={asrModel} onChange={e => setAsrModel(e.target.value)} placeholder="qwen-audio-3.1-asr-flash-filetrans" className={`w-full text-xs font-mono rounded-md px-2 py-2 ${surf.inputClass}`} />
                       </div>
                     </div>
                   </div>
@@ -350,7 +367,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
             )}
 
             <div className={`flex items-center justify-between gap-3 pt-3 border-t ${isDark ? 'border-white/10' : 'border-black/10'}`}>
-              <span data-testid="echo-asr-status" className={`text-xs ${sub}`}>{shownAsrStatus}</span>
+              <span data-testid="echo-asr-status" role="status" aria-live="polite" className={`text-xs ${sub}`}>{shownAsrStatus}</span>
               <div className="flex flex-col items-end gap-1 shrink-0">
                 <div className="flex gap-2">
                   <button type="button" data-testid="echo-asr-test-btn" title="使用当前输入参数测试，不会保存到磁盘" disabled={asrTesting || asrSaving || localSaveBlocked} onClick={() => void testAsr()} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>{asrTesting ? (asrChoice === 'local' ? '正在自检…' : '正在测试…') : (asrChoice === 'local' ? '测试本地组件' : '测试连接')}</button>

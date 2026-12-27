@@ -127,7 +127,7 @@ describe('Echo 第 5 轮 A5 worker A 修复', () => {
     expect(st.mountedMaterialTitle).toBe('')
   })
 
-  it('Z7: 前言 -> 工具轨迹 -> 最终结论按原顺序交错，轨迹宽度随内容收缩', () => {
+  it('Z7: 前言 -> 工具轨迹 -> 最终结论按原顺序交错，轨迹容器限宽且展开撑满', () => {
     useEchoTeamStore.setState({
       roomItems: [roomItemWithBlocks('r-z7', [
         { kind: 'assistant_text', text: '模型前言' },
@@ -143,9 +143,12 @@ describe('Echo 第 5 轮 A5 worker A 修复', () => {
     expectBefore(preface, traces[0])
     expectBefore(traces[0], conclusion)
     expect(traces[0].parentElement?.className).toContain('self-start')
-    expect(traces[0].parentElement?.className).toContain('w-fit')
-    expect(traces[0].className).toContain('w-fit')
+    expect(traces[0].parentElement?.className).toContain('w-full')
+    expect(traces[0].parentElement?.className).toContain('max-w-[86%]')
+    expect(traces[0].className).toContain('w-full')
     expect(traces[0].className).toContain('max-w-full')
+    const toolDetails = Array.from(traces[0].querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent?.includes('展开'))!
+    expect(toolDetails.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-fit', 'open:w-full']))
     expect(container.querySelectorAll('[data-testid="echo-agent-bubble"]')).toHaveLength(2)
   })
 

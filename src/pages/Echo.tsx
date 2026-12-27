@@ -100,6 +100,7 @@ export function Echo() {
                   key={t}
                   type="button"
                   data-testid={`echo-tab-${t}`}
+                  aria-current={tab === t && !isSettingsOpen ? 'page' : undefined}
                   onClick={() => {
                     setTab(t)
                     if (isSettingsOpen) void goto('echo')

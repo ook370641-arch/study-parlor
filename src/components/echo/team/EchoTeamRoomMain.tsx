@@ -37,6 +37,11 @@ function formatTime(ts?: number): string {
   if (!ts) return ''
   try { return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) } catch { return '' }
 }
+function fmtDurText(sec?: number): string {
+  return sec !== undefined && Number.isFinite(sec) && sec > 0
+    ? `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒`
+    : ''
+}
 
 export function EchoTeamRoomMain() {
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
@@ -80,8 +85,10 @@ export function EchoTeamRoomMain() {
   const draft = draftsByTarget[activeTarget] ?? ''
   const mentionIds = mentionsByTarget[activeTarget] ?? []
   const quotedRefs = quotedRefsByTarget[activeTarget] ?? []
+  const hasSendableContent = Boolean(draft.trim() || mentionIds.length || quotedRefs.length)
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
+  const mountedDurationText = fmtDurText(materials.find(m => m.id === mountedMaterialId)?.durationSec)
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
   const mainAgent = agents.find(a => a.isMain) || agents[0]
   const nonMainCount = mainAgent ? agents.filter(a => a.id !== mainAgent.id).length : agents.length
@@ -161,7 +168,7 @@ export function EchoTeamRoomMain() {
   }, [draft])
 
   const doSend = async () => {
-    if (!draft.trim()) return
+    if (!hasSendableContent) return
     const busyText = '当前回复尚未结束，草稿已保留'
     if (running) {
       setSendBusyHint(busyText)
@@ -188,6 +195,16 @@ export function EchoTeamRoomMain() {
       return !q || a.name.toLowerCase().includes(q) || (a.specialty || '').toLowerCase().includes(q)
     })
   const readyMaterials = materials.filter(m => m.status === 'ready')
+  const focusTextareaWhenIdle = () => {
+    window.setTimeout(() => {
+      const el = textareaRef.current
+      const active = document.activeElement
+      if (el && (!active || active === document.body || !active.isConnected)) {
+        el.focus()
+        try { el.setSelectionRange(el.value.length, el.value.length) } catch { /* ignore */ }
+      }
+    }, 0)
+  }
   const pickMentionMember = (id: string) => {
     const agent = agents.find(a => a.id === id)
     if (mentionQuery && agent) {
@@ -206,6 +223,23 @@ export function EchoTeamRoomMain() {
     }
     useEchoTeamStore.getState().toggleMention(activeTarget, id)
     closeComposerMenus()
+    focusTextareaWhenIdle()
+  }
+  const removeMentionChip = (id: string) => {
+    const curMentions = useEchoTeamStore.getState().mentionsByTarget[activeTarget] ?? []
+    if (curMentions.includes(id)) useEchoTeamStore.getState().toggleMention(activeTarget, id)
+    const name = agents.find(a => a.id === id)?.name
+    if (name) {
+      const token = `@${name}`
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const m = new RegExp(`(?<![\\w@])${escaped}(?=$|[\\s\\p{P}])`, 'u').exec(draft)
+      if (m) {
+        const idx = m.index
+        const next = (draft.slice(0, idx) + draft.slice(idx + token.length)).replace(/ {2,}/g, ' ')
+        useEchoTeamStore.getState().setDraft(activeTarget, next)
+      }
+    }
+    focusTextareaWhenIdle()
   }
   const mountMaterialById = (id: string) => {
     useEchoStore.getState().mountMaterial?.(id)
@@ -311,7 +345,7 @@ export function EchoTeamRoomMain() {
     const flushRun = () => {
       if (!runBlocks.length) return
       const batch = runBlocks
-      nodes.push(<div key={`${keyPrefix}-trace-${runStart}`} className="self-start w-fit max-w-[86%]"><ToolTraceSummary turn={{ ...turn, blocks: batch }} dark={isAcademic} /></div>)
+      nodes.push(<div key={`${keyPrefix}-trace-${runStart}`} className="self-start w-full max-w-[86%]"><ToolTraceSummary turn={{ ...turn, blocks: batch }} dark={isAcademic} /></div>)
       runBlocks = []
       runCategory = null
     }
@@ -479,12 +513,12 @@ export function EchoTeamRoomMain() {
                 className={`flex items-center rounded-full px-1.5 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
               >
                 {clusterMembers.map((a, idx) => (
-                  <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -7, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
+                  <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -3, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
                     <EchoAvatar id={a.avatarId} size={26} />
                   </span>
                 ))}
                 {overflowCount > 0 && <span className={`min-w-[22px] h-[22px] -ml-1.5 rounded-full text-[11px] flex items-center justify-center font-semibold z-10 ${isAcademic ? 'bg-[#3b2d22] text-[#f3e7d3]' : 'bg-[#e3d8c9] text-[#4a3b2e]'}`}>+{overflowCount}</span>}
-                <svg className={`ml-1 ${isAcademic ? 'text-parchment/55' : 'text-[#7c7064]'}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
+                <svg className={`ml-1.5 ${isAcademic ? 'text-parchment/55' : 'text-[#7c7064]'}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
               </button>
             )}
             {!sidePanelOpen && (
@@ -581,12 +615,12 @@ export function EchoTeamRoomMain() {
                 if (!a) return null
                 return (
                   <span key={id} data-testid={`echo-composer-mention-chip-${id}`} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#a84627] text-white text-xs font-semibold">
-                    @{a.name}<button type="button" aria-label={`移除 @${a.name}`} onClick={() => useEchoTeamStore.getState().toggleMention(activeTarget, id)} className="px-1.5 -mr-1 min-w-[20px] min-h-[20px] inline-flex items-center justify-center bg-transparent border-none text-white cursor-pointer leading-none">×</button>
+                    @{a.name}<button type="button" aria-label={`移除 @${a.name}`} onClick={() => removeMentionChip(id)} className="px-1.5 -mr-1 min-w-[20px] min-h-[20px] inline-flex items-center justify-center bg-transparent border-none text-white cursor-pointer leading-none">×</button>
                   </span>
                 )
               })}
               {mountedMaterialId && (
-                <span data-testid="echo-mounted-line" className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f5b79c]' : 'bg-[#fbece5] text-[#b44e2d]'}`}>
+                <span data-testid="echo-mounted-line" title={mountedDurationText ? `时长 ${mountedDurationText}` : undefined} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f5b79c]' : 'bg-[#fbece5] text-[#b44e2d]'}`}>
                   {WAVE_ICON} <span>正在聊《{mountedMaterialTitle || materials.find(m => m.id === mountedMaterialId)?.title || '这段录音'}》</span>
                   <button type="button" aria-label="取消挂载" onClick={() => useEchoStore.getState().unmountMaterial?.()} className="bg-transparent border-none text-inherit cursor-pointer leading-none">×</button>
                 </span>
@@ -655,6 +689,7 @@ export function EchoTeamRoomMain() {
                       {readyMaterials.length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音素材</div>}
                       {readyMaterials.map((m, idx) => {
                         const active = materialMenuIndex === idx
+                        const durationText = fmtDurText(m.durationSec)
                         return (
                           <button
                             key={m.id}
@@ -669,6 +704,7 @@ export function EchoTeamRoomMain() {
                             className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.14] text-parchment' : 'bg-[#f7efe7] text-[#262421]') : `bg-transparent ${isAcademic ? 'text-parchment hover:bg-white/10' : 'text-[#262421] hover:bg-[#f7f4ee]'}`}`}
                           >
                             {WAVE_ICON}<span className="truncate">挂载转写：{m.title}</span>
+                            {durationText && <span className={`ml-auto shrink-0 text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{durationText}</span>}
                           </button>
                         )
                       })}
@@ -738,7 +774,7 @@ export function EchoTeamRoomMain() {
               {running ? (
                 <button type="button" data-testid="echo-team-stop" aria-label="停止本轮" onClick={() => void useEchoTeamStore.getState().stop()} className="w-8 h-8 rounded-full border-none cursor-pointer bg-[#b04a3a] text-white flex items-center justify-center text-xs">■</button>
               ) : (
-                <button type="button" data-testid="echo-team-send" aria-label="发送" title="发送" disabled={!draft.trim()} onClick={() => void doSend()} className={`w-8 h-8 rounded-full border-none flex items-center justify-center text-sm cursor-pointer disabled:opacity-40 ${draft.trim() ? 'bg-[#a84627] text-white' : isAcademic ? 'bg-white/10 text-parchment/60' : 'bg-black/10 text-[#6f6256]'}`}>↑</button>
+                <button type="button" data-testid="echo-team-send" aria-label="发送" title="发送" disabled={!hasSendableContent} onClick={() => void doSend()} className={`w-8 h-8 rounded-full border-none flex items-center justify-center text-sm cursor-pointer disabled:opacity-40 ${hasSendableContent ? 'bg-[#a84627] text-white' : isAcademic ? 'bg-white/10 text-parchment/60' : 'bg-black/10 text-[#6f6256]'}`}>↑</button>
               )}
             </div>
           </div>

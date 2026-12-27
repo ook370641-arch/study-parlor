@@ -76,7 +76,13 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
 
     const traces = screen.getAllByTestId('echo-tool-trace-summary')
     expect(traces.length).toBeGreaterThanOrEqual(2)
-    for (const t of traces) expect(t.className).toContain('w-fit')
+    for (const t of traces) {
+      expect(t.className).toContain('w-full')
+      for (const d of Array.from(t.querySelectorAll(':scope > details'))) {
+        expect(d.className).toContain('w-fit')
+        expect(d.className).toContain('open:w-full')
+      }
+    }
 
     const toolA = screen.getByText('工具A')
     const toolB = screen.getByText('工具B')
