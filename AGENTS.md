@@ -40,6 +40,10 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - 主工作区已有未提交改动时，不得贸然合并；先说明情况并采取保留措施。
 - worktree 首次使用时需要安装独立的 `node_modules`，否则无法独立构建和测试。
 
+### 夜航简报评审历史
+
+逐轮 Impeccable 双代理评分、代码基线 commit 与余留项记录见 `docs/impeccable/briefing-ui-rounds.md`（全量逐条快照在本地 gitignore 的 `.impeccable/critique/`）。
+
 ## 常用命令
 
 ### Windows 桌面开发启动器
