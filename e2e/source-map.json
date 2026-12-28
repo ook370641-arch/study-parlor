@@ -209,6 +209,7 @@
       "sources": [
         "src/components/SetupWizard.tsx",
         "electron/main.ts",
+        "src/components/AppTitleBar.tsx",
         "electron/lib/default-books.ts",
         "resources/default-books/**",
         "electron-builder.yml"

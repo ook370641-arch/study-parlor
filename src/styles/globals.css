@@ -21,6 +21,10 @@
   .divider      { @apply border-t border-slate/30; }
 }
 
+/* 自定义窗口顶栏：拖拽区与交互控件豁免（按钮须加 .app-no-drag） */
+.app-drag-region { -webkit-app-region: drag; }
+.app-no-drag { -webkit-app-region: no-drag; }
+
 .study-topic-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;

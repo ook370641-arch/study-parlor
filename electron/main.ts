@@ -17,6 +17,7 @@ import { registerReportSchemePrivileges, registerReportProtocol } from './lib/re
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
+import { applyMainWindowChrome, mainWindowChromeOptions } from './lib/window-chrome'
 
 // sp-report:// 特权注册必须在 app ready 之前
 registerReportSchemePrivileges()
@@ -144,12 +145,14 @@ async function bootstrap() {
     show: !isE2ESilent,
     skipTaskbar: isE2ESilent,
     backgroundColor: '#2a1f1a',
+    ...mainWindowChromeOptions(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false
     }
   })
+  applyMainWindowChrome(mainWindow)
   if (!isE2ESilent) {
     mainWindow.maximize()
   }
