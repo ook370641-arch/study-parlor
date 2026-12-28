@@ -157,7 +157,7 @@ describe('Reviewer R7 reproductions', () => {
     expect(useEchoTeamStore.getState().draftsByTarget.room).toBe('请核对')
   })
 
-  it('mop-up: pinned home keeps compact padding and composer has visible focus ring classes', () => {
+  it('mop-up: pinned home keeps compact padding and composer has no orange focus ring', () => {
     useEchoTeamStore.setState({
       sideTabsByTarget: {
         room: {
@@ -173,7 +173,9 @@ describe('Reviewer R7 reproductions', () => {
     const homeBtn = screen.getByTestId('echo-side-tab-home')
     expect(homeBtn.className).toContain('pr-2')
     expect(homeBtn.className).not.toContain('pr-6')
-    expect(screen.getByTestId('echo-team-composer-input').className).toContain('focus-visible:ring-2')
+    const cls = screen.getByTestId('echo-team-composer-input').className
+    expect(cls).not.toContain('focus-visible:ring-2')
+    expect(cls).not.toContain('ring-[#c96445]')
   })
 
   it('mop-up: academic delete agent button uses high contrast light coral', () => {

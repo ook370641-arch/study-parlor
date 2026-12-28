@@ -1178,4 +1178,12 @@ export async function closeAllTeamEngines(): Promise<void> {
   engines.clear()
 }
 
+/** 关闭指定学习库的 Team 引擎并从缓存移除，下次访问时按需重建全新实例。 */
+export async function closeTeamEngine(libraryPath: string): Promise<void> {
+  const e = engines.get(libraryPath)
+  if (!e) return
+  engines.delete(libraryPath)
+  await e.close()
+}
+
 export { mapApprovalLabelToDecision }

@@ -64,8 +64,7 @@ function seedStores(teamOverrides: Record<string, unknown> = {}) {
     lastAgentError: null,
     preview: null,
     editorOpen: null,
-    localSearchOpen: false,
-    sidePanelOpen: true,
+        sidePanelOpen: true,
     sideTabsByTarget: {},
     ...teamOverrides,
   } as never)
@@ -176,7 +175,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('menuitem')
   })
 
-  it('Z5b 溢出菜单选中 autoFocus 输入框的新标签页后，timer 兜底不抢走已有焦点', async () => {
+  it('Z5b 溢出菜单选中工具列表新标签页后，timer 兜底不抢走已有焦点', async () => {
     seedOverflowTabs()
     act(() => {
       useEchoTeamStore.getState().openSideTab('room', { key: 'newtab:z5b', kind: 'newtab', title: '新标签页' })
@@ -188,7 +187,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     const menu = await screen.findByTestId('echo-side-tab-overflow-menu')
     fireEvent.click(within(menu).getByTestId('echo-side-tab-overflow-item-newtab:z5b'))
 
-    const input = screen.getByTestId('echo-side-newtab-search') as HTMLInputElement
+    const input = screen.getByTestId('echo-side-newtab-tool-browser') as HTMLButtonElement
     act(() => { input.focus() })
     await act(async () => { await new Promise(r => setTimeout(r, 30)) })
     expect(document.activeElement).toBe(input)
@@ -230,16 +229,13 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     expect(document.activeElement).toBe(overflowBtn)
   })
 
-  it('Z10 成员列表编辑按钮 accessible name 带成员名，点击打开对应成员标签', () => {
-    useEchoTeamStore.getState().openSideTab('room', { key: 'special:members', kind: 'members', title: '成员列表' })
+  it('Z10 新标签工具列的历史检索按钮可直接打开侧栏历史检索标签', () => {
+    useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
-    const editBtns = screen.getAllByRole('button', { name: /^编辑 / })
-    expect(editBtns.length).toBe(2)
-    expect(screen.getByRole('button', { name: '编辑 主助理' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '编辑 资料专家' }))
+    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-search'))
     const ts = useEchoTeamStore.getState().sideTabsByTarget.room
-    expect(ts.activeKey).toBe('agent-edit:agent-lib')
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.title).toBe('资料专家')
+    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('search')
+    expect(ts.tabs.find(t => t.key === ts.activeKey)?.title).toBe('历史检索')
   })
 
   it('Z11 内联表单与成员弹窗错误提示均为 role=alert 且触发 scrollIntoView', async () => {

@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ipc } from '@/lib/ipc'
+import { resetEchoClientStores } from '@/lib/echo-reset-client'
 import { getNotepadCommentSaveBarrier, NotepadCommentEditor } from '@/components/NotepadCommentEditor'
 import { NotepadImagePreview } from '@/components/NotepadImagePreview'
 import { NOTEPAD_CATEGORY_LABELS, computeNotepadStats, deriveTitle, isResolvedToday, newNotepadId } from '@/lib/notepad'
@@ -78,6 +80,10 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
   const commentRequestRef = useRef(0)
   const commentWaitingRef = useRef(false)
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [resetNotice, setResetNotice] = useState('')
+  const [resetError, setResetError] = useState(false)
   const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null)
   // 待办手动排序：dragId=已按下拖动手柄的条目，dropIndex=相对原数组的插入位
   const [dragId, setDragId] = useState<string | null>(null)
@@ -120,6 +126,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('[data-testid="notepad-image-preview"]')) return
+      if (t.closest('[data-testid="confirm-dialog"]')) return
       if (commentWaitingRef.current) collapseComment()
       else if (commentingId && commentAreaRef.current && !commentAreaRef.current.contains(t)) collapseComment()
       if (panelRef.current?.contains(t)) return
@@ -133,6 +140,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
         setPreviewImage(null)
         return
       }
+      if (document.querySelector('[data-testid="confirm-dialog"]')) return
       collapseComment()
       onClose()
     }
@@ -151,6 +159,23 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     const cur = order.indexOf(fontSize)
     const next = order[Math.max(0, Math.min(order.length - 1, cur + dir))]
     if (next !== fontSize) setNotepadFontSize(next)
+  }
+
+  const runResetEcho = async () => {
+    if (resetting) return
+    setResetting(true)
+    setResetError(false)
+    try {
+      await ipc.echoResetData()
+      await resetEchoClientStores()
+      setResetNotice('已清零')
+      setResetConfirmOpen(false)
+    } catch (e) {
+      setResetError(true)
+      setResetNotice((e as Error)?.message || '重置失败')
+    } finally {
+      setResetting(false)
+    }
   }
 
   const flushDraftSubmit = () => {
@@ -955,6 +980,25 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
         </div>
       )}
 
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-parchment/10 shrink-0 rounded-b-lg">
+        <span className="text-[11px] text-parchment/40">测试工具（临时）</span>
+        <div className="flex items-center gap-2 min-w-0">
+          {resetNotice && (
+            <span role="status" data-testid="notepad-echo-reset-status" className={`text-[11px] truncate ${resetError ? 'text-[#e08a86]' : 'text-parchment/70'}`}>
+              {resetNotice}
+            </span>
+          )}
+          <button
+            type="button"
+            data-testid="notepad-echo-reset"
+            disabled={resetting}
+            title="清零点亮灯火的会话数据与录音数据（保留模型/语音配置、Agent 人设与技能）"
+            onClick={() => { setResetNotice(''); setResetConfirmOpen(true) }}
+            className="px-2 py-1 rounded border border-parchment/25 text-[11px] text-parchment/75 hover:border-ember/60 hover:text-ember disabled:opacity-40 bg-transparent cursor-pointer shrink-0"
+          >重置灯火数据</button>
+        </div>
+      </div>
+
       <div
         data-testid="notepad-resize-grip"
         onPointerDown={onGripPointerDown}
@@ -989,6 +1033,22 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
           }}
         >
           <p>确定删除「{log.find(entry => entry.id === deletingLogId)?.title ?? '这条记录'}」？条目下的评论也会永久删除，无法恢复。</p>
+        </ConfirmDialog>,
+        document.body,
+      )}
+      {resetConfirmOpen && createPortal(
+        <ConfirmDialog
+          open
+          title="重置点亮灯火测试数据"
+          icon="warning"
+          confirmLabel={resetting ? '正在重置…' : '确认清零'}
+          confirmVariant="danger"
+          onCancel={() => { if (!resetting) setResetConfirmOpen(false) }}
+          onConfirm={() => { if (!resetting) void runResetEcho() }}
+        >
+          <p className="mb-2">将永久清空当前学习库「点亮灯火」下的：</p>
+          <p className="mb-2">· 会话数据：主群聊与私聊消息、工作线程、历史录音会话及 Codex 会话记录<br />· 录音数据：录音原声、逐字稿、解析洞察、卡片与待办</p>
+          <p className="opacity-70">保留模型与语音配置、Agent 人设与记忆、技能与提示词、A 社轮询基线和 Codex 登录态。此操作不可撤销。</p>
         </ConfirmDialog>,
         document.body,
       )}

@@ -39,6 +39,11 @@ export type CodexAppServerClient = {
   setServerRequestHandler: (fn: (method: string, params: any) => Promise<unknown> | unknown) => void
 }
 
+export function needsShellForCodexCommand(command: string, platform: NodeJS.Platform = process.platform): boolean {
+  // Windows 上 .cmd/.bat 与无扩展名裸命令（如兜底 'codex'）需经 cmd.exe 按 PATHEXT 解析
+  return platform === 'win32' && !/\.(exe|com)$/i.test(command)
+}
+
 const MAX_LINE = 32 * 1024 * 1024
 
 export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppServerClient> {
@@ -49,7 +54,7 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
     : (basePrefix.includes('app-server') ? basePrefix : [...basePrefix, 'app-server', '--listen', 'stdio://'])
   const child: ChildProcess = spawn(command, args, {
     cwd: opts.cwd,
-    ...(process.platform === 'win32' && /\.(cmd|bat)$/i.test(command) ? { shell: true } : {}),
+    ...(needsShellForCodexCommand(command) ? { shell: true } : {}),
     env: { ...process.env, PATH: opts.env?.PATH || getHydratedPathEnv(), ...(opts.env || {}), ...(opts.env?.PATH ? { PATH: opts.env.PATH } : {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -74,10 +79,10 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
     pending.clear()
   }
 
-  const closeInternal = () => {
+  const closeInternal = (reason?: string) => {
     if (closed) return
     closed = true
-    failAllPending(new CodexRpcError(-32099, 'Codex app-server 连接已关闭'))
+    failAllPending(new CodexRpcError(-32099, reason || 'Codex app-server 连接已关闭'))
     try { child.stdin!.end() } catch { /* ignore */ }
     const t = setTimeout(() => {
       try { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL') } catch { /* ignore */ }
@@ -166,9 +171,12 @@ export function spawnCodexAppServer(opts: CodexClientOptions): Promise<CodexAppS
   })
 
   child.on('error', (err: Error) => {
-    stderrLines.push(`spawn error: ${(err as NodeJS.ErrnoException).code || ''} ${err.message}`.trim())
+    const code = (err as NodeJS.ErrnoException).code || ''
+    stderrLines.push(`spawn error: ${code} ${err.message}`.trim())
     // spawn 失败（ENOENT 等）不一定会触发 exit，立即关闭并拒绝 pending initialize，避免空等超时
-    closeInternal()
+    closeInternal(code === 'ENOENT'
+      ? `未找到 Codex 可执行文件（${command}）。请在「配置 → Agent 团队」中填写 codex.exe 完整路径，或安装 Codex CLI 后重试`
+      : `Codex 启动失败：${err.message}`)
   })
   child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
     resolveExit?.({ code, signal })

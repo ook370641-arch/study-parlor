@@ -61,7 +61,7 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
 
   afterEach(() => { cleanup() })
 
-  it('M1: reasoning/tool 切换分段 run，clarify 单独原位渲染，两段思考不跨工具合并', () => {
+  it('M1: 同轮 reasoning/tool 合并为唯一收起轨迹，clarify 独立在原位渲染', () => {
     useEchoTeamStore.setState({
       roomItems: [agentItemWithBlocks('r-m1', [
         { kind: 'reasoning', text: '第一段思考' },
@@ -75,34 +75,31 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
     render(<EchoTeamRoomMain />)
 
     const traces = screen.getAllByTestId('echo-tool-trace-summary')
-    expect(traces.length).toBeGreaterThanOrEqual(2)
-    for (const t of traces) {
-      expect(t.className).toContain('w-full')
-      for (const d of Array.from(t.querySelectorAll(':scope > details'))) {
-        expect(d.className).toContain('w-fit')
-        expect(d.className).toContain('open:w-full')
-      }
-    }
+    expect(traces).toHaveLength(1)
+    expect(traces[0].className).toContain('w-full')
+    const traceDetails = traces[0].querySelector(':scope > details') as HTMLDetailsElement
+    expect(traceDetails.className).toContain('w-fit')
+    expect(traceDetails.className).toContain('open:w-full')
+    expect(traceDetails.open).toBe(false)
+    fireEvent.click(traceDetails.querySelector('summary')!)
+    expect(traceDetails.open).toBe(true)
 
     const toolA = screen.getByText('工具A')
     const toolB = screen.getByText('工具B')
     const clarifyCard = screen.getByTestId('echo-team-clarify-card')
     const answer = screen.getByText('最终答复')
 
+    expect(traceDetails.textContent).toContain('第一段思考')
+    expect(traceDetails.textContent).toContain('第二段思考')
+    expect(traceDetails.contains(toolA)).toBe(true)
+    expect(traceDetails.contains(toolB)).toBe(true)
     expect(clarifyCard.closest('[data-testid="echo-tool-trace-summary"]')).toBeNull()
-    expect(toolA.compareDocumentPosition(clarifyCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(clarifyCard.compareDocumentPosition(toolB) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-
-    const detailsOf = (text: string) => screen.getByText(text).closest('details')
-    const d1 = detailsOf('第一段思考')
-    const d2 = detailsOf('第二段思考')
-    expect(d1).toBeTruthy()
-    expect(d2).toBeTruthy()
-    expect(d1).not.toBe(d2)
-    expect(d1!.textContent).not.toContain('第二段思考')
-    expect(d2!.textContent).not.toContain('第一段思考')
-    expect(toolB.compareDocumentPosition(d2!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(d2!.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(traceDetails.compareDocumentPosition(clarifyCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(clarifyCard.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const text = traceDetails.textContent || ''
+    expect(text.indexOf('第一段思考')).toBeLessThan(text.indexOf('工具A'))
+    expect(text.indexOf('工具A')).toBeLessThan(text.indexOf('工具B'))
+    expect(text.indexOf('工具B')).toBeLessThan(text.indexOf('第二段思考'))
   })
 
   it('M5: 中段 @文献 选资料专家不产生双空格且光标恢复到插入末尾；文末插入同样正确', () => {

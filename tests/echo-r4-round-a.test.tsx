@@ -116,7 +116,7 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     render(<ToolTraceSummary turn={toolTurn} defaultOpen dark={true} />)
     const root = screen.getByTestId('echo-tool-trace-summary')
     const outerDetails = root.querySelectorAll(':scope > details')
-    expect(outerDetails).toHaveLength(2)
+    expect(outerDetails).toHaveLength(1)
     for (const d of outerDetails) {
       expect(d.className).toContain('bg-white/[0.05]')
       expect(d.className).toContain('border-white/10')
@@ -127,7 +127,7 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     expect(summary.className).toContain('text-[#f3e7d3]')
     expect(root.textContent).toContain('已工作')
 
-    const leafItem = root.querySelector('details > div.space-y-2 > div') as HTMLElement
+    const leafItem = root.querySelector('[data-testid="echo-trace-tool-item"]') as HTMLElement
     expect(leafItem).toBeTruthy()
     expect(leafItem.className).toContain('bg-black/25')
     expect(leafItem.className).toContain('border-white/5')
@@ -224,7 +224,7 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     expect(ipc.echoTeamSend).not.toHaveBeenCalled()
   })
 
-  it('Q9：委派胶囊深色底/亮色详情/12px 字号与时间戳对比度提升，报纸版保持深色字', () => {
+  it('Q9：委派轻量行透明底/亮色详情/12px 字号与时间戳对比度提升，报纸版保持深色字', () => {
     useEchoTeamStore.setState({
       roomItems: [
         { id: 'u-q9', seq: 1, createdAt: Date.UTC(2026, 11, 26, 12, 0), kind: 'user', text: '你好', authorName: '我' } as TeamRoomItem,
@@ -233,7 +233,8 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     } as never)
     render(<EchoTeamRoomMain />)
     const capsule = screen.getByTestId('echo-delegation-open-dlg-q9')
-    expect(capsule.className).toContain('bg-black/45')
+    expect(capsule.className).toContain('bg-transparent')
+    expect(capsule.className).not.toContain('rounded-full')
     expect(capsule.className).not.toContain('bg-black/20')
     expect(capsule.className).toContain('text-xs')
     expect(screen.getByTestId('echo-delegation-mention-dlg-q9').textContent).toBe('@资料专家')

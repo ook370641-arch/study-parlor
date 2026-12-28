@@ -14,6 +14,11 @@ import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
+const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
+function readInitialLeftSidebarCollapsed(): boolean {
+  try { return globalThis.localStorage?.getItem(LEFT_SIDEBAR_STORAGE_KEY) === '1' } catch { return false }
+}
+
 export function Echo() {
   const briefingTheme = useStore(s => s.briefingTheme)
   const writingUIFontSize = useStore(s => s.writingUIFontSize) || 'base'
@@ -26,6 +31,7 @@ export function Echo() {
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [dragOver, setDragOver] = useState(false)
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(readInitialLeftSidebarCollapsed)
   const sourceCloseBtnRef = useRef<HTMLButtonElement | null>(null)
   const sourcePrevFocusRef = useRef<HTMLElement | null>(null)
 
@@ -75,6 +81,24 @@ export function Echo() {
       ? (isAcademic ? 'bg-ember/20 text-[#f2a487] font-semibold' : 'bg-white text-[#262421] font-semibold shadow-sm')
       : (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent'))
   const railLabel = `text-[11px] leading-none ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`
+  const toggleLeftSidebar = (collapsed: boolean) => {
+    try { globalThis.localStorage?.setItem(LEFT_SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0') } catch { /* ignore */ }
+    setLeftSidebarCollapsed(collapsed)
+  }
+  const leftSidebarToggleBtn = (
+    <button
+      type="button"
+      data-testid="echo-left-sidebar-toggle"
+      aria-label={leftSidebarCollapsed ? '展开左栏' : '收起左栏'}
+      aria-expanded={!leftSidebarCollapsed}
+      title={leftSidebarCollapsed ? '展开左栏' : '收起左栏'}
+      onClick={() => toggleLeftSidebar(!leftSidebarCollapsed)}
+      className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+    </button>
+  )
+  const inlineLeftToggle = leftSidebarCollapsed && tab === 'chat' && !isSettingsOpen
 
   return (
     <div
@@ -90,60 +114,66 @@ export function Echo() {
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       <div className={`relative z-[5] flex h-full gap-2 p-2 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
-        <aside style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 rounded-2xl ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
-          <div className="flex items-center gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
-            <span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火
-          </div>
-
-          <div className="space-y-0.5">
-            {(['chat', 'materials', 'config'] as const).map(t => {
-              const label = t === 'chat' ? '对话' : t === 'materials' ? '录音' : '配置'
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  data-testid={`echo-tab-${t}`}
-                  aria-current={tab === t && !isSettingsOpen ? 'page' : undefined}
-                  onClick={() => {
-                    setTab(t)
-                    if (isSettingsOpen) void goto('echo')
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t && !isSettingsOpen
-                    ? (isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-white font-semibold text-[#262421] shadow-sm')
-                    : (isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.08]' : 'bg-transparent text-[#5f5a52] hover:bg-white/50')}`}
-                >{label}</button>
-              )
-            })}
-          </div>
-
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
-
-          <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 py-2 mt-2">
-            <div className="flex-1 flex flex-col items-center">
-              <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
-                onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                <span className={isSettingsOpen ? `text-[11px] leading-none font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
-              </button>
+        {!leftSidebarCollapsed && (
+          <aside data-testid="echo-left-sidebar" style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 rounded-2xl ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
+            <div className="flex items-center justify-between gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
+              <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火</span>
+              {leftSidebarToggleBtn}
             </div>
 
-            <div className="flex-1 flex flex-col items-center">
-              <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
-                </svg>
-                <span className={railLabel}>封面</span>
-              </button>
+            <div className="space-y-0.5">
+              {(['chat', 'materials', 'config'] as const).map(t => {
+                const label = t === 'chat' ? '对话' : t === 'materials' ? '录音' : '配置'
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    data-testid={`echo-tab-${t}`}
+                    aria-current={tab === t && !isSettingsOpen ? 'page' : undefined}
+                    onClick={() => {
+                      setTab(t)
+                      if (isSettingsOpen) void goto('echo')
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t && !isSettingsOpen
+                      ? (isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-white font-semibold text-[#262421] shadow-sm')
+                      : (isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.08]' : 'bg-transparent text-[#5f5a52] hover:bg-white/50')}`}
+                  >{label}</button>
+                )
+              })}
             </div>
 
-            <div className="echo-rail-theme flex-1 flex flex-col items-center gap-1">
-              <BriefingThemeToggle />
-              <span className={railLabel}>版式</span>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
+
+            <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 py-2 mt-2">
+              <div className="flex-1 flex flex-col items-center">
+                <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
+                  onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                  <span className={isSettingsOpen ? `text-[11px] leading-none font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
+                </button>
+              </div>
+
+              <div className="flex-1 flex flex-col items-center">
+                <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+                  </svg>
+                  <span className={railLabel}>封面</span>
+                </button>
+              </div>
+
+              <div className="echo-rail-theme flex-1 flex flex-col items-center gap-1">
+                <BriefingThemeToggle />
+                <span className={railLabel}>版式</span>
+              </div>
             </div>
-          </div>
         </aside>
+        )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
+          {leftSidebarCollapsed && !inlineLeftToggle && (
+            <div data-testid="echo-left-sidebar-expand-bar" className="h-11 px-3 flex items-center shrink-0">{leftSidebarToggleBtn}</div>
+          )}
           {(tab !== 'chat' && !isSettingsOpen) && (
             <div className="echo-hover-zone absolute top-1 right-2 z-30 w-60 h-12 flex items-center justify-end pr-2">
               <EchoHoverControls />
@@ -154,7 +184,7 @@ export function Echo() {
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-                {tab === 'chat' && <EchoTeamRoomMain />}
+                {tab === 'chat' && <EchoTeamRoomMain leadingControl={inlineLeftToggle ? leftSidebarToggleBtn : undefined} />}
                 {tab === 'materials' && <EchoMaterialsPanel />}
                 {tab === 'config' && <EchoConfigPanel />}
               </div>

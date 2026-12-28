@@ -124,7 +124,7 @@ function WallCard({ article, group, onOpenArticle, onReorder, pinnedView = false
           {section?.label ?? 'Anthropic'}
         </div>
       </div>}
-      cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full bg-[#241b16] object-contain" /> : undefined}
+      cover={article.imageUrl ? <img src={coverImageUrl(article.imageUrl)} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} className="absolute inset-0 h-full w-full object-cover" /> : undefined}
       topRight={<div className="absolute right-2 top-2 z-10 flex items-center gap-1">
         {article.isSaved && <span data-testid={`blog-wall-saved-${article.url}`} className="rounded bg-black/70 px-1.5 py-0.5 text-[11px] leading-tight text-white">已导入</span>}
         <BlogCardActions article={article} theme={theme} inCollection={false} isRead={false}

@@ -432,6 +432,7 @@ export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool
 
 export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
+  echoResetData: () => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number }>
   echoOpenFolder: () => Promise<void>
   echoListMaterials: () => Promise<RecordingMaterial[]>
   echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>

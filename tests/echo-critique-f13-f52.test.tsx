@@ -58,7 +58,7 @@ describe('Echo critique F13 / F52 补齐', () => {
     useEchoTeamStore.setState({
       initialized: true, agents: snapshot.agents as never, roomItems: [], privateThreads: {}, runningByKey: {},
       activeTarget: 'room', draftsByTarget: {}, mentionsByTarget: {}, quotedRefsByTarget: {},
-      error: null, preview: null, editorOpen: null, localSearchOpen: false, sidePanelOpen: true, sideTabsByTarget: {},
+      error: null, preview: null, editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {},
     })
   })
   afterEach(() => cleanup())

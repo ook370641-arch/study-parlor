@@ -34,7 +34,6 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
-import { LocalSearchModal } from '@/components/echo/team/LocalSearchModal'
 import { TeamConfigTab } from '@/components/echo/team/TeamConfigTab'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { EchoMarkdown } from '@/components/echo/EchoMarkdown'
@@ -57,14 +56,14 @@ describe('点亮灯火验收修复回归（F01–F19）', () => {
     useEchoTeamStore.setState({
       initialized: true, agents: [{ id: 'main-assistant', name: '主助理', isMain: true, avatarId: 'dengdeng' } as never],
       roomItems: [], privateThreads: {}, runningByKey: {}, activeTarget: 'room', draftsByTarget: {}, mentionsByTarget: {}, quotedRefsByTarget: {},
-      editorOpen: null, localSearchOpen: false, error: null, preview: null,
+      editorOpen: null, error: null, preview: null,
     })
     vi.mocked(ipc.echoTeamSend).mockResolvedValue({ ok: true })
     vi.mocked(ipc.echoTeamCodexStatus).mockResolvedValue({ installed: true, codexHome: '/tmp/echo-home', authPresent: false, resolvedCommand: 'codex' })
   })
   afterEach(() => cleanup())
 
-  it('F01: Agent 编辑与本机搜索弹窗通过 portal 挂到 document.body，不受侧栏 backdrop-filter 影响', () => {
+  it('F01: Agent 编辑弹窗通过 portal 挂到 document.body，不受侧栏 backdrop-filter 影响', () => {
     const { container: c1 } = render(<div style={{ backdropFilter: 'blur(10px)' }}><AgentEditorModal /></div>)
     expect(c1.querySelector('[data-testid="echo-agent-editor-modal"]')).toBeNull()
     act(() => { useEchoTeamStore.getState().openEditor(null) })
@@ -73,11 +72,6 @@ describe('点亮灯火验收修复回归（F01–F19）', () => {
     expect(overlay1.parentElement).toBe(document.body)
     cleanup()
 
-    act(() => { useEchoTeamStore.getState().setLocalSearchOpen(true) })
-    const { container: c2 } = render(<div style={{ backdropFilter: 'blur(10px)' }}><LocalSearchModal /></div>)
-    expect(c2.querySelector('[data-testid="echo-local-search-modal"]')).toBeNull()
-    const modal2 = screen.getByTestId('echo-local-search-modal')
-    expect(modal2.parentElement!.parentElement).toBe(document.body)
   })
 
   it('F05/F06: 「聊聊这段」落到主群聊并挂载 chip，不再创建或改写旧会话文件', async () => {

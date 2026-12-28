@@ -62,8 +62,7 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
     useEchoTeamStore.setState({
       initialized: false, agents: [], roomItems: [], privateThreads: {}, runningByKey: {},
       artifacts: {}, memoryFiles: {}, activeTarget: 'room', privateTab: 'chat',
-      draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false,
-    })
+      draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null,     })
   })
   afterEach(() => { cleanup() })
 

@@ -92,3 +92,20 @@ export function deleteSession(libraryPath: string, id: string): void {
   const p = sessionPath(libraryPath, id)
   if (fs.existsSync(p)) fs.unlinkSync(p)
 }
+
+/** 清零全部历史会话：非主会话加入删除守卫防后台回写，主会话重置为空白会话。 */
+export function clearAllSessions(libraryPath: string): number {
+  const dir = assertInsideEchoDir(libraryPath, path.join(getEchoDir(libraryPath), 'sessions'))
+  let cleared = 0
+  if (fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.json')) continue
+      const id = f.slice(0, -5)
+      if (SAFE_ID.test(id) && id !== MAIN_ID) deletedSessionIds.add(id)
+      cleared += 1
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+  ensureMainSession(libraryPath)
+  return cleared
+}
