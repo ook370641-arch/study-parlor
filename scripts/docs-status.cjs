@@ -10,7 +10,7 @@
  *   E1 显式 frontmatter status 枚举合法（current/planned/removed/superseded/historical）
  *   E2 显式声明 status: current 必须带 verified 日期（且为合法日期）
  *   E3 superseded → superseded-by、removed → removal：若声明该状态则必填且目标文件存在
- *   E5 AGENTS.md 与 .claude/rules/*.md 中引用的 docs/…md 路径必须存在
+ *   E5 AGENTS.md 中引用的 docs/…md 路径必须存在
  *   W2 显式 current 的 verified 超过 180 天未复核（仅警告）
  *
  * 明确不做：不要求新文档加 frontmatter；不要求 current/planned 出现在 docs/README.md；
@@ -87,7 +87,6 @@ for (const file of files) {
 const refFiles = []
 const agentsFile = path.join(ROOT, 'AGENTS.md')
 if (fs.existsSync(agentsFile)) refFiles.push(agentsFile)
-refFiles.push(...walk(path.join(ROOT, '.claude', 'rules')))
 for (const refFile of refFiles) {
   const refs = fs.readFileSync(refFile, 'utf8').match(/docs\/[^\s`'"()（）]+\.md/g) || []
   for (const ref of refs) {

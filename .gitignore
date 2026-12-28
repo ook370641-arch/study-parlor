@@ -15,7 +15,6 @@ painting-analysis-raw.json
 # AI assistant tooling (large vendor dirs + nested .git repos)
 .claude/*
 !.claude/skills/
-!.claude/rules/
 .codex/
 .superpowers/
 

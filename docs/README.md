@@ -1,7 +1,7 @@
 # docs 文档库索引（阅读与维护协议）
 
 > **默认历史原则**：本库 220+ 份文档是**时间点快照**，记录当时的设计与实施意图，**不保证与当前代码一致**。
-> 当前代码库状态的唯一权威 = `AGENTS.md`（架构现状）+ `.claude/rules/`（提炼后的规则，按路径自动加载）+ 代码本身。
+> 当前代码库状态与行为契约的入口 = 根 `AGENTS.md` + 各模块现行 README（事实优先级以代码与可执行测试为准，见根 `AGENTS.md`）。
 > 找现状的正确姿势：**在本文件按功能域定位 → 只精读 `current` 或域内最新文档 → 需要追溯决策时再进历史链**，不通读。
 > frontmatter 带 `status` 的文档按标记解读；**无标记 = historical**。
 
@@ -15,7 +15,7 @@
 | `superseded` | 被后续文档取代 | `superseded-by`（新文档路径） | `specs/2026-06-21-writer-quotes-design.md` |
 | `historical` | 已按本文档实施的历史记录（**默认值，可省略**） | — | 其余全部 |
 
-校验：`npm run docs:check`（仅检查显式 status 格式、显式 `superseded-by/removal` 指针目标存在性，以及 `AGENTS.md` / rules 里的文档引用路径不断链；**不再检查索引可达性或历史链覆盖**）。
+校验：`npm run docs:check`（仅检查显式 status 格式、显式 `superseded-by/removal` 指针目标存在性，以及 `AGENTS.md` 里的文档引用路径不断链；**不再检查索引可达性或历史链覆盖**）。
 
 > **2026-12-26 起本文件冻结为历史索引**：新功能或 bug 交付不再强制更新本文件的功能域现状/历史链；新文档不强制加 frontmatter；未标 `status` 的文档一律按时间点快照理解。点亮灯火的现行模块地图见 `docs/点亮灯火计划/README.md`。
 
@@ -113,7 +113,7 @@
 **现状**：Typora 式 WYSIWYG 编辑 + 目录树 + AI 写作助手全链在用（AGENTS.md「写作功能」）。写作页保存状态行提供「复制全文」，复制当前完整 Markdown 正文。写作右栏提供「助手 / 对照 / 浏览器」，浏览器复用博客与书籍的 `BrowserPanel`。对照面板展开时，文章、仓库和笔记的打开请求统一只切换对照文并冻结主文，折叠后恢复主文切换。文章与仓库主区使用按实际目录分区的列表墙，均保留父子层级，子组嵌套且默认收起，父组计数包含后代文章；顶级分组、子分组与文件列表使用逐级减弱的圆角容器、底色和字号明确层级。根文件归入「未分组」，组内排序与折叠沿用；文件行在有封面时显示缩略图，无封面的 Markdown 不占位且不显示文件路径，保留字数／类型、修改时间与删除，不提供卡片切换或封面生成入口；排序控件下移避开右上阅读工具。编辑器可保存后返回墙。字数使用独立 `wallMtimeMs` 缓存，既有写作封面仍保存在对应 root 的 `.covers/` 并作为列表缩略图，不影响 AI 摘要与笔记封面。
 - current：`specs/2026-11-14-writing-album-wall-design.md` + `plans/2026-11-14-writing-album-wall.md`（分区分组墙、共享展示骨架、字数缓存、写作 SVG 封面与删除链路）
 - current：`specs/2026-11-22-study-and-writing-wall-list-design.md`（文章／仓库固定列表、文件行与工具区避让；学习部分见域 6）
-- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（**编辑器行为设计基准**，改编辑器前必读，rules feature-development §13）；列表行首 Backspace 退出契约见 `specs/2026-08-09-writing-list-behavior-design.md` 的 2026-11-22 补充
+- current：`specs/2026-08-11-writing-paste-and-formatting-design.md`（编辑器设计参考；当前行为以代码与测试为准，见根 `AGENTS.md`「写作功能」）；列表行首 Backspace 退出契约见 `specs/2026-08-09-writing-list-behavior-design.md` 的 2026-11-22 补充
 **历史链**：07-19 writing-feature → 07-26 job-writing-assistant（求职半边已随三来源移除，写作助手 UI 统一半边仍在）→ 08-08 writing-ux-fixes → 08-09 writing-table-ui → 08-09 writing-tree-inline → 08-09 writing-list-behavior → 08-10 writing-assistant-agent-loop → 08-11 writing-paste-and-formatting（=current）→ 08-12 writing-repository-ux → 08-12 non-md-preview → 08-12 writing-format-fixes → 08-17 writing-daily-backup → 08-20 writing-companion-pane → 08-20 writing-html-preview → 08-23 writing-codeblock → 08-24 writing-html-delete-mode → 09-16 writing-html-file-display → 09-16 blog-companion-writing-picker → 11-14 writing-album-wall
 
 ### 8. Anthropic 博客来源（含精选集与推荐流）
@@ -191,18 +191,18 @@
 
 ### 17. 全局交互与 UI 打磨
 
-**现状**：设计语言与动效协议已沉淀为规则（`.claude/rules/ui-styling.md` §11）；主题切换在用。
+**现状**：设计语言与样式约定以 `tailwind.config.ts`、`src/styles/globals.css` 及 `src/components/` 当前实现为准（约束入口见根 `AGENTS.md`「视觉约束与启动排查」）；主题切换在用。
 **历史链**：05-11 interaction-design → 05-11 interaction-design-part1 → 05-11 interaction-design-part2 → 05-11 interaction-deferred（当时推迟项，均已过期）→ 05-31 loading-screen → 07-24 ui-polish-batch → 07-24 ui-polish-fix-batch → 07-24 ui-polish-layout-batch → 07-25 briefing-aesthetic-elevation → 07-25 aesthetic-elevation → 07-26 study-theme-toggle
 
 ### 18. 画作策展与封面
 
-**现状**：画作库 + 焦点裁剪（`PaintingCropButton`）+ 换画（`SwapPaintingButton`）+ 删画（`DeletePaintingButton`）在用（`ipc/paintings.ts`、`painting-focus.ts`）；策展流水线规则 = `.claude/rules/paintings-curation.md`。
+**现状**：画作库 + 焦点裁剪（`PaintingCropButton`）+ 换画（`SwapPaintingButton`）+ 删画（`DeletePaintingButton`）在用（`electron/ipc/paintings.ts`、`electron/lib/painting-focus.ts`）；策展脚本链与入口见根 `AGENTS.md`「画作策展」。
 - current：`plans/paintings-collection-draft-2026-09-28.md`（**策展事实源**：图源坑/批次史/风格总结）
 **历史链**：05-11 art-backgrounds → 09-28 paintings-collection → 09-28 painting-delete-button → 10-07 cover-painting-crop → 10-08 cover-painting-crop
 
 ### 19. 语录
 
-**现状**：`Quote` 组件与语录资产在用（ui-styling §11 诗意资产登记制）。
+**现状**：`Quote` 组件与语录资产在用（组件与素材以 `src/components/` 和资产目录现状为准）。
 - superseded：`specs/2026-06-21-writer-quotes-design.md`（Quote 展示决策被 06-25 quote-display-refinement 取代）
 - 素材清单：`plans/quotes-collection-draft-2026-06-22.md`（196 条筛选草案）
 **历史链**：06-21 writer-quotes → 06-25 quote-display-refinement
@@ -235,7 +235,7 @@
 
 ### 25. 规则挖掘草稿
 
-`docs/superpowers/rule-mining-drafts/` —— 2026-07-10 规则体系建立时的中间产物，**不入任何阅读路径**；最终规则以 `.claude/rules/*.md` 为准。
+`docs/superpowers/rule-mining-drafts/` —— 2026-07-10 早期规则挖掘的中间产物，**不入任何阅读路径**；现行行为契约以根 `AGENTS.md`、代码与模块现行 README 为准。
 
 ---
 
@@ -243,7 +243,7 @@
 
 ## 维护协议（功能交付的一部分）
 
-功能落地 / 设计推翻 / 功能移除后，**必须**同步本文件与相关 frontmatter（强制规则见 `.claude/rules/feature-development.md` §14；2026-10-27 用户定调：开发完代码必须维护本 README）：
+功能落地 / 设计推翻 / 功能移除后，按根 `AGENTS.md`「轻规格开发协议」决定是否需要同步本文件与相关 frontmatter（L0 默认不更新本文件，避免文档治理阻塞功能交付）：
 
 | 事件 | 动作 |
 |---|---|
