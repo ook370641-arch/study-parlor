@@ -5,6 +5,19 @@ import path from 'node:path'
 
 export type ResolvedCommand = { program: string; prefixArgs: string[] }
 
+export type CodexExecFileRunner = (file: string, args: string[], options: Record<string, unknown>) => Buffer | string
+let execFileRunnerForTest: CodexExecFileRunner | null = null
+export function setCodexCommandExecFileRunnerForTest(runner: CodexExecFileRunner | null): void {
+  execFileRunnerForTest = runner
+}
+
+function runExecFile(file: string, args: string[], options: Record<string, unknown>): Buffer {
+  const out = execFileRunnerForTest
+    ? execFileRunnerForTest(file, args, options)
+    : execFileSync(file, args, options)
+  return Buffer.isBuffer(out) ? out : Buffer.from(String(out ?? ''), 'utf8')
+}
+
 let shellPathCache: string | null = null
 
 function expandEnvString(raw: string): string {
@@ -57,7 +70,7 @@ function readWindowsRegistryPath(): string {
   ]
   for (const key of keys) {
     try {
-      const buf = execFileSync(regExe, ['query', key, '/v', 'Path'], { encoding: 'buffer', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }) as Buffer
+      const buf = runExecFile(regExe, ['query', key, '/v', 'Path'], { encoding: 'buffer', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
       for (const line of decodeWindowsConsoleOutput(buf).split(/\r?\n/)) {
         const m = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/i.exec(line)
         if (m) out.push(expandEnvString(m[1].trim()))
@@ -95,11 +108,56 @@ function hydratedPathEnv(): string {
   if (!shellPathCache) {
     try {
       const shell = process.env.SHELL || '/bin/zsh'
-      const out = execFileSync(shell, ['-ilc', 'printf "%s" "$PATH"'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const out = runExecFile(shell, ['-ilc', 'printf "%s" "$PATH"'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
       if (out) shellPathCache = out
     } catch { /* fallback to process PATH */ }
   }
   return shellPathCache ? `${shellPathCache}${path.delimiter}${base}` : base
+}
+
+function findCodexInAppPaths(): string | null {
+  const keys = [
+    'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\codex.exe',
+    'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\codex.exe',
+  ]
+  for (const key of keys) {
+    try {
+      const buf = runExecFile('reg.exe', ['query', key, '/ve'], {
+        encoding: 'buffer', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+      })
+      for (const line of decodeWindowsConsoleOutput(buf).split(/\r?\n/)) {
+        const m = /REG_SZ\s+(.+)$/.exec(line.trim())
+        if (!m) continue
+        const candidate = m[1].trim().replace(/^"|"$/g, '')
+        if (candidate && fs.existsSync(candidate)) return candidate
+      }
+    } catch { /* next */ }
+  }
+  return null
+}
+
+function findMsixCodexExe(): string | null {
+  try {
+    const buf = runExecFile('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Get-AppxPackage -Name OpenAI.Codex | Sort-Object Version -Descending | Select-Object -First 1).InstallLocation',
+    ], {
+      encoding: 'buffer', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const utf8 = buf.toString('utf8').replace(/^\uFEFF/, '')
+    const decoded = utf8.includes('\uFFFD')
+      ? decodeWindowsConsoleOutput(buf).replace(/^\uFEFF/, '')
+      : utf8
+    const lines = decoded.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    const installLocation = lines[lines.length - 1]
+    if (!installLocation) return null
+    const exe = path.join(installLocation, 'app', 'resources', 'codex.exe')
+    return fs.existsSync(exe) ? exe : null
+  } catch { return null }
+}
+
+function isWindowsAppsCodexPath(p: string): boolean {
+  return /WindowsApps[\\/]+OpenAI\.Codex_/i.test(p)
 }
 
 export function parseCommandLine(raw: string): { program: string; prefixArgs: string[] } | null {
@@ -140,18 +198,29 @@ export function clearCodexCommandCache(): void { cachedAuto = null; shellPathCac
 export function resolveCodexCommand(override?: string): ResolvedCommand {
   const ov = override?.trim() || process.env.ECHO_CODEX_COMMAND?.trim() || ''
   if (ov) {
+    // 完整存在的文件路径（尤其未加引号的含空格路径）不按空格拆分，直接作为入口
+    let directFile = false
+    try { directFile = fs.existsSync(ov) && fs.statSync(ov).isFile() } catch { directFile = false }
+    if (directFile) {
+      if (/\.(mjs|cjs|js)$/.test(ov)) return { program: process.execPath, prefixArgs: [ov] }
+      return { program: ov, prefixArgs: [] }
+    }
     const parsed = parseCommandLine(ov)
     if (!parsed) throw new Error('Codex 命令覆盖格式无效')
-    // 允许测试用 .mjs/.js 脚本直接作为命令入口
-    if (/\.(mjs|cjs|js)$/.test(parsed.program)) {
-      return { program: process.execPath, prefixArgs: [parsed.program, ...parsed.prefixArgs] }
+    if (!fs.existsSync(parsed.program) && (isWindowsAppsCodexPath(parsed.program) || isWindowsAppsCodexPath(ov))) {
+      console.warn(`[codex-command] 配置的 Codex 路径已失效（可能已自动更新），改为自动发现: ${parsed.program}`)
+    } else {
+      // 允许测试用 .mjs/.js 脚本直接作为命令入口
+      if (/\.(mjs|cjs|js)$/.test(parsed.program)) {
+        return { program: process.execPath, prefixArgs: [parsed.program, ...parsed.prefixArgs] }
+      }
+      // 裸命令名（如用户填了 "codex"）也先解析成 PATH / 常见安装目录里的完整路径，避免 GUI 环境 spawn ENOENT
+      if (!/[\\/]/.test(parsed.program)) {
+        const found = findInDirs(hydratedPathEnv().split(path.delimiter), parsed.program)
+        if (found) return { program: found, prefixArgs: parsed.prefixArgs }
+      }
+      return parsed
     }
-    // 裸命令名（如用户填了 "codex"）也先解析成 PATH / 常见安装目录里的完整路径，避免 GUI 环境 spawn ENOENT
-    if (!/[\\/]/.test(parsed.program)) {
-      const found = findInDirs(hydratedPathEnv().split(path.delimiter), parsed.program)
-      if (found) return { program: found, prefixArgs: parsed.prefixArgs }
-    }
-    return parsed
   }
   if (cachedAuto && fs.existsSync(cachedAuto.program)) return cachedAuto
   const pathEnv = hydratedPathEnv()
@@ -166,14 +235,18 @@ export function resolveCodexCommand(override?: string): ResolvedCommand {
   }
   if (process.platform === 'win32') {
     try {
-      const out = execFileSync('where.exe', ['codex'], {
+      const out = runExecFile('where.exe', ['codex'], {
         encoding: 'buffer', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
         env: { ...process.env, PATH: pathEnv },
-      }) as Buffer
+      })
       const hits = decodeWindowsConsoleOutput(out).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
       const exeHit = hits.find(p => p.toLowerCase().endsWith('.exe') && fs.existsSync(p)) || hits.find(p => fs.existsSync(p))
       if (exeHit) { cachedAuto = { program: exeHit, prefixArgs: [] }; return cachedAuto }
     } catch { /* fallback below */ }
+    const appPathHit = findCodexInAppPaths()
+    if (appPathHit) { cachedAuto = { program: appPathHit, prefixArgs: [] }; return cachedAuto }
+    const msixHit = findMsixCodexExe()
+    if (msixHit) { cachedAuto = { program: msixHit, prefixArgs: [] }; return cachedAuto }
   }
   // 裸名兜底（让 spawn 报错给出清晰诊断）
   return { program: 'codex', prefixArgs: [] }
