@@ -63,7 +63,7 @@ describe('App Echo 设置路由外壳', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Echo 页（含内嵌设置）不渲染独立 AppTitleBar，三键符号色随 briefingTheme 同步；离开 Echo 恢复薄拖拽条', async () => {
+  it('Echo 与简报页（含 Echo 内嵌设置）不渲染独立 AppTitleBar，三键符号色随 briefingTheme 同步；其他页面恢复薄拖拽条', async () => {
     render(<App />)
     await screen.findByTestId('route-echo')
     expect(screen.queryByTestId('app-titlebar')).toBeNull()
@@ -77,6 +77,9 @@ describe('App Echo 设置路由外壳', () => {
     expect(screen.queryByTestId('app-titlebar')).toBeNull()
 
     await act(async () => { await useStore.getState().goto('briefing') })
+    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+
+    await act(async () => { await useStore.getState().goto('study') })
     expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()
   })
 

@@ -130,6 +130,9 @@ describe('防回退契约：对比度与字号阶梯', () => {
       ['placeholderNewspaper on light input', T.placeholderNewspaper, '#e8e4de'],
       ['assistant ink on assistant newspaper surface', T.inkNewspaper, T.assistantSurfaceNewspaper],
       ['accentNewspaper on white', T.accentNewspaper, '#ffffff'],
+      ['academic active capsule warm orange on control dark', T.activeCapsuleTextAcademic, T.controlSurfaceAcademic],
+      ['academic active capsule warm orange on study list dark', T.activeCapsuleTextAcademic, '#261d18'],
+      ['academic primary CTA ink on ember', T.primaryTextAcademic, T.primarySurfaceAcademic],
     ]
     for (const [label, fg, bg] of pairs) {
       expect(wcagContrastRatio(fg, bg), label).toBeGreaterThanOrEqual(4.5)

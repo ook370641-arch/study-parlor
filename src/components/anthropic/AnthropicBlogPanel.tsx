@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
@@ -30,6 +31,9 @@ type PendingDelete = BlogDeleteRequest
 
 interface Props {
   theme?: BriefingTheme
+  /** 方案一外置目录列容器；undefined 时保留组件内建列表外壳（供独立复用） */
+  dirListContainer?: HTMLElement | null
+  onItemOpened?: () => void
 }
 
 function articlesForFilter(articles: AnthropicArticleMeta[], filter: BlogViewFilter): AnthropicArticleMeta[] {
@@ -53,21 +57,21 @@ const KEYFRAME_STYLES = `
   }
 `
 
-export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
+export function AnthropicBlogPanel({ theme = 'academic', dirListContainer, onItemOpened }: Props) {
   const isAcademic = theme !== 'newspaper'
   // 与换画按钮同款（.swap-btn 实底 + backdrop blur），避免背景透出
   const fontSizeBtnCls = `pointer-events-auto ${isAcademic ? 'swap-btn' : 'swap-btn-newspaper w-9 h-9 flex items-center justify-center'}`
   const themeClasses = useMemo(() => isAcademic
     ? {
         panelBg: 'bg-transparent',
-        border: 'border-slate/30',
+        border: 'border-parchment/15',
         text: 'text-parchment',
         muted: 'text-parchment/80',
-        inputBg: 'bg-parchment/10',
+        inputBg: 'bg-[#2b2018]',
         inputText: 'text-parchment',
         inputPlaceholder: 'placeholder:text-parchment/65',
-        inputBorder: 'border-slate/30 focus:border-ember/50',
-        button: 'bg-ember/20 text-parchment hover:bg-ember/30',
+        inputBorder: 'border-parchment/15 focus:border-ember/50',
+        button: 'bg-ember/20 text-[#f2a487] hover:bg-ember/30',
         skeleton: 'bg-parchment/10',
       }
     : {
@@ -318,6 +322,11 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     await importArticle(article.url)
   }, [importArticle, openReader, openConstitutionReport, readerFilePath])
 
+  const openFromDirList = useCallback(async (article: AnthropicArticleMeta) => {
+    await openOrImportArticle(article)
+    onItemOpened?.()
+  }, [openOrImportArticle, onItemOpened])
+
   const renderFilteredArticle = (article: AnthropicArticleMeta, pinnedView = false) => {
     const inCol = blogCollection.entries.some(e => e.sourceUrl === article.url)
     const isRead = blogCollection.read.some(r => r.sourceUrl === article.url)
@@ -327,7 +336,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
         article={article}
         theme={theme}
         showUnimport
-        onOpenArticle={openOrImportArticle}
+        onOpenArticle={openFromDirList}
         onRequestDelete={(a) => setPendingDelete({ kind: 'mine', article: a })}
         inCollection={inCol}
         onToggleCollection={article.isSaved && article.filePath ? () => void toggleBlogCollection({ sourceUrl: article.url, filePath: article.filePath!, title: article.title }) : undefined}
@@ -338,32 +347,14 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
     return pinnedView ? <PinnedBlogArticleDnd key={article.url} article={article} orderedArticles={allPinned}>{row}</PinnedBlogArticleDnd> : row
   }
 
-  return (
-    <div
-      data-testid="anthropic-blog-panel"
-      className={`blog-panel-shell relative flex-1 flex min-w-0 overflow-hidden z-[5] ${themeClasses.panelBg}`}
-    >
-      <style>{KEYFRAME_STYLES}</style>
-      {!immersive && (
-      <BriefingListColumn
-        collapsed={effectiveListCollapsed}
-        renderWhenCollapsed
-        onToggle={() => {
-          setAutoCollapsedByRail(false)
-          setListCollapsed(!effectiveListCollapsed)
-        }}
-        theme={theme}
-        width={80}
-        stableScrollbar
-        title={pickerOpen ? '选对照文' : 'Anthropic 博客'}
-      >
-        {pickerOpen ? (
+  const listInner = (
+        pickerOpen ? (
           <CompanionWritingPicker
             theme={theme}
             currentArticle={pickerCurrentArticle ? { url: pickerCurrentArticle.url, title: pickerCurrentArticle.title } : null}
-            onPickFile={(p) => void useStore.getState().selectArticleCompanion('anthropic', useStore.getState().anthropicReaderFilePath ?? 'anthropic-main', p)}
+            onPickFile={(p) => { void useStore.getState().selectArticleCompanion('anthropic', useStore.getState().anthropicReaderFilePath ?? 'anthropic-main', p); onItemOpened?.() }}
           />
-        ) : effectiveListCollapsed ? (
+        ) : dirListContainer === undefined && effectiveListCollapsed ? (
           <div className="flex flex-col items-center py-3 gap-3 overflow-y-auto h-full">
             {newArticleCount > 0 && (
               <span
@@ -504,7 +495,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                   collapsedGroups={listCollapsedGroups}
                   onToggleGroup={group => setListCollapsedGroups(current => ({ ...current, [group]: !current[group] }))}
                   onReorder={request => { void reorderBlog(request) }}
-                  onOpenArticle={openOrImportArticle}
+                  onOpenArticle={openFromDirList}
                   onRequestDelete={setPendingDelete}
                 />
               )}
@@ -533,7 +524,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
                       collapsedGroups={listCollapsedGroups}
                       onToggleGroup={group => setListCollapsedGroups(current => ({ ...current, [group]: !current[group] }))}
                       onReorder={request => { void reorderBlog(request) }}
-                      onOpenArticle={openOrImportArticle}
+                      onOpenArticle={openFromDirList}
                       onRequestDelete={setPendingDelete}
                       sourceMode
                     />
@@ -543,8 +534,40 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
               )}
             </div>
           </div>
-        )}
-      </BriefingListColumn>
+        )
+  )
+
+  return (
+    <div
+      data-testid="anthropic-blog-panel"
+      className={`blog-panel-shell relative flex-1 flex min-w-0 overflow-hidden z-[5] ${themeClasses.panelBg}`}
+    >
+      <style>{KEYFRAME_STYLES}</style>
+      {dirListContainer !== undefined ? (
+        dirListContainer ? createPortal(
+          <div data-testid="anthropic-blog-dir-list" className={`flex h-full w-full flex-col ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}>
+            <div className={`flex shrink-0 items-center justify-between border-b px-3 py-2.5 ${themeClasses.border}`}>
+              <span className={`text-sm font-serif ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{pickerOpen ? '选对照文' : 'Anthropic 博客'}</span>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{listInner}</div>
+          </div>,
+          dirListContainer,
+        ) : null
+      ) : !immersive && (
+        <BriefingListColumn
+          collapsed={effectiveListCollapsed}
+          renderWhenCollapsed
+          onToggle={() => {
+            setAutoCollapsedByRail(false)
+            setListCollapsed(!effectiveListCollapsed)
+          }}
+          theme={theme}
+          width={80}
+          stableScrollbar
+          title={pickerOpen ? '选对照文' : 'Anthropic 博客'}
+        >
+          {listInner}
+        </BriefingListColumn>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -558,7 +581,7 @@ export function AnthropicBlogPanel({ theme = 'academic' }: Props) {
           />
         ) : (
           <div className="relative flex-1 min-h-0">
-            <div className="pointer-events-none absolute top-4 right-4 z-20 flex items-start gap-1">
+            <div className="pointer-events-none absolute top-4 right-[148px] z-20 flex items-start gap-1">
               {isAcademic && (
                 <SwapPaintingButton
                   surface="briefing"

@@ -134,25 +134,27 @@ describe('foundation: two-knob typography & contrast/keyboard fixes', () => {
     expect(page.style.getPropertyValue('--briefing-list-meta-size')).toBe('15px')
     expect(page.style.getPropertyValue('--briefing-body-size')).toBe('19px')
 
-    const aside = screen.getByTestId('briefing-list-column')
-    expect(aside.firstElementChild).toHaveTextContent('文章')
+    const aside = screen.getByTestId('briefing-dir-col')
+    expect(aside).toHaveTextContent('文章')
     useStore.setState({ writingListTab: 'repository' } as any)
-    await waitFor(() => expect(aside.firstElementChild).toHaveTextContent('仓库'))
+    await waitFor(() => expect(aside).toHaveTextContent('仓库'))
     useStore.setState({ writingListTab: 'notes' } as any)
-    await waitFor(() => expect(aside.firstElementChild).toHaveTextContent('笔记'))
+    await waitFor(() => expect(aside).toHaveTextContent('笔记'))
   })
 
-  it('Briefing list collapse persists to localStorage across remounts', () => {
+  it('Briefing dir column collapse persists to localStorage across remounts (0px zero-residue)', () => {
     const first = render(<Briefing />)
-    const toggle = screen.getByTestId('briefing-list-column-toggle')
-    expect(toggle).toHaveAttribute('aria-label', '收起列表')
+    const toggle = screen.getByTestId('briefing-dir-toggle')
+    expect(toggle).toHaveAttribute('aria-label', '收起目录列')
     fireEvent.click(toggle)
-    expect(window.localStorage.getItem('briefing-list-collapsed')).toBe('1')
-    expect(screen.getByTestId('briefing-list-column')).toHaveClass('w-14')
+    expect(window.localStorage.getItem('briefing-dir-collapsed')).toBe('1')
+    expect(screen.getByTestId('briefing-dir-col')).toHaveStyle({ width: '0px' })
+    expect(screen.queryByTestId('briefing-list-collapsed-label')).toBeNull()
     first.unmount()
     render(<Briefing />)
-    expect(screen.getByTestId('briefing-list-column')).toHaveClass('w-14')
-    expect(screen.getByTestId('briefing-list-column-toggle')).toHaveAttribute('aria-label', '展开列表')
+    expect(screen.getByTestId('briefing-dir-col')).toHaveStyle({ width: '0px' })
+    expect(screen.getByTestId('briefing-dir-toggle')).toHaveAttribute('aria-label', '展开目录列')
+    expect(screen.getByTestId('briefing-dir-toggle')).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('BriefingListColumn newspaper aside sets explicit dark base text color', () => {
@@ -258,7 +260,8 @@ describe('foundation: two-knob typography & contrast/keyboard fixes', () => {
     expect(articles).toHaveAttribute('aria-selected', 'true')
     expect(articles).not.toHaveAttribute('aria-pressed')
     expect(articles).toHaveAttribute('tabindex', '0')
-    expect(articles).toHaveClass('bg-[#f6e3d3]', 'text-[#a84326]')
+    expect(articles).toHaveClass('bg-ember/20', 'text-[#f2a487]')
+    expect(articles).not.toHaveClass('bg-[#f6e3d3]')
     expect(screen.getByTestId('writing-list-tab-repository')).toHaveAttribute('tabindex', '-1')
 
     fireEvent.keyDown(articles, { key: 'ArrowRight' })
@@ -280,12 +283,12 @@ describe('foundation: two-knob typography & contrast/keyboard fixes', () => {
     expect(board.style.getPropertyValue('--writing-body-size')).toBe('25px')
   })
 
-  it('sidebar collapse control has accessible name and 28px hit box', () => {
+  it('dir toggle control has accessible name and 28px hit box at fixed (18, 6)', () => {
     render(<Briefing />)
-    const sidebarToggle = screen.getByTestId('briefing-sidebar-toggle')
-    expect(sidebarToggle).toHaveAttribute('aria-label', '折叠来源栏')
-    expect(sidebarToggle).toHaveClass('w-7', 'h-7')
-    const navButtons = ['study', 'writing', 'anthropic', 'book'].map(id => screen.getByTestId(`briefing-source-${id}`))
+    const sidebarToggle = screen.getByTestId('briefing-dir-toggle')
+    expect(sidebarToggle).toHaveAttribute('aria-label', '收起目录列')
+    expect(sidebarToggle).toHaveStyle({ width: '28px', height: '28px', left: '18px', top: '6px' })
+    const navButtons = ['study', 'writing', 'anthropic', 'book'].map(id => screen.getByTestId(`briefing-dock-${id}`))
     for (const btn of navButtons) expect(btn.getAttribute('aria-label')).toBeTruthy()
   })
 })

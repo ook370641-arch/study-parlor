@@ -24,6 +24,13 @@ export const BRIEFING_CONTRAST_TOKENS = {
   assistantSurfaceNewspaper: '#faf8f5',
   inkNewspaper: '#1f1a17',
   accentNewspaper: '#8a3a22',
+  /** 学术版暖陶橙软底选中胶囊（bg-ember/20）前景字 */
+  activeCapsuleTextAcademic: '#f2a487',
+  /** 学术版下拉/排序深暖墨底 */
+  controlSurfaceAcademic: '#2b2018',
+  /** 学术版主操作标准色（bg-ember 实心 + text-ink 深字，与「新学习」一致） */
+  primarySurfaceAcademic: '#d97757',
+  primaryTextAcademic: '#2a1f1a',
 } as const
 
 function channelLuminance(value: number): number {

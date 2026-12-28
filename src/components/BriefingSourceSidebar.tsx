@@ -11,7 +11,7 @@ interface Props {
   onSourceSelect?: () => void
 }
 
-function AnthropicIcon() {
+export function AnthropicIcon() {
   return (
     <svg
       data-testid="briefing-source-icon-anthropic"
@@ -29,7 +29,7 @@ function AnthropicIcon() {
   )
 }
 
-function StudyIcon() {
+export function StudyIcon() {
   return (
     <svg
       data-testid="briefing-source-icon-study"

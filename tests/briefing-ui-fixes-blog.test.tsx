@@ -157,7 +157,7 @@ describe('briefing UI critique fixes (blog)', () => {
     expect(tablist.contains(screen.getByTestId('list-source-select'))).toBe(false)
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ view: 'all' }))
-    expect(contrast('#fbeadd', '#8a3a22')).toBeGreaterThanOrEqual(4.5)
+    expect(contrast('#f2a487', '#2b2018')).toBeGreaterThanOrEqual(4.5)
   })
 
   it('blog reader h1 scales above body and reader container has no 520px minimum width', async () => {

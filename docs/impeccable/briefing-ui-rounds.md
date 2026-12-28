@@ -86,3 +86,18 @@ verified: 2026-12-27
 
 - **合并授权与方式**：用户明确指示「没有严重问题就先合并」「收尾合并main」。采用 `git merge --ff-only codex/briefing-p1p2-final` 合入本地 `main`（合入前 main 位于 `5f60d1e` 且工作区干净，分支为线性快进，无 merge 冲突）。
 - **远程状态**：本次用户只要求合并、未要求推远程，因此**不执行 `git push`**。合并后本地 `main` 会领先 `origin/main`（远程此前在 `5f60d1e`），桌面大白话 HTML 与汇报中均按此事实如实标注。
+
+## 2026-12-29 方案一外层架构与学术配色统一（分支 `codex/briefing-scheme-a`）
+
+- **外层锁定（方案一：图标坞 + 目录列原位完全收起）**：
+  - 三段贴边骨架：`64px 常驻纯图标坞`（`src/components/BriefingIconDock.tsx`，学术底 `rgba(19,14,10,0.42)` + `blur(18px)` + `rgba(232,213,183,0.08)` 右边线）+ `briefing-dir-col`（展开 `256px` / 收起 `width:0; border-right-width:0; padding:0; overflow:hidden`，内部 wrapper 固定 `256px`，学术底 `rgba(26,19,14,0.36)` + `blur(16px)`）+ `flex-1 min-w-0` 主工作区。根容器去掉 `gap-2 p-2` 浮岛缝，保留 `pageStyle` `--briefing-*` 变量、0.72 暗纱与画作透出至 `y=0`。
+  - `BriefingSourceSidebar` 不再嵌入简报外层（默认分支原样留给 `Settings.tsx` / `Study.tsx`）；底部设置/并置画框/回封面/主题切换全部迁入图标坞底部 `briefing-rail-controls`。
+  - 唯一开关 `briefing-dir-toggle`（PanelLeft SVG）固定在 `left:18px; top:6px`（28×28、圆角 8）槽位，切来源/开合/沉浸全程同一 DOM 引用；快捷键 `Ctrl+B` / `[`（输入框与 contentEditable 豁免）+ `localStorage` `briefing-dir-collapsed` 记忆（默认展开）。
+  - 悬停预展 Peek：目录 0px 时悬停 ≥170ms 弹出 `briefing-dir-peek`（`left:68px; top:48px; bottom:8px; width:272px; z-index:40` 浮在主区上方，不改主区宽度），移出共同热区 ≥340ms 收回；点击收起设 `suppressPeekUntilLeave` 直到鼠标离开按钮防回弹；预展点文章打开并收回（常驻列保持收起），「钉住」展开常驻列，`Esc` / 关闭按钮关闭。
+  - 列表内嵌方式：学习 `StudySourcePanel embeddedInDirColumn` portal 列表、写作由 `Briefing` 直接 portal `WritingListColumn`（无 `w-14`/`briefing-list-collapsed-label` 残留）、博客/书籍以 `dirListContainer` 外置列表 portal（独立渲染时不传该 prop 保留原 `BriefingListColumn` 行为）；`GuidePopover`、DemoInfo、旁读助理、阅读器、导读面板全部保留。
+  - 顶栏：简报页不渲染 `AppTitleBar`（与 Echo 一致），WCO 40px 透明三键叠画作，`briefingTheme` 切换同步 `window:sync-titlebar-theme`；右浮动控制 `BriefingReaderControls` 等移至 `right:148px` 避让原生三键。沉浸模式用 `display:none` 隐藏图标坞与目录列（DOM 节点不重建），`Esc` 或切换阅读对象退出逻辑不变。
+- **学术配色统一（记事板 `nmy7jetkdban2`）**：
+  - 主操作标准色定为「新学习」同款：`bg-ember`（`#d97757`）实心 + `text-ink`（`#2a1f1a`）深字，WCAG 对比度 5.14:1；写作「＋ 新笔记」由半透明棕底改为该标准色。
+  - 选中胶囊统一 `bg-ember/20` + `text-[#f2a487]`（暖陶橙软底 + 暖橙字，对深底对比度 ≥7.8:1）：图标坞来源按钮、写作「文章/仓库/笔记」tab、博客「我的/全部」tab、学习「全部」分组条；去掉 `bg-[#f6e3d3]` 米白块、`bg-[#8a3a22]` 暗棕块与 `border-l-[3px]` 粗橙线。
+  - 下拉/排序统一深暖墨 `bg-[#2b2018]` + `border-parchment/15` + `text-parchment`（含笔记来源/排序下拉、导入已读按钮、博客来源下拉与搜索框、博客列表分隔线 `border-slate/30` 改暖色 `border-parchment/15`）。报纸版分支全部保持纸白+墨色+暖棕不变。
+  - 契约 token 写入 `BRIEFING_CONTRAST_TOKENS`（`activeCapsuleTextAcademic`、`controlSurfaceAcademic`、`primarySurfaceAcademic`、`primaryTextAcademic`），测试覆盖于 `tests/briefing-scheme-a.test.tsx` 与 `tests/briefing-p1p2-contract.test.tsx`。

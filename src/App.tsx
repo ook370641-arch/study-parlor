@@ -246,7 +246,7 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col">
-      {page !== 'echo' && !echoSettingsPage && <AppTitleBar />}
+      {page !== 'echo' && page !== 'briefing' && !echoSettingsPage && <AppTitleBar />}
       <div className="relative min-h-0 flex-1">
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (
