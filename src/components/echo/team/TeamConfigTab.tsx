@@ -46,6 +46,12 @@ export function TeamConfigTab() {
   const [preset, setPreset] = useState<EchoPermissionPreset>(() => teamFormCache.values?.preset ?? initialForm.preset)
   const [msg, setMsg] = useState('')
   const [status, setStatus] = useState<{ text: string; kind: 'ok' | 'warn' | 'err' | 'info' } | null>(null)
+  const [runtimeInfo, setRuntimeInfo] = useState<{ resolvedCommand?: string; version?: string; codexHome?: string } | null>(null)
+
+  const loadRuntimeInfo = () => {
+    if (runtimeInfo || typeof ipc.echoTeamCodexStatus !== 'function') return
+    void Promise.resolve(ipc.echoTeamCodexStatus()).then(r => { if (r) setRuntimeInfo(r) }).catch(() => {})
+  }
   const isDirty = teamFormDirty({ cmd, maxDel, preset }, savedForm)
 
   useEffect(() => {
@@ -95,6 +101,7 @@ export function TeamConfigTab() {
     setStatus({ kind: 'info', text: '正在检测已保存配置的 Codex 连接…' })
     try {
       const st = await ipc.echoTeamCodexStatus()
+      setRuntimeInfo(st)
       if (!st.installed) {
         setStatus({ kind: 'err', text: `测试失败：未检测到可用的 Codex CLI${st.error ? `（${st.error}）` : ''}，请确认已安装或保存正确的命令路径。` })
       } else if (!st.authPresent) {
@@ -119,10 +126,13 @@ export function TeamConfigTab() {
           </div>
           <button type="button" data-testid="echo-team-test-codex" onClick={() => void testCodex()} className={`px-3.5 py-1.5 rounded-full text-xs border-none cursor-pointer shrink-0 ${surf.primaryBtn}`}>测试 Codex 连接</button>
         </div>
-        <details className={`text-xs ${surf.sub}`}>
+        <details className={`text-xs ${surf.sub}`} onToggle={e => { if (e.currentTarget.open) loadRuntimeInfo() }}>
           <summary className="cursor-pointer select-none">技术细节</summary>
           <div className={`mt-2 leading-relaxed ${surf.muted}`}>
-            运行方式：本机 <code className={codeCls}>codex app-server</code>；会话目录：<code className={codeCls}>Echo 专属会话配置目录（CODEX_HOME）</code>，与个人 Codex 配置隔离。
+            <div>运行方式：本机 <code className={codeCls}>codex app-server</code>；会话目录：<code className={codeCls}>Echo 专属会话配置目录（CODEX_HOME）</code>，与个人 Codex 配置隔离。</div>
+            <div data-testid="echo-team-codex-resolved">解析命令：{runtimeInfo?.resolvedCommand || '（未检测到）'}</div>
+            <div data-testid="echo-team-codex-version">版本：{runtimeInfo?.version || '未知'}</div>
+            {runtimeInfo?.codexHome && <div>CODEX_HOME：{runtimeInfo.codexHome}</div>}
           </div>
         </details>
         <label className="block">
@@ -181,7 +191,7 @@ export function TeamConfigTab() {
           ))}
         </div>
         <div className={`mt-3 text-xs ${surf.muted}`}>
-          成员的新增、编辑、工作区/产物/记忆查看都在对话页左侧成员栏或右侧「成员与设置」管理。
+          成员的新增与编辑在对话页左侧成员栏或右上角成员头像簇；产物与记忆文件在右侧「文件」工具查看。
           <button type="button" onClick={() => { setConfigSubTab('team'); setTab('chat') }} className={`ml-1 bg-transparent border-none cursor-pointer ${surf.accent}`}>前往对话页 ›</button>
         </div>
       </div>

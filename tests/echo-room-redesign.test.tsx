@@ -58,7 +58,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
       initialized: true, agents: snapshot.agents as never, roomItems: snapshot.roomItems as never,
       privateThreads: {}, runningByKey: {}, artifacts: snapshot.artifacts, memoryFiles: snapshot.memoryFiles,
       activeTarget: 'room', privateTab: 'chat', draftsByTarget: {}, mentionsByTarget: {}, quotedRefsByTarget: {},
-      error: null, preview: null, editorOpen: null, localSearchOpen: false, sidePanelOpen: true, sideTabsByTarget: {},
+      error: null, preview: null, editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {},
     })
   })
   afterEach(() => cleanup())
@@ -127,9 +127,10 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-search')).toBeNull()
-    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(2)
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(3)
     expect(screen.getByTestId('echo-side-newtab-tool-workspace').textContent).toContain('文件')
     expect(screen.getByTestId('echo-side-newtab-tool-browser').textContent).toContain('浏览器')
+    expect(screen.getByTestId('echo-side-newtab-tool-search').textContent).toContain('历史检索')
     fireEvent.click(screen.getByTestId('echo-side-newtab-artifact-对照笔记.md'))
     const afterPick = useEchoTeamStore.getState().sideTabsByTarget.room!
     expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的产物标签
@@ -146,7 +147,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
 
   it('本机历史检索与结果预览都在右侧标签完成，引用后 chip 出现在主输入框上方', async () => {
     render(<Echo />)
-    fireEvent.click(await screen.findByTestId('echo-sidebar-local-search'))
+    fireEvent.click(await screen.findByTestId('echo-side-tool-search'))
     fireEvent.click(await screen.findByTestId('echo-local-search-result'))
     await screen.findByText(/这是注意力原话内容/)
     fireEvent.click(screen.getByTestId('echo-local-search-quote-side'))

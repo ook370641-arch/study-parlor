@@ -56,7 +56,6 @@ import { Echo } from '@/pages/Echo'
 import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
 import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
-import { LocalSearchModal } from '@/components/echo/team/LocalSearchModal'
 
 const mainAgent: EchoAgentProfile = {
   id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true,
@@ -77,7 +76,7 @@ function seedStores(teamOverrides: Record<string, unknown> = {}, mainOverrides: 
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent, agentLib], roomItems: [], privateThreads: {}, runningByKey: {},
     artifacts: {}, memoryFiles: {}, activeTarget: 'room', privateTab: 'chat', draftsByTarget: {}, mentionsByTarget: {},
-    quotedRefsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false, sidePanelOpen: true, sideTabsByTarget: {},
+    quotedRefsByTarget: {}, error: null, preview: null, editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {},
     ...teamOverrides,
   } as never)
 }
@@ -275,17 +274,12 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect((within(modal).getByDisplayValue('原准则') as HTMLTextAreaElement).value).toBe('原准则')
     })
 
-    it('R13 主助理标签为「主助理 · 掌管」；R19 标签与 effort 中文文案与头像 aria；R20 私聊产物范围诚实文案', () => {
+    it('R20 私聊产物范围诚实文案；成员编辑标签直接打开对应成员', () => {
       seedStores({ activeTarget: 'agent-lib' })
       render(<EchoSidePanel />)
       expect(screen.getByTestId('echo-side-scope').textContent).toContain('与 资料专家 私聊')
       expect(screen.getByTestId('echo-side-scope').textContent).toContain('▾')
-      act(() => { useEchoTeamStore.getState().openSideTab('agent-lib', { key: 'special:members', kind: 'members', title: '成员列表' }) })
-      expect(screen.getByText('主助理 · 掌管')).toBeTruthy()
-      expect(screen.queryByText('主助理 · 主助理')).toBeNull()
-      const ts = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
-      expect(ts.tabs.find(t => t.kind === 'members')?.title).toBe('成员列表')
-      fireEvent.click(screen.getAllByRole('button', { name: /^编辑/ })[1])
+      act(() => { useEchoTeamStore.getState().openSideTab('agent-lib', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '资料专家', refId: 'agent-lib' }) })
       const ts2 = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
       expect(ts2.tabs.find(t => t.key === ts2.activeKey)?.title).toBe('资料专家')
     })
@@ -406,28 +400,6 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(refs[refs.length - 1].indexOf('这是注意力原话内容')).toBeLessThan(refs[refs.length - 1].indexOf('来源：'))
     })
 
-    it('LocalSearchModal 传 query 给 preview、引用命中句且按钮为深陶土色', async () => {
-      vi.mocked(ipc.echoLocalSearch).mockResolvedValue({
-        indexedFiles: 1, truncated: false,
-        items: [{ key: 'm-k1', source: 'claude', sessionId: 's', title: 'Claude 会话', snippet: '暗号片段', filePath: '/tmp/m1.jsonl' }],
-      } as never)
-      vi.mocked(ipc.echoLocalSearchPreview).mockResolvedValue({
-        title: 'Claude 会话',
-        messages: [{ role: 'user', text: '暗号片段正是这句核心回答' }, { role: 'assistant', text: '无关后续1' }, { role: 'assistant', text: '无关后续2' }],
-      })
-      useEchoTeamStore.setState({ localSearchOpen: true })
-      render(<LocalSearchModal />)
-      fireEvent.change(screen.getByTestId('echo-local-search-input'), { target: { value: '暗号' } })
-      fireEvent.click(screen.getByTestId('echo-local-search-run'))
-      fireEvent.click(await screen.findByTestId('echo-local-search-result'))
-      await waitFor(() => expect(vi.mocked(ipc.echoLocalSearchPreview)).toHaveBeenCalledWith(expect.objectContaining({ query: '暗号' })))
-      const quoteBtn = await screen.findByTestId('echo-local-search-quote')
-      expect(quoteBtn.className).toContain('bg-[#a84627]')
-      fireEvent.click(quoteBtn)
-      const refs = useEchoTeamStore.getState().quotedRefsByTarget.room || []
-      expect(refs[refs.length - 1]).toContain('暗号片段正是这句核心回答')
-      expect(refs[refs.length - 1]).not.toContain('无关后续1')
-    })
   })
 
   describe('R14 / R10 EchoTeamSidebar 与来源抽屉', () => {

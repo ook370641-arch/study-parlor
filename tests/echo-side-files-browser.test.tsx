@@ -11,6 +11,8 @@ vi.mock('@/lib/ipc', () => ({
     echoTeamReadFile: vi.fn().mockResolvedValue({ content: '# 文件正文内容' }),
     echoTeamOpenDir: vi.fn().mockResolvedValue(undefined),
     echoLocalSearch: vi.fn().mockResolvedValue({ indexedFiles: 0, items: [] }),
+    echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, resolvedCommand: '/opt/homebrew/bin/codex', version: '0.155.1', codexHome: '/lib/codex-home', authPresent: true }),
+    echoSettingsSave: vi.fn(),
     browserShow: vi.fn().mockResolvedValue(browserState),
     browserHide: vi.fn().mockResolvedValue(undefined),
     browserSetBounds: vi.fn().mockResolvedValue(undefined),
@@ -32,10 +34,11 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
+import { TeamConfigTab } from '@/components/echo/team/TeamConfigTab'
 
 const agents = [
-  { id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true },
-  { id: 'agent-lib', name: '资料专家', avatarId: 'yier', specialty: '查资料' },
+  { id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true, skillNames: [] },
+  { id: 'agent-lib', name: '资料专家', avatarId: 'yier', specialty: '查资料', skillNames: [] },
 ] as unknown as EchoAgentProfile[]
 
 beforeAll(() => {
@@ -66,7 +69,10 @@ beforeEach(() => {
   } as never)
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
 
 describe('右侧栏两个工具：文件 + 浏览器', () => {
   it('文件工具合并浏览产物与记忆，支持成员筛选、侧栏阅读与打开目录', async () => {
@@ -99,13 +105,13 @@ describe('右侧栏两个工具：文件 + 浏览器', () => {
     expect(ipc.echoTeamOpenDir).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'workspace' })
   })
 
-  it('新标签页只列文件与浏览器两个工具；浏览器工具挂载原生视图并在切走时隐藏', async () => {
+  it('新标签页只列文件、浏览器与历史检索三个工具；浏览器工具挂载原生视图并在切走时隐藏', async () => {
     useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
 
     const list = screen.getByTestId('echo-side-newtab-tool-list')
-    expect(list.children).toHaveLength(2)
-    expect(screen.queryByTestId('echo-side-newtab-tool-search')).toBeNull()
+    expect(list.children).toHaveLength(3)
+    expect(screen.getByTestId('echo-side-newtab-tool-search')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-tool-service')).toBeNull()
 
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-browser'))
@@ -127,5 +133,16 @@ describe('右侧栏两个工具：文件 + 浏览器', () => {
     fireEvent.click(screen.getByTestId('echo-side-tab-home'))
     await waitFor(() => expect(ipc.browserHide).toHaveBeenCalled())
     expect(screen.queryByTestId('browser-panel')).toBeNull()
+  })
+})
+
+describe('运行状态页删除后信息归位到配置 Team 页', () => {
+  it('技术细节折叠块动态展示实际解析命令路径与版本', async () => {
+    useEchoStore.setState({ settings: { asrProvider: 'local', teamCodexCommand: '', teamMaxDelegationsPerTurn: 6, teamDefaultPermissionPreset: 'workspace' } } as never)
+    render(<TeamConfigTab />)
+    fireEvent.click(screen.getByText('技术细节'))
+    const pathLine = screen.getByTestId('echo-team-codex-resolved')
+    await waitFor(() => expect(pathLine.textContent).toContain('/opt/homebrew/bin/codex'))
+    expect(screen.getByTestId('echo-team-codex-version').textContent).toContain('0.155.1')
   })
 })

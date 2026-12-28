@@ -86,7 +86,7 @@ function seedStores(overrides?: { team?: Record<string, unknown>; echo?: Record<
     privateThreads: {}, runningByKey: {}, artifacts: { 'main-assistant': [{ name: '产物A.md', path: '/a.md', size: 1024, mtimeMs: 1 }] },
     memoryFiles: { 'main-assistant': ['MEMORY.md'] }, activeTarget: 'room', privateTab: 'chat',
     draftsByTarget: {}, mentionsByTarget: {}, quotedRefsByTarget: {}, error: null, preview: null,
-    editorOpen: null, localSearchOpen: false, sidePanelOpen: true, sideTabsByTarget: {},
+    editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {},
     ...overrides?.team,
   } as never)
 }
@@ -192,11 +192,10 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       })))
     })
 
-    it('F12 模型与语音页入口直接打开当前成员模型设置而不离开聊天', () => {
-      openSideTabDirect({ key: 'special:service', kind: 'service', title: '模型语音' })
+    it('F12 成员编辑标签直接打开主助理模型设置而不离开聊天', async () => {
+      openSideTabDirect({ key: 'agent-edit:main-assistant', kind: 'agent-edit', title: '主助理', refId: 'main-assistant' })
       render(<EchoSidePanel />)
-      const btn = screen.getByRole('button', { name: /成员模型|模型与成员/ })
-      fireEvent.click(btn)
+      await screen.findByTestId('echo-side-agent-name')
       const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
       const active = ts.tabs.find(t => t.key === ts.activeKey)!
       expect(active.kind).toBe('agent-edit')
@@ -503,31 +502,17 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F47 / F49 / F50 / F53 展品、徽章与工具行 meta', () => {
-    it('今日展品 4:3 object-contain 画框与 11px 图注、新文案；PageHead 弱化为小字；新标签工具行无重复工具页', () => {
-      useStore.setState({
-        currentPaintings: {
-          briefing: { id: 'p1', title: '夜间咖啡馆', painter: '梵高', year: 1888, url: '/p1.jpg', focus: '50% 50%', localPath: '', thumbPath: '', plateUrl: '', aspect: 1.3, width: 1200, height: 900 },
-        } as never,
-      })
-      openSideTabDirect({ key: 'special:exhibit', kind: 'exhibit', title: '今日展品' })
-      const r1 = render(<EchoSidePanel />)
-      const img = screen.getByAltText('夜间咖啡馆') as HTMLImageElement
-      expect(img.className).toContain('object-contain')
-      expect(img.className).not.toContain('object-cover')
-      expect(screen.getByText(/今晚画室推荐的这幅画，换一幅只换背景，不影响聊天。/)).toBeTruthy()
-      const caption = screen.getByText('今日展品', { selector: 'figcaption span' })
-      expect(caption.parentElement!.className).toContain('text-[11px]')
-      const badge = screen.getByText('今日展品', { selector: 'span.text-xs' })
-      expect(badge.className).toContain('font-medium')
-      expect(badge.className).not.toContain('rounded-full')
-      r1.unmount()
-
-      render(<EchoSidePanel key="home" />)
+    it('新标签页工具行只有文件/浏览器/历史检索三项 meta，无旧画框或服务跳转工具', () => {
+      render(<EchoSidePanel />)
       fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
       const nt = screen.getByTestId('echo-side-newtab-page')
       expect(within(nt).queryByText('工具页')).toBeNull()
+      expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(3)
       expect(within(nt).getByText('目录')).toBeTruthy()
       expect(within(nt).getByText('网页')).toBeTruthy()
+      expect(within(nt).getByText('检索')).toBeTruthy()
+      expect(screen.queryByTestId('echo-side-newtab-tool-exhibit')).toBeNull()
+      expect(screen.queryByTestId('echo-side-newtab-tool-runtime')).toBeNull()
     })
   })
 })

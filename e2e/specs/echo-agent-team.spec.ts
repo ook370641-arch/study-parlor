@@ -67,7 +67,7 @@ test('1. 方案 1：主群聊委派气泡明确 @ 对应成员、新增 Agent �
   await expect(window.getByTestId('echo-side-group-artifacts')).toBeVisible()
   await expect(window.getByTestId('echo-side-group-memory')).toBeVisible()
 
-  await window.getByTestId('echo-sidebar-local-search').click()
+  await window.getByTestId('echo-side-tool-search').click()
   await expect(window.getByTestId('echo-local-search-input')).toBeVisible()
   await window.getByTestId('echo-local-search-subagent').check()
   await expect(window.getByTestId('echo-local-search-subagent')).toBeChecked()
@@ -136,7 +136,7 @@ test('4. Codex 通过真实 MCP 子进程写入产物与记忆，窗口页签实
 
 test('5. 本机历史会话搜索：磁盘 Codex JSONL → 检索命中 → 预览 → 引用进输入框（只读不接管）', async ({ window }) => {
   await enterEcho(window)
-  await window.getByTestId('echo-sidebar-local-search').click()
+  await window.getByTestId('echo-side-tool-search').click()
   await window.getByTestId('echo-local-search-input').fill('灯火回声暗号')
   await window.getByTestId('echo-local-search-run').click()
   await expect(window.getByTestId('echo-local-search-result').first()).toBeVisible({ timeout: 15000 })

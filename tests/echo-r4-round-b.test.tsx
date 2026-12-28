@@ -77,8 +77,7 @@ function seedStores(teamOverrides: Record<string, unknown> = {}) {
     lastAgentError: null,
     preview: null,
     editorOpen: null,
-    localSearchOpen: false,
-    sidePanelOpen: true,
+        sidePanelOpen: true,
     sideTabsByTarget: {},
     ...teamOverrides,
   } as never)

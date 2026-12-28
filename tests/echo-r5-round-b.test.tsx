@@ -86,8 +86,7 @@ function seedStores(teamOverrides: Record<string, unknown> = {}) {
     lastAgentError: null,
     preview: null,
     editorOpen: null,
-    localSearchOpen: false,
-    sidePanelOpen: true,
+        sidePanelOpen: true,
     sideTabsByTarget: {},
     ...teamOverrides,
   } as never)
@@ -315,11 +314,11 @@ describe('Round-5 Worker B', () => {
     expect(screen.queryByTestId('echo-agent-model-options')).toBeNull()
   })
 
-  it('P15 模型与语音页侧栏入口文案统一为「Agent 团队运行参数 ›」', () => {
-    useEchoTeamStore.getState().openSideTab('room', { key: 'special:service', kind: 'service', title: '模型语音' })
+  it('P15 新标签页只保留文件/浏览器/历史检索工具，不再出现模型与语音跳转入口', () => {
+    useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
-    expect(screen.getByText('Agent 团队运行参数 ›')).toBeTruthy()
-    expect(screen.queryByText('Agent Team 运行参数 ›')).toBeNull()
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children).toHaveLength(3)
+    expect(screen.queryByText('模型与语音')).toBeNull()
   })
 
   it('P17 历史检索空态区分未搜索提示与已搜索零结果', async () => {

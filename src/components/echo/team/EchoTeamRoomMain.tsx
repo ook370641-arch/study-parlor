@@ -800,6 +800,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   )
 
   function openSpecialRuntime() {
-    openSideTab(activeTarget, { key: 'special:runtime', kind: 'runtime', title: '运行状态' })
+    const st = useEchoStore.getState()
+    st.setConfigSubTab('team')
+    st.setTab('config')
   }
 }

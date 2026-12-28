@@ -29,7 +29,6 @@ type EchoTeamState = {
   lastAgentError: string | null
   preview: { title: string; content: string } | null
   editorOpen: { agent: EchoAgentProfile | null; draft?: Partial<EchoAgentProfile> } | null
-  localSearchOpen: boolean
   sidePanelOpen: boolean
   sideTabsByTarget: EchoSideTabsByTarget
 
@@ -52,7 +51,6 @@ type EchoTeamState = {
   openMemoryFile: (agentId: string, name: string, isIndex?: boolean) => Promise<void>
   closePreview: () => void
   insertQuotedReference: (text: string) => void
-  setLocalSearchOpen: (open: boolean) => void
   setSidePanelOpen: (open: boolean) => void
   openSideTab: (target: string, tab: EchoSideTab) => void
   openNewSideTab: (target: string) => void
@@ -91,7 +89,6 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   lastAgentError: null,
   preview: null,
   editorOpen: null,
-  localSearchOpen: false,
   sidePanelOpen: readInitialSidePanelOpen(),
   sideTabsByTarget: {},
 
@@ -267,7 +264,6 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     return { quotedRefsByTarget: { ...s.quotedRefsByTarget, [target]: [...cur, clean] } }
   }),
 
-  setLocalSearchOpen: (open) => set({ localSearchOpen: open }),
   setSidePanelOpen: (open) => {
     try { globalThis.localStorage?.setItem(SIDE_PANEL_STORAGE_KEY, open ? '1' : '0') } catch { /* ignore */ }
     set({ sidePanelOpen: open })

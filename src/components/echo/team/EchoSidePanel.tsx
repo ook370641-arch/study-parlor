@@ -8,7 +8,6 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { getTargetTabSet, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
-import { formatAttribution } from '@/lib/paintings'
 import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
@@ -28,7 +27,6 @@ const PANEL_SVG: Record<string, string> = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z"/>',
-  palette: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18M9 9v12"/>',
   spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
@@ -40,12 +38,11 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
   home: 'grid', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
-  workspace: 'folder', members: 'settings', 'agent-edit': 'settings', search: 'search',
-  'search-result': 'search', exhibit: 'palette', runtime: 'spark', service: 'mic', material: 'mic', browser: 'globe',
+  workspace: 'folder', 'agent-edit': 'settings', search: 'search',
+  'search-result': 'search', material: 'mic', browser: 'globe',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '任务清单', workspace: '文件', members: '成员列表', search: '历史检索', browser: '浏览器',
-  exhibit: '今日展品', runtime: '运行状态', service: '模型语音',
+  plan: '任务清单', workspace: '文件', search: '历史检索', browser: '浏览器',
 }
 
 type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
@@ -53,6 +50,7 @@ type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: st
 const HOME_SPACE_TOOLS: Omit<ToolOption, 'testId'>[] = [
   { kind: 'workspace', label: '文件', desc: '浏览产物与记忆文件，打开工作区目录', meta: '目录', icon: 'folder' },
   { kind: 'browser', label: '浏览器', desc: '内置网页浏览与收藏，与夜航简报同源', meta: '网页', icon: 'globe' },
+  { kind: 'search', label: '历史检索', desc: '检索 Codex / Claude 等本机会话并引用', meta: '检索', icon: 'search' },
 ]
 
 function ToolOptionList({ options, onOpen, isAcademic, testId }: {
@@ -709,13 +707,9 @@ function SideTabContent(props: ContentProps) {
       <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
     </div>
   )
-  if (tab.kind === 'members') return <MembersHomeView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
   if (tab.kind === 'agent-edit') return <AgentInlineFormView key={tab.key} tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'search') return <SideLocalSearchView isAcademic={props.isAcademic} openResult={(it, query) => props.openSpecial('search-result', it.title.slice(0, 12), it.key, { filePath: it.filePath, source: it.source, title: it.title, snippet: it.snippet, query })} />
   if (tab.kind === 'search-result') return <SearchResultPreviewView tab={tab} isAcademic={props.isAcademic} />
-  if (tab.kind === 'exhibit') return <ExhibitView isAcademic={props.isAcademic} />
-  if (tab.kind === 'runtime') return <RuntimeStatusView isAcademic={props.isAcademic} />
-  if (tab.kind === 'service') return <ServiceLinksView isAcademic={props.isAcademic} />
   return null
 }
 
@@ -913,26 +907,6 @@ function WorkspaceFilesToolView({ target, currentAgent, isAcademic, openArtifact
   )
 }
 
-function MembersHomeView({ isAcademic, openSpecial }: { isAcademic: boolean; openSpecial: ContentProps['openSpecial'] }) {
-  const agents = useEchoTeamStore(s => s.agents)
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-6" data-testid="echo-side-members-tab">
-      <PageHead badge="成员与主助理" isAcademic={isAcademic} />
-      {agents.map(a => (
-        <div key={a.id} className={`flex items-center gap-2.5 p-2.5 rounded-xl mb-1.5 ${isAcademic ? 'bg-white/[0.05]' : 'bg-white'}`}>
-          <EchoAvatar id={a.avatarId} size={30} />
-          <div className="flex-1 min-w-0">
-            <div className={`text-xs font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{a.isMain ? `${a.name} · 掌管` : a.name}</div>
-            <div className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</div>
-          </div>
-          <button type="button" aria-label={`编辑 ${a.name || '成员设置'}`} onClick={() => openSpecial('agent-edit', a.name || '成员设置', a.id)} className={`px-2 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>编辑</button>
-        </div>
-      ))}
-      <button type="button" data-testid="echo-side-add-agent" onClick={() => openSpecial('agent-edit', '新增成员', undefined, { isNew: true })} className={`mt-2 w-full py-2 rounded-xl border-none cursor-pointer text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>＋ 新增成员</button>
-    </div>
-  )
-}
-
 type TeamModelOption = { id: string; label: string; efforts: string[]; defaultEffort?: string }
 
 function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic: boolean }) {
@@ -998,7 +972,6 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
     if (!ok) { setErr(useEchoTeamStore.getState().lastAgentError || '保存失败'); return }
     useEchoTeamStore.getState().clearError()
     useEchoTeamStore.getState().closeSideTab(target, tab.key)
-    useEchoTeamStore.getState().openSideTab(target, { key: 'special:members', kind: 'members', title: '成员列表' })
   }
   const inputCls = `w-full rounded-lg px-2.5 py-1.5 text-xs border outline-none mt-1 ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`
   const labelCls = `block text-[11px] mb-2.5 ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`
@@ -1194,71 +1167,3 @@ function SearchResultPreviewView({ tab, isAcademic }: { tab: EchoSideTab; isAcad
   )
 }
 
-function ExhibitView({ isAcademic }: { isAcademic: boolean }) {
-  const painting = useStore(s => s.currentPaintings.briefing)
-  const swap = useStore(s => s.swapPainting)
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-exhibit-tab">
-      <PageHead badge="今日展品" isAcademic={isAcademic} />
-      <p className={`text-[11px] leading-relaxed mb-3 ${isAcademic ? 'text-parchment/75' : 'text-[#5f5348]'}`}>今晚画室推荐的这幅画，换一幅只换背景，不影响聊天。</p>
-      {painting ? (
-        <figure className="m-0 p-2 bg-[#1c130d] border border-parchment/15 shadow-xl rounded-sm">
-          <div className="aspect-[4/3] max-h-[260px] w-full overflow-hidden bg-[#1c130d] flex items-center justify-center"><img src={painting.url} alt={painting.title} className="w-full h-full object-contain" style={{ filter: 'brightness(1.08) saturate(1.05)' }} /></div>
-          <figcaption className="mt-1.5 flex justify-between gap-2 text-[11px] text-parchment/80"><span className="truncate" title={formatAttribution(painting)}>{formatAttribution(painting)}</span><span className="shrink-0">今日展品</span></figcaption>
-        </figure>
-      ) : <div className={`text-xs py-6 text-center ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>画作加载中…</div>}
-      <button type="button" onClick={() => void swap('briefing')} className={`mt-3 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/15 bg-white text-[#5f5348]'}`}>换一幅展品</button>
-    </div>
-  )
-}
-
-function RuntimeStatusView({ isAcademic }: { isAcademic: boolean }) {
-  const [info, setInfo] = useState<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome?: string; authPresent: boolean; error?: string } | null>(null)
-  const [checking, setChecking] = useState(false)
-  const check = useCallback(async () => {
-    if (typeof ipc.echoTeamCodexStatus !== 'function') return
-    setChecking(true)
-    try { setInfo(await ipc.echoTeamCodexStatus()) } finally { setChecking(false) }
-  }, [])
-  useEffect(() => { void check() }, [check])
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-runtime-tab">
-      <PageHead badge="运行环境" isAcademic={isAcademic} />
-      <div className={`rounded-xl p-3 mb-3 text-xs ${info?.installed && info.authPresent ? (isAcademic ? 'bg-[#86b894]/10 text-[#9ed0ab]' : 'bg-[#e8f3ec] text-[#2f6a44]') : (isAcademic ? 'bg-[#d97757]/15 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]')}`}>
-        {checking ? '正在检测 Codex harness…' : info ? (info.installed ? (info.authPresent ? '✓ Codex harness 已就绪（登录凭证有效）' : '⚠ 已找到 Codex CLI，但缺少登录凭证 auth.json') : '✗ 未检测到可用的 Codex CLI') : '尚未检测'}
-      </div>
-      {info && <div className={`text-[11px] space-y-2 font-mono break-all ${isAcademic ? 'text-parchment/75' : 'text-[#5f5348]'}`}>
-        {info.resolvedCommand && <div>命令：{info.resolvedCommand}</div>}
-        {info.version && <div>版本：{info.version}</div>}
-        {info.codexHome && <div>CODEX_HOME：{info.codexHome}</div>}
-        {info.error && <div className={isAcademic ? 'text-[#f0a082]' : 'text-[#9c3f1e]'}>{info.error}</div>}
-      </div>}
-      <button type="button" data-testid="echo-side-recheck-runtime" onClick={() => void check()} className={`mt-4 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/15 bg-white text-[#5f5348]'}`}>重新检测</button>
-    </div>
-  )
-}
-
-function ServiceLinksView({ isAcademic }: { isAcademic: boolean }) {
-  const setTab = useEchoStore(s => s.setTab)
-  const setConfigSubTab = useEchoStore(s => s.setConfigSubTab)
-  const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
-  const agents = useEchoTeamStore(s => s.agents)
-  const target = useEchoTeamStore(s => s.activeTarget)
-  const curAgent = target !== 'room' ? (agents.find(a => a.id === target) || agents[0]) : (agents.find(a => a.isMain) || agents[0])
-  const openCurrentModelSettings = () => {
-    useEchoTeamStore.getState().openSideTab(target, {
-      key: `agent-edit:${curAgent?.id || 'new'}`, kind: 'agent-edit',
-      title: curAgent ? `模型与成员设置 · ${curAgent.name}` : '模型与成员设置',
-      refId: curAgent?.id,
-    })
-  }
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6 space-y-2.5" data-testid="echo-side-service-tab">
-      <PageHead badge="模型与语音" isAcademic={isAcademic} />
-      <p className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/75' : 'text-[#5f5348]'}`}>在这里直接设置成员模型与思考强度；运行参数与语音识别服务在配置中心管理。</p>
-      <button type="button" onClick={openCurrentModelSettings} className={`w-full text-left px-3 py-2.5 rounded-xl border-none cursor-pointer text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f0a082]' : 'bg-[#fbece5] text-[#9c3f1e]'}`}>模型与成员设置 ›</button>
-      <button type="button" onClick={() => { setConfigSubTab('team'); setTab('config') }} className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>Agent 团队运行参数 ›</button>
-      <button type="button" onClick={() => void gotoSettingsSection('service')} className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}>语音识别与全局模型服务 ›</button>
-    </div>
-  )
-}

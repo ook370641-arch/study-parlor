@@ -5,6 +5,7 @@ import type { EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, TeamRoomI
 let teamEventCb: ((e: EchoTeamStreamEvent) => void) | null = null
 const sendMock = vi.fn(async () => ({ ok: true }))
 const openArtifactMock = vi.fn(async () => ({ content: '# 测试产物正文' }))
+const echoActionMocks = { setTab: vi.fn(), setConfigSubTab: vi.fn() }
 let mockBriefingTheme = 'newspaper'
 
 const mainAgent: EchoAgentProfile = {
@@ -42,7 +43,7 @@ vi.mock('@/store/echo', () => ({
     setTab: vi.fn(), setConfigSubTab: vi.fn(),
   }), {
     setState: vi.fn(),
-    getState: () => ({ setTab: vi.fn(), setConfigSubTab: vi.fn(), clearError: vi.fn() }),
+    getState: () => ({ setTab: echoActionMocks.setTab, setConfigSubTab: echoActionMocks.setConfigSubTab, clearError: vi.fn() }),
   }),
 }))
 
@@ -69,6 +70,7 @@ vi.mock('@/lib/ipc', () => ({
 
 import { ipc } from '@/lib/ipc'
 import { useEchoTeamStore } from '@/store/echo-team'
+import { useEchoStore } from '@/store/echo'
 import { MentionText } from '@/components/echo/team/MentionText'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
@@ -81,8 +83,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     useEchoTeamStore.setState({
       initialized: false, agents: [], roomItems: [], privateThreads: {}, runningByKey: {},
       artifacts: {}, memoryFiles: {}, activeTarget: 'room', privateTab: 'chat',
-      draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null, localSearchOpen: false,
-      sidePanelOpen: true, sideTabsByTarget: {},
+      draftsByTarget: {}, mentionsByTarget: {}, error: null, preview: null, editorOpen: null,       sidePanelOpen: true, sideTabsByTarget: {},
     })
     sendMock.mockClear()
     mockBriefingTheme = 'newspaper'
@@ -198,6 +199,16 @@ describe('画作透出与 CLI 重新检测', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(screen.queryByTestId('echo-team-codex-warning')).toBeNull()
     mockStatus.mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true } as never)
+  })
+
+  it('警告横幅「详情」跳转配置页团队运行参数（承接原独立运行状态页）', async () => {
+    vi.mocked(ipc.echoTeamCodexStatus).mockResolvedValueOnce({ installed: false, codexHome: '/tmp', authPresent: false, error: '测试握手错误' } as never)
+    render(<EchoTeamRoomMain />)
+    const banner = await screen.findByTestId('echo-team-codex-warning')
+    fireEvent.click(Array.from(banner.querySelectorAll('button')).find(b => b.textContent === '详情')!)
+    expect(echoActionMocks.setTab).toHaveBeenCalledWith('config')
+    expect(echoActionMocks.setConfigSubTab).toHaveBeenCalledWith('team')
+    vi.mocked(ipc.echoTeamCodexStatus).mockResolvedValue({ installed: true, codexHome: '/tmp', authPresent: true } as never)
   })
 })
 
