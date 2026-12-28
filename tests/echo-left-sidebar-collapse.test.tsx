@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Echo } from '@/pages/Echo'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -13,9 +13,8 @@ vi.mock('@/lib/ipc', () => ({
     echoIngestPaths: vi.fn(), echoIngestBytes: vi.fn(), echoImportTranscriptText: vi.fn(), echoUseFixture: vi.fn(),
     echoCancelIngest: vi.fn(), echoRetryIngest: vi.fn(), echoGetTranscript: vi.fn().mockResolvedValue(null),
     echoListCards: vi.fn().mockResolvedValue([]), echoListTodos: vi.fn().mockResolvedValue([]), echoToggleTodo: vi.fn(),
-    echoListSessions: vi.fn().mockResolvedValue([]), echoGetSession: vi.fn(),
-    echoCreateSession: vi.fn(), echoRenameSession: vi.fn(), echoDeleteSession: vi.fn(), echoSendTurn: vi.fn(), echoAnswerClarify: vi.fn(),
-    echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
+    echoListSessions: vi.fn().mockResolvedValue([]), echoGetSession: vi.fn(), echoCreateSession: vi.fn(), echoRenameSession: vi.fn(), echoDeleteSession: vi.fn(),
+    echoSendTurn: vi.fn(), echoAnswerClarify: vi.fn(), echoStopTurn: vi.fn(), echoOnStream: vi.fn(() => () => {}), echoOnMaterials: vi.fn(() => () => {}),
     echoSetSessionMaterials: vi.fn().mockResolvedValue({ materialIds: [] }),
     echoSkillsList: vi.fn().mockResolvedValue([]), echoSkillsSave: vi.fn(), echoSkillsReset: vi.fn(), echoSkillsCreate: vi.fn(), echoSkillsToggle: vi.fn(),
     echoPromptGet: vi.fn().mockResolvedValue({ fullSystem: '', layers: [] }), echoPromptSaveBase: vi.fn(), echoPromptResetBase: vi.fn(), echoPromptPreview: vi.fn(),
@@ -40,7 +39,16 @@ vi.mock('@/pages/Settings', () => ({ Settings: () => <div data-testid="mock-echo
 vi.mock('@/components/echo/EchoMaterialsPanel', () => ({ EchoMaterialsPanel: () => <div data-testid="mock-materials-panel" /> }))
 vi.mock('@/components/echo/EchoConfigPanel', () => ({ EchoConfigPanel: () => <div data-testid="mock-config-panel" /> }))
 
-describe('Echo 左栏收起与展开', () => {
+function expectFixedTopLeft(btn: HTMLElement) {
+  expect(btn.style.position).toBe('absolute')
+  expect(btn.style.left).toBe('10px')
+  expect(btn.style.top).toBe('6px')
+  expect(Number(btn.style.zIndex)).toBeGreaterThanOrEqual(50)
+  expect(btn.closest('[data-testid="echo-left-sidebar"]')).toBeNull()
+  expect(btn.closest('header')).toBeNull()
+}
+
+describe('Echo 左栏收起与展开（方案 A：全页唯一固定开关）', () => {
   beforeEach(() => {
     cleanup()
     localStorage.clear()
@@ -51,41 +59,72 @@ describe('Echo 左栏收起与展开', () => {
 
   afterEach(() => cleanup())
 
-  it('默认展开，收起按钮在左栏右上角；收起后唯一按钮移到主群聊左上角并持久化', () => {
+  it('展开/收起与切换对话/录音/配置/内嵌设置全程只有一个开关且为同一 DOM 节点、位置不变、持久化生效', () => {
     render(<Echo />)
-    const sidebar = screen.getByTestId('echo-left-sidebar')
+    const firstBtn = screen.getByTestId('echo-left-sidebar-toggle')
+    const parent = firstBtn.parentElement
+    expect(parent).toBe(screen.getByTestId('echo-page').parentElement)
+    expectFixedTopLeft(firstBtn)
     expect(screen.getAllByTestId('echo-left-sidebar-toggle')).toHaveLength(1)
-    const collapseBtn = screen.getByTestId('echo-left-sidebar-toggle')
-    expect(sidebar.contains(collapseBtn)).toBe(true)
-    expect(collapseBtn.getAttribute('aria-label')).toBe('收起左栏')
-    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByTestId('echo-left-sidebar')).toBeTruthy()
+    expect(firstBtn.getAttribute('aria-label')).toBe('收起左栏')
+    expect(firstBtn.getAttribute('aria-expanded')).toBe('true')
 
-    fireEvent.click(collapseBtn)
+    fireEvent.click(firstBtn)
     expect(screen.queryByTestId('echo-left-sidebar')).toBeNull()
     expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
+    expect(screen.queryByTestId('echo-left-sidebar-expand-bar')).toBeNull()
     expect(screen.getAllByTestId('echo-left-sidebar-toggle')).toHaveLength(1)
-    const expandBtn = screen.getByTestId('echo-left-sidebar-toggle')
-    const roomMain = screen.getByTestId('echo-team-room-main')
-    expect(roomMain.querySelector('header')?.contains(expandBtn)).toBe(true)
-    expect(expandBtn.getAttribute('aria-label')).toBe('展开左栏')
-    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+    const afterCollapse = screen.getByTestId('echo-left-sidebar-toggle')
+    expect(afterCollapse).toBe(firstBtn)
+    expect(afterCollapse.parentElement).toBe(parent)
+    expect(afterCollapse.getAttribute('aria-label')).toBe('展开左栏')
+    expect(afterCollapse.getAttribute('aria-expanded')).toBe('false')
     expect(localStorage.getItem('studyparlor.echo.leftSidebarCollapsed')).toBe('1')
 
-    fireEvent.click(expandBtn)
-    expect(screen.getByTestId('echo-left-sidebar').contains(screen.getByTestId('echo-left-sidebar-toggle'))).toBe(true)
+    fireEvent.click(afterCollapse)
+    expect(screen.getByTestId('echo-left-sidebar')).toBeTruthy()
+    expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
     expect(localStorage.getItem('studyparlor.echo.leftSidebarCollapsed')).toBe('0')
+
+    // 收起后依次切 录音 / 配置 / 内嵌设置：按钮仍不卸载、位置不动
+    fireEvent.click(afterCollapse) // 再收起
+    for (const tabTestId of ['echo-tab-materials', 'echo-tab-config']) {
+      fireEvent.click(afterCollapse) // 展开以点 tab
+      fireEvent.click(screen.getByTestId(tabTestId))
+      fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起
+      expect(screen.queryByTestId('echo-left-sidebar')).toBeNull()
+      expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
+      expect(screen.getByTestId('echo-left-sidebar-toggle').parentElement).toBe(parent)
+    }
+
+    // 内嵌设置（收起态）：开关在 mock 设置页外层且不被卸载
+    fireEvent.click(afterCollapse) // 展开
+    act(() => { useStore.setState({ currentPage: 'settings', settingsReturnTo: 'echo' } as never) })
+    expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
+    expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
+    expect(firstBtn.parentElement).toBe(parent)
+    expect(screen.getByTestId('echo-left-sidebar').contains(firstBtn)).toBe(false)
+
+    // 内嵌设置（收起态）点固定开关可展开
+    expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
+    expect(screen.getByTestId('echo-left-sidebar')).toBeTruthy()
+    fireEvent.click(firstBtn) // 收起
+    expect(screen.queryByTestId('echo-left-sidebar')).toBeNull()
+    expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
+    expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
   })
 
-  it('刷新后保持收起；录音/配置/嵌入设置页提供不遮挡内容的展开入口', () => {
+  it('刷新后保持收起；非 chat 子页用同一个固定位按钮展开左栏（无旧 expand-bar）', () => {
     localStorage.setItem('studyparlor.echo.leftSidebarCollapsed', '1')
     useEchoStore.setState({ tab: 'materials' } as never)
     render(<Echo />)
     expect(screen.queryByTestId('echo-left-sidebar')).toBeNull()
-    expect(screen.getByTestId('echo-left-sidebar-expand-bar').contains(screen.getByTestId('echo-left-sidebar-toggle'))).toBe(true)
-
-    useStore.setState({ currentPage: 'settings' } as never)
-    expect(screen.getByTestId('echo-left-sidebar-expand-bar')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle'))
+    expect(screen.queryByTestId('echo-left-sidebar-expand-bar')).toBeNull()
+    const btn = screen.getByTestId('echo-left-sidebar-toggle')
+    expect(btn.getAttribute('aria-label')).toBe('展开左栏')
+    fireEvent.click(btn)
     expect(screen.getByTestId('echo-left-sidebar')).toBeTruthy()
+    expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(btn)
   })
 })

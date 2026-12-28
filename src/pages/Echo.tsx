@@ -13,6 +13,7 @@ import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
 import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
+import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
 
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
 function readInitialLeftSidebarCollapsed(): boolean {
@@ -72,7 +73,7 @@ export function Echo() {
   const baseUiSize = parseFloat(WRITING_UI_STYLES.base)
   const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || WRITING_UI_STYLES.base) / baseUiSize) * 1000) / 1000
   const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee', '--echo-font-scale': String(fontScale || 1) } as React.CSSProperties
-  const sideStyle = isAcademic ? { backgroundColor: 'rgba(22,16,12,0.52)', backdropFilter: 'blur(12px)' } as React.CSSProperties : { backgroundColor: '#f0ede6' } as React.CSSProperties
+  const sideStyle = isAcademic ? { backgroundColor: 'rgba(18,13,10,0.48)', backdropFilter: 'blur(16px)' } as React.CSSProperties : { backgroundColor: '#f2ede4' } as React.CSSProperties
 
   const railBtn = 'flex flex-col items-center justify-center gap-1 w-full py-1.5 rounded-xl border-none cursor-pointer transition-colors ' +
     (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
@@ -93,12 +94,17 @@ export function Echo() {
       aria-expanded={!leftSidebarCollapsed}
       title={leftSidebarCollapsed ? '展开左栏' : '收起左栏'}
       onClick={() => toggleLeftSidebar(!leftSidebarCollapsed)}
-      className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
+      style={{
+        position: 'absolute', left: 10, top: 6, zIndex: 50, width: 28, height: 28, borderRadius: 8,
+        ...(isAcademic
+          ? { background: 'rgba(24,18,13,0.46)', border: '1px solid rgba(232,213,183,0.10)' }
+          : { background: 'rgba(255,255,255,0.78)', border: '1px solid rgba(42,31,26,0.10)' }),
+      }}
+      className={`shrink-0 flex items-center justify-center cursor-pointer ${isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#5f5348]'}`}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
     </button>
   )
-  const inlineLeftToggle = leftSidebarCollapsed && tab === 'chat' && !isSettingsOpen
 
   return (
     <div
@@ -113,15 +119,15 @@ export function Echo() {
       }}
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
-      <div className={`relative z-[5] flex h-full gap-2 p-2 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
+      {leftSidebarToggleBtn}
+      <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
-          <aside data-testid="echo-left-sidebar" style={sideStyle} className={`w-60 shrink-0 flex flex-col px-3 py-5 rounded-2xl ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
-            <div className="flex items-center justify-between gap-2 px-3 mb-5 text-[15px] font-semibold tracking-wide">
+          <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
+            <div data-testid="echo-brand-row" className="flex items-center gap-2 shrink-0 text-[15px] font-semibold tracking-wide mb-4" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingLeft: 50 }}>
               <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火</span>
-              {leftSidebarToggleBtn}
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 px-3">
               {(['chat', 'materials', 'config'] as const).map(t => {
                 const label = t === 'chat' ? '对话' : t === 'materials' ? '录音' : '配置'
                 return (
@@ -142,9 +148,9 @@ export function Echo() {
               })}
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-3"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
 
-            <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 py-2 mt-2">
+            <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 px-3 pt-2 pb-5 mt-2">
               <div className="flex-1 flex flex-col items-center">
                 <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
                   onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
@@ -171,20 +177,17 @@ export function Echo() {
         )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
-          {leftSidebarCollapsed && !inlineLeftToggle && (
-            <div data-testid="echo-left-sidebar-expand-bar" className="h-11 px-3 flex items-center shrink-0">{leftSidebarToggleBtn}</div>
-          )}
           {(tab !== 'chat' && !isSettingsOpen) && (
-            <div className="echo-hover-zone absolute top-1 right-2 z-30 w-60 h-12 flex items-center justify-end pr-2">
+            <div className="echo-hover-zone absolute top-1 right-[146px] z-30 w-60 h-12 flex items-center justify-end pr-2">
               <EchoHoverControls />
             </div>
           )}
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
-              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
+              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex" style={leftSidebarCollapsed ? { paddingTop: ECHO_SCHEME_A_BAR_HEIGHT } : undefined}><Settings embedded /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-                {tab === 'chat' && <EchoTeamRoomMain leadingControl={inlineLeftToggle ? leftSidebarToggleBtn : undefined} />}
+                {tab === 'chat' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} />}
                 {tab === 'materials' && <EchoMaterialsPanel />}
                 {tab === 'config' && <EchoConfigPanel />}
               </div>

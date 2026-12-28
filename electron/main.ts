@@ -18,7 +18,7 @@ import { registerNotepadImageSchemePrivileges, registerNotepadImageProtocol } fr
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
-import { applyMainWindowChrome, mainWindowChromeOptions } from './lib/window-chrome'
+import { applyMainWindowChrome, mainWindowChromeOptions, titleBarOverlayForTheme } from './lib/window-chrome'
 
 // sp-report:// 特权注册必须在 app ready 之前
 registerReportSchemePrivileges()
@@ -160,6 +160,14 @@ async function bootstrap() {
     mainWindow.maximize()
   }
   console.log('[bootstrap] window created', bootTs())
+
+  ipcMain.on('window:sync-titlebar-theme', (event, isAcademic: boolean) => {
+    if (process.platform !== 'win32') return
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') {
+      win.setTitleBarOverlay(titleBarOverlayForTheme(Boolean(isAcademic)))
+    }
+  })
 
   // Timing instrumentation — renderer sends fire-and-forget timings;
   // handler must be registered before loadURL so the first logTiming

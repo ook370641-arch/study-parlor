@@ -43,16 +43,42 @@ vi.mock('@/pages/Echo', async () => {
 })
 
 describe('App Echo 设置路由外壳', () => {
+  const syncTitleBarTheme = vi.fn()
   beforeEach(() => {
     cleanup()
     mocks.echoMounts = 0
+    syncTitleBarTheme.mockClear()
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
+    ;(window as unknown as { api: unknown }).api = { syncTitleBarTheme, logTiming: vi.fn(), onBootComplete: () => () => {} }
     useStore.setState({
       currentPage: 'echo', settingsTarget: null, settingsReturnTo: null,
+      briefingTheme: 'academic',
       init: vi.fn().mockResolvedValue(undefined),
     } as never)
   })
 
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    delete (window as unknown as { api?: unknown }).api
+    vi.unstubAllGlobals()
+  })
+
+  it('Echo 页（含内嵌设置）不渲染独立 AppTitleBar，三键符号色随 briefingTheme 同步；离开 Echo 恢复薄拖拽条', async () => {
+    render(<App />)
+    await screen.findByTestId('route-echo')
+    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+    expect(syncTitleBarTheme).toHaveBeenCalledWith(true)
+
+    await act(async () => { useStore.setState({ briefingTheme: 'newspaper' } as never) })
+    expect(syncTitleBarTheme).toHaveBeenCalledWith(false)
+
+    await act(async () => { await useEchoStore.getState().gotoSettingsSection('service') })
+    expect(screen.getByTestId('route-echo')).toBeInTheDocument()
+    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+
+    await act(async () => { await useStore.getState().goto('briefing') })
+    expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()
+  })
 
   it('Echo 进入设置时保持 Echo 挂载、不替换为全局 Settings；简报进入设置仍用全局 Settings', async () => {
     render(<App />)

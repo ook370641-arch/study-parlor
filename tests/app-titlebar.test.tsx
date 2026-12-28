@@ -10,14 +10,18 @@ describe('AppTitleBar', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Windows 渲染 32px 拖拽顶栏，右侧预留原生窗口按钮区并提示 Alt 菜单', () => {
+  it('Windows 渲染 40px 透明拖拽顶段，无亮棕色带/Alt 菜单文字，右侧避让原生三键', () => {
     render(<AppTitleBar platform="win32" />)
     const bar = screen.getByTestId('app-titlebar')
     expect(bar.className).toContain('app-drag-region')
-    expect(bar.className).toContain('h-8')
-    expect(bar.className).toContain('pr-36')
-    expect(bar.textContent).toContain('学者夜话')
-    expect(bar.getAttribute('title')).toContain('Alt')
+    expect(bar.className).toContain('h-10')
+    expect(bar.className).toContain('bg-transparent')
+    expect(bar.className).toContain('pr-[138px]')
+    expect(bar.className).not.toContain('bg-ink')
+    expect(bar.textContent).not.toContain('Alt 菜单')
+    expect(bar.textContent?.trim()).toBe('')
+    expect(bar.querySelector('.bg-ember')).toBeNull()
+    expect(bar.getAttribute('title')).toBe('拖动移动窗口 · 按 Alt 键显示应用菜单')
   })
 
   it('非 Windows 平台不渲染（保留系统原生标题栏）', () => {

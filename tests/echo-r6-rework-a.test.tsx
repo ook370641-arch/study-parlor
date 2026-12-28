@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -169,7 +169,10 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
     fireEvent.change(input, { target: { value: '前文 @资料', selectionStart: 6 } })
     expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
 
+    // singleFork 共享 react-dom SelectEventPlugin，前序文件若残留 mousedown 未 mouseup 会吞掉 select
+    fireEvent.mouseUp(input)
     input.setSelectionRange(0, 0)
+    fireEvent.mouseUp(input)
     fireEvent.select(input, { target: { selectionStart: 0, selectionEnd: 0 } })
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
 

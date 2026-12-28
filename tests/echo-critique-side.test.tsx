@@ -365,13 +365,13 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F29 侧栏拖拽调宽', () => {
-    it('默认 312px，拖拽夹在 260–640 并持久化 localStorage，键盘方向键步进 24px', () => {
+    it('默认 312px，拖拽夹在 260–400 并持久化 localStorage，键盘方向键步进 24px', () => {
       render(<EchoSidePanel />)
       const aside = screen.getByTestId('echo-side-panel')
       expect(aside.style.width).toBe('312px')
       expect(aside.className).not.toContain('w-[312px]')
       expect(clampEchoSidePanelWidth(100)).toBe(260)
-      expect(clampEchoSidePanelWidth(900)).toBe(640)
+      expect(clampEchoSidePanelWidth(900)).toBe(400)
 
       const handle = screen.getByTestId('echo-side-resize-handle')
       expect(handle.getAttribute('role')).toBe('separator')
@@ -379,19 +379,19 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
 
       fireEvent.pointerDown(handle, { clientX: 400, pointerId: 1 })
       fireEvent.pointerMove(window, { clientX: 300, pointerId: 1 })
-      expect(aside.style.width).toBe('412px')
+      expect(aside.style.width).toBe('400px')
       fireEvent.pointerMove(window, { clientX: 900, pointerId: 1 })
       expect(aside.style.width).toBe('260px')
       fireEvent.pointerMove(window, { clientX: -300, pointerId: 1 })
-      expect(aside.style.width).toBe('640px')
+      expect(aside.style.width).toBe('400px')
       fireEvent.pointerUp(window, { pointerId: 1 })
-      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('640')
+      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('400')
 
       fireEvent.keyDown(handle, { key: 'ArrowLeft' })
-      expect(aside.style.width).toBe('640px')
+      expect(aside.style.width).toBe('400px')
       fireEvent.keyDown(handle, { key: 'ArrowRight' })
-      expect(aside.style.width).toBe('616px')
-      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(616)
+      expect(aside.style.width).toBe('376px')
+      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(376)
     })
   })
 
@@ -516,3 +516,4 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     })
   })
 })
+

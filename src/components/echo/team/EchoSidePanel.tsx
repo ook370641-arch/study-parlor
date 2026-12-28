@@ -13,6 +13,7 @@ import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { BrowserPanel } from '../../article-assistant/BrowserPanel'
+import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -156,7 +157,7 @@ const SIDE_WIDTH_KEY = 'studyparlor.echo.sidePanelWidth'
 const EMPTY_QUOTED_REFS: string[] = []
 export function clampEchoSidePanelWidth(w: number): number {
   if (!Number.isFinite(w)) return 312
-  return Math.min(640, Math.max(260, Math.round(w)))
+  return Math.min(400, Math.max(260, Math.round(w)))
 }
 function initSidePanelWidth(): number {
   try {
@@ -590,12 +591,13 @@ export function EchoSidePanel() {
   return (
     <aside
       data-testid="echo-side-panel"
-      className={`shrink-0 relative rounded-2xl flex flex-col overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}
+      className={`shrink-0 relative rounded-xl flex flex-col overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}
       style={{
         width: panelWidth, flexBasis: panelWidth,
-        background: isAcademic ? 'rgba(22,17,13,0.78)' : '#f4f0e8',
-        backdropFilter: isAcademic ? 'blur(22px)' : undefined,
-        boxShadow: '0 16px 40px rgba(0,0,0,0.16)',
+        background: isAcademic ? 'rgba(20,14,11,0.92)' : '#ffffff',
+        backdropFilter: isAcademic ? 'blur(20px)' : undefined,
+        border: isAcademic ? '1px solid rgba(232,213,183,0.10)' : '1px solid rgba(42,31,26,0.10)',
+        boxShadow: isAcademic ? '0 10px 30px rgba(0,0,0,0.28)' : '0 10px 28px rgba(64,45,25,0.10)',
       }}
     >
       <div
@@ -607,7 +609,7 @@ export function EchoSidePanel() {
         }}
         className={`absolute left-0 top-0 bottom-0 w-1.5 z-30 cursor-col-resize focus:outline-none ${isAcademic ? 'hover:bg-[#d97757]/40 focus:bg-[#d97757]/50' : 'hover:bg-[#c96445]/30 focus:bg-[#c96445]/40'}`}
       />
-      <div ref={tabsHeaderRef} className="flex items-center gap-1 px-2.5 shrink-0 relative" style={{ height: 52 }}>
+      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 shrink-0 relative" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingRight: 140 }}>
         <div role="tablist" aria-label="固定标签" className="flex items-center gap-1 shrink-0">
           {pinned.map(renderTab)}
         </div>

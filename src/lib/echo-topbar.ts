@@ -1,0 +1,1 @@
+export const ECHO_SCHEME_A_BAR_HEIGHT = 40
