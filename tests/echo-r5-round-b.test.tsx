@@ -148,9 +148,9 @@ describe('Round-5 Worker B', () => {
     render(<EchoTeamSidebar />)
     const roomBtn = screen.getByTestId('echo-team-room-btn')
     expect(roomBtn.className).toContain('bg-white/[0.14]')
-    fireEvent.click(screen.getByTestId('echo-legacy-sessions-toggle'))
-    const item = screen.getByTestId('echo-legacy-session-item-legacy-1')
-    expect(item.className).toContain('hover:bg-white/[0.08]')
+    // 历史录音会话入口已移除：即使存在旧非主群 session 元数据也不在左栏渲染
+    expect(screen.queryByTestId('echo-legacy-sessions-section')).toBeNull()
+    expect(screen.queryByTestId('echo-legacy-session-item-legacy-1')).toBeNull()
   })
 
   it('P5 tabsOverflow 出现后重跑激活标签滚动补偿并调用 scrollIntoView 保持完整可见', () => {
