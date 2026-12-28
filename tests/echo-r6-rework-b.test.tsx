@@ -164,7 +164,7 @@ describe('Round-6 Reviewer rework: Worker B (M2/M3/M4/Z9/m1/m2/m3/m7)', () => {
     expect(screen.getByTestId('echo-local-search-run').textContent).toBe('搜索')
   })
 
-  it('M3 溢出菜单选中带 autoFocus 的 newtab 后，定时器不把焦点抢回 strip tab', async () => {
+  it('M3 溢出菜单选中 newtab 工具页后，手动聚焦的选项不被定时器抢回 strip tab', async () => {
     seedTabs([
       { key: 'w-0', kind: 'work', title: '标签零号' },
       { key: 'w-1', kind: 'work', title: '标签一号' },
@@ -177,11 +177,11 @@ describe('Round-6 Reviewer rework: Worker B (M2/M3/M4/Z9/m1/m2/m3/m7)', () => {
     const menu = await screen.findByTestId('echo-side-tab-overflow-menu')
     fireEvent.click(within(menu).getByTestId('echo-side-tab-overflow-item-nt-1'))
 
-    const searchInput = screen.getByTestId('echo-side-newtab-search') as HTMLInputElement
-    searchInput.focus()
-    expect(document.activeElement).toBe(searchInput)
+    const optionBtn = screen.getByTestId('echo-side-newtab-tool-workspace')
+    optionBtn.focus()
+    expect(document.activeElement).toBe(optionBtn)
     await act(async () => { await new Promise(r => setTimeout(r, 30)) })
-    expect(document.activeElement).toBe(searchInput)
+    expect(document.activeElement).toBe(optionBtn)
   })
 
   it('M4 溢出菜单内因关闭标签不再溢出时立即清空 overflowOpen，之后重新溢出也不自动重开', async () => {

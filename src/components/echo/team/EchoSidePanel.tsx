@@ -45,6 +45,50 @@ const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
   plan: '任务清单', workspace: '工作区', members: '成员列表', search: '历史检索',
   exhibit: '今日展品', runtime: '运行状态', service: '模型语音',
 }
+
+type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
+
+const HOME_SPACE_TOOLS: Omit<ToolOption, 'testId'>[] = [
+  { kind: 'workspace', label: '工作区文件', desc: '浏览与打开成员空间目录', meta: '目录', icon: 'folder' },
+  { kind: 'members', label: '成员与设置', desc: '成员列表、专长与主助理配置', meta: '编辑', icon: 'settings' },
+  { kind: 'search', label: '本机历史检索', desc: '检索 Codex / Claude 等本机会话', meta: '检索', icon: 'search' },
+  { kind: 'exhibit', label: '今日展品', desc: '查看与切换侧栏背景画作', meta: '查看', icon: 'palette' },
+  { kind: 'runtime', label: '运行状态', desc: 'Codex CLI 检测与运行环境状态', meta: '检测', icon: 'spark' },
+  { kind: 'service', label: '模型与语音', desc: '模型供应商与语音识别配置入口', meta: '配置', icon: 'mic' },
+]
+
+const ALL_TOOL_OPTIONS: Omit<ToolOption, 'testId'>[] = [
+  { kind: 'plan', label: '任务清单', desc: '群聊与私聊的任务进度', meta: '查看', icon: 'check' },
+  { kind: 'work', label: '工作记录', desc: '成员委派与协作执行记录', meta: '记录', icon: 'clock' },
+  ...HOME_SPACE_TOOLS,
+]
+const TOOL_OPTIONS_BY_KIND = new Map<EchoSideTabKind, Omit<ToolOption, 'testId'>>(ALL_TOOL_OPTIONS.map(o => [o.kind, o] as const))
+
+function ToolOptionList({ options, onOpen, isAcademic, testId }: {
+  options: ToolOption[]; onOpen: (opt: ToolOption) => void; isAcademic: boolean; testId?: string
+}) {
+  return (
+    <div data-testid={testId} className="flex flex-col gap-1.5">
+      {options.map(opt => (
+        <button
+          key={opt.kind}
+          type="button"
+          data-testid={opt.testId}
+          onClick={() => onOpen(opt)}
+          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border-none cursor-pointer text-left transition-colors ${isAcademic ? 'bg-white/[0.04] text-parchment hover:bg-white/[0.09]' : 'bg-white/80 text-[#2d261f] hover:bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'}`}
+        >
+          <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isAcademic ? 'bg-white/[0.06] text-[#e8a68c]' : 'bg-[#f0e9de] text-[#9c3f1e]'}`}><Svg name={opt.icon} size={15} /></span>
+          <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+            <span className="text-xs font-medium leading-tight truncate">{opt.label}</span>
+            <span className={`text-[11px] leading-tight truncate ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>{opt.desc}</span>
+          </span>
+          <span className={`text-[11px] shrink-0 ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>{opt.meta}</span>
+          <span className={`shrink-0 ${isAcademic ? 'text-parchment/45' : 'text-[#9a8f84]'}`}><Svg name="chevron" size={11} /></span>
+        </button>
+      ))}
+    </div>
+  )
+}
 const SOURCE_LABEL: Record<EchoLocalSearchSource, string> = { codex: 'Codex', claude: 'Claude', dsh: 'DSH', pi: 'Pi' }
 const EFFORT_LABELS: Record<string, string> = { low: '低（low）', medium: '中（medium）', high: '高（high）', max: '极高（max）' }
 
@@ -117,10 +161,6 @@ export function buildEchoSearchQuote(
   }
   const contextPart = prevText && prevText !== hitText.trim() ? `\n\n（上文参考：${prevText.slice(0, 300)}）` : ''
   return `“${hitText}”${contextPart}\n\n${sourceSuffix}`
-}
-
-const TOOL_META_BY_KIND: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '查看', workspace: '目录', members: '编辑', search: '检索', exhibit: '查看', runtime: '检测', service: '配置',
 }
 
 const SIDE_WIDTH_KEY = 'studyparlor.echo.sidePanelWidth'
@@ -433,45 +473,29 @@ export function EchoSidePanel() {
   const smallLink = `bg-transparent border-none cursor-pointer text-[11px] ${isAcademic ? 'text-parchment/70 hover:text-ember' : 'text-[#6f6a62] hover:text-[#262421]'}`
   const mutedText = isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'
 
-  const renderNewTabResults = (tab: EchoSideTab) => {
-    const q = String(tab.meta?.query || '').trim().toLowerCase()
-    const filter = String(tab.meta?.filter || 'all')
-    const items: { key: string; kind: EchoSideTabKind; title: string; metaText: string; icon: string; run: () => void }[] = []
-      if (filter === 'all' || filter === 'artifact') artifactEntries.forEach(a => items.push({
-        key: `asset:${a.path}`, kind: 'artifact', title: a.name, metaText: `${a.ownerName}`, icon: 'file',
-        run: () => openTab(target, { key: `artifact:${a.ownerId}:${a.name}`, kind: 'artifact', title: a.name, refId: a.name, meta: { agentId: a.ownerId } }),
-      }))
-      if (filter === 'all' || filter === 'memory') {
-        items.push({ key: 'mem-index', kind: 'memory', title: 'MEMORY.md', metaText: '长期记忆', icon: 'brain', run: () => openMemorySide(memoryOwnerId, 'MEMORY.md', true) })
-        memoryNames.forEach(n => items.push({ key: `mem-${n}`, kind: 'memory', title: n, metaText: '记忆', icon: 'brain', run: () => openMemorySide(memoryOwnerId, n) }))
-      }
-      if (filter === 'all' || filter === 'special') {
-        workItems.slice(0, 6).forEach(w => items.push({ key: `work-${w.id}`, kind: 'work', title: w.task || w.text || '工作记录', metaText: w.status === 'done' ? '已完成' : '进行中', icon: 'clock', run: () => openWork(w) }))
-        ;([
-          ['plan', '任务清单', 'plan'], ['workspace', '工作区文件', 'folder'], ['members', '成员与设置', 'settings'],
-          ['search', '本机历史检索', 'search'], ['exhibit', '今日展品', 'palette'], ['runtime', '运行状态', 'spark'],
-        ] as [EchoSideTabKind, string, string][]).forEach(([kind, label]) => items.push({
-          key: `special-${kind}`, kind, title: label, metaText: TOOL_META_BY_KIND[kind] || '查看', icon: KIND_ICONS[kind],
-          run: () => openTab(target, { key: `special:${kind}`, kind, title: SHORT_SPECIAL_TITLES[kind] || label }),
-        }))
-    }
-    const list = items.filter(i => !q || `${i.title} ${i.metaText}`.toLowerCase().includes(q)).slice(0, 10)
-    return list.length ? list.map(i => (
-      <SideRow key={i.key} icon={i.icon} title={i.title} meta={i.metaText} onOpen={i.run} isAcademic={isAcademic} />
-    )) : <div className={`text-center text-xs py-8 ${mutedText}`}>没有找到匹配内容，换个关键词试试</div>
+  const openToolOption = (opt: { kind: EchoSideTabKind; label: string }) => {
+    if (opt.kind === 'work') openSpecial('work', '工作记录')
+    else if (opt.kind === 'plan') openSpecial('plan', '任务清单')
+    else openSpecial(opt.kind)
   }
+
+  const newtabToolKinds: EchoSideTabKind[] = [
+    'plan', 'work', 'workspace', 'members', 'search', 'exhibit', 'runtime', 'service',
+  ]
+  const newtabToolOptions: ToolOption[] = newtabToolKinds.map(kind => ({
+    ...TOOL_OPTIONS_BY_KIND.get(kind)!, testId: `echo-side-newtab-tool-${kind}`,
+  }))
+  const homeToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-tool-${o.kind}` }))
 
   const body = (() => {
     if (activeTab.kind === 'home') {
-      const tileStyle = { background: isAcademic ? 'rgba(255,240,218,0.045)' : 'rgba(90,60,30,0.05)' }
-      const tileBtn = 'flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs border-none cursor-pointer text-left'
       return (
         <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-home">
           <div className="flex items-center justify-between px-3 pt-1 pb-2">
             <button type="button" onClick={() => setScopeAll(v => !v)} className={`bg-transparent border-none cursor-pointer text-[11px] flex items-center gap-1 px-1 py-1 rounded ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`} data-testid="echo-side-scope">
               <Svg name="folder" size={11} /><span>产物：{scopeAll ? '全部成员' : (isRoom ? '当前群聊' : `与 ${targetAgentName || '成员'} 私聊`)}</span><span aria-hidden="true">▾</span>
             </button>
-            <button type="button" onClick={() => newTab(target)} aria-label="搜索并打开标签页" title="搜索并打开标签页" className={smallLink}><Svg name="search" size={13} /></button>
+            <button type="button" onClick={() => newTab(target)} aria-label="打开工具与文件列表" title="打开工具与文件列表" className={smallLink}><Svg name="grid" size={13} /></button>
           </div>
           <div className={`flex-1 min-h-0 overflow-y-auto px-2.5 pb-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
             <SideGroup label="任务清单" open={groupOpen.todo} onToggle={() => toggleGroup('todo')} right={<button type="button" className={smallLink} onClick={() => openSpecial('plan')} data-testid="echo-side-group-plan-link">{donePlanCount}/{planItems.length} ›</button>} testId="echo-side-group-plan">
@@ -508,38 +532,41 @@ export function EchoSidePanel() {
 
             <div className="mt-1">
               <div className={`px-1.5 pb-1.5 text-[11px] ${mutedText}`}>空间与工具</div>
-              <div className="grid grid-cols-2 gap-1.5 px-1" style={tileStyle}>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-workspace" onClick={() => openSpecial('workspace')}><Svg name="folder" size={14} />工作区文件</button>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-members" onClick={() => openSpecial('members')}><Svg name="settings" size={14} />成员与设置</button>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-search" onClick={() => openSpecial('search')}><Svg name="search" size={14} />本机历史检索</button>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-exhibit" onClick={() => openSpecial('exhibit')}><Svg name="palette" size={14} />今日展品</button>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-runtime" onClick={() => openSpecial('runtime')}><Svg name="spark" size={14} />运行状态</button>
-                <button type="button" className={tileBtn} style={tileStyle} data-testid="echo-side-tool-service" onClick={() => openSpecial('service')}><Svg name="mic" size={14} />模型与语音</button>
-              </div>
+              <ToolOptionList options={homeToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-home-tool-list" />
             </div>
           </div>
         </div>
       )
     }
     if (activeTab.kind === 'newtab') {
-      const q = String(activeTab.meta?.query || ''), f = String(activeTab.meta?.filter || 'all')
       return (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4" data-testid="echo-side-newtab-page">
-          <div className="text-center mb-4">
-            <div className={`font-semibold text-sm mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>打开标签页</div>
-            <input
-              data-testid="echo-side-newtab-search" autoFocus value={q}
-              onChange={e => useEchoTeamStore.getState().updateSideTabMeta(target, activeTab.key, { query: e.target.value })}
-              placeholder="搜索产物、记录、设置或会话…"
-              className={`w-full rounded-xl px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-[#c96445]/70 border ${isAcademic ? 'bg-black/20 border-parchment/15 text-parchment placeholder:text-parchment/60' : 'bg-white border-black/15 text-[#2d261f]'}`}
-            />
-            <div className="flex justify-center flex-wrap gap-1.5 mt-2.5">
-              {[['all', '全部'], ['artifact', '产物'], ['memory', '记忆'], ['special', '记录与工具']].map(([k, l]) => (
-                <button key={k} type="button" onClick={() => useEchoTeamStore.getState().updateSideTabMeta(target, activeTab.key, { filter: k })} className={`rounded-full px-2.5 py-1 text-[11px] border cursor-pointer ${f === k ? (isAcademic ? 'bg-[#c96445]/25 text-[#f3a485] border-[#c96445]/30' : 'bg-[#fbece5] text-[#9c3f1e] border-[#c96445]/30') : isAcademic ? 'bg-transparent border-parchment/15 text-parchment/75' : 'bg-transparent border-black/15 text-[#5f5348]'}`}>{l}</button>
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5 space-y-4" data-testid="echo-side-newtab-page">
+          <div className="px-1">
+            <div className={`font-semibold text-xs ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>工具与文件</div>
+            <div className={`text-[11px] mt-0.5 ${mutedText}`}>点选后在当前标签页打开</div>
+          </div>
+          <div>
+            <div className={`px-1 pb-1.5 text-[11px] ${mutedText}`}>侧栏工具</div>
+            <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
+          </div>
+          <div>
+            <div className={`px-1 pb-1 text-[11px] ${mutedText}`}>常用文件与记忆</div>
+            <div className="flex flex-col">
+              <SideRow icon="brain" title="MEMORY.md" meta="长期记忆" onOpen={() => openMemorySide(memoryOwnerId, 'MEMORY.md', true)} isAcademic={isAcademic} testId="echo-side-newtab-memory-index" />
+              {memoryNames.slice(0, 3).map(n => (
+                <SideRow key={`nt-mem-${n}`} icon="brain" title={n} meta="记忆" onOpen={() => openMemorySide(memoryOwnerId, n)} isAcademic={isAcademic} testId={`echo-side-newtab-memory-${n}`} />
+              ))}
+              {artifactEntries.slice(0, 5).map(a => (
+                <SideRow
+                  key={`nt-asset-${a.ownerId}-${a.name}`}
+                  icon="file" title={a.name} meta={a.ownerName}
+                  onOpen={() => openArtifactSide(a.ownerId, a.name)}
+                  isAcademic={isAcademic}
+                  testId={`echo-side-newtab-artifact-${a.name}`}
+                />
               ))}
             </div>
           </div>
-          {renderNewTabResults(activeTab)}
         </div>
       )
     }

@@ -176,7 +176,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('menuitem')
   })
 
-  it('Z5b 溢出菜单选中 autoFocus 输入框的新标签页后，timer 兜底不抢走已有焦点', async () => {
+  it('Z5b 溢出菜单选中工具列表新标签页后，timer 兜底不抢走已有焦点', async () => {
     seedOverflowTabs()
     act(() => {
       useEchoTeamStore.getState().openSideTab('room', { key: 'newtab:z5b', kind: 'newtab', title: '新标签页' })
@@ -188,7 +188,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     const menu = await screen.findByTestId('echo-side-tab-overflow-menu')
     fireEvent.click(within(menu).getByTestId('echo-side-tab-overflow-item-newtab:z5b'))
 
-    const input = screen.getByTestId('echo-side-newtab-search') as HTMLInputElement
+    const input = screen.getByTestId('echo-side-newtab-tool-members') as HTMLButtonElement
     act(() => { input.focus() })
     await act(async () => { await new Promise(r => setTimeout(r, 30)) })
     expect(document.activeElement).toBe(input)

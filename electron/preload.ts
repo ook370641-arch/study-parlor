@@ -267,6 +267,7 @@ const api: IpcApi = {
   paintingsCanEdit: () => ipcRenderer.invoke('paintings:canEdit'),
   paintingsSetFocus: (a) => ipcRenderer.invoke('paintings:setFocus', a),
   echoWorkspaceInfo: (...args: any[]) => ipcRenderer.invoke('echo:workspace-info', ...args),
+  echoResetData: (...args: any[]) => ipcRenderer.invoke('echo:reset-data', ...args),
   echoOpenFolder: (...args: any[]) => ipcRenderer.invoke('echo:open-folder', ...args),
   echoListMaterials: (...args: any[]) => ipcRenderer.invoke('echo:list-materials', ...args),
   echoPickAndIngestAudio: (...args: any[]) => ipcRenderer.invoke('echo:pick-and-ingest-audio', ...args),

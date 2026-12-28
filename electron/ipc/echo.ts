@@ -17,7 +17,8 @@ import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLo
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
 import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { audioMimeType } from '../../src/lib/echo-recording'
-import { getTeamEngine } from '../lib/echo/team/team-engine'
+import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
+import { clearEchoWorkspaceData } from '../lib/echo/reset-data'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
 import { getAgentPaths } from '../lib/echo/team/paths'
 import { LocalSearchService } from '../lib/echo/local-search/service'
@@ -183,6 +184,23 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: () => ensureEchoWorkspace(cfg.libraryPath),
+    echoResetData: async () => {
+      const lib = cfg.libraryPath
+      // 先中止旧式录音会话请求与转写队列，等待在途任务退出后再删文件
+      for (const [, ctl] of activeTurns) ctl.abort()
+      activeTurns.clear()
+      const engine = getEngine()
+      engine.cancelAll()
+      await Promise.race([
+        engine.waitForIdle(),
+        new Promise<void>(resolve => setTimeout(resolve, 8000)),
+      ])
+      // 关闭并移除 Team 引擎缓存（关闭 app-server 连接），下次访问自动重建
+      await closeTeamEngine(lib)
+      const summary = clearEchoWorkspaceData(lib)
+      send('echo:materials-progress', [])
+      return summary
+    },
     echoOpenFolder: async () => {
       const info = ensureEchoWorkspace(cfg.libraryPath)
       if (isE2E()) {

@@ -121,14 +121,14 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     expect(privateSet.tabs[0].title).toBe('概览')
   })
 
-  it('新标签页内搜索结果替换当前标签；成员编辑在侧栏标签保存且不切走当前聊天目标', async () => {
+  it('新标签页为竖排工具与文件选项列（无搜索框/宫格），点选后替换当前标签；成员编辑在侧栏标签保存且不切走当前聊天目标', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-side-panel')
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
-    fireEvent.change(screen.getByTestId('echo-side-newtab-search'), { target: { value: '对照笔记' } })
-    const result = screen.getAllByTestId('echo-side-panel').at(0)!
-    fireEvent.click(Array.from(result.querySelectorAll('[role="button"]')).find(el => el.textContent?.includes('对照笔记.md'))!)
+    expect(screen.queryByTestId('echo-side-newtab-search')).toBeNull()
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(8)
+    fireEvent.click(screen.getByTestId('echo-side-newtab-artifact-对照笔记.md'))
     const afterPick = useEchoTeamStore.getState().sideTabsByTarget.room!
     expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的产物标签
     expect(afterPick.tabs[1].kind).toBe('artifact')

@@ -232,6 +232,16 @@ export class IngestEngine {
     if (this.activeId === id && this.activeCtl) this.activeCtl.abort()
   }
 
+  /** 清空待处理队列并中止当前任务（用于临时重置点亮灯火测试数据）。 */
+  cancelAll(): void {
+    this.queue = []
+    this.meta.clear()
+    this.recentFingerprints.clear()
+    if (this.activeCtl) this.activeCtl.abort()
+    this.saveMaterials([])
+    this.checkIdle()
+  }
+
   deleteMaterial(id: string): { ok: boolean; error?: string } {
     if (typeof id !== 'string' || !id) return { ok: false, error: '素材不存在或已删除' }
     const list = this.listMaterials()
