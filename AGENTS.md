@@ -38,6 +38,8 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 执行时还需检查：
 
 - 主工作区已有未提交改动时，不得贸然合并；先说明情况并采取保留措施。
+- 本仓库同时在 Windows 与 Mac 两台电脑迭代，两边各有 Orca 与同名「狐狸枪」bot：代码汇合只认 GitHub `origin/main`，开工与合并前先核对远端最新提交，跨机共享结论写进模块 README 决策表，不依赖某台电脑上的聊天记忆。
+- 记事板认领记录 `~/.studyparlor/notepad-claims.json` 只存在本机、不进 Git：双机并行处理记事板需求前必须明确按条目/模块分工，不能靠认领文件防跨机撞车。
 - worktree 首次使用时需要安装独立的 `node_modules`，否则无法独立构建和测试。
 
 ### 夜航简报评审历史

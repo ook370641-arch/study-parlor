@@ -365,7 +365,7 @@ verified: 2026-12-24
     2. **流式读取 WAV**（每次仅读 2 秒样本进内存，不会把 4.5 小时音频整体加载进 GB 级内存）→ 按 512 样本喂入 Silero VAD → 排空已完成语音段并调用 `recognizer.decodeAsync`（异步推理，不阻塞 Electron 主进程事件循环）。
     3. 过滤空文本/纯标点段、剥离 `<|...|>` 标签，输出 `TranscriptSegment`（`startSec`/`endSec` 严格单调、不重叠，`estimatedTimestamps: false`，`provider: 'local-sherpa'`）。支持 `AbortSignal` 中途取消并清理临时目录；进度回调按 1s 节流。
   - `IngestEngine` 对接：本地通道 `audioLimits` 为 `{ maxInputBytes: 2GB, splitLongAudio: false, stepTimeoutMs: 30min }`（本地识别内部已按 VAD 逐句流式处理，不做工程级 10 分钟切片；同时 `provider/model` 合并分支已修复透传），`convert` 对本地通道跳过 MP3 转码（直接复用已复制的原音频），`summarize` 仍走产品原有摘要/降级逻辑。本地转写把原音频副本存于 `点亮灯火/audio/<id>.<ext>`，符合 D5 目录红线。
-- **与百炼的分工**：本地 `local` 免费免 Key，但**不提供说话人分离标签、不提供声学洞察报告与按需复听**；配置页的 Agent 工具 `get_audio_insights` / `listen_audio_segment` 对本地录音返回友好文字说明而不抛崩 turn。云端 `dashscope` 完整保留说话人分离、自动听感报告与复听能力。`DEFAULT_ECHO_SETTINGS.asrProvider` 默认设为 **`local`**，让新用户装上即可免费转写。
+- **与百炼的分工**：本地 `local` 免费免 Key，本地转写本身不产出说话人分离标签、不自动生成声学洞察报告；但 Agent 语音工具已挂载且 `listen_audio_segment` 已与 `asrProvider` 解耦（工具已挂载，检索链与解耦见 D35），只要保存了百炼 Key 即可对本地转写的录音按需复听。云端 `dashscope` 完整保留说话人分离、自动听感报告与复听能力。`DEFAULT_ECHO_SETTINGS.asrProvider` 默认设为 **`local`**，让新用户装上即可免费转写。
 
 ### 9.3 配置页交互（双选项手动切换 + 默认折叠技术细节）
 - 配置页「语音转写与理解」提供两张单选卡（`role="radio"`）：

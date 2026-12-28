@@ -36,6 +36,49 @@ function readTranscriptData(lib: string, id: string): TranscriptData | null {
 
 const fmtSec = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
 
+type EchoSearchMatch = {
+  field: string
+  snippet: string
+  start_sec?: number
+  end_sec?: number
+  time?: string
+  speaker?: string
+  source?: string
+}
+
+type EchoSearchResultItem = {
+  id: string
+  type: '录音材料' | '事件卡' | '待办'
+  title: string
+  createdAt: string
+  summary?: string
+  recording_id?: string
+  material_id?: string
+  done?: boolean
+  source_recording_id?: string
+  matched_in: string[]
+  matches?: EchoSearchMatch[]
+  next_step?: string
+  note?: string
+}
+
+const countKeywordHits = (kws: string[], texts: string[]) => {
+  const hay = texts.join('\n').toLowerCase()
+  return kws.reduce((n, k) => n + (hay.includes(k) ? 1 : 0), 0)
+}
+
+function snippetAround(text: string, kws: string[], max = 160): string {
+  const lower = text.toLowerCase()
+  let first = -1
+  for (const k of kws) {
+    const i = lower.indexOf(k)
+    if (i >= 0 && (first < 0 || i < first)) first = i
+  }
+  const start = Math.max(0, (first < 0 ? 0 : first) - 50)
+  const slice = text.slice(start, start + max)
+  return `${start > 0 ? '…' : ''}${slice}${start + max < text.length ? '…' : ''}`
+}
+
 export async function executeEchoTool(
   call: { id: string; name: string; args: Record<string, unknown> },
   ctx: ToolExecContext,
@@ -118,17 +161,10 @@ export async function executeEchoTool(
         const mat = findRecordingMaterial(lib, mid)
         if (!mat) return { modelText: `没有找到 ID 为 ${mid} 的录音素材，请先用 search_echo 查询真实素材 ID。`, humanSummary: '素材不存在', isError: true }
         const s = readEchoSettings(lib)
-        if (s.asrProvider !== 'dashscope') {
-          return {
-            modelText: `按需复听原声当前需要「阿里云百炼」语音通道，而当前设置的是「${s.asrProvider}」。请告诉用户到 设置 → 点亮灯火 切换为百炼并保存百炼 Key 后再试；你现在可先用 get_transcript 基于文字稿回答。`,
-            humanSummary: '需切换到百炼语音通道',
-            isError: true,
-          }
-        }
         const key = await getAsrApiKey()
         if (!key) {
           return {
-            modelText: '尚未保存阿里云百炼 API Key，暂时无法在线复听原声。请告诉用户到 设置 → 点亮灯火 粘贴百炼 Key 后再试；你可先用 get_transcript 读取文字稿。',
+            modelText: '按需复听用的是阿里云百炼语音理解模型（Omni），它与「本地离线转写 / 百炼转写」通道选择互不影响、可以并存。当前尚未保存百炼 Key，请到 设置 → 点亮灯火 填入并保存百炼 Key 后再试；在此之前可先调用 get_transcript 按逐字稿回答。',
             humanSummary: '未配置百炼 Key',
             isError: true,
           }
@@ -165,23 +201,159 @@ export async function executeEchoTool(
       }
       case 'search_echo': {
         const q = String(args.query ?? '').trim().toLowerCase()
-        const kws = q.split(/\s+/).filter(Boolean)
-        const limit = Math.min(Number(args.limit) || 8, 30)
-        const mats = readMaterials(lib)
+        const isBrowse = !q || q === '全部' || q === '*'
+        const kws = Array.from(new Set(q.split(/[\s/、,，]+/).filter(Boolean)))
+        const limit = Math.min(Math.max(1, Number(args.limit) || 8), 30)
+        const datedMats = readMaterials(lib)
           .filter(m => !args.from_date || String(m.createdAt).slice(0, 10) >= String(args.from_date))
           .filter(m => !args.to_date || String(m.createdAt).slice(0, 10) <= String(args.to_date))
-          .map(m => ({ id: String(m.id), type: '录音材料', title: String(m.title), summary: String(m.summary ?? ''), createdAt: String(m.createdAt), recording_id: String(m.id) }))
+        const candidates: { item: EchoSearchResultItem; score: number }[] = []
+        for (const m of datedMats) {
+          const id = String(m.id)
+          const title = String(m.title ?? '')
+          const summary = String(m.summary ?? '')
+          if (isBrowse) {
+            candidates.push({
+              score: 0,
+              item: { id, type: '录音材料', title, summary, createdAt: String(m.createdAt), recording_id: id, material_id: id, matched_in: [] },
+            })
+            continue
+          }
+          const matchedIn: string[] = []
+          const matches: EchoSearchMatch[] = []
+          const hitKws = new Set<string>()
+          const markHits = (text: string) => {
+            const lower = text.toLowerCase()
+            for (const k of kws) if (lower.includes(k)) hitKws.add(k)
+          }
+          if (countKeywordHits(kws, [title])) matchedIn.push('title')
+          if (countKeywordHits(kws, [summary])) matchedIn.push('summary')
+          markHits(title)
+          markHits(summary)
+
+          let transcriptTitle = ''
+          try {
+            const transcript = readRecordingTranscript(lib, id)
+            transcriptTitle = String(transcript?.title ?? '')
+            markHits(transcriptTitle)
+            const matchedSegs = (transcript?.segments || []).filter(seg => kws.some(k => seg.text.toLowerCase().includes(k)))
+            for (const seg of matchedSegs) markHits(seg.text)
+            const segs = matchedSegs.slice(0, 3)
+            if (segs.length) matchedIn.push('transcript')
+            for (const seg of segs) {
+              matches.push({
+                field: 'transcript', start_sec: seg.startSec, end_sec: seg.endSec,
+                time: `${fmtSec(seg.startSec)}–${fmtSec(seg.endSec)}`,
+                ...(seg.speaker ? { speaker: seg.speaker } : {}), snippet: snippetAround(seg.text, kws),
+              })
+            }
+          } catch { /* 单条转写损坏或目录名异常时跳过 */ }
+          if (transcriptTitle && !matchedIn.includes('title') && countKeywordHits(kws, [transcriptTitle])) matchedIn.push('title')
+
+          let insightHit = false
+          try {
+            const report = readAudioInsights(lib, id)
+            const insightMatches: EchoSearchMatch[] = []
+            if (report) {
+              markHits(report.overview || '')
+              for (const sp of (report.speakers || [])) markHits(`${sp.label} ${sp.traits}`)
+              for (const ev of (report.events || [])) markHits(ev.detail)
+              if (countKeywordHits(kws, [report.overview || ''])) {
+                insightMatches.push({ field: 'overview', snippet: snippetAround(report.overview || '', kws) })
+              }
+              for (const sp of (report.speakers || [])) {
+                if (insightMatches.length >= 4) break
+                if (countKeywordHits(kws, [sp.label, sp.traits])) {
+                  insightMatches.push({ field: 'speakers', snippet: snippetAround(`${sp.label}：${sp.traits}`, kws) })
+                }
+              }
+              for (const ev of (report.events || [])) {
+                if (insightMatches.length >= 4) break
+                if (countKeywordHits(kws, [ev.detail])) {
+                  insightMatches.push({
+                    field: 'events', start_sec: ev.startSec, end_sec: ev.endSec,
+                    time: `${fmtSec(ev.startSec)}–${fmtSec(ev.endSec)}`, snippet: snippetAround(ev.detail, kws),
+                  })
+                }
+              }
+            }
+            if (insightMatches.length) {
+              insightHit = true
+              matchedIn.push('audio_insights')
+              matches.push(...insightMatches.map(m => ({ ...m, source: '声学听感（非逐字原话）' })))
+            }
+          } catch { /* 单条声学报告读取失败时跳过 */ }
+
+          if (!hitKws.size) continue
+          candidates.push({
+            score: hitKws.size,
+            item: {
+              id, type: '录音材料', title, summary, createdAt: String(m.createdAt),
+              recording_id: id, material_id: id, matched_in: matchedIn,
+              ...(matches.length ? { matches } : {}),
+              ...(insightHit ? { note: '声学洞察来自听感分析（非逐字原话），可用 get_audio_insights 看全文或 listen_audio_segment 复核。' } : {}),
+              next_step: '下一步：用 recording_id 调 get_transcript 核对逐字原话；听感线索用 get_audio_insights 或带 material_id+时间区间调 listen_audio_segment 复核。',
+            },
+          })
+        }
         const cardsDir = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'cards'))
-        const cards = fs.readdirSync(cardsDir).filter(f => f.endsWith('.json')).map(f => {
+        const cards = (fs.existsSync(cardsDir) ? fs.readdirSync(cardsDir) : []).filter(f => f.endsWith('.json')).map(f => {
           const c = readJsonSafe<EchoEventCard | null>(path.join(cardsDir, f), null)
-          return c ? { id: c.id, type: '事件卡', title: c.title, summary: c.summary, createdAt: c.createdAt, recording_id: c.recordingId } : null
-        }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-        const all = [...mats, ...cards].filter(x => {
-          if (!kws.length || q === '全部' || q === '*') return true
-          const hay = `${x.title} ${x.summary}`.toLowerCase()
-          return kws.some(k => hay.includes(k))
-        }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit)
-        return { modelText: cap(all.length ? JSON.stringify(all, null, 2) : '没有搜到匹配的录音或事件卡。', 10000), humanSummary: `找到 ${all.length} 条相关记录`, isError: false, structured: all }
+          return c || null
+        }).filter((x): x is EchoEventCard => Boolean(x))
+        for (const c of cards) {
+          if (isBrowse) {
+            candidates.push({
+              score: 0,
+              item: { id: c.id, type: '事件卡', title: c.title, summary: c.summary, createdAt: c.createdAt, ...(c.recordingId ? { recording_id: c.recordingId } : {}), matched_in: [] },
+            })
+            continue
+          }
+          const matchedIn: string[] = []
+          const matches: EchoSearchMatch[] = []
+          if (countKeywordHits(kws, [c.title])) matchedIn.push('title')
+          if (countKeywordHits(kws, [c.summary])) matchedIn.push('summary')
+          const cardTodos = (c.todos || []).map(t => t.text).filter(t => countKeywordHits(kws, [t]))
+          if (cardTodos.length) {
+            matchedIn.push('todos')
+            matches.push(...cardTodos.slice(0, 3).map(text => ({ field: 'card_todos', snippet: snippetAround(text, kws) })))
+          }
+          const conclusions = (c.topics || []).flatMap(t => t.conclusions || []).filter(t => countKeywordHits(kws, [t]))
+          if (conclusions.length) {
+            matchedIn.push('topics')
+            matches.push(...conclusions.slice(0, 3).map(text => ({ field: 'topic_conclusions', snippet: snippetAround(text, kws) })))
+          }
+          if (!matchedIn.length) continue
+          candidates.push({
+            score: countKeywordHits(kws, [c.title, c.summary, ...cardTodos, ...conclusions]),
+            item: {
+              id: c.id, type: '事件卡', title: c.title, summary: c.summary, createdAt: c.createdAt,
+              ...(c.recordingId ? { recording_id: c.recordingId } : {}),
+              matched_in: matchedIn, ...(matches.length ? { matches } : {}),
+            },
+          })
+        }
+        if (!isBrowse) {
+          const todosPath = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'todos.json'))
+          const rawTodos = readJsonSafe<EchoTodo[]>(todosPath, [])
+          for (const t of (Array.isArray(rawTodos) ? rawTodos : [])) {
+            if (!t || !countKeywordHits(kws, [String(t.text ?? '')])) continue
+            candidates.push({
+              score: countKeywordHits(kws, [String(t.text ?? '')]),
+              item: {
+                id: String(t.id), type: '待办', title: String(t.text), createdAt: String(t.created_at || ''),
+                done: Boolean(t.done),
+                ...(t.source_recording_id ? { source_recording_id: String(t.source_recording_id), recording_id: String(t.source_recording_id) } : {}),
+                matched_in: ['text'],
+              },
+            })
+          }
+        }
+        const all = candidates
+          .sort((a, b) => b.score - a.score || b.item.createdAt.localeCompare(a.item.createdAt))
+          .slice(0, limit)
+          .map(x => x.item)
+        return { modelText: cap(all.length ? JSON.stringify(all, null, 2) : '没有搜到匹配的录音、事件卡或待办。', 11000), humanSummary: `找到 ${all.length} 条相关记录`, isError: false, structured: all }
       }
       case 'save_event_card': {
         const title = String(args.title ?? '').trim()

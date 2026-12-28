@@ -55,6 +55,14 @@ export function buildAgentDeveloperInstructions(
     ].join('\n'))
   }
 
+  parts.push([
+    '# 录音上下文检索链',
+    '- 用户问历史录音/会议/访谈说过什么、谁说的、原话或语气/停顿/笑声等听感，而当前未挂载对应录音或不知道 recording_id 时：先调 `search_echo` 定位录音与时间区间，不要只凭标题猜或让用户手动提供。',
+    '- 引用原话或下具体结论前，用 `get_transcript`（按 `recording_id` 及 `start_sec`/`end_sec` 或 `query_hint`）核对逐字原文。',
+    '- 整体声线与声音事件先看 `get_audio_insights`；无报告或局部存疑时用 `listen_audio_segment` 切小段复听（material_id 即 search_echo 返回的 recording_id），不编造未核实的听感。',
+    '- 非交互主动事件轮同样遵守「引用原话前核原文」；listen_audio_segment 较耗时，按需节制调用。',
+  ].join('\n'))
+
   if (agent.includeGlobalProfile) {
     const sys = withProfilePrompt([{ role: 'system', content: '' }], loadProfile(libraryPath))[0]?.content?.trim()
     if (sys) parts.push(sys)

@@ -827,7 +827,8 @@ export class EchoTeamEngine {
       }
     }
 
-    const r = await executeEchoTool({ id: crypto.randomUUID(), name, args }, { libraryPath: lib, disabledTools: ctx.disabledTools })
+    const signal = this.activeTurns.get(`thread:${ctx.threadKey}`)?.controller.signal
+    const r = await executeEchoTool({ id: crypto.randomUUID(), name, args }, { libraryPath: lib, disabledTools: ctx.disabledTools, signal })
     return textRes(r.modelText, r.isError)
   }
 

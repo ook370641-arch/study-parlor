@@ -25,7 +25,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   },
   {
     name: 'search_echo',
-    description: '搜索点亮灯火中的录音材料、事件整理卡与待办，返回真实 ID 和摘要供进一步读取。',
+    description: '搜索点亮灯火 Echo 自有目录的录音标题/摘要、逐字稿正文（含 start_sec/end_sec 与说话人）、声学洞察（听感线索，非逐字原话）以及事件卡（含待办与结论）和长期待办（todos.json），返回 recording_id 与 material_id（两者均为素材 ID）和时间区间。关键词按空格/逗号拆分，至少命中一词，按命中关键词数优先排序。接力顺序：先 search_echo 定位 → 用 recording_id 调 get_transcript 核对逐字原话 → 听感先看 get_audio_insights，或用 material_id + start_sec/end_sec 调 listen_audio_segment 复核。query 为「全部」或 * 时按日期浏览最近录音与事件卡。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -130,15 +130,21 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   },
   {
     name: 'get_audio_insights',
-    description: '读取录音已生成的声学洞察报告（说话人、情绪/停顿/笑声等线索），只读本地文件。',
-    inputSchema: { type: 'object', properties: { recording_id: { type: 'string' } }, required: ['recording_id'] },
+    description: '读取录音已生成的声学洞察报告（说话人、情绪/停顿/笑声等线索），只读本地文件。recording_id 与 material_id 等价，二选一传入（即 search_echo 返回的 recording_id）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recording_id: { type: 'string', description: '录音 ID（即 search_echo 返回的 recording_id）；与 material_id 等价，二选一即可' },
+        material_id: { type: 'string', description: '与 recording_id 等价的素材 ID，二选一即可' },
+      },
+    },
   },
   {
     name: 'listen_audio_segment',
-    description: '按秒数区间切出录音原声片段交给语音理解模型复听，返回听感描述和参考逐字稿（需要已配置百炼 Key）。',
+    description: '按秒数区间切出录音原声片段交给阿里云百炼语音理解模型（Omni）复听，返回听感描述和参考逐字稿。只需已保存百炼 Key，与本地离线/百炼转写通道（asrProvider）无关；material_id 就是 search_echo 返回的 recording_id。',
     inputSchema: {
       type: 'object',
-      properties: { material_id: { type: 'string' }, start_sec: { type: 'number' }, end_sec: { type: 'number' }, question: { type: 'string' } },
+      properties: { material_id: { type: 'string', description: '素材 ID，即 search_echo 返回的 recording_id' }, start_sec: { type: 'number' }, end_sec: { type: 'number' }, question: { type: 'string' } },
       required: ['material_id', 'start_sec', 'end_sec'],
     },
   },

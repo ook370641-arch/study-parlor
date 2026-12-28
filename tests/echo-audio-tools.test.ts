@@ -112,19 +112,33 @@ describe('T17 语音工具挂载：get_audio_insights 与 listen_audio_segment',
     expect(res.modelText).toContain('停用')
   })
 
-  it('listen_audio_segment 非百炼通道或无 Key 时返回降级指引，不抛崩对话', async () => {
+  it('listen_audio_segment 在本地离线转写通道下只要有百炼 Key 即可复听（与 asrProvider 解耦）', async () => {
     saveEchoSettings(lib, { asrProvider: 'local' })
-    const wrongProvider = await executeEchoTool({ id: 'l1', name: 'listen_audio_segment', args: { material_id: MID, start_sec: 10, end_sec: 60 } }, { libraryPath: lib })
-    expect(wrongProvider.isError).toBe(true)
-    expect(wrongProvider.modelText).toContain('阿里云百炼')
-    expect(wrongProvider.modelText).toContain('get_transcript')
-    expect(runListenOnMaterialMock).not.toHaveBeenCalled()
+    runListenOnMaterialMock.mockResolvedValue({
+      materialId: MID, startSec: 10, endSec: 60, durationSec: 50,
+      question: '语气如何？', answer: '语气平稳。', model: 'qwen3.8-omni-flash', transcriptExcerpt: '参考稿',
+    })
+    const res = await executeEchoTool({ id: 'l-local', name: 'listen_audio_segment', args: { material_id: MID, start_sec: 10, end_sec: 60 } }, { libraryPath: lib })
+    expect(res.isError).toBe(false)
+    expect(res.modelText).toContain('语气平稳')
+    expect(runListenOnMaterialMock).toHaveBeenCalledTimes(1)
+    expect(runListenOnMaterialMock.mock.calls[0][0]).toMatchObject({
+      libraryPath: lib, apiKey: 'test-bailian-key', startSec: 10, endSec: 60,
+    })
+  })
 
-    saveEchoSettings(lib, { asrProvider: 'dashscope' })
+  it('listen_audio_segment 任意转写通道无百炼 Key 时说明与转写通道独立并引导 get_transcript，不调用复听', async () => {
     getAsrApiKeyMock.mockResolvedValue(null)
-    const noKey = await executeEchoTool({ id: 'l2', name: 'listen_audio_segment', args: { material_id: MID, start_sec: 10, end_sec: 60 } }, { libraryPath: lib })
-    expect(noKey.isError).toBe(true)
-    expect(noKey.modelText).toContain('百炼 API Key')
+    for (const asrProvider of ['local', 'dashscope'] as const) {
+      saveEchoSettings(lib, { asrProvider })
+      const noKey = await executeEchoTool({ id: `l-nokey-${asrProvider}`, name: 'listen_audio_segment', args: { material_id: MID, start_sec: 10, end_sec: 60 } }, { libraryPath: lib })
+      expect(noKey.isError).toBe(true)
+      expect(noKey.modelText).toContain('百炼')
+      expect(noKey.modelText).toContain('Key')
+      expect(noKey.modelText).toContain('get_transcript')
+      expect(noKey.modelText).toMatch(/互不影响|相互独立|独立/)
+      expect(noKey.modelText).not.toContain('切换为百炼')
+    }
     expect(runListenOnMaterialMock).not.toHaveBeenCalled()
   })
 

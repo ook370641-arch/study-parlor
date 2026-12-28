@@ -37,7 +37,7 @@ const RAW_TOOLS: RawTool[] = [
       type: 'object',
       required: ['material_id'],
       properties: {
-        material_id: { type: 'string', description: '素材 recording_id' },
+        material_id: { type: 'string', description: '素材 ID，即 search_echo 返回的 recording_id' },
       },
     },
   },
@@ -48,7 +48,7 @@ const RAW_TOOLS: RawTool[] = [
       type: 'object',
       required: ['material_id', 'start_sec', 'end_sec'],
       properties: {
-        material_id: { type: 'string', description: '素材 recording_id' },
+        material_id: { type: 'string', description: '素材 ID，即 search_echo 返回的 recording_id' },
         start_sec: { type: 'number', description: '开始秒数，≥0' },
         end_sec: { type: 'number', description: '结束秒数，需大于 start_sec；单次最多 600 秒' },
         question: { type: 'string', description: '希望语音模型重点听出什么的问题；留空则做通用声学分析' },
@@ -57,7 +57,7 @@ const RAW_TOOLS: RawTool[] = [
   },
   {
     name: 'search_echo', label: '搜录音与事件', risk: 'read',
-    description: '搜索点亮灯火已入库的录音材料标题/概览与已生成的事件卡（只搜点亮灯火自己的目录）。开放式回忆先搜这个或学习库检索。',
+    description: '搜索点亮灯火 Echo 自有目录的录音标题/摘要、逐字稿正文（含 start_sec/end_sec 与说话人）、声学洞察（听感线索，非逐字原话）以及事件卡（含待办与结论）和长期待办（todos.json），返回 recording_id 与 material_id（两者均为素材 ID）和时间区间。关键词按空格/逗号拆分，至少命中一词，按命中关键词数优先排序。接力顺序：先 search_echo 定位 → 用 recording_id 调 get_transcript 核对逐字原话 → 听感先看 get_audio_insights，或用 material_id + start_sec/end_sec 调 listen_audio_segment 复核。query 为「全部」或 * 时按日期浏览最近录音与事件卡。',
     parameters: {
       type: 'object',
       properties: { query: { type: 'string' }, from_date: { type: 'string' }, to_date: { type: 'string' }, limit: { type: 'number' } },
