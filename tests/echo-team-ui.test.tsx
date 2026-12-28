@@ -218,9 +218,14 @@ describe('主群聊主动 Agent 事件卡', () => {
       } as TeamRoomItem],
     })
     render(<EchoTeamRoomMain />)
-    expect(screen.getByTestId('echo-room-event-card')).toBeVisible()
-    expect(screen.getByTestId('echo-room-event-card')).toHaveTextContent('夜航简报轮询')
+    const card = screen.getByTestId('echo-room-event-card') as HTMLDetailsElement
+    expect(card.open).toBe(false)
+    const summary = card.querySelector('summary')!
+    expect(summary).toBeVisible()
+    expect(card).toHaveTextContent('夜航简报轮询')
     expect(screen.getByTestId('echo-room-event-status')).toHaveTextContent('已回应')
+    fireEvent.click(summary)
+    expect(card.open).toBe(true)
     fireEvent.click(screen.getByTestId('echo-event-diff-toggle'))
     expect(await screen.findByTestId('echo-event-diff-box')).toHaveTextContent('-旧')
     cleanup()
