@@ -1,12 +1,17 @@
 ---
 status: current
-verified: 2026-12-27
+verified: 2026-12-29
 ---
 
 > 本文件由原《项目总控.md》§8 进展日志原样迁出；日志正文未删节。
 
 ## 8. 进展日志（最新在最上）
 
+- **2026-12-29（Mac 12-28 批次校准归档 + 录音上下文工具链 D35 落地 + 双机约定入 AGENTS.md）**：
+  - **核对纠偏**：本机曾因全局 git 代理 `127.0.0.1:7892` 无监听导致 `git fetch` 失败，误把本地过期 `origin/main`（`dc7d29e`）当成远端最新；实际 Mac 已于 12-28 推送 10 个提交至 `origin/main` `3351e8c`，覆盖全部 8 条 Echo 记事板需求。本次通过 `gh api` 补齐 partial-clone 缺失的 46 个 blob 并移除误写的 `promisor`/`partialclonefilter` 配置，离线校验 47 文件 diff 完整。
+  - **记事板归档**：Mac 代码合入远端但未改 `notepad.json` 待办状态（运行态 CDP 9222 亦核实 8 条均未归档）；按 `{...item, resolvedAt, source: 'agent'}` 移入 `notepadLog`（待办 8→0，档案 147→155），保留 `resolvedAt`/`source` 标准结构。第 6 条「和我聊聊要不要删」Mac 已按「移除左栏历史录音会话入口、统一走录音库聊聊这段」结论落地（`7452ee2`）。
+  - **录音上下文工具链（D35，详见 `modules/materials/README.md`）**：`listen_audio_segment` 去掉 `asrProvider==='dashscope'` 硬耦合、只校验百炼 Key（兼容 D24 默认本地离线转写）；`search_echo` 扩展为 Echo 域统一检索（标题/摘要+逐字稿带时间戳说话人+声学洞察+事件卡与 `todos.json` 待办，按命中关键词数排序，返回 `recording_id`/`material_id` 与时间区间）；`team-instructions.ts` 增加检索链引导；`team-engine.ts` 透传当前 turn `AbortSignal` 给复听请求。`search_parlor_context` 维持 5 域白名单排除 `点亮灯火/` 防 Agent 自写产物/记忆回声污染。顺带修复 `echo-team-engine.integration.test.ts` 中 `codexStatus` 测试未设 `ECHO_CODEX_COMMAND` 导致的跨机环境依赖（改用内置 fake app-server，Windows/Mac 确定性通过）。
+  - **门禁证据**：定向 Vitest 14 文件 / 74 用例单 fork 串行 **74/74 全过（exit 0）**；`npx electron-vite build` 通过（exit 0）；`npm run docs:check` 通过（exit 0）；双 `tsc --noEmit` 各 5 个错误、与基线完全一致（本次文件 0 错误 0 新增）。未跑 E2E、未启动第二个 Electron 实例；Omni 复听在线效果待真机验证。
 - **2026-12-27（第 4–7 轮聚焦修复、送评前复核闭环与复评记录）**：
   - **分支与合并状态**：所有改动均在 worktree `../study-parlor-worktrees/echo-critique-fixes`（分支 `codex/echo-critique-fixes`）进行，用户主工作区与正在运行的 9222 dev 实例全程未触碰。早期提交已在 main；本轮最新提交（`16b5166`、`e670c3c`、`5b7e4f4`、`e756385` 等）**尚未合并 main、未推远程**。main 同期前进至 `064fdb0`（简报第 3–4 轮修复与评审记录），与本分支 Echo 改动文件零重叠。
   - **修复与「先复核再送评」机制**：第四轮 P1/P2 14 项与升分 P3 修复后，先经两轮独立 Reviewer 返工（挂载 map 单源、条件卸载竞态、百炼 override baseUrl、测试序号与保存互斥等）才送第 5 轮复评。第 5 轮 28/40 后针对 Z1–Z17（删除素材剪枝、PRD 时序交错、`@` 打字过滤、溢出菜单键盘与焦点、检索空态）修复并经两轮 Reviewer 返工（run 内 clarify/reasoning 重排、搜索乱序竞态、timer 抢焦点、菜单重开窗口、中段 @ 插入光标）后送第 6 轮。第 6 轮 28/40 后修 A 侧高杠杆项（纯 chip 发送、ASR 保存摘要、丢弃确认 portal+inert 真模态、关标签焦点、`＋` 紧跟标签与 tab 语义、百炼输入标签、展开轨迹 `open:w-full` 宽度）并经 Reviewer 复现清零 3 个 Major（前缀误删、透明 × 误点、主助理 disabled 名字框焦点回落 BODY）。第 7 轮后另清 B 实测的客观硬问题（输入框焦点可见环、暗底删除字 3.37:1 对比、ASR 摘要措辞、pinned home 宽度、溢出菜单内焦点）。

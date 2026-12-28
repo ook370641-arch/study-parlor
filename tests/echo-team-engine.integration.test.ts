@@ -298,6 +298,8 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
     const freshHome = path.join(h, 'echo-codex-home-not-yet-exists')
     const prevSrc = process.env.ECHO_SOURCE_CODEX_HOME
     process.env.ECHO_SOURCE_CODEX_HOME = srcHome
+    const prevCmd = process.env.ECHO_CODEX_COMMAND
+    process.env.ECHO_CODEX_COMMAND = path.resolve('tests/fixtures/fake-codex-app-server.mjs')
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-lib-'))
     try {
       const engine = new EchoTeamEngine({ libraryPath: lib, codexHomeOverride: freshHome, emit: () => {} })
@@ -317,6 +319,8 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
     } finally {
       if (prevSrc === undefined) delete process.env.ECHO_SOURCE_CODEX_HOME
       else process.env.ECHO_SOURCE_CODEX_HOME = prevSrc
+      if (prevCmd === undefined) delete process.env.ECHO_CODEX_COMMAND
+      else process.env.ECHO_CODEX_COMMAND = prevCmd
       for (let attempt = 0; attempt < 15; attempt++) {
         try {
           fs.rmSync(h, { recursive: true, force: true })
