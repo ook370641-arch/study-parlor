@@ -1,8 +1,17 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
 
-export const MAIN_TITLEBAR_HEIGHT = 32
-export const TITLEBAR_OVERLAY_COLOR = '#2a1f1a' // 与渲染层 bg-ink 一致
+export const MAIN_TITLEBAR_HEIGHT = 40
+export const TITLEBAR_OVERLAY_COLOR = 'rgba(0,0,0,0)'
 export const TITLEBAR_SYMBOL_COLOR = '#e8d5b7' // 与 parchment 一致
+
+/** 按主题返回 WCO overlay 参数：背景始终透明，学术暗色用暖米符号、报纸浅底用深棕符号 */
+export function titleBarOverlayForTheme(isAcademic: boolean): { color: string; symbolColor: string; height: number } {
+  return {
+    color: TITLEBAR_OVERLAY_COLOR,
+    symbolColor: isAcademic ? TITLEBAR_SYMBOL_COLOR : '#4b4239',
+    height: MAIN_TITLEBAR_HEIGHT,
+  }
+}
 
 /**
  * Windows 一体化顶栏：隐藏原生标题栏，用 WCO overlay 保留原生最小化/最大化/关闭按钮
@@ -14,11 +23,7 @@ export function mainWindowChromeOptions(
   if (platform !== 'win32') return {}
   return {
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: TITLEBAR_OVERLAY_COLOR,
-      symbolColor: TITLEBAR_SYMBOL_COLOR,
-      height: MAIN_TITLEBAR_HEIGHT,
-    },
+    titleBarOverlay: titleBarOverlayForTheme(true),
     autoHideMenuBar: true,
   }
 }

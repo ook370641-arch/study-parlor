@@ -10,6 +10,7 @@ import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoSidePanel } from './EchoSidePanel'
+import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
 
 function textOfBlocks(turn: EchoTurn): string {
   return turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<typeof b, { kind: 'assistant_text' }>).text).join('')
@@ -44,7 +45,7 @@ function fmtDurText(sec?: number): string {
     : ''
 }
 
-export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNode } = {}) {
+export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false }: { leadingControl?: ReactNode; leftSidebarCollapsed?: boolean } = {}) {
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
   const roomItems = useEchoTeamStore(s => s.roomItems)
@@ -498,27 +499,35 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   return (
     <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`} data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
-        <header className="echo-hover-zone h-[52px] px-4 flex items-center justify-between gap-3 shrink-0 relative" style={{ height: 52 }}>
-          <div className="flex items-center gap-2 min-w-0">
+        <header
+          className="echo-hover-zone h-10 px-4 flex items-center justify-between gap-3 shrink-0 relative bg-transparent"
+          style={{
+            height: ECHO_SCHEME_A_BAR_HEIGHT,
+            paddingLeft: leftSidebarCollapsed ? 56 : 16,
+            paddingRight: sidePanelOpen ? 16 : 140,
+            ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0 overflow-hidden">
             {leadingControl}
             {isRoom ? (
-              <div className="flex items-baseline gap-2.5 min-w-0">
-                <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
+              <div className="flex items-baseline gap-2.5 min-w-0 overflow-hidden">
+                <span className={`text-[15px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
                 </span>
-                <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
+                <span data-testid="echo-room-member-count" className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 min-w-0 text-xs">
-                <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
-                <span className={isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}>/</span>
-                <EchoAvatar id={currentAgent?.avatarId} size={22} />
+              <div className="flex items-center gap-2 min-w-0 overflow-hidden text-xs">
+                <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`whitespace-nowrap shrink-0 bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
+                <span className={`whitespace-nowrap shrink-0 ${isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}`}>/</span>
+                <span className="shrink-0 inline-flex"><EchoAvatar id={currentAgent?.avatarId} size={22} /></span>
                 <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
               </div>
             )}
             </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
             <EchoHoverControls />
             {isRoom && (
               <button
@@ -536,7 +545,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               </button>
             )}
             {!sidePanelOpen && (
-              <button type="button" data-testid="echo-side-panel-toggle" aria-label="展开侧栏" title="展开侧栏" onClick={() => setSidePanelOpen(true)} className={`w-8 h-8 rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}>{panelIcon}</button>
+              <button type="button" data-testid="echo-side-panel-toggle" aria-label="展开侧栏" title="展开侧栏" onClick={() => setSidePanelOpen(true)} className={`w-8 h-8 shrink-0 whitespace-nowrap rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}>{panelIcon}</button>
             )}
           </div>
 
@@ -795,7 +804,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         </div>
       </div>
 
-      {sidePanelOpen && <div className="pr-1 pl-2 pb-1 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
+      {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
     </div>
   )
 

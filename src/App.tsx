@@ -26,6 +26,7 @@ const Echo      = lazy(() => import('@/pages/Echo').then(m => ({ default: m.Echo
 
 export function App() {
   const page = useStore(s => s.currentPage)
+  const briefingTheme = useStore(s => s.briefingTheme)
   const settingsReturnTo = useStore(s => s.settingsReturnTo)
   const echoSettingsPage = page === 'settings' && settingsReturnTo === 'echo'
   const modal = useStore(s => s.modal)
@@ -59,6 +60,7 @@ export function App() {
   useEffect(() => { attachAssistantSessionListeners() }, [])
   useEffect(() => { attachWritingAssistantListeners() }, [])
   useEffect(() => { initAnthropicRuntime() }, [])
+  useEffect(() => { window.api?.syncTitleBarTheme?.(briefingTheme !== 'newspaper') }, [briefingTheme])
 
   // boot:complete 一到即并行启动「Cover 预加载 + store 初始化」，与 LoadingScreen
   // 的 700ms 淡出重叠 —— 淡出结束时 Cover 已就绪，handleBootComplete 无需再等
@@ -244,7 +246,7 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col">
-      <AppTitleBar />
+      {page !== 'echo' && !echoSettingsPage && <AppTitleBar />}
       <div className="relative min-h-0 flex-1">
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (

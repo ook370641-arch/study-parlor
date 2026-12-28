@@ -20,6 +20,7 @@ export const ipc = {
   get getState() { return ensure().getState },
   get patchState() { return ensure().patchState },
   get patchStateSync() { return ensure().patchStateSync },
+  get syncTitleBarTheme() { return ensure().syncTitleBarTheme },
   get llmProbe() { return ensure().llmProbe },
   get llmStart() { return ensure().llmStart },
   get llmAbort() { return ensure().llmAbort },

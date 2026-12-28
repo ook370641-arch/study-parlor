@@ -828,6 +828,7 @@ export type IpcApi = import('./echo').EchoIpcMethods & {
   patchState: (patch: Partial<StateJson>) => Promise<void>
   /** 同步落盘(sendSync):仅退出路径(beforeunload)使用,保证渲染进程卸载前必达主进程 */
   patchStateSync: (patch: Partial<StateJson>) => void
+  syncTitleBarTheme: (isAcademic: boolean) => void
   llmProbe: () => Promise<{ ok: boolean; reason?: string }>
   llmStart: (args: { sessionId: string; mode: Mode; difficulty: Difficulty; reviewFileBody?: string; progressSummary?: string; history: Message[]; temperature: number; selectedTopic?: string; userRequirement?: string; externalMaterialsSummary?: string; localMaterials?: LocalMaterial[] }) => Promise<void>
   llmAbort: (sessionId: string) => Promise<void>
