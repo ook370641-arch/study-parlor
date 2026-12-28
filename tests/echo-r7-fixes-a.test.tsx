@@ -144,7 +144,7 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     expect(screen.getByTestId('echo-mounted-line').getAttribute('title')).toContain('1分05秒')
   })
 
-  it('A13: trace 外层 wrapper 与根节点撑满 max-w 容器，details 收起 w-fit、open:w-full', () => {
+  it('A13: trace 外层 wrapper 与根节点撑满 max-w 容器，单条 details 收起 w-fit、open:w-full', () => {
     useEchoTeamStore.setState({
       roomItems: [agentItemWithBlocks('r-trace-r7', traceTurn.blocks)],
     } as never)
@@ -160,14 +160,13 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     const root = screen.getByTestId('echo-tool-trace-summary')
     expect(root.className.split(/\s+/)).toContain('w-full')
     expect(root.className.split(/\s+/)).not.toContain('w-fit')
-    const reasoningDetails = screen.getByText('思考过程（1 段）').closest('details')!
-    const toolDetails = screen.getByText('展开 ›').closest('details')!
-    for (const d of [reasoningDetails, toolDetails]) {
-      expect(d.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-fit', 'open:w-full']))
-    }
-    expect(toolDetails.open).toBe(false)
-    fireEvent.click(toolDetails.querySelector('summary')!)
-    expect(toolDetails.open).toBe(true)
+    const traceDetails = root.querySelector(':scope > details') as HTMLDetailsElement
+    expect(traceDetails).toBeTruthy()
+    expect(root.querySelectorAll(':scope > details')).toHaveLength(1)
+    expect(traceDetails.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-fit', 'open:w-full']))
+    expect(traceDetails.open).toBe(false)
+    fireEvent.click(traceDetails.querySelector('summary')!)
+    expect(traceDetails.open).toBe(true)
     const innerDetails = screen.getByText('原始参数与输出').closest('details')!
     expect(innerDetails.className.split(/\s+/)).not.toContain('w-fit')
   })

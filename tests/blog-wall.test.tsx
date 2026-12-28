@@ -115,7 +115,11 @@ describe('BlogWall', () => {
     expect(screen.getByText('已保存文章')).toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-saved-saved')).toBeInTheDocument()
     expect(screen.getByTestId('blog-wall-cover-fallback-read')).toBeInTheDocument()
-    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.sanity.io/images/a.jpg?w=512&q=75&auto=format')
+    const coverImg = screen.getByTestId('blog-wall-card-saved').querySelector('img')
+    expect(coverImg).toHaveAttribute('src', 'https://cdn.sanity.io/images/a.jpg?w=512&q=75&auto=format')
+    // 封面必须撑满整张卡，不得用 object-contain 在竖卡里留出上下黑边形成「小屏幕」
+    expect(coverImg).toHaveClass('object-cover', 'inset-0', 'h-full', 'w-full')
+    expect(coverImg?.className).not.toContain('object-contain')
     expect(screen.queryByTestId('blog-wall-article-handle-saved')).not.toBeInTheDocument()
     expect(Array.from(document.querySelectorAll('[data-testid^="blog-wall-card-"]')).map(card => card.getAttribute('data-testid'))).toEqual([
       'blog-wall-card-saved', 'blog-wall-card-read', 'blog-wall-card-favorite',

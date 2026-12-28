@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { EchoTurn, TeamRoomItem } from '@shared/echo'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -43,7 +44,7 @@ function fmtDurText(sec?: number): string {
     : ''
 }
 
-export function EchoTeamRoomMain() {
+export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNode } = {}) {
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
   const roomItems = useEchoTeamStore(s => s.roomItems)
@@ -322,12 +323,12 @@ export function EchoTeamRoomMain() {
   }
 
   const bubbleStyle = (): React.CSSProperties => isAcademic ? {
-    backgroundColor: 'rgba(27,20,14,0.70)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(245,226,199,0.085)', color: '#f3e7d3',
-    borderRadius: '5px 18px 18px 18px', boxShadow: '0 8px 24px rgba(0,0,0,0.14)',
+    backgroundColor: 'rgba(27,20,14,0.56)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+    border: '1px solid rgba(245,226,199,0.07)', color: '#f3e7d3',
+    borderRadius: '5px 16px 16px 16px', boxShadow: '0 4px 14px rgba(0,0,0,0.10)',
   } : {
-    backgroundColor: '#fffdf9', border: '1px solid rgba(74,52,32,0.09)', color: '#29231d',
-    borderRadius: '6px 18px 18px 18px', boxShadow: '0 5px 16px rgba(64,45,25,0.06)',
+    backgroundColor: '#fffdf9', border: '1px solid rgba(74,52,32,0.07)', color: '#29231d',
+    borderRadius: '6px 16px 16px 16px', boxShadow: '0 3px 12px rgba(64,45,25,0.04)',
   }
   const userBubbleStyle = (): React.CSSProperties => isAcademic ? {
     backgroundColor: 'rgba(217,119,87,0.28)', border: '1px solid rgba(232,145,112,0.26)', color: '#fbf0e2',
@@ -335,44 +336,34 @@ export function EchoTeamRoomMain() {
   } : { backgroundColor: '#ead9cb', border: '1px solid rgba(160,90,60,0.12)', color: '#2e241d', borderRadius: '18px 18px 5px 18px' }
 
   const renderBubble = (content: React.ReactNode, key: string) => (
-    <div key={key} data-testid="echo-agent-bubble" className="self-start w-fit max-w-[86%] min-w-0 px-4 py-3 leading-relaxed" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
+    <div key={key} data-testid="echo-agent-bubble" className="self-start w-fit max-w-[86%] min-w-0 px-4 py-3 leading-relaxed font-normal" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
   )
   const renderTurnContent = (turn: EchoTurn | undefined, fallbackText: string, keyPrefix: string) => {
     if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fb`) : null
     const blocks = turn.blocks || []
     const nodes: React.ReactNode[] = []
-    let runBlocks: EchoTurn['blocks'] = []
-    let runStart = 0
-    let runCategory: 'reasoning' | 'tool_group' | null = null
-    const flushRun = () => {
-      if (!runBlocks.length) return
-      const batch = runBlocks
-      nodes.push(<div key={`${keyPrefix}-trace-${runStart}`} className="self-start w-full max-w-[86%]"><ToolTraceSummary turn={{ ...turn, blocks: batch }} dark={isAcademic} /></div>)
-      runBlocks = []
-      runCategory = null
-    }
+    // 方案 A：同一 turn 的思考与工具合并为唯一一条默认收起的轨迹，不再因交替而拆成多组
+    const traceBlocks = blocks.filter(b => b.kind === 'reasoning' || b.kind === 'tool_group')
+    let traceRendered = false
     blocks.forEach((b, i) => {
+      if (b.kind === 'reasoning' || b.kind === 'tool_group') {
+        if (!traceRendered && traceBlocks.length > 0) {
+          traceRendered = true
+          nodes.push(<div key={`${keyPrefix}-trace`} className="self-start w-full max-w-[86%]"><ToolTraceSummary turn={{ ...turn, blocks: traceBlocks }} dark={isAcademic} /></div>)
+        }
+        return
+      }
       if (b.kind === 'assistant_text') {
         if (b.text.trim()) {
-          flushRun()
           nodes.push(renderBubble(<MentionMarkdown text={b.text} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-txt-${i}`))
         }
         return
       }
       if (b.kind === 'clarify') {
-        flushRun()
         nodes.push(<div key={`${keyPrefix}-clarify-${b.id}`} className="self-start w-full max-w-[86%]"><ClarifyInline b={b} dark={isAcademic} /></div>)
         return
       }
-      const category = b.kind === 'reasoning' ? 'reasoning' : 'tool_group'
-      if (!runBlocks.length || runCategory !== category) {
-        flushRun()
-        runStart = i
-        runCategory = category
-      }
-      runBlocks.push(b)
     })
-    flushRun()
     if (!nodes.length && fallbackText) nodes.push(renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fallback`))
     return nodes
   }
@@ -384,10 +375,10 @@ export function EchoTeamRoomMain() {
     </div>
   )
   const renderDelegationItem = (item: TeamRoomItem) => (
-    <div key={item.id} className="pl-11" data-testid="echo-team-delegation-card" data-item-id={item.id}>
-      <button type="button" onClick={() => openWorkInSide(item)} data-testid={`echo-delegation-open-${item.id}`} title="在右侧侧栏查看任务、工具轨迹与完整结果" className={`max-w-full inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs border-none cursor-pointer ${isAcademic ? 'bg-black/45 backdrop-blur-sm text-parchment/90 hover:bg-black/55' : 'bg-black/[0.06] text-[#5f5348] hover:bg-black/[0.08]'}`}>
+    <div key={item.id} className="pl-[42px]" data-testid="echo-team-delegation-card" data-item-id={item.id}>
+      <button type="button" onClick={() => openWorkInSide(item)} data-testid={`echo-delegation-open-${item.id}`} title="在右侧侧栏查看任务、工具轨迹与完整结果" className={`max-w-full inline-flex items-center gap-2 rounded-md py-1 px-1.5 text-xs bg-transparent border-none cursor-pointer text-left ${isAcademic ? 'text-parchment/75 hover:bg-white/[0.06] hover:text-parchment' : 'text-[#5f5348] hover:bg-black/[0.04]'}`}>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>↳</span>
-        <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 16)}</span>
+        <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 24)}</span>
         <span className={`shrink-0 ${item.status === 'done' ? (isAcademic ? 'text-[#91c49f]' : 'text-[#356346]') : (isAcademic ? 'text-[#f0a082]' : 'text-[#8a4a2e]')}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#8a4a2e]'}`}>详情 ›</span>
       </button>
@@ -419,56 +410,63 @@ export function EchoTeamRoomMain() {
     if (!ev) return null
     const isBriefing = ev.type === 'briefing.poll.changed'
     const statusLabel = item.eventStatus === 'running' ? '主助理处理中…' : item.eventStatus === 'error' ? '处理出错' : item.eventStatus === 'queued' ? '排队待处理' : '已回应'
+    const inlineSummary = ev.summary && ev.summary !== ev.title ? ev.summary : ''
     return (
-      <div key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`rounded-2xl border px-4 py-3 space-y-2 ${isAcademic ? 'bg-white/[0.06] border-white/15' : 'bg-[#f5f1ea]/90 border-black/10'}`}>
-        <div className="flex items-center justify-between gap-3">
-          <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${isAcademic ? 'text-ember' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 学习库轮询事件' : '◉ 录音文件事件'}</span>
-          <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? 'text-[#e8917d]' : isAcademic ? 'text-parchment/55' : 'text-[#8b857c]'}`}>{statusLabel}</span>
+      <details key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`group w-full border-b ${isAcademic ? 'border-white/10' : 'border-black/[0.08]'}`}>
+        <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-2.5 px-2 py-2 rounded-lg text-xs select-none ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.03]'}`}>
+          <span className={`shrink-0 text-[11.5px] font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 学习库轮询事件' : '◉ 录音文件事件'}</span>
+          <span className={`font-medium truncate min-w-0 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} title={ev.title}>{ev.title}</span>
+          {inlineSummary && <span className={`truncate hidden md:inline min-w-0 ${isAcademic ? 'text-parchment/55' : 'text-[#7c746a]'}`}>{inlineSummary}</span>}
+          <span className="ml-auto shrink-0 flex items-center gap-1.5">
+            <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? (isAcademic ? 'text-[#e8917d]' : 'text-[#b04a3a]') : isAcademic ? 'text-[#91c49f]' : 'text-[#356346]'}`}>{statusLabel}</span>
+            <span className={`text-[12px] group-open:rotate-90 transition-transform inline-block ${isAcademic ? 'text-parchment/60' : 'text-[#8b857c]'}`}>›</span>
+          </span>
+        </summary>
+        <div className="px-3 pb-3 pt-1 space-y-2">
+          <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>
+          {item.eventStatus === 'error' && (
+            <div className="space-y-1">
+              {item.errorMessage && <div className={`text-[11px] ${isAcademic ? 'text-[#f2a487]' : 'text-[#b04a3a]'}`}>{item.errorMessage.slice(0, 220)}</div>}
+              <button
+                type="button"
+                data-testid={`echo-event-retry-${item.id}`}
+                onClick={() => { if (typeof ipc.echoTeamRetryEvent === 'function') void ipc.echoTeamRetryEvent(item.id) }}
+                className={`text-xs px-2.5 py-1 rounded-full border-none cursor-pointer ${isAcademic ? 'bg-white/15 text-parchment' : 'bg-[#c96445]/10 text-[#9e4226]'}`}
+              >重试助理研判</button>
+            </div>
+          )}
+          {ev.changes && ev.changes.length > 0 && (
+            <div className={`flex flex-wrap gap-1.5 text-[11px] ${isAcademic ? 'text-parchment/65' : 'text-[#7c766d]'}`}>
+              {ev.changes.slice(0, 6).map(c => (
+                <span key={c.eventId} className={`px-2 py-0.5 rounded-md ${isAcademic ? 'bg-white/10' : 'bg-white'}`}>{c.changeType === 'added' ? '+' : c.changeType === 'removed' ? '−' : '~'} {c.title}</span>
+              ))}
+              {ev.changes.length > 6 && <span>…共 {ev.changes.length} 项</span>}
+            </div>
+          )}
+          {isBriefing && (
+            <div>
+              <button
+                type="button"
+                data-testid="echo-event-diff-toggle"
+                onClick={async () => {
+                  if (eventDiffs[item.id] !== undefined) {
+                    setEventDiffs(s => { const n = { ...s }; delete n[item.id]; return n })
+                    return
+                  }
+                  const ids = (ev.changes ?? []).map(c => c.eventId).slice(0, 8)
+                  const r = typeof ipc.echoBriefingDiff === 'function' ? await ipc.echoBriefingDiff({ eventIds: ids, maxChars: 16000 }) : { items: [] }
+                  const text = r.items.map(i => `《${i.title}》\n${i.diff}`).join('\n\n') || '暂无可展示的前后 diff（可在对话里让主助理调用 get_briefing_diff 查询）'
+                  setEventDiffs(s => ({ ...s, [item.id]: text }))
+                }}
+                className={`text-[11px] bg-transparent border-none cursor-pointer p-0 ${isAcademic ? 'text-parchment/75 hover:text-ember' : 'text-[#9e4226]'}`}
+              >{eventDiffs[item.id] !== undefined ? '收起前后 diff' : '查看修改前后 diff ›'}</button>
+              {eventDiffs[item.id] !== undefined && (
+                <pre data-testid="echo-event-diff-box" className={`mt-2 max-h-64 overflow-auto rounded-xl p-3 text-[11px] leading-relaxed whitespace-pre-wrap ${isAcademic ? 'bg-black/25 text-parchment/85' : 'bg-white text-[#4b4741]'}`}>{eventDiffs[item.id]}</pre>
+              )}
+            </div>
+          )}
         </div>
-        <div className={`text-sm font-medium ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>{ev.title}</div>
-        <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{ev.summary}</div>
-        {item.eventStatus === 'error' && (
-          <div className="space-y-1">
-            {item.errorMessage && <div className={`text-[11px] ${isAcademic ? 'text-[#f2a487]' : 'text-[#b04a3a]'}`}>{item.errorMessage.slice(0, 220)}</div>}
-            <button
-              type="button"
-              data-testid={`echo-event-retry-${item.id}`}
-              onClick={() => { if (typeof ipc.echoTeamRetryEvent === 'function') void ipc.echoTeamRetryEvent(item.id) }}
-              className={`text-xs px-2.5 py-1 rounded-full border-none cursor-pointer ${isAcademic ? 'bg-white/15 text-parchment' : 'bg-[#c96445]/10 text-[#9e4226]'}`}
-            >重试助理研判</button>
-          </div>
-        )}
-        {ev.changes && ev.changes.length > 0 && (
-          <div className={`flex flex-wrap gap-1.5 text-[11px] ${isAcademic ? 'text-parchment/65' : 'text-[#7c766d]'}`}>
-            {ev.changes.slice(0, 6).map(c => (
-              <span key={c.eventId} className={`px-2 py-0.5 rounded-md ${isAcademic ? 'bg-white/10' : 'bg-white'}`}>{c.changeType === 'added' ? '+' : c.changeType === 'removed' ? '−' : '~'} {c.title}</span>
-            ))}
-            {ev.changes.length > 6 && <span>…共 {ev.changes.length} 项</span>}
-          </div>
-        )}
-        {isBriefing && (
-          <div>
-            <button
-              type="button"
-              data-testid="echo-event-diff-toggle"
-              onClick={async () => {
-                if (eventDiffs[item.id] !== undefined) {
-                  setEventDiffs(s => { const n = { ...s }; delete n[item.id]; return n })
-                  return
-                }
-                const ids = (ev.changes ?? []).map(c => c.eventId).slice(0, 8)
-                const r = typeof ipc.echoBriefingDiff === 'function' ? await ipc.echoBriefingDiff({ eventIds: ids, maxChars: 16000 }) : { items: [] }
-                const text = r.items.map(i => `《${i.title}》\n${i.diff}`).join('\n\n') || '暂无可展示的前后 diff（可在对话里让主助理调用 get_briefing_diff 查询）'
-                setEventDiffs(s => ({ ...s, [item.id]: text }))
-              }}
-              className={`text-[11px] bg-transparent border-none cursor-pointer p-0 ${isAcademic ? 'text-parchment/75 hover:text-ember' : 'text-[#9e4226]'}`}
-            >{eventDiffs[item.id] !== undefined ? '收起前后 diff' : '查看修改前后 diff ›'}</button>
-            {eventDiffs[item.id] !== undefined && (
-              <pre data-testid="echo-event-diff-box" className={`mt-2 max-h-64 overflow-auto rounded-xl p-3 text-[11px] leading-relaxed whitespace-pre-wrap ${isAcademic ? 'bg-black/25 text-parchment/85' : 'bg-white text-[#4b4741]'}`}>{eventDiffs[item.id]}</pre>
-            )}
-          </div>
-        )}
-      </div>
+      </details>
     )
   }
   const renderPrivateChat = () => {
@@ -501,21 +499,24 @@ export function EchoTeamRoomMain() {
     <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`} data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header className="echo-hover-zone h-[52px] px-4 flex items-center justify-between gap-3 shrink-0 relative" style={{ height: 52 }}>
-          {isRoom ? (
-            <div className="flex items-baseline gap-2.5 min-w-0">
-              <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
-              </span>
-              <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {leadingControl}
+            {isRoom ? (
+              <div className="flex items-baseline gap-2.5 min-w-0">
+                <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
+                </span>
+                <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0 text-xs">
+                <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
+                <span className={isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}>/</span>
+                <EchoAvatar id={currentAgent?.avatarId} size={22} />
+                <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
+              </div>
+            )}
             </div>
-          ) : (
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
-              <span className={isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}>/</span>
-              <EchoAvatar id={currentAgent?.avatarId} size={22} />
-              <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
-            </div>
-          )}
 
           <div className="flex items-center gap-2 shrink-0">
             <EchoHoverControls />
@@ -683,7 +684,7 @@ export function EchoTeamRoomMain() {
               }}
               rows={3} placeholder={isRoom ? '在群里说话，输入 @名字 直接点名成员…' : `给 ${currentAgent?.name || '成员'} 发私聊…（Enter 发送，Shift+Enter 换行）`}
               style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}
-              className={`w-full bg-transparent border-none outline-none resize-none rounded-lg focus-visible:ring-2 focus-visible:ring-[#c96445]/70 leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
+              className={`w-full bg-transparent border-none outline-none resize-none rounded-lg focus-visible:ring-0 leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
             />
             <div className="flex items-center justify-between mt-1.5 relative">
               <div className="flex items-center gap-1.5 relative">
