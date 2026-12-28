@@ -272,6 +272,7 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
   const toolGroups = turn.blocks.filter(b => b.kind === 'tool_group') as Extract<TraceBlock, { kind: 'tool_group' }>[]
   const reasonings = turn.blocks.filter(b => b.kind === 'reasoning') as Extract<TraceBlock, { kind: 'reasoning' }>[]
   const clarifies = turn.blocks.filter(b => b.kind === 'clarify') as ClarifyBlock[]
+  const hasTrace = reasonings.some(r => r.text.trim().length > 0) || toolGroups.some(g => g.items.length > 0)
   const allItems = toolGroups.flatMap(g => g.items)
   const totalTools = allItems.length
   const pendingTools = allItems.filter(i => i.phase === 'running').length
@@ -286,43 +287,60 @@ export function ToolTraceSummary({ turn, defaultOpen = false, dark }: { turn: Ec
   if (readCount) parts.push(`读取 ${readCount} 处`)
   if (searchCount) parts.push(`搜索 ${searchCount} 处`)
   if (cmdCount) parts.push(`运行 ${cmdCount} 条命令`)
-  const actionPhrase = parts.length ? parts.join(' · ') : `使用 ${totalTools} 个工具`
-  const summaryLabel = pendingTools
-    ? `正在执行工具（${totalTools} 项）`
-    : elapsedMs > 0
-      ? `已工作 ${Math.max(1, Math.round(elapsedMs / 1000))}s · ${actionPhrase}`
-      : actionPhrase
+  const actionPhrase = parts.length ? parts.join(' · ') : (totalTools > 0 ? `使用 ${totalTools} 个工具` : '')
+  const reasoningCount = reasonings.filter(r => r.text.trim().length > 0).length
+  const summaryPieces: string[] = []
+  if (pendingTools) summaryPieces.push('正在工作')
+  else if (elapsedMs > 0) summaryPieces.push(`已工作 ${Math.max(1, Math.round(elapsedMs / 1000))}s`)
+  if (reasoningCount > 0) summaryPieces.push(`思考 ${reasoningCount} 段`)
+  if (actionPhrase) summaryPieces.push(actionPhrase)
+  const summaryLabel = summaryPieces.join(' · ') || '思考过程'
+
+  // 按 block 原顺序串成一条时间线，避免思考与工具交替时拆成多个折叠框
+  const timeline: Array<{ key: string; reasoning?: string; tool?: ToolTraceItem; info?: ReturnType<typeof toolActionInfo> }> = []
+  turn.blocks.forEach((b, bi) => {
+    if (b.kind === 'reasoning') {
+      if (b.text.trim()) timeline.push({ key: `r-${bi}`, reasoning: b.text })
+      return
+    }
+    if (b.kind === 'tool_group') {
+      b.items.forEach((it, ii) => timeline.push({ key: `t-${it.callId || `${bi}-${ii}`}`, tool: it, info: toolActionInfo(it) }))
+    }
+  })
 
   return (
     <div data-testid="echo-tool-trace-summary" className={`text-xs w-full max-w-full ${isDark ? 'tool-trace-dark text-parchment/80' : 'text-[#6f6a62]'} space-y-1.5`}>
-      {reasonings.length > 0 && (
-        <details className={`w-fit open:w-full rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}>
-          <summary className={`cursor-pointer text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>思考过程（{reasonings.length} 段）</summary>
-          <div className={`mt-1 whitespace-pre-wrap text-[11.5px] leading-relaxed max-h-48 overflow-y-auto ${isDark ? 'text-parchment/80' : 'text-[#5f5952]'}`}>{reasonings.map(r => r.text).join('\n')}</div>
-        </details>
-      )}
-      {totalTools > 0 && (
+      {hasTrace && (
         <details
           open={open}
-          className={`w-fit open:w-full rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/[0.05] border-white/10' : 'bg-[#f7f4ee] border-black/5'}`}
+          data-testid="echo-turn-trace-details"
+          className={`w-fit open:w-full rounded-lg px-2 py-1 border transition-colors ${isDark ? 'border-transparent bg-transparent open:bg-white/[0.05] open:border-white/10' : 'border-transparent bg-transparent open:bg-[#f7f4ee] open:border-black/5'}`}
           onToggle={e => {
             const node = e.currentTarget
             setOpen(node.open)
-            if (node.open && typeof node.scrollIntoView === 'function') {
-              window.setTimeout(() => node.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60)
-            }
           }}
         >
-          <summary className={`cursor-pointer flex items-center gap-2 text-[11.5px] ${isDark ? 'text-[#f3e7d3]' : 'text-[#6f6a62]'}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${pendingTools ? 'bg-[#c96445] animate-pulse' : 'bg-[#7fa68c]'}`} />
+          <summary
+            onClick={e => { e.preventDefault(); setOpen(o => !o) }}
+            className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 text-[11.5px] rounded-md select-none ${isDark ? 'text-[#f3e7d3]/80' : 'text-[#6f6a62]'}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${pendingTools ? 'bg-[#c96445] animate-pulse' : 'bg-[#7fa68c]'}`} />
             <span>{summaryLabel}</span>
-            <span className={`ml-auto ${isDark ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>{open ? '收起 ∧' : '展开 ›'}</span>
+            <span className={`ml-1 text-[11px] ${isDark ? 'text-parchment/60' : 'text-[#8d8479]'}`}>{open ? '收起 ›' : '展开 ›'}</span>
           </summary>
-          <div className="mt-2 space-y-2">
-            {allItems.map((it, idx) => {
-              const info = infos[idx]
+          <div className={`mt-2 ml-1 pl-3 border-l-2 space-y-2 ${isDark ? 'border-white/15' : 'border-black/10'}`}>
+            {timeline.map(entry => {
+              if (entry.reasoning !== undefined) {
+                return (
+                  <div key={entry.key} className={`whitespace-pre-wrap text-[11.5px] leading-relaxed ${isDark ? 'text-parchment/80' : 'text-[#5f5952]'}`}>
+                    <span className={`font-medium mr-1.5 ${isDark ? 'text-[#f3e7d3]' : 'text-[#3f3b35]'}`}>思考</span>{entry.reasoning}
+                  </div>
+                )
+              }
+              const it = entry.tool!
+              const info = entry.info!
               return (
-                <div key={it.callId || idx} className={`rounded-md px-2.5 py-1.5 border ${isDark ? 'bg-black/25 border-white/5' : 'bg-white border-black/5'}`}>
+                <div key={entry.key} data-testid="echo-trace-tool-item" className={`rounded-md px-2.5 py-1.5 border ${isDark ? 'bg-black/25 border-white/5' : 'bg-white border-black/5'}`}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`w-1.5 h-1.5 rounded-full ${it.phase === 'running' ? 'bg-[#c96445]' : it.phase === 'error' ? 'bg-[#b04a3a]' : 'bg-[#7fa68c]'}`} />
                     <span className={`font-medium ${isDark ? 'text-parchment' : 'text-[#3f3b35]'}`}>{info.action}</span>
