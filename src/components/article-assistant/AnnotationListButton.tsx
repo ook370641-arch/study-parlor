@@ -73,9 +73,9 @@ export function AnnotationListButton({ articlePath, theme = 'academic', briefing
                   isAcademic ? 'text-parchment/80 hover:bg-parchment/10' : 'text-[#1a1a1a] hover:bg-[#f5f2ed]'
                 }`}
               >
-                <div className="truncate">「{a.selectedText}」</div>
+                <div className="truncate" title={`「${a.selectedText}」`}>「{a.selectedText}」</div>
                 <div className="flex items-baseline justify-between gap-2 mt-0.5">
-                  <span className={`truncate ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`}>
+                  <span className={`truncate ${isAcademic ? 'text-parchment/50' : 'text-[#6b5d52]'}`} title={a.note || '（无备注）'}>
                     {a.note || '（无备注）'}
                   </span>
                   <span className="shrink-0 opacity-50">§{a.paragraphIndex}</span>

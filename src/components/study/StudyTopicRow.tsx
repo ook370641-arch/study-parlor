@@ -125,7 +125,7 @@ export function StudyTopicRow({ topic, group, onBeginDrag, showGroupBadge = fals
             />
           ) : (
             <button type="button" data-testid="topic-toggle-button" data-gravity-drag-handle aria-expanded={expanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className="block w-full truncate text-left">
-              <span className={`block truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{topic.title}</span>
+              <span title={topic.title} className={`block truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{topic.title}</span>
               <span className={`mt-1 block text-[13px] leading-snug ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>{showGroupBadge && <span className="mr-1.5 rounded border border-current/20 px-1 py-0.5 text-[11px]">{group.name}</span>}{topic.sessionCount} 次学习 · {topic.last_studied_days === 0 ? '今天' : `${topic.last_studied_days} 天前`}</span>
             </button>
           )}

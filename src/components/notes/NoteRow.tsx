@@ -60,7 +60,7 @@ export function NoteRow({ entry, group, onOpen }: { entry: NoteEntry; group?: Bo
       >
         <NoteCover entry={coverEntry} className="shrink-0 w-[2.5em] h-[3.5em] rounded-[2px]" />
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-[1em] leading-snug ${isAcademic ? 'text-parchment/90' : 'text-[#2a1f1a]'}`}>{group?.book ?? title}</div>
+          <div title={group?.book ?? title} className={`truncate text-[1em] leading-snug ${isAcademic ? 'text-parchment/90' : 'text-[#2a1f1a]'}`}>{group?.book ?? title}</div>
           <div className={`mt-0.5 text-[0.75em] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>
             {(group?.rating ?? rating) > 0 && <>{'★'.repeat(group?.rating ?? rating)} · </>}{sourceLabel}
           </div>

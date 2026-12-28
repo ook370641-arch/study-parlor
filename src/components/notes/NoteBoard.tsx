@@ -59,7 +59,7 @@ export function NoteBoard() {
         >
           ← 笔记墙
         </button>
-        <span className={`min-w-0 flex-1 text-xs truncate ${isAcademic ? 'text-parchment/65' : 'text-[#5c5046]'}`}>笔记 / {entry.meta.title}</span>
+        <span className={`min-w-0 flex-1 text-xs truncate ${isAcademic ? 'text-parchment/65' : 'text-[#5c5046]'}`} title={`笔记 / ${entry.meta.title}`}>笔记 / {entry.meta.title}</span>
         <span className="ml-auto"><CopyFullTextButton content={file.body} theme={briefingTheme} testId="note-copy-full-text" /></span>
         <span data-testid="note-save-status" role="status" aria-live="polite" className="text-xs">
           {file.saving === 'saving' ? <span className={isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}>保存中…</span>

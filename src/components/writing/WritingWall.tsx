@@ -74,7 +74,7 @@ export function WritingWall({ root, theme = 'academic' }: { root: WritingRoot; t
             </span>
           )}
           <span className="min-w-0">
-            <span className={`block truncate font-serif text-[1em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{title}</span>
+            <span title={title} className={`block truncate font-serif text-[1em] ${isAcademic ? 'text-parchment/90' : 'text-[#1a1a1a]'}`}>{title}</span>
             <span className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs ${isAcademic ? 'text-[#c9b69c]' : 'text-[#5c5046]'}`}>
               {pinnedView && <span>{origin}</span>}
               <span data-testid={`writing-wall-word-count-${file.path}`}>{typeof file.wordCount === 'number' ? `${file.wordCount.toLocaleString('zh-CN')} 字` : extension}</span>

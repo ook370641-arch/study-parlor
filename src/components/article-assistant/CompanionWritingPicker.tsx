@@ -157,7 +157,7 @@ export function CompanionWritingPicker({ theme = 'academic', onPickFile, current
                   onClick={() => onPickFile(entry.path)}
                 >
                   <NoteCover entry={coverEntry} className="shrink-0 w-[14px] h-[19px] rounded-[2px]" />
-                  <span className="truncate">{item.book}</span>
+                  <span className="truncate" title={item.book}>{item.book}</span>
                   {isMatch && <span className="shrink-0 text-[9px] opacity-70">当前章节</span>}
                 </button>
                 <BookChapterSelect
@@ -185,7 +185,7 @@ export function CompanionWritingPicker({ theme = 'academic', onPickFile, current
               onClick={() => onPickFile(entry.path)}
             >
               <NoteCover entry={entry} className="shrink-0 w-[14px] h-[19px] rounded-[2px]" />
-              <span className="truncate">{entry.meta.title}</span>
+              <span className="truncate" title={entry.meta.title}>{entry.meta.title}</span>
               {isMatch && <span className="ml-auto shrink-0 text-[9px] opacity-70">{isUrlTarget ? '当前博客' : '当前章节'}</span>}
             </button>
           )

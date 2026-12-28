@@ -181,6 +181,7 @@ export const AnthropicArticleRow = memo(function AnthropicArticleRow({ article, 
         <div className="flex-1 min-w-0">
           <h3
             data-testid="anthropic-article-title"
+            title={article.title}
             className={`font-serif transition-colors line-clamp-2 ${titleColor} ${titleHover}`}
             style={{ fontSize: 'var(--briefing-list-title-size)' }}
           >

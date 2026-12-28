@@ -122,10 +122,10 @@ export function GroupRecCard({
         )}
 
         <div className="min-w-0 flex-1">
-          <div data-testid="group-rec-title" className={`truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold`}>
+          <div data-testid="group-rec-title" title={recommendation.topic} className={`truncate font-serif text-[0.9em] ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'} font-semibold`}>
             {recommendation.topic}
           </div>
-          <div data-testid="group-rec-hook" className="mt-1 truncate text-[0.65em] leading-none italic" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
+          <div data-testid="group-rec-hook" title={recommendation.hook} className="mt-1 truncate text-[0.65em] leading-none italic" style={{ color: isAcademic ? BRIEFING_CONTRAST_TOKENS.mutedAcademic : BRIEFING_CONTRAST_TOKENS.mutedNewspaper }}>
             {recommendation.hook}
           </div>
         </div>
