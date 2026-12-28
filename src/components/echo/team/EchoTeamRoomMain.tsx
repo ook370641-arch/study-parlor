@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { EchoTurn, TeamRoomItem } from '@shared/echo'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -43,7 +44,7 @@ function fmtDurText(sec?: number): string {
     : ''
 }
 
-export function EchoTeamRoomMain() {
+export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNode } = {}) {
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
   const roomItems = useEchoTeamStore(s => s.roomItems)
@@ -501,21 +502,24 @@ export function EchoTeamRoomMain() {
     <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`} data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header className="echo-hover-zone h-[52px] px-4 flex items-center justify-between gap-3 shrink-0 relative" style={{ height: 52 }}>
-          {isRoom ? (
-            <div className="flex items-baseline gap-2.5 min-w-0">
-              <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
-              </span>
-              <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {leadingControl}
+            {isRoom ? (
+              <div className="flex items-baseline gap-2.5 min-w-0">
+                <span className={`text-[17px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
+                </span>
+                <span data-testid="echo-room-member-count" className={`text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0 text-xs">
+                <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
+                <span className={isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}>/</span>
+                <EchoAvatar id={currentAgent?.avatarId} size={22} />
+                <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
+              </div>
+            )}
             </div>
-          ) : (
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
-              <span className={isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}>/</span>
-              <EchoAvatar id={currentAgent?.avatarId} size={22} />
-              <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
-            </div>
-          )}
 
           <div className="flex items-center gap-2 shrink-0">
             <EchoHoverControls />
