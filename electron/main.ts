@@ -14,6 +14,7 @@ import { patchState, getCurrentState } from './ipc/state'
 import { resolveAppPaths } from './lib/app-paths'
 import { createStartupWatchdog } from './lib/startup-watchdog'
 import { registerReportSchemePrivileges, registerReportProtocol } from './lib/report-protocol'
+import { registerNotepadImageSchemePrivileges, registerNotepadImageProtocol } from './lib/notepad-image-protocol'
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
@@ -21,6 +22,7 @@ import { applyMainWindowChrome, mainWindowChromeOptions } from './lib/window-chr
 
 // sp-report:// 特权注册必须在 app ready 之前
 registerReportSchemePrivileges()
+registerNotepadImageSchemePrivileges()
 
 // In packaged builds cwd is not writable for our config — macOS launches the
 // .app with cwd=/ (read-only system volume → EROFS), Windows uses the install
@@ -137,6 +139,7 @@ async function bootstrap() {
 
   // Step 1.6: sp-report:// 协议（宪法可视化报告 iframe 的内容来源）
   registerReportProtocol()
+  registerNotepadImageProtocol()
 
   // Step 2: 创建窗口（无论配置结果如何）
   mainWindow = new BrowserWindow({
@@ -221,8 +224,8 @@ async function bootstrap() {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           isDev
-            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
-            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
+            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file: sp-notepad-img:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
+            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file: sp-notepad-img:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
         ]
       }
     })

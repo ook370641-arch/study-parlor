@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { safeReadJson, safeWriteJson } from './safe-json'
+import { dehydrateImagesInData, hydrateImagesInData, hasInlineBase64Images } from './notepad-images'
 import type { NotepadItem, NotepadLogEntry } from '@shared/index'
 
 export interface NotepadData {
@@ -14,14 +15,32 @@ export function notepadPathFor(configDir: string): string {
 
 export function loadNotepadData(configDir: string): NotepadData {
   const raw = safeReadJson<Partial<NotepadData>>(notepadPathFor(configDir), { fallback: {} })
-  return {
+  const base: NotepadData = {
     notepadItems: Array.isArray(raw.notepadItems) ? raw.notepadItems : [],
     notepadLog: Array.isArray(raw.notepadLog) ? raw.notepadLog : [],
   }
+
+  let persisted = base
+  if (hasInlineBase64Images(base)) {
+    try {
+      const dehydrated = dehydrateImagesInData(configDir, base)
+      const filePath = notepadPathFor(configDir)
+      safeWriteJson(filePath, dehydrated)
+      // safeWriteJson 刚把旧的大 JSON 拷进了 .bak；覆写成新的小 JSON，避免 88MB 备份残留
+      fs.copyFileSync(filePath, `${filePath}.bak`)
+      persisted = dehydrated
+    } catch (err) {
+      console.error('[notepad] lazy image migration failed; serving original data:', err)
+      persisted = base
+    }
+  }
+
+  return hydrateImagesInData(configDir, persisted)
 }
 
 export function saveNotepadData(configDir: string, data: NotepadData): void {
-  safeWriteJson(notepadPathFor(configDir), data)
+  const dehydrated = dehydrateImagesInData(configDir, data)
+  safeWriteJson(notepadPathFor(configDir), dehydrated)
 }
 
 export function migrateNotepadData(configDir: string, stateDir: string): void {

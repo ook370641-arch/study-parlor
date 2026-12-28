@@ -178,10 +178,14 @@ npm run test:e2e                               # 全量（仅用户明确要求�
 
 **关键字段（notepad.json）**：
 
-- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底（纯图片条目为「图片需求」）；`images` 为随条目持久化的图片 data URL，输入框可连续选择/粘贴多图并显示可移除缩略图，待提交、待办、编辑态与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）；编辑待办可增删图片并支持 Ctrl+V 粘贴，只有图片、文字为空也可录入
+- `notepadItems: [{ id, title?, text, category, createdAt, images? }]` — 待办条目；`category` 为 `'bug' | 'feature' | 'improvement'`；`title` 短标题创建时自动生成兜底（纯图片条目为「图片需求」）；`images` 为图片引用（磁盘格式见下方分离规则），输入框可连续选择/粘贴多图并显示可移除缩略图，待提交、待办、编辑态与档案中的图片均可双击打开原图预览（✕ / Esc 关闭）；编辑待办可增删图片并支持 Ctrl+V 粘贴，只有图片、文字为空也可录入
 - `notepadLog: [{ id, title?, text, category, createdAt, resolvedAt, source: 'user' | 'agent', comments? }]` — 迭代档案（已解决），面板「已完成」时间线数据源；`title` 短标题 ≤15 字，skill 归档时由 agent 总结；`comments: [{ id, text, createdAt, images?, resolvedAt?, resolution? }]` 是用户对已完成条目的反馈，点「评论」按钮才展开右侧输入框，局部草稿输入 250ms 防抖自动保存，失焦/收起立即保存（避免逐键全量写盘），无保存/取消按钮，点评论区域外自动收起；评论可粘贴图片，图片随评论持久化并可双击预览；同 ID 评论重开等待旧实例读图保存完成并采用其最终快照，等待中收起/改开会使旧请求失效；待办读图保存期间改开其他待办时排队，保存后自动切换；已有评论（含已处理）可双击继续编辑，清空全部文字与图片即自动删除，无删除按钮
 - `notepadFontSize: 'sm' | 'base' | 'lg'`、`notepadPanelSize: { w, h } | null` — 面板字号与自定义尺寸
 - `coverNotepad`（纯字符串）已废弃，仅作一次性迁移源（非空且 notepadItems 为空时按行迁入后清空）
+- **图片分离存储**：磁盘 `notepad.json` 的 `notepadItems[].images`、`notepadLog[].images` 与两者 `comments[].images` 只存 `"notepad-images/<hash>.<ext>"` 相对引用，图片文件独立放在 `notepad.json` 同目录的 `notepad-images/` 子目录；开发版在项目根 `notepad-images/`（随开发版 `notepad.json` 一起进 Git 跨机同步），打包版在 `~/.studyparlor/notepad-images/`（随打包版 `notepad.json` 只在本机、不进 Git）。旧内嵌 base64 首次被主进程 `loadNotepadData` 读取时自动懒迁移落盘（含 `.bak` 覆写为小 JSON）。
+- **Agent 读图与手动维护纪律**：直接读磁盘 `notepad.json` 时若需看截图，用读图工具打开 `notepad.json` 同目录下引用对应的图片文件，不要假设 `images` 里还有 base64；手动认领、归档或改 `notepad.json` 时不要改动或手造 `images` 引用字符串（保留原字段原样，不凭空虚构 `notepad-images/...` 文件名），新图正常走应用内粘贴/选择由主进程落盘。`scripts/notepad-claim.cjs` 只按 `id` 认领不受影响。
+- **Git 提交纪律（防 Mac pull 后图片 404）**：在开发版项目根手动改了 `notepad.json` 或触发迁移生成/更新了 `notepad-images/` 时，`git add` / commit 必须把 `notepad.json` 与 `notepad-images/` 相关图片文件一起提交，禁止只提交 `notepad.json` 漏掉图片目录。
+- **运行态接口口径**：`window.api.getState()` 返回的 `images` 是可直显的 `sp-notepad-img://local/<文件名>` 地址；`patchState` 写回时兼容协议地址、`notepad-images/` 引用和旧 `data:` base64 三种格式，落盘统一写成 `notepad-images/` 相对引用。
 
 **Agent 接单协议**：用户指定条目后，开始探索或修改前先认领；取消接单时释放。使用当前分支名作为认领者：
 
