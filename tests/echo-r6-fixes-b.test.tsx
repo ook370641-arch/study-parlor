@@ -188,7 +188,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     const menu = await screen.findByTestId('echo-side-tab-overflow-menu')
     fireEvent.click(within(menu).getByTestId('echo-side-tab-overflow-item-newtab:z5b'))
 
-    const input = screen.getByTestId('echo-side-newtab-tool-members') as HTMLButtonElement
+    const input = screen.getByTestId('echo-side-newtab-tool-browser') as HTMLButtonElement
     act(() => { input.focus() })
     await act(async () => { await new Promise(r => setTimeout(r, 30)) })
     expect(document.activeElement).toBe(input)

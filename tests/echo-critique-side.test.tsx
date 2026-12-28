@@ -527,7 +527,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       const nt = screen.getByTestId('echo-side-newtab-page')
       expect(within(nt).queryByText('工具页')).toBeNull()
       expect(within(nt).getByText('目录')).toBeTruthy()
-      expect(within(nt).getByText('检索')).toBeTruthy()
+      expect(within(nt).getByText('网页')).toBeTruthy()
     })
   })
 })

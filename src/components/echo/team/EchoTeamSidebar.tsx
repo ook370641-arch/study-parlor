@@ -59,13 +59,29 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className={`px-3 text-[11px] mt-5 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>
         <span>专属 Agent</span>
-        <button
-          type="button"
-          data-testid="echo-team-add-agent"
-          title="新增 Agent"
-          onClick={() => openEditor(null)}
-          className={`bg-transparent border-none cursor-pointer text-xs font-medium ${isAcademic ? 'text-[#f0a082] hover:text-parchment' : 'text-[#a84627]'}`}
-        >＋ 新增</button>
+        <span className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="echo-sidebar-local-search"
+            aria-label="本机历史检索"
+            title="本机历史检索"
+            onClick={() => {
+              useEchoStore.getState().setTab('chat')
+              useEchoTeamStore.getState().openSideTab(activeTarget || 'room', { key: 'special:search', kind: 'search', title: '历史检索' })
+              onNavigate?.()
+            }}
+            className={`w-6 h-6 inline-flex items-center justify-center rounded bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/70 hover:text-parchment hover:bg-white/10' : 'text-[#6f6a62] hover:text-[#262421] hover:bg-black/5'}`}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+          </button>
+          <button
+            type="button"
+            data-testid="echo-team-add-agent"
+            title="新增 Agent"
+            onClick={() => openEditor(null)}
+            className={`bg-transparent border-none cursor-pointer text-xs font-medium ${isAcademic ? 'text-[#f0a082] hover:text-parchment' : 'text-[#a84627]'}`}
+          >＋ 新增</button>
+        </span>
       </div>
 
       <div className="space-y-0.5">

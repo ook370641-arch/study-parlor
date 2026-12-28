@@ -280,7 +280,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       render(<EchoSidePanel />)
       expect(screen.getByTestId('echo-side-scope').textContent).toContain('与 资料专家 私聊')
       expect(screen.getByTestId('echo-side-scope').textContent).toContain('▾')
-      fireEvent.click(screen.getByTestId('echo-side-tool-members'))
+      act(() => { useEchoTeamStore.getState().openSideTab('agent-lib', { key: 'special:members', kind: 'members', title: '成员列表' }) })
       expect(screen.getByText('主助理 · 掌管')).toBeTruthy()
       expect(screen.queryByText('主助理 · 主助理')).toBeNull()
       const ts = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!

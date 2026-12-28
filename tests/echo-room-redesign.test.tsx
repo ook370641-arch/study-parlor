@@ -127,16 +127,16 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-search')).toBeNull()
-    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(8)
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(2)
+    expect(screen.getByTestId('echo-side-newtab-tool-workspace').textContent).toContain('文件')
+    expect(screen.getByTestId('echo-side-newtab-tool-browser').textContent).toContain('浏览器')
     fireEvent.click(screen.getByTestId('echo-side-newtab-artifact-对照笔记.md'))
     const afterPick = useEchoTeamStore.getState().sideTabsByTarget.room!
     expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的产物标签
     expect(afterPick.tabs[1].kind).toBe('artifact')
 
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    fireEvent.click(screen.getByTestId('echo-side-tool-members'))
-    const editBtns = screen.getAllByText('编辑')
-    fireEvent.click(editBtns[1])
+    fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
+    fireEvent.click(screen.getAllByRole('button', { name: '编辑 资料专家' }).find(el => el.textContent === '编辑')!)
     fireEvent.change(await screen.findByTestId('echo-side-agent-name'), { target: { value: '文献专家' } })
     vi.mocked(ipc.echoTeamUpsertAgent).mockImplementation(async input => ({ ok: true, agent: { ...snapshot.agents[1], ...input } as never }))
     fireEvent.click(screen.getByTestId('echo-side-agent-save'))
@@ -146,8 +146,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
 
   it('本机历史检索与结果预览都在右侧标签完成，引用后 chip 出现在主输入框上方', async () => {
     render(<Echo />)
-    await screen.findByTestId('echo-side-tool-search')
-    fireEvent.click(screen.getByTestId('echo-side-tool-search'))
+    fireEvent.click(await screen.findByTestId('echo-sidebar-local-search'))
     fireEvent.click(await screen.findByTestId('echo-local-search-result'))
     await screen.findByText(/这是注意力原话内容/)
     fireEvent.click(screen.getByTestId('echo-local-search-quote-side'))

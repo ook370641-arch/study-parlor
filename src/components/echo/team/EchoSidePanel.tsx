@@ -13,6 +13,7 @@ import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
+import { BrowserPanel } from '../../article-assistant/BrowserPanel'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -30,6 +31,7 @@ const PANEL_SVG: Record<string, string> = {
   palette: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18M9 9v12"/>',
   spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
 }
 function Svg({ name, size = 15 }: { name: string; size?: number }) {
@@ -39,30 +41,19 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
   home: 'grid', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
   workspace: 'folder', members: 'settings', 'agent-edit': 'settings', search: 'search',
-  'search-result': 'search', exhibit: 'palette', runtime: 'spark', service: 'mic', material: 'mic',
+  'search-result': 'search', exhibit: 'palette', runtime: 'spark', service: 'mic', material: 'mic', browser: 'globe',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '任务清单', workspace: '工作区', members: '成员列表', search: '历史检索',
+  plan: '任务清单', workspace: '文件', members: '成员列表', search: '历史检索', browser: '浏览器',
   exhibit: '今日展品', runtime: '运行状态', service: '模型语音',
 }
 
 type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
 
 const HOME_SPACE_TOOLS: Omit<ToolOption, 'testId'>[] = [
-  { kind: 'workspace', label: '工作区文件', desc: '浏览与打开成员空间目录', meta: '目录', icon: 'folder' },
-  { kind: 'members', label: '成员与设置', desc: '成员列表、专长与主助理配置', meta: '编辑', icon: 'settings' },
-  { kind: 'search', label: '本机历史检索', desc: '检索 Codex / Claude 等本机会话', meta: '检索', icon: 'search' },
-  { kind: 'exhibit', label: '今日展品', desc: '查看与切换侧栏背景画作', meta: '查看', icon: 'palette' },
-  { kind: 'runtime', label: '运行状态', desc: 'Codex CLI 检测与运行环境状态', meta: '检测', icon: 'spark' },
-  { kind: 'service', label: '模型与语音', desc: '模型供应商与语音识别配置入口', meta: '配置', icon: 'mic' },
+  { kind: 'workspace', label: '文件', desc: '浏览产物与记忆文件，打开工作区目录', meta: '目录', icon: 'folder' },
+  { kind: 'browser', label: '浏览器', desc: '内置网页浏览与收藏，与夜航简报同源', meta: '网页', icon: 'globe' },
 ]
-
-const ALL_TOOL_OPTIONS: Omit<ToolOption, 'testId'>[] = [
-  { kind: 'plan', label: '任务清单', desc: '群聊与私聊的任务进度', meta: '查看', icon: 'check' },
-  { kind: 'work', label: '工作记录', desc: '成员委派与协作执行记录', meta: '记录', icon: 'clock' },
-  ...HOME_SPACE_TOOLS,
-]
-const TOOL_OPTIONS_BY_KIND = new Map<EchoSideTabKind, Omit<ToolOption, 'testId'>>(ALL_TOOL_OPTIONS.map(o => [o.kind, o] as const))
 
 function ToolOptionList({ options, onOpen, isAcademic, testId }: {
   options: ToolOption[]; onOpen: (opt: ToolOption) => void; isAcademic: boolean; testId?: string
@@ -474,17 +465,10 @@ export function EchoSidePanel() {
   const mutedText = isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'
 
   const openToolOption = (opt: { kind: EchoSideTabKind; label: string }) => {
-    if (opt.kind === 'work') openSpecial('work', '工作记录')
-    else if (opt.kind === 'plan') openSpecial('plan', '任务清单')
-    else openSpecial(opt.kind)
+    openSpecial(opt.kind, opt.label)
   }
 
-  const newtabToolKinds: EchoSideTabKind[] = [
-    'plan', 'work', 'workspace', 'members', 'search', 'exhibit', 'runtime', 'service',
-  ]
-  const newtabToolOptions: ToolOption[] = newtabToolKinds.map(kind => ({
-    ...TOOL_OPTIONS_BY_KIND.get(kind)!, testId: `echo-side-newtab-tool-${kind}`,
-  }))
+  const newtabToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-newtab-tool-${o.kind}` }))
   const homeToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-tool-${o.kind}` }))
 
   const body = (() => {
@@ -719,7 +703,12 @@ function SideTabContent(props: ContentProps) {
   if (tab.kind === 'material') return <MaterialDetailView tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'work') return <WorkView tab={tab} target={props.target} isAcademic={props.isAcademic} openArtifact={props.openArtifact} />
   if (tab.kind === 'plan') return <PlanView target={props.target} isRoom={props.target === 'room'} isAcademic={props.isAcademic} />
-  if (tab.kind === 'workspace') return <WorkspaceView target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} />
+  if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} openArtifact={props.openArtifact} openMemory={props.openMemory} />
+  if (tab.kind === 'browser') return (
+    <div data-testid="echo-side-browser-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
+    </div>
+  )
   if (tab.kind === 'members') return <MembersHomeView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
   if (tab.kind === 'agent-edit') return <AgentInlineFormView key={tab.key} tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'search') return <SideLocalSearchView isAcademic={props.isAcademic} openResult={(it, query) => props.openSpecial('search-result', it.title.slice(0, 12), it.key, { filePath: it.filePath, source: it.source, title: it.title, snippet: it.snippet, query })} />
@@ -859,18 +848,66 @@ function PlanView({ target, isRoom, isAcademic }: { target: string; isRoom: bool
   )
 }
 
-function WorkspaceView({ target, currentAgent, isAcademic }: { target: string; currentAgent?: EchoAgentProfile; isAcademic: boolean }) {
-  const agentId = currentAgent?.id || (target === 'room' ? currentAgentId([currentAgent].filter(Boolean) as EchoAgentProfile[]) : target)
-  const openDir = (subdir: 'workspace' | 'artifacts' | 'memory') => { if (typeof ipc.echoTeamOpenDir === 'function') void ipc.echoTeamOpenDir({ agentId, subdir }) }
+function WorkspaceFilesToolView({ target, currentAgent, isAcademic, openArtifact, openMemory }: {
+  target: string; currentAgent?: EchoAgentProfile; isAcademic: boolean
+  openArtifact: (agentId: string, name: string) => void
+  openMemory: (agentId: string, name: string, isIndex?: boolean) => void
+}) {
+  const agents = useEchoTeamStore(s => s.agents)
+  const artifacts = useEchoTeamStore(s => s.artifacts)
+  const memoryFiles = useEchoTeamStore(s => s.memoryFiles)
+  const isRoom = target === 'room'
+  const defaultAgentId = currentAgent?.id || (isRoom ? 'main-assistant' : target)
+  const [section, setSection] = useState<'artifacts' | 'memory'>('artifacts')
+  const [artifactOwner, setArtifactOwner] = useState<string>(isRoom ? 'all' : defaultAgentId)
+  const [memoryAgentId, setMemoryAgentId] = useState(defaultAgentId)
+  const mutedText = isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'
+  const dirAgentId = section === 'memory' ? memoryAgentId : (artifactOwner === 'all' ? defaultAgentId : artifactOwner)
+
+  const artifactRows = Object.entries(artifacts)
+    .filter(([id]) => artifactOwner === 'all' || id === artifactOwner)
+    .flatMap(([ownerId, list]) => (list || []).map(a => ({ ...a, ownerId, ownerName: agents.find(x => x.id === ownerId)?.name || '成员' })))
+    .sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0))
+  const memoryNames = memoryFiles[memoryAgentId] || []
+  const selectClass = `max-w-[132px] rounded-md px-1.5 py-1 text-[11px] border outline-none ${isAcademic ? 'bg-[#211913] text-parchment border-parchment/20' : 'bg-white text-[#2d261f] border-black/15'}`
+  const segBtn = (active: boolean) => `px-2.5 py-1 rounded-lg text-xs border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/15 text-parchment font-semibold' : 'bg-white text-[#262421] font-semibold shadow-sm') : (isAcademic ? 'bg-transparent text-parchment/65 hover:text-parchment' : 'bg-transparent text-[#6f6a62] hover:text-[#2d261f]')}`
+  const openDir = (subdir: 'workspace' | 'artifacts' | 'memory') => { if (typeof ipc.echoTeamOpenDir === 'function') void ipc.echoTeamOpenDir({ agentId: dirAgentId, subdir }) }
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-workspace-tab">
-      <PageHead badge="工作区目录" isAcademic={isAcademic} />
-      <div className={`text-xs mb-3 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '当前空间'}</div>
-      <div className={`text-[11px] font-mono break-all mb-4 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>点亮灯火/agents/{agentId}/workspace/</div>
-      <div className="space-y-2">
-        <button type="button" data-testid="echo-side-open-workspace-dir" onClick={() => openDir('workspace')} className={`w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs bg-transparent border cursor-pointer text-inherit ${isAcademic ? 'border-parchment/20 hover:bg-white/5' : 'border-black/15 hover:bg-black/5'}`}><Svg name="folder" size={14} />打开工作区目录</button>
-        <button type="button" onClick={() => openDir('artifacts')} className={`w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs bg-transparent border cursor-pointer text-inherit ${isAcademic ? 'border-parchment/20 hover:bg-white/5' : 'border-black/15 hover:bg-black/5'}`}><Svg name="folder" size={14} />打开产物目录</button>
-        <button type="button" onClick={() => openDir('memory')} className={`w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs bg-transparent border cursor-pointer text-inherit ${isAcademic ? 'border-parchment/20 hover:bg-white/5' : 'border-black/15 hover:bg-black/5'}`}><Svg name="folder" size={14} />打开记忆目录</button>
+    <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-workspace-tab">
+      <div className="px-3 pt-1 pb-2.5 flex items-center justify-between gap-2 shrink-0">
+        <div className={`flex items-center gap-0.5 p-0.5 rounded-xl ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/[0.05]'}`}>
+          <button type="button" data-testid="echo-side-files-tab-artifacts" aria-pressed={section === 'artifacts'} onClick={() => setSection('artifacts')} className={segBtn(section === 'artifacts')}>产物</button>
+          <button type="button" data-testid="echo-side-files-tab-memory" aria-pressed={section === 'memory'} onClick={() => setSection('memory')} className={segBtn(section === 'memory')}>记忆</button>
+        </div>
+        {section === 'artifacts' ? (
+          <select aria-label="产物成员筛选" data-testid="echo-side-files-artifact-owner" value={artifactOwner} onChange={e => setArtifactOwner(e.target.value)} className={selectClass}>
+            <option value="all">全部成员</option>
+            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        ) : (
+          <select aria-label="记忆所属成员" data-testid="echo-side-files-memory-owner" value={memoryAgentId} onChange={e => setMemoryAgentId(e.target.value)} className={selectClass}>
+            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-3">
+        {section === 'artifacts' ? (
+          artifactRows.length === 0
+            ? <div className={`text-[11px] px-2 py-6 text-center ${mutedText}`}>产物空间还没有文件</div>
+            : artifactRows.map(a => (
+              <SideRow key={`${a.ownerId}-${a.name}`} icon="file" title={a.name} meta={artifactOwner === 'all' ? a.ownerName : `${Math.max(1, Math.round(a.size / 1024))} KB`} onOpen={() => openArtifact(a.ownerId, a.name)} isAcademic={isAcademic} testId={`echo-side-files-artifact-${a.ownerId}-${a.name}`} />
+            ))
+        ) : (
+          <>
+            <SideRow icon="brain" title="MEMORY.md" meta="长期记忆索引" onOpen={() => openMemory(memoryAgentId, 'MEMORY.md', true)} isAcademic={isAcademic} testId="echo-side-files-memory-index" />
+            {memoryNames.map(n => <SideRow key={n} icon="brain" title={n} meta="记忆" onOpen={() => openMemory(memoryAgentId, n)} isAcademic={isAcademic} testId={`echo-side-files-memory-${n}`} />)}
+          </>
+        )}
+      </div>
+      <div className={`px-3 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
+        <button type="button" data-testid="echo-side-open-artifacts-dir" onClick={() => openDir('artifacts')} className={`bg-transparent border-none cursor-pointer p-0 ${mutedText} hover:text-ember`}>打开产物文件夹</button>
+        <button type="button" data-testid="echo-side-open-workspace-dir" onClick={() => openDir('workspace')} className={`bg-transparent border-none cursor-pointer p-0 ${mutedText} hover:text-ember`}>打开工作区目录</button>
       </div>
     </div>
   )

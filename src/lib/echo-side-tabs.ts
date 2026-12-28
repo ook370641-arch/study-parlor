@@ -1,7 +1,7 @@
 export type EchoSideTabKind =
   | 'home' | 'newtab' | 'artifact' | 'memory' | 'work' | 'plan'
   | 'workspace' | 'members' | 'agent-edit' | 'search' | 'search-result'
-  | 'exhibit' | 'runtime' | 'service' | 'material'
+  | 'exhibit' | 'runtime' | 'service' | 'material' | 'browser'
 
 export type EchoSideTab = {
   key: string
