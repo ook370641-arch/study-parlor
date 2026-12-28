@@ -11,11 +11,31 @@ function expandEnvString(raw: string): string {
   return raw.replace(/%([^%]+)%/g, (m, name: string) => process.env[name] || process.env[name.toUpperCase()] || m)
 }
 
+function decodeWindowsConsoleOutput(buf: Buffer): string {
+  const utf8 = buf.toString('utf8')
+  if (!utf8.includes('�')) return utf8
+  try { return new TextDecoder('gb18030').decode(buf) } catch { return utf8 }
+}
+
+function sourceCodexHomeDir(): string {
+  return process.env.ECHO_SOURCE_CODEX_HOME?.trim() || process.env.CODEX_HOME?.trim() || path.join(os.homedir(), '.codex')
+}
+
 function windowsExtraDirs(): string[] {
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+  const standaloneCurrent = path.join(sourceCodexHomeDir(), 'packages', 'standalone', 'current')
   const dirs = [
+    // 官方 install.ps1 默认可见 bin 目录与自定义 CODEX_INSTALL_DIR
+    ...(process.env.CODEX_INSTALL_DIR?.trim() ? [process.env.CODEX_INSTALL_DIR.trim()] : []),
+    path.join(localAppData, 'Programs', 'OpenAI', 'Codex', 'bin'),
+    // 官方 install.ps1 的 standalone 版本目录（新 bin/codex.exe 与旧根目录 codex.exe 布局）
+    path.join(standaloneCurrent, 'bin'),
+    standaloneCurrent,
+    path.join(os.homedir(), '.codex', 'bin'),
     path.join(os.homedir(), 'npm-global'),
     path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'npm'),
     path.join(os.homedir(), '.local', 'bin'),
+    path.join(localAppData, 'Microsoft', 'WindowsApps'),
   ]
   const winApps = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'WindowsApps')
   try {
@@ -37,14 +57,33 @@ function readWindowsRegistryPath(): string {
   ]
   for (const key of keys) {
     try {
-      const text = execFileSync(regExe, ['query', key, '/v', 'Path'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
-      for (const line of text.split(/\r?\n/)) {
+      const buf = execFileSync(regExe, ['query', key, '/v', 'Path'], { encoding: 'buffer', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }) as Buffer
+      for (const line of decodeWindowsConsoleOutput(buf).split(/\r?\n/)) {
         const m = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/i.exec(line)
         if (m) out.push(expandEnvString(m[1].trim()))
       }
     } catch { /* next */ }
   }
   return out.join(path.delimiter)
+}
+
+function executableNames(baseName: string): string[] {
+  if (process.platform !== 'win32') return [baseName]
+  if (/\.(exe|cmd|bat)$/i.test(baseName)) return [baseName]
+  return [`${baseName}.exe`, `${baseName}.cmd`, `${baseName}.bat`, baseName]
+}
+
+function findInDirs(dirs: string[], baseName: string): string | null {
+  const names = executableNames(baseName)
+  for (const dir of dirs.filter(Boolean)) {
+    for (const name of names) {
+      const p = path.join(dir, name)
+      try {
+        if (fs.existsSync(p) && fs.statSync(p).isFile()) return p
+      } catch { /* next */ }
+    }
+  }
+  return null
 }
 
 function hydratedPathEnv(): string {
@@ -107,36 +146,31 @@ export function resolveCodexCommand(override?: string): ResolvedCommand {
     if (/\.(mjs|cjs|js)$/.test(parsed.program)) {
       return { program: process.execPath, prefixArgs: [parsed.program, ...parsed.prefixArgs] }
     }
+    // 裸命令名（如用户填了 "codex"）也先解析成 PATH / 常见安装目录里的完整路径，避免 GUI 环境 spawn ENOENT
+    if (!/[\\/]/.test(parsed.program)) {
+      const found = findInDirs(hydratedPathEnv().split(path.delimiter), parsed.program)
+      if (found) return { program: found, prefixArgs: parsed.prefixArgs }
+    }
     return parsed
   }
   if (cachedAuto && fs.existsSync(cachedAuto.program)) return cachedAuto
   const pathEnv = hydratedPathEnv()
-  const names = process.platform === 'win32' ? ['codex.exe', 'codex.cmd', 'codex'] : ['codex']
-  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
-    for (const name of names) {
-      const p = path.join(dir, name)
-      try {
-        if (fs.existsSync(p) && fs.statSync(p).isFile()) {
-          cachedAuto = { program: p, prefixArgs: [] }
-          return cachedAuto
-        }
-      } catch { /* next */ }
-    }
-  }
   const extraDirs = process.platform === 'win32'
     ? windowsExtraDirs()
     : [path.join(os.homedir(), '.local', 'bin'), '/usr/local/bin', '/opt/homebrew/bin']
-  for (const dir of extraDirs) {
-    const p = path.join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex')
-    if (fs.existsSync(p)) { cachedAuto = { program: p, prefixArgs: [] }; return cachedAuto }
+  const searchDirs = [...pathEnv.split(path.delimiter), ...extraDirs]
+  const hit = findInDirs(searchDirs, 'codex')
+  if (hit) {
+    cachedAuto = { program: hit, prefixArgs: [] }
+    return cachedAuto
   }
   if (process.platform === 'win32') {
     try {
       const out = execFileSync('where.exe', ['codex'], {
-        encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
+        encoding: 'buffer', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
         env: { ...process.env, PATH: pathEnv },
-      })
-      const hits = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+      }) as Buffer
+      const hits = decodeWindowsConsoleOutput(out).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
       const exeHit = hits.find(p => p.toLowerCase().endsWith('.exe') && fs.existsSync(p)) || hits.find(p => fs.existsSync(p))
       if (exeHit) { cachedAuto = { program: exeHit, prefixArgs: [] }; return cachedAuto }
     } catch { /* fallback below */ }

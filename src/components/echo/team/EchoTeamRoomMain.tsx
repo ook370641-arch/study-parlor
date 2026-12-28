@@ -683,7 +683,7 @@ export function EchoTeamRoomMain() {
               }}
               rows={3} placeholder={isRoom ? '在群里说话，输入 @名字 直接点名成员…' : `给 ${currentAgent?.name || '成员'} 发私聊…（Enter 发送，Shift+Enter 换行）`}
               style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}
-              className={`w-full bg-transparent border-none outline-none resize-none rounded-lg focus-visible:ring-2 focus-visible:ring-[#c96445]/70 leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
+              className={`w-full bg-transparent border-none outline-none resize-none rounded-lg focus-visible:ring-0 leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
             />
             <div className="flex items-center justify-between mt-1.5 relative">
               <div className="flex items-center gap-1.5 relative">
