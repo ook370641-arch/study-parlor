@@ -14,6 +14,11 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
+
+function renderSettingsPair() {
+  return render(<div className="flex h-full"><SettingsNav /><Settings /></div>)
+}
 
 const st: EchoSettings = { followGlobalModel: true, asrProvider: 'dashscope', asrBaseUrl: 'https://api.siliconflow.cn/v1', asrModel: 'FunAudioLLM/SenseVoiceSmall', disabledTools: [], disabledDomains: [], disabledSkills: [], autoOrganizeOnReady: false }
 
@@ -22,7 +27,7 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
     cleanup()
     vi.mocked((ipc as unknown as { echoLocalAsrStatus: { mockResolvedValue: (v: unknown) => void } }).echoLocalAsrStatus)?.mockResolvedValue({ ready: true, modelDir: 'm', missing: [], modelName: 'SenseVoice', license: 'l', nativeAddonLoaded: true, detail: '本地就绪' })
     vi.clearAllMocks()
-    useStore.setState({ briefingTheme: 'newspaper', settingsTarget: null } as never)
+    useStore.setState({ briefingTheme: 'newspaper', settingsTarget: null, settingsSection: 'ai', settingsReturnTo: null } as never)
     vi.mocked(ipc.echoSettingsGet).mockResolvedValue(st)
     vi.mocked(ipc.echoSettingsSave).mockImplementation(async p => ({ ...st, ...p }))
     vi.mocked(ipc.echoLlmOptions).mockResolvedValue({ activeId: 'c1', options: [{ id: 'c1', label: 'Kimi', model: 'kimi-k3.1-pro', models: ['k3.1-pro', 'kimi-k3'] }] })
@@ -33,7 +38,7 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
   afterEach(cleanup)
 
   it('左列出现一级项「点亮灯火」并支持保存独立模型选择与 ASR 配置', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     fireEvent.click(screen.getByTestId('settings-primary-echo'))
     expect(screen.getByTestId('settings-echo-service')).toBeVisible()
     await waitFor(() => expect(screen.getByTestId('echo-asr-choice-dashscope')).toBeVisible())
@@ -45,7 +50,7 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
   })
 
   it('配置页提供本地离线/阿里云百炼两个手动选项，本地模式免 Key', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     fireEvent.click(screen.getByTestId('settings-primary-echo'))
     await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
     fireEvent.click(screen.getByTestId('echo-asr-choice-local'))
@@ -59,7 +64,7 @@ describe('全局设置新增「点亮灯火」分区（模型挑选与 ASR 配�
 
   it('支持 settingsTarget 直接定位到「点亮灯火 → 存储与目录」并打开文件夹', async () => {
     useStore.setState({ settingsTarget: { primary: 'echo', echo: 'storage' } } as never)
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => expect(screen.getByTestId('settings-echo-storage')).toBeVisible())
     fireEvent.click(screen.getByTestId('echo-open-folder-btn'))
     expect(ipc.echoOpenFolder).toHaveBeenCalled()

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { ipc } from '@/lib/ipc'
-import { useStore } from '@/store'
+import { useStore, resolveSettingsSectionFromTarget } from '@/store'
 import { useEchoTeamStore } from './echo-team'
 import type {
   EchoSession, EchoSessionMeta, RecordingMaterial, EchoSkillMeta, EchoToolDescriptor, EchoEventCard, EchoTodo,
@@ -804,7 +804,8 @@ function focusTeamComposerSoon() {
 
 function useStoreGoSettings(target: { primary: 'profile' | 'echo'; echo?: 'service' | 'storage' }) {
   useStore.setState(s => ({
-    settingsTarget: target,
+    settingsTarget: null,
+    settingsSection: resolveSettingsSectionFromTarget(target) ?? s.settingsSection,
     settingsReturnTo: s.currentPage === 'settings' ? s.settingsReturnTo : s.currentPage,
     currentPage: 'settings',
   }))

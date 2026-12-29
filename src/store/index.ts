@@ -64,6 +64,29 @@ export type AssistantSession = {
 
 type Page = 'cover' | 'study' | 'settings' | 'briefing' | 'echo'
 
+export type SettingsSectionKey =
+  | 'ai' | 'appearance' | 'library'
+  | 'profile'
+  | 'terminology' | 'paintings' | 'agent'
+  | 'service' | 'storage'
+
+export type SettingsTarget = {
+  primary?: 'general' | 'profile' | 'extension' | 'echo'
+  echo?: 'service' | 'storage'
+  general?: 'ai' | 'appearance' | 'library'
+}
+
+export function resolveSettingsSectionFromTarget(t?: SettingsTarget | null): SettingsSectionKey | null {
+  if (!t) return null
+  switch (t.primary) {
+    case 'echo': return t.echo ?? 'service'
+    case 'profile': return 'profile'
+    case 'general': return t.general ?? 'ai'
+    case 'extension': return 'terminology'
+    default: return null
+  }
+}
+
 type Session = {
   mode: Mode
   topic: string
@@ -107,7 +130,9 @@ type AppStore = {
   session: Session | null
   currentPage: Page
   settingsReturnTo: Page | null
-  settingsTarget?: { primary?: 'general' | 'profile' | 'extension' | 'echo'; echo?: 'service' | 'storage' } | null
+  settingsTarget?: SettingsTarget | null
+  settingsSection: SettingsSectionKey
+  setSettingsSection: (k: SettingsSectionKey) => void
   modal: 'preStudy' | null
   preStudyArgs: { mode: Mode; topic: string; dirName?: string; file_path?: string; groupId?: string } | null
   toast: { message: string; ts: number } | null
@@ -711,6 +736,8 @@ export const useStore = create<AppStore>((set, get) => ({
   currentPage: 'cover',
   settingsReturnTo: null,
   settingsTarget: null,
+  settingsSection: 'ai',
+  setSettingsSection: (k) => set({ settingsSection: k }),
   pendingReports: {},
   groupInspirations: {},
   inspirationStrategy: 'v2',
@@ -1167,12 +1194,18 @@ export const useStore = create<AppStore>((set, get) => ({
     // HTML 删除模式有未写回删除时先 flush（离开页面=自动写回）；失败中止导航
     const htmlFlush = get().htmlDeleteFlush
     if (htmlFlush && !(await htmlFlush())) return
-    set(s => ({
-      currentPage: p,
-      settingsReturnTo: p === 'settings'
-        ? (s.currentPage === 'settings' ? s.settingsReturnTo : s.currentPage)
-        : s.settingsReturnTo,
-    }))
+    set(s => {
+      const targetSection = p === 'settings' ? resolveSettingsSectionFromTarget(s.settingsTarget) : null
+      return {
+        currentPage: p,
+        settingsReturnTo: p === 'settings'
+          ? (s.currentPage === 'settings' ? s.settingsReturnTo : s.currentPage)
+          : s.settingsReturnTo,
+        ...(p === 'settings' && s.settingsTarget
+          ? { settingsTarget: null, ...(targetSection ? { settingsSection: targetSection } : {}) }
+          : {}),
+      }
+    })
   },
   openPreStudy: (a) => set({ modal: 'preStudy', preStudyArgs: a }),
   closePreStudy: () => set({ modal: null, preStudyArgs: null }),
@@ -3564,6 +3597,17 @@ export const useStore = create<AppStore>((set, get) => ({
     await Promise.all(tasks)
   },
 }))
+
+// 兼容直接 useStore.setState({ settingsTarget }) 的调用与测试：同步折算为 settingsSection 并消费清空。
+useStore.subscribe((s, prev) => {
+  if (s.settingsTarget && s.settingsTarget !== prev.settingsTarget) {
+    const section = resolveSettingsSectionFromTarget(s.settingsTarget)
+    useStore.setState({
+      settingsTarget: null,
+      ...(section ? { settingsSection: section } : {}),
+    })
+  }
+})
 
 export function hasAssistantStream(sessionId: string): boolean {
   const current = useStore.getState().assistantSession

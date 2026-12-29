@@ -177,7 +177,7 @@
 
 ### 14. 设置中心 / 首次向导 / LLM 配置（含卷宗）
 
-**现状**：首次配置向导（`SetupWizard`）+ B 三栏设置中心 + 多 LLM 配置切换（`electron/lib/llm-configs.ts`）在用。左栏保留简报来源，中栏标题为「设置」，合并展示「常规 / 卷宗 / 扩展」与全部子导航，右栏由 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` 承载。设置页右上角保留换画，版式切换替换为界面字号的 `− / +`，与写作页共用 `writingUIFontSize` 并直接缩放设置导航与右侧内容，来源列保持固定字号。卷宗由 `profile-prompt.ts` 在 `kimi.ts` 的 `buildChatBody` 全局注入流式与非流式请求。配置按厂商命名；Model 下拉框可探活 `/models`，并按配置持久化最近成功获取的模型列表。Demo 信息说明默认只读、点击「编辑」才可修改；包括学习分组指南在内的七个信息入口显隐持久化到 `demoNotesHidden`。烛光随行已移除，简报原位置改为设置入口。
+**现状**：首次配置向导（`SetupWizard`）+ 双外壳全量设置中心 + 多 LLM 配置切换（`electron/lib/llm-configs.ts`）在用。`src/pages/Settings.tsx` 为纯设置内容区（无旧侧导与顶部字号/换画工具条），简报侧保留 64px 图标坞外壳并在第二栏 `briefing-dir-col` 挂共享 `SettingsNav`，Echo 侧进设置时侧导切为「返回灯火 + 全量 `SettingsNav`」；选中分类统一存 `useStore.settingsSection`，目录固定 13px 无衬线菜单（行高 30px，不随 `--echo-font-scale` 放大），表单内容按 `settingsSection` 由 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` / `EchoSettings` 承载。卷宗由 `profile-prompt.ts` 在 `kimi.ts` 的 `buildChatBody` 全局注入流式与非流式请求。配置按厂商命名；Model 下拉框可探活 `/models`，并按配置持久化最近成功获取的模型列表。Demo 信息说明默认只读、点击「编辑」才可修改；包括学习分组指南在内的七个信息入口显隐持久化到 `demoNotesHidden`。烛光随行已移除，简报原位置改为设置入口。
 **历史链**：06-05 setup-wizard → 06-14 settings → 06-14 settings-page → 09-19 llm-config-switch → 11-11 settings-center（plan）→ 11-11 settings-center-and-notepad-claims（设置中心、全局卷宗注入与烛光移除墓碑）
 
 ### 15. 扩展页与分组导览

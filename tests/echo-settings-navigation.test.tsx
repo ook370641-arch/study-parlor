@@ -79,47 +79,45 @@ describe('Echo 专属设置入口与外壳', () => {
     expect(screen.queryByTestId('echo-top-settings-btn')).not.toBeInTheDocument()
   })
 
-  it('从左下角进设置：Echo 侧导原样保留、不跳夜航简报来源栏、内容定位模型与语音识别', async () => {
+  it('从左下角进设置：Echo 侧导切为方案 A 全量设置目录（含返回灯火与全分类）、内容定位模型与语音识别', async () => {
     render(<Echo />)
     await waitFor(() => expect(ipc.echoListSessions).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
 
     await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
     expect(useStore.getState().currentPage).toBe('settings')
+    expect(useStore.getState().settingsReturnTo).toBe('echo')
     expect(screen.getByTestId('echo-page')).toBeInTheDocument()
     expect(screen.queryByTestId('briefing-source-sidebar')).not.toBeInTheDocument()
     expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
-    expect(screen.getByTestId('echo-sidebar-import-audio')).toBeVisible()
-    expect(screen.getByTestId('echo-tab-config')).toBeVisible()
-    expect(screen.getByTestId('echo-team-room-btn')).toBeVisible()
+    expect(screen.getByTestId('settings-back-button')).toBeVisible()
+    expect(screen.getByTestId('settings-primary-echo')).toBeVisible()
+    expect(screen.getByTestId('settings-general-ai')).toBeVisible()
+    expect(screen.getByTestId('settings-primary-profile')).toBeVisible()
+    expect(screen.getByTestId('settings-extension-agent')).toBeVisible()
+    expect(screen.queryByTestId('echo-sidebar-import-audio')).toBeNull()
+    expect(screen.queryByTestId('echo-tab-config')).toBeNull()
+    expect(screen.queryByTestId('echo-team-room-btn')).toBeNull()
     expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()
     expect(screen.getByTestId('settings-echo-service')).toBeVisible()
     expect(ipc.echoListSessions).toHaveBeenCalledTimes(1)
   })
 
-  it('在设置页点击侧导标签、会话或返回按钮都能回到 Echo 对应视图', async () => {
+  it('设置目录可切换全量分类，点返回灯火回到 Echo 原视图并恢复普通侧导菜单', async () => {
     render(<Echo />)
     await waitFor(() => expect(ipc.echoGetSession).toHaveBeenCalled())
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
     await screen.findByTestId('echo-asr-card')
-    fireEvent.click(screen.getByTestId('echo-tab-config'))
-    expect(useStore.getState().currentPage).toBe('echo')
-    expect(useEchoStore.getState().tab).toBe('config')
-    expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('settings-general-ai'))
+    expect(await screen.findByTestId('settings-search-api-key-input')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-general-ai')).toHaveAttribute('aria-current', 'page')
 
-    fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
-    await screen.findByTestId('echo-asr-card')
-    fireEvent.click(screen.getByTestId('echo-team-room-btn'))
-    await waitFor(() => expect(useStore.getState().currentPage).toBe('echo'))
-    expect(useEchoTeamStore.getState().activeTarget).toBe('room')
-    expect(useEchoStore.getState().tab).toBe('chat')
-
-    fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
-    await screen.findByTestId('echo-asr-card')
     fireEvent.click(screen.getByTestId('settings-back-button'))
     expect(useStore.getState().currentPage).toBe('echo')
     expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()
+    expect(screen.getByTestId('echo-team-room-btn')).toBeVisible()
+    expect(screen.getByTestId('echo-sidebar-import-audio')).toBeVisible()
   })
 
   it('记录设置来源页；非 Echo 来源仍使用原全局设置外壳', async () => {

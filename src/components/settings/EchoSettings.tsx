@@ -27,6 +27,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   }, [])
   const isDark = isAcademic && (embedded || inEchoContainer)
   const surf = getEchoSurface(isDark)
+  const cardStyle = surf.cardStyle ?? { backgroundColor: '#fffdf9' }
   const cardCls = isDark ? 'border border-solid' : 'bg-white/80 border border-black/10'
   const subBoxCls = isDark ? 'bg-white/[0.05] border border-white/10 text-[#d8c9b2]' : 'bg-[#faf8f4] border border-[#e8e2d8] text-[#6f6a62]'
   const txt = surf.text
@@ -180,11 +181,11 @@ export function EchoSettings({ section, embedded = false }: Props) {
 
   const wrap = section === 'service' ? 'settings-echo-service' : 'settings-echo-storage'
   return (
-    <div ref={rootRef} className={`h-full w-full max-w-[960px] mx-auto overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
+    <div ref={rootRef} className={`h-full w-full max-w-none overflow-y-auto px-6 py-5 space-y-4 ${txt}`} data-testid={wrap}>
       {err && <div className="text-xs text-[#b04a3a] bg-red-50 rounded-lg px-3 py-2">{err}</div>}
       {section === 'service' ? (
         <>
-          <div data-testid="echo-model-card" style={surf.cardStyle} className={`${cardCls} rounded-xl p-4`}>
+          <div data-testid="echo-model-card" style={cardStyle} className={`${cardCls} rounded-xl p-4`}>
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-semibold text-sm m-0">点亮灯火模型</h3>
               <span className={`text-[11px] ${muted}`}>独立于全局模型，不改动夜航简报默认配置</span>
@@ -218,7 +219,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
             </div>
           </div>
 
-          <div style={surf.cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`} data-testid="echo-asr-card">
+          <div style={cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`} data-testid="echo-asr-card">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-sm m-0">语音转写与理解</h3>
               <span className={`text-[11px] ${muted}`}>可选本地离线（免费）或阿里云百炼（云端增强）</span>
@@ -375,7 +376,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
           </div>
         </>
       ) : (
-        <div style={surf.cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`}>
+        <div style={cardStyle} className={`${cardCls} rounded-xl p-4 space-y-3`}>
           <div className="flex justify-between items-center"><h3 className="font-semibold text-sm m-0">点亮灯火专属数据目录</h3><span className={`text-[11px] ${isDark ? 'text-[#9ed1b1]' : 'text-[#4d7f62]'}`}>强制隔离</span></div>
           <div className={`text-xs leading-relaxed ${sub}`}>所有录音、转写 Markdown/JSON、整理卡片与技能配置统一存放在以下独立目录，绝不写入夜航简报的 notes / writing 等原有目录。</div>
           <div className={`font-mono text-xs rounded-md px-3 py-2 ${isDark ? 'bg-black/30 text-[#f3e7d3]' : 'bg-[#f3f1ec]'}`}>{ws?.rootPath ?? '读取中…'}</div>

@@ -38,6 +38,7 @@ import { TeamConfigTab } from '@/components/echo/team/TeamConfigTab'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { EchoMarkdown } from '@/components/echo/EchoMarkdown'
 import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
 import type { EchoSkillMeta, TeamRoomItem } from '@shared/echo'
 
 const skill: EchoSkillMeta = {
@@ -158,15 +159,16 @@ describe('点亮灯火验收修复回归（F01–F19）', () => {
     expect(screen.getByText('主助理').closest('div')!.textContent).not.toContain('主助理主助理')
   })
 
-  it('F15: Echo 内嵌设置只展示 Echo 与卷宗相关入口，父子分组不再双高亮框，返回按钮文案明确', () => {
-    render(<Settings embedded />)
+  it('F15: Echo 设置导航展示全量分类（不再阉割），active 只高亮子项，纯 Settings 内容不含返回按钮', () => {
+    useStore.setState({ settingsSection: 'service' } as never)
+    render(<div className="flex"><SettingsNav variant="echo" /><Settings /></div>)
     expect(screen.getByTestId('settings-primary-echo')).toBeTruthy()
     expect(screen.getByTestId('settings-primary-profile')).toBeTruthy()
-    expect(screen.queryByTestId('settings-primary-general')).toBeNull()
-    expect(screen.queryByTestId('settings-primary-extension')).toBeNull()
-    expect(screen.getByTestId('settings-primary-echo').className).toContain('border-transparent')
-    expect(screen.getByTestId('settings-echo-sub-service').className).not.toContain('border-transparent')
-    expect(screen.getByTestId('settings-back-button').textContent).toBe('‹ 返回 Echo')
+    expect(screen.getByTestId('settings-primary-general')).toBeTruthy()
+    expect(screen.getByTestId('settings-primary-extension')).toBeTruthy()
+    expect(screen.getByTestId('settings-primary-echo')).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('settings-echo-sub-service')).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByTestId('settings-back-button')).toBeNull()
   })
 
 

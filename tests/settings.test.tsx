@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
+import { BriefingIconDock } from '@/components/BriefingIconDock'
 import { ipc } from '@/lib/ipc'
 import type { LlmConfig } from '@shared/index'
 import { useStore } from '@/store'
@@ -30,6 +32,15 @@ function mockConfigs(configs: LlmConfig[], activeId: string) {
   vi.mocked(ipc.llmConfigList).mockResolvedValue({ configs, activeId })
 }
 
+function renderSettingsPair() {
+  return render(
+    <div className="flex h-full w-full">
+      <div className="w-60 shrink-0"><SettingsNav /></div>
+      <Settings />
+    </div>,
+  )
+}
+
 describe('Settings · AI 服务', () => {
   beforeEach(() => {
     cleanup()
@@ -46,20 +57,21 @@ describe('Settings · AI 服务', () => {
     vi.mocked(ipc.setSearchApiKey).mockResolvedValue(undefined)
     vi.mocked(ipc.configSetLibraryPath).mockResolvedValue({ ok: true })
     mockConfigs([KIMI], 'cfg-kimi')
-    useStore.setState({ demoNotesHidden: [], writingUIFontSize: 'base', briefingFontSize: 'base' } as any)
+    useStore.setState({ demoNotesHidden: [], writingUIFontSize: 'base', briefingFontSize: 'base', settingsSection: 'ai', settingsTarget: null, settingsReturnTo: null, briefingTheme: 'academic', currentPage: 'settings' } as any)
   })
 
-  it('按 B 布局保留来源栏，并在设置栏合并全部导航', async () => {
+  it('纯内容壳不含旧来源栏与旧标题，共享 SettingsNav 合并全部全量导航', async () => {
     useStore.setState({ archivedTopics: ['old-topic'] })
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
-    expect(screen.getByTestId('briefing-source-sidebar')).toBeInTheDocument()
-    expect(screen.getByTestId('settings-layout')).toHaveClass('flex')
-    expect(screen.getByTestId('settings-layout')).not.toHaveClass('grid')
-    expect(screen.getByTestId('briefing-list-column')).toHaveTextContent('设置')
+    expect(screen.queryByTestId('briefing-source-sidebar')).toBeNull()
+    expect(screen.queryByTestId('briefing-list-column')).toBeNull()
+    expect(screen.queryByText(/仪器调校/)).toBeNull()
+    expect(screen.getByTestId('settings-page')).toHaveClass('flex')
     expect(screen.getByTestId('settings-primary-general')).toBeInTheDocument()
     expect(screen.getByTestId('settings-primary-profile')).toBeInTheDocument()
     expect(screen.getByTestId('settings-primary-extension')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()
     expect(screen.getByTestId('settings-extension-terminology')).toBeInTheDocument()
     expect(screen.getByTestId('settings-extension-paintings')).toBeInTheDocument()
     expect(screen.getByTestId('settings-extension-agent')).toBeInTheDocument()
@@ -73,52 +85,48 @@ describe('Settings · AI 服务', () => {
     expect(screen.getByTestId('settings-archived-topics')).toBeInTheDocument()
   })
 
-  it('从设置页点击来源后返回对应简报内容', async () => {
+  it('在简报图标坞中点击来源图标退出设置并切换对应来源', async () => {
     useStore.setState({ currentPage: 'settings', briefingSource: 'anthropic' })
-    render(<Settings />)
+    render(<BriefingIconDock theme="academic" dirCollapsed={false} onDirToggleClick={() => {}} />)
 
-    fireEvent.click(await screen.findByTestId('briefing-source-book'))
+    fireEvent.click(await screen.findByTestId('briefing-dock-book'))
 
     await waitFor(() => expect(useStore.getState().currentPage).toBe('briefing'))
     expect(useStore.getState().briefingSource).toBe('book')
   })
 
-  it('设置页的来源栏不显示任何来源选中态', async () => {
+  it('简报设置态图标坞只高亮设置按钮而不误亮来源图标', async () => {
     useStore.setState({ currentPage: 'settings', briefingSource: 'anthropic' })
-    render(<Settings />)
+    render(<BriefingIconDock theme="academic" dirCollapsed={false} onDirToggleClick={() => {}} />)
 
-    expect(await screen.findByTestId('briefing-source-writing')).toHaveClass('border-transparent')
-    expect(screen.getByTestId('briefing-source-anthropic')).toHaveClass('border-transparent')
-    expect(screen.getByTestId('briefing-source-book')).toHaveClass('border-transparent')
-    expect(screen.getByTestId('briefing-source-anthropic')).not.toHaveClass('border-[#d97757]')
+    expect(await screen.findByTestId('briefing-settings-button')).toHaveAttribute('aria-current', 'page')
+    for (const id of ['briefing-dock-study', 'briefing-dock-writing', 'briefing-dock-anthropic', 'briefing-dock-book']) {
+      expect(screen.getByTestId(id)).not.toHaveAttribute('aria-current')
+    }
   })
 
-  it('字号按钮实际调整设置页界面字号', async () => {
-    render(<Settings />)
+  it('设置内容根跟随界面字号缩放，且不内置重复的字号 − ＋ 工具条', async () => {
+    renderSettingsPair()
     const page = await screen.findByTestId('settings-page')
-    const layout = screen.getByTestId('settings-layout')
-    const source = screen.getByTestId('briefing-source-sidebar')
 
-    expect(layout).toHaveClass('settings-ui-font')
-    expect(layout).toHaveStyle({ fontSize: '13px' })
-    expect(page).not.toHaveClass('settings-ui-font')
-    expect(source.closest('.settings-ui-font')).toBeNull()
-    fireEvent.click(screen.getByTestId('study-controls-font-size-increase'))
+    expect(page).toHaveClass('settings-ui-font')
+    expect(page).toHaveStyle({ fontSize: '13px' })
+    expect(page.style.getPropertyValue('--settings-ui-scale')).toBeTruthy()
+    expect(screen.queryByTestId('study-controls-font-size-increase')).toBeNull()
+    act(() => { useStore.setState({ writingUIFontSize: 'lg' } as never) })
 
-    await waitFor(() => expect(layout).toHaveStyle({ fontSize: '14px' }))
-    expect(source.closest('.settings-ui-font')).toBeNull()
-    expect(useStore.getState().writingUIFontSize).toBe('lg')
+    await waitFor(() => expect(page).toHaveStyle({ fontSize: '14px' }))
     expect(useStore.getState().briefingFontSize).toBe('base')
   })
 
   it('设置页不再提供返回夜话按钮', async () => {
-    render(<Settings />)
-    expect(await screen.findByTestId('briefing-source-sidebar')).toBeInTheDocument()
+    renderSettingsPair()
+    expect(await screen.findByTestId('settings-page')).toBeInTheDocument()
     expect(screen.queryByTestId('settings-back-button')).not.toBeInTheDocument()
   })
 
   it('单配置：维持现状——无切换器，字段回填，有新增入口', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => expect(screen.getByDisplayValue('sk-kimi-test')).toBeInTheDocument())
     expect(screen.getByDisplayValue('https://api.kimi.com/coding/v1')).toBeInTheDocument()
     expect(screen.getByDisplayValue('kimi-k3')).toBeInTheDocument()
@@ -128,7 +136,7 @@ describe('Settings · AI 服务', () => {
   })
 
   it('新增：草稿区出现且原配置摘要可见可展开，取消后还原', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getByTestId('settings-add-llm-config'))
 
@@ -149,7 +157,7 @@ describe('Settings · AI 服务', () => {
   it('草稿保存为新配置：llmConfigSave(null, ...) 且出现切换器', async () => {
     mockConfigs([KIMI], 'cfg-kimi')
     vi.mocked(ipc.llmConfigSave).mockResolvedValue({ ok: true, id: 'cfg-ds' })
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getByTestId('settings-add-llm-config'))
 
@@ -171,7 +179,7 @@ describe('Settings · AI 服务', () => {
 
   it('双配置：chip 切换只换编辑对象，不激活；启用按钮出现', async () => {
     mockConfigs([KIMI, DS], 'cfg-kimi')
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     const chips = screen.getAllByTestId('settings-llm-config-chip')
     expect(chips[0]).toHaveTextContent('使用中')
@@ -191,7 +199,7 @@ describe('Settings · AI 服务', () => {
   it('启用按钮对空 key 配置禁用', async () => {
     const empty: LlmConfig = { id: 'cfg-e', apiKey: '', baseUrl: 'https://x/v1', model: 'm' }
     mockConfigs([KIMI, empty], 'cfg-kimi')
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getAllByTestId('settings-llm-config-chip')[1])
     await waitFor(() => expect(screen.getByTestId('settings-activate-llm-config')).toBeDisabled())
@@ -199,7 +207,7 @@ describe('Settings · AI 服务', () => {
 
   it('保存激活配置：llmConfigSave(id, ...) 带当前表单值', async () => {
     vi.mocked(ipc.llmConfigSave).mockResolvedValue({ ok: true, id: 'cfg-kimi' })
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     const modelInput = screen.getByTestId('settings-model-input')
     fireEvent.change(modelInput, { target: { value: 'kimi-k3.1' } })
@@ -212,7 +220,7 @@ describe('Settings · AI 服务', () => {
   })
 
   it('探活后更新 Model 输入框的可选模型列表', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('kimi-k3'))
 
     fireEvent.click(screen.getByTestId('settings-model-refresh'))
@@ -235,7 +243,7 @@ describe('Settings · AI 服务', () => {
 
   it('重新进入设置时恢复该配置最近探活的下拉模型', async () => {
     mockConfigs([{ ...KIMI, models: ['kimi-k2.6', 'kimi-k3'] }], 'cfg-kimi')
-    render(<Settings />)
+    renderSettingsPair()
 
     await waitFor(() => screen.getByDisplayValue('kimi-k3'))
     expect(screen.queryByTestId('settings-model-options')).not.toBeInTheDocument()
@@ -247,7 +255,7 @@ describe('Settings · AI 服务', () => {
 
   it('模型列表获取失败时保留当前模型并显示原因', async () => {
     vi.mocked(ipc.llmConfigListModels).mockResolvedValue({ ok: false, reason: 'HTTP 401' })
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('kimi-k3'))
 
     fireEvent.click(screen.getByTestId('settings-model-refresh'))
@@ -257,7 +265,7 @@ describe('Settings · AI 服务', () => {
   })
 
   it('key 为空时验证连接禁用；key 显隐切换保持', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     const keyInput = screen.getByTestId('settings-api-key-input')
     expect(keyInput).toHaveAttribute('type', 'password')
@@ -268,7 +276,7 @@ describe('Settings · AI 服务', () => {
   })
 
   it('学习库独立保存走 configSetLibraryPath', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     fireEvent.click(screen.getByTestId('settings-general-library'))
     await waitFor(() => screen.getByDisplayValue('C:/test-library'))
     fireEvent.change(screen.getByTestId('settings-library-path-input'), { target: { value: 'D:/new-lib' } })
@@ -277,7 +285,7 @@ describe('Settings · AI 服务', () => {
   })
 
   it('信息说明显示开关覆盖七类入口并持久化隐藏项', async () => {
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getByTestId('settings-general-appearance'))
 
@@ -291,7 +299,7 @@ describe('Settings · AI 服务', () => {
   it('报纸主题：页面根铺纸白背景', async () => {
     const { useStore } = await import('@/store')
     useStore.setState({ briefingTheme: 'newspaper' })
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     expect(screen.getByTestId('settings-page').className).toContain('bg-[#f5f2ed]')
     expect(screen.queryByTestId('study-controls-swap-painting')).not.toBeInTheDocument()
@@ -301,7 +309,7 @@ describe('Settings · AI 服务', () => {
   it('启用 IPC 抛错：走 onError 而非 unhandled rejection', async () => {
     mockConfigs([KIMI, DS], 'cfg-kimi')
     vi.mocked(ipc.llmConfigSetActive).mockRejectedValue(new Error('IPC boom'))
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getAllByTestId('settings-llm-config-chip')[1])
     await waitFor(() => screen.getByTestId('settings-activate-llm-config'))
@@ -311,7 +319,7 @@ describe('Settings · AI 服务', () => {
 
   it('验证连接 401 映射为「API Key 无效」', async () => {
     vi.mocked(ipc.setupProbeKey).mockRejectedValue(new Error('HTTP 401 UNAUTHORIZED'))
-    render(<Settings />)
+    renderSettingsPair()
     await waitFor(() => screen.getByDisplayValue('sk-kimi-test'))
     fireEvent.click(screen.getByTestId('settings-verify-button'))
     await waitFor(() => expect(screen.getByTestId('settings-verify-status')).toHaveTextContent('API Key 无效'))

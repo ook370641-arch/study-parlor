@@ -4,9 +4,11 @@ import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import type { EchoAgentProfile, RecordingMaterial } from '@shared/echo'
 
+const SIDEBAR_SANS_FONT = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
+
 function MenuIcon({ children }: { children: React.ReactNode }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       {children}
     </svg>
   )
@@ -31,8 +33,8 @@ function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNaviga
         data-testid={`echo-team-agent-item-${a.id}`}
         aria-current={isActive ? 'page' : undefined}
         onClick={() => { selectTarget(a.id); useEchoStore.getState().setTab('chat'); onNavigate?.() }}
-        style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
-        className={`flex-1 min-w-0 h-[30px] flex items-center gap-2.5 px-2 py-0 rounded-lg text-left border-none cursor-pointer transition-colors ${isActive ? activeCls : idleCls}`}
+        style={{ fontSize: '13px', fontFamily: SIDEBAR_SANS_FONT }}
+        className={`font-sans flex-1 min-w-0 h-[30px] flex items-center gap-2.5 px-2 py-0 rounded-lg text-left border-none cursor-pointer transition-colors ${isActive ? activeCls : idleCls}`}
         title={a.name}
       >
         <MenuIcon><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></MenuIcon>
@@ -136,19 +138,19 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const roomActive = activeTarget === 'room' && tab === 'chat' && !isSettingsOpen
   const configActive = tab === 'config' && !isSettingsOpen
 
-  const menuRowBase = 'h-[30px] px-2 rounded-lg gap-2.5 flex items-center w-full text-left border-none cursor-pointer transition-colors'
+  const menuRowBase = 'font-sans h-[30px] px-2 rounded-lg gap-2.5 flex items-center w-full text-left border-none cursor-pointer transition-colors'
   const activeCls = isAcademic ? 'bg-white/10 text-[#f7ecda] font-medium' : 'bg-black/[0.06] text-[#2a1f1a] font-medium'
-  const idleCls = isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.05]' : 'bg-transparent text-[#3d342c] hover:bg-black/[0.04]'
+  const idleCls = isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.05] font-normal' : 'bg-transparent text-[#3d342c] hover:bg-black/[0.04] font-normal'
 
   return (
-    <div className="group/side flex-1 min-h-0 flex flex-col overflow-y-auto" data-testid="echo-team-sidebar">
+    <div style={{ fontFamily: SIDEBAR_SANS_FONT }} className="font-sans group/side flex-1 min-h-0 flex flex-col overflow-y-auto" data-testid="echo-team-sidebar">
       <div className="flex flex-col gap-0.5 px-1">
         <button
           type="button"
           data-testid="echo-sidebar-import-audio"
           onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
-          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
-          className={`h-[30px] rounded-lg px-2 flex items-center gap-2.5 w-full text-left border-none cursor-pointer transition-colors font-medium bg-transparent ${isAcademic ? 'text-[#f0a486] hover:bg-white/[0.05]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
+          style={{ fontSize: '13px', fontFamily: SIDEBAR_SANS_FONT }}
+          className={`font-sans h-[30px] rounded-lg px-2 flex items-center gap-2.5 w-full text-left border-none cursor-pointer transition-colors font-medium bg-transparent ${isAcademic ? 'text-[#f0a486] hover:bg-white/[0.05]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
         >
           <MenuIcon><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></MenuIcon>
           <span>导入录音</span>
@@ -161,7 +163,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
           data-testid="echo-team-room-btn"
           aria-current={roomActive ? 'page' : undefined}
           onClick={() => { selectTarget('room'); setTab('chat'); onNavigate?.() }}
-          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+          style={{ fontSize: '13px', fontFamily: SIDEBAR_SANS_FONT }}
           className={`${menuRowBase} ${roomActive ? activeCls : idleCls}`}
         >
           <MenuIcon><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/></MenuIcon>
@@ -177,7 +179,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
           aria-label="配置"
           aria-current={configActive ? 'page' : undefined}
           onClick={() => { setTab('config'); if (isSettingsOpen) void goto('echo') }}
-          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+          style={{ fontSize: '13px', fontFamily: SIDEBAR_SANS_FONT }}
           className={`${menuRowBase} ${configActive ? activeCls : idleCls}`}
         >
           <MenuIcon><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></MenuIcon>
@@ -185,7 +187,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </button>
       </div>
 
-      <div className={`mt-4 mb-1 px-2 flex items-center justify-between text-[11px] font-normal ${isAcademic ? 'text-parchment/45' : 'text-[#6f6a62]/80'}`}>
+      <div className={`font-sans mt-4 mb-1 px-2 flex items-center justify-between text-[11px] font-normal ${isAcademic ? 'text-parchment/45' : 'text-[#6f6a62]/80'}`}>
         <span>专属 Agent</span>
         <button
           type="button"

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
 import { ipc } from '@/lib/ipc'
 
 vi.mock('@/lib/ipc', () => ({
@@ -13,7 +14,7 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 function renderExtension() {
-  render(<Settings />)
+  render(<div className="flex h-full"><SettingsNav /><Settings /></div>)
   fireEvent.click(screen.getByTestId('settings-primary-extension'))
 }
 
@@ -28,6 +29,7 @@ describe('Extension 页面', () => {
     vi.mocked(ipc.searchCheckConfig).mockResolvedValue({ configured: false })
     vi.mocked(ipc.llmConfigList).mockResolvedValue({ configs: [], activeId: '' })
     vi.mocked(ipc.getExtensionInfo).mockResolvedValue({ libraryPath: 'x', paintingCount: 0 })
+    useStore.setState({ settingsSection: 'ai', settingsTarget: null })
   })
 
   it('报纸主题：页面根铺纸白背景', async () => {

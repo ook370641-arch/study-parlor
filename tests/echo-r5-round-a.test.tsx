@@ -84,20 +84,18 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
   })
 
   describe('P3 嵌入设置打开时左轨高亮归属设置入口', () => {
-    it('学术主题：设置打开时当前 tab 不亮、底部设置按钮亮（bg-ember/20 + 文字色）', () => {
+    it('学术主题：设置打开时侧导切为设置目录、底部设置按钮亮（bg-ember/20 + 文字色）', () => {
       useEchoStore.setState({ tab: 'config' } as never)
       useStore.setState({ briefingTheme: 'academic', currentPage: 'settings' } as never)
       render(<Echo />)
       expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
-      for (const id of ['echo-team-room-btn', 'echo-tab-config']) {
-        const cls = screen.getByTestId(id).className
-        expect(cls).not.toContain('bg-ember/20')
-        expect(cls).not.toContain('font-semibold')
-      }
+      expect(screen.getByTestId('settings-back-button')).toBeTruthy()
+      expect(screen.queryByTestId('echo-team-room-btn')).toBeNull()
+      expect(screen.queryByTestId('echo-tab-config')).toBeNull()
       const btn = screen.getByTestId('echo-bottom-settings-btn')
       expect(btn.className).toContain('bg-ember/20')
       expect(btn.className).toContain('text-[#f2a487]')
-      expect(btn.className).toContain('font-semibold')
+      expect(btn.className).toContain('font-normal')
       expect(btn.className).not.toContain('bg-transparent')
       expect(btn.getAttribute('title')).toBe('设置（模型与语音识别）')
       expect(btn.getAttribute('aria-label')).toBe('设置')
@@ -107,25 +105,24 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       useEchoStore.setState({ tab: 'chat' } as never)
       useStore.setState({ briefingTheme: 'newspaper', currentPage: 'settings' } as never)
       render(<Echo />)
-      for (const id of ['echo-team-room-btn', 'echo-tab-config']) {
-        const cls = screen.getByTestId(id).className.split(/\s+/)
-        expect(cls).not.toContain('bg-white')
-        expect(cls).not.toContain('font-semibold')
-      }
+      expect(screen.getByTestId('settings-back-button')).toBeTruthy()
+      expect(screen.queryByTestId('echo-team-room-btn')).toBeNull()
       const btn = screen.getByTestId('echo-bottom-settings-btn')
       expect(btn.className).toContain('bg-white')
       expect(btn.className).toContain('shadow-sm')
-      expect(btn.className).toContain('font-semibold')
+      expect(btn.className).toContain('font-normal')
       expect(btn.className).not.toContain('bg-transparent')
     })
 
-    it('设置打开时点击标签仍设置 tab 并 goto("echo") 退出设置', () => {
+    it('设置打开时点击「返回灯火」goto("echo") 退出设置，点击分类仅切 settingsSection 不退出', () => {
       const gotoMock = vi.fn().mockResolvedValue(undefined)
       useEchoStore.setState({ tab: 'chat' } as never)
       useStore.setState({ currentPage: 'settings', goto: gotoMock } as never)
       render(<Echo />)
-      fireEvent.click(screen.getByTestId('echo-tab-config'))
-      expect(useEchoStore.getState().tab).toBe('config')
+      fireEvent.click(screen.getByTestId('settings-general-library'))
+      expect(useStore.getState().settingsSection).toBe('library')
+      expect(gotoMock).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('settings-back-button'))
       expect(gotoMock).toHaveBeenCalledWith('echo')
     })
   })

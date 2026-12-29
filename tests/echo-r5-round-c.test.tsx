@@ -148,14 +148,14 @@ describe('Round-5 Worker C', () => {
     expect(ipc.echoAsrSettingsSave).not.toHaveBeenCalled()
   })
 
-  it('P4: 内嵌 ASR 设置根容器限宽 max-w-[960px] 且 w-full', async () => {
+  it('P4: 内嵌 ASR 设置根容器铺满宿主宽度 max-w-none 且 w-full', async () => {
     const first = render(<EchoSettings section="service" />)
     expect(screen.getByTestId('settings-echo-service').className).toContain('w-full')
-    expect(screen.getByTestId('settings-echo-service').className).toContain('max-w-[960px]')
+    expect(screen.getByTestId('settings-echo-service').className).toContain('max-w-none')
     first.unmount()
     render(<EchoSettings section="storage" />)
     expect(screen.getByTestId('settings-echo-storage').className).toContain('w-full')
-    expect(screen.getByTestId('settings-echo-storage').className).toContain('max-w-[960px]')
+    expect(screen.getByTestId('settings-echo-storage').className).toContain('max-w-none')
   })
 
   it('P8: 选中技能与编辑态跨子页签保留，列表卡片实时显示未保存标记并在取消后清除', async () => {

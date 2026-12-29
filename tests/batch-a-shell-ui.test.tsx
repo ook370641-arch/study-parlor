@@ -181,7 +181,8 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.queryByTestId('echo-tab-materials')).toBeNull()
     const config = screen.getByTestId('echo-tab-config')
     expect(config.querySelector('svg')).not.toBeNull()
-    expect(config.style.fontSize).toContain('var(--echo-font-scale')
+    expect(config.style.fontSize).toBe('13px')
+    expect(config.className).toContain('font-sans')
 
     fireEvent.click(config)
     expect(useEchoStore.getState().tab).toBe('config')
@@ -200,13 +201,13 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.queryByTestId('echo-secondary-toolbar')).toBeNull()
   })
 
-  it('③ 主对话行含 15px 线性图标+主对话（无玩偶头像/成员数副标题），＋新增浮现，专属 Agent 行两态无短语', () => {
+  it('③ 主对话行含 16px 线性图标+主对话（无玩偶头像/成员数副标题），＋新增浮现，专属 Agent 行两态无短语', () => {
     useEchoTeamStore.setState({ activeTarget: 'agent-lib', runningByKey: { 'private:agent-lib': true } } as never)
     render(<EchoTeamSidebar />)
     const roomBtn = screen.getByTestId('echo-team-room-btn')
     expect(roomBtn.textContent).toBe('主对话')
     expect(roomBtn.querySelector('img')).toBeNull()
-    expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('15')
+    expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('16')
 
     const addBtn = screen.getByTestId('echo-team-add-agent')
     expect(addBtn.className).toContain('group-hover/side:opacity-100')
@@ -264,7 +265,7 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     }
   })
 
-  it('③ --echo-font-scale 接入左栏与资产行文字，--echo-body-scale 独立驱动聊天气泡正文', () => {
+  it('③ 左栏菜单固定 13px 不随 --echo-font-scale 放大，--echo-body-scale 独立驱动聊天气泡正文', () => {
     useStore.setState({ writingUIFontSize: '4xl', briefingFontSize: 'xl' } as never)
     useEchoTeamStore.setState({
       roomItems: [{ id: 'a1', seq: 1, createdAt: 1, kind: 'agent', authorName: '主助理', text: '正文气泡', status: 'done' } as TeamRoomItem],
@@ -276,7 +277,8 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(Number(fontScale)).toBeGreaterThan(1.25)
     expect(Number(bodyScale)).toBeGreaterThan(1)
     expect(fontScale).not.toBe(bodyScale)
-    expect(screen.getByTestId('echo-team-agent-item-agent-lib').style.fontSize).toContain('var(--echo-font-scale')
+    expect(screen.getByTestId('echo-team-agent-item-agent-lib').style.fontSize).toBe('13px')
+    expect(screen.getByTestId('echo-team-agent-item-agent-lib').className).toContain('font-sans')
     expect(screen.getByTestId('echo-agent-bubble').style.fontSize).toContain('var(--echo-body-scale')
   })
 

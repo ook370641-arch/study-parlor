@@ -20,7 +20,6 @@ import { initAnthropicRuntime } from '@/lib/anthropic-runtime'
 // Pages use named exports; React.lazy needs a default export.
 const Cover    = lazy(() => import('@/pages/Cover').then(m => ({ default: m.Cover })))
 const Study    = lazy(() => import('@/pages/Study').then(m => ({ default: m.Study })))
-const Settings = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
 const Briefing = lazy(() => import('@/pages/Briefing').then(m => ({ default: m.Briefing })))
 const Echo      = lazy(() => import('@/pages/Echo').then(m => ({ default: m.Echo })))
 
@@ -246,7 +245,7 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col">
-      <AppTitleBar title={page === 'briefing' ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
+      <AppTitleBar title={page === 'briefing' || (page === 'settings' && !echoSettingsPage) ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
       <div className="relative min-h-0 flex-1">
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (
@@ -254,8 +253,7 @@ export function App() {
             <Suspense fallback={null}>
               {page === 'cover' && <Cover />}
               {page === 'study' && <Study />}
-              {page === 'settings' && !echoSettingsPage && <Settings />}
-              {page === 'briefing' && <Briefing />}
+              {(page === 'briefing' || (page === 'settings' && !echoSettingsPage)) && <Briefing />}
               {(page === 'echo' || echoSettingsPage) && <Echo />}
             </Suspense>
           </ErrorBoundary>

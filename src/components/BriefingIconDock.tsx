@@ -39,6 +39,8 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
   const picker = useStore((s) => s.writingCompanionPicker)
   const goto = useStore((s) => s.goto)
   const currentPage = useStore((s) => s.currentPage)
+  const settingsReturnTo = useStore((s) => s.settingsReturnTo)
+  const isSettingsActive = currentPage === 'settings' && settingsReturnTo !== 'echo'
   const plate = useStore((s) => s.paintingPlateEnabled)
   const painting = useStore((s) => s.currentPaintings.briefing)
   const togglePlate = useStore((s) => s.togglePaintingPlate)
@@ -50,6 +52,13 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
 
   // 对照挑选器语境下的来源点击拦截（与 BriefingSourceSidebar 同一契约）：
   const handleNavClick = async (id: string) => {
+    if (useStore.getState().currentPage === 'settings') {
+      await withStudySaved(async () => {
+        await setSource(id as typeof source)
+        await goto('briefing')
+      })
+      return
+    }
     const s = useStore.getState()
     if (id === 'writing') {
       if (s.writingCompanionPicker) { s.closeWritingCompanionPicker(); return }
@@ -71,7 +80,8 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
     }
     await withStudySaved(async () => {
       await setSource(id as typeof source)
-      if (useStore.getState().currentPage === 'study') await goto('briefing')
+        const p = useStore.getState().currentPage
+        if (p === 'study' || p === 'settings') await goto('briefing')
     })
   }
 
@@ -157,9 +167,9 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
         className={`mt-auto flex w-full flex-col items-center gap-2 border-t px-2 pb-3 pt-2 ${isAcademic ? 'border-[rgba(232,213,183,0.10)]' : 'border-[#c9c3b8]'}`}
       >
         <button type="button" data-testid="briefing-settings-button" aria-label="设置"
-          disabled={currentPage === 'settings'}
-          onClick={() => void withStudySaved(() => goto('settings'))}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${iconBtnStyle}`}
+          aria-current={isSettingsActive ? 'page' : undefined}
+          onClick={() => { if (!isSettingsActive) void withStudySaved(() => goto('settings')) }}
+          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${isSettingsActive ? (isAcademic ? 'bg-ember/20 text-[#f2a487] border-ember/40' : 'bg-[#8a3a3a]/10 text-[#8a3a3a] border-[#8a3a3a]/30') : iconBtnStyle}`}
           title="设置">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-4 w-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
         </button>
