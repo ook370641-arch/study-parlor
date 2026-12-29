@@ -171,13 +171,14 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     expect(innerDetails.className.split(/\s+/)).not.toContain('w-fit')
   })
 
-  it('A16: 成员头像重叠 3px、chevron 间距 ml-1.5', () => {
+  it('A16: 成员叠放头像 36px 清晰放大、重叠 6px、chevron 间距 ml-1.5', () => {
     render(<EchoTeamRoomMain />)
     const cluster = screen.getByTestId('echo-room-member-cluster')
     const avatars = Array.from(cluster.children).filter(el => el.tagName === 'SPAN' && el.classList.contains('relative'))
     expect(avatars.length).toBeGreaterThan(1)
     expect((avatars[0] as HTMLElement).style.marginLeft).toBe('0px')
-    expect((avatars[1] as HTMLElement).style.marginLeft).toBe('-3px')
+    expect((avatars[1] as HTMLElement).style.marginLeft).toBe('-6px')
+    expect((avatars[0].querySelector('img') as HTMLImageElement).getAttribute('width')).toBe('36')
     const chevron = Array.from(cluster.children).find(el => el.tagName.toLowerCase() === 'svg')
     expect(chevron?.classList.contains('ml-1.5')).toBe(true)
   })

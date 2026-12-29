@@ -79,13 +79,13 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getByTestId('echo-left-sidebar').style.borderRight.replace(/\s/g, '')).toBe('1pxsolidrgba(42,31,26,0.1)')
   })
 
-  it('中栏顶段为干净紧凑单行 48px 工具行：左侧无会话标题/面包屑，右侧放外观工具条/成员簇/侧栏开关，无 WCO 冗余内边距', () => {
+  it('中栏顶段为常驻陪伴块+右侧工具行：左侧无会话文字标题、含常驻动态玩偶块，右侧放外观工具条/成员簇/侧栏开关且整体可拖拽', () => {
     render(<Echo />)
     const main = screen.getByTestId('echo-team-room-main')
     const header = main.querySelector('header') as HTMLElement
     expect(header).toBeTruthy()
-    expect(header.style.height).toBe('48px')
-    expect(header.className).toContain('h-12')
+    expect(header.style.minHeight).toBe('116px')
+    expect(header.className).toContain('app-drag-region')
     expect(header.className).toContain('bg-transparent')
     expect(header.style.paddingLeft).toBe('16px')
     expect(header.style.paddingRight).toBe('16px')
@@ -95,6 +95,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(header.textContent).not.toContain('主群聊')
     expect(screen.queryByTestId('echo-room-member-count')).toBeNull()
     expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
+    expect(screen.getByTestId('echo-doll-companion-resident')).toBeTruthy()
     expect(header.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
     expect(screen.getByTestId('study-controls-font-size-decrease')).toHaveAttribute('aria-label', '减小界面字号')
     expect(screen.getByTestId('echo-body-font-decrease')).toHaveAttribute('aria-label', '减小阅读字号')

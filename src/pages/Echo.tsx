@@ -14,7 +14,7 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
-import { ACADEMIC_BODY_STYLES, WRITING_UI_STYLES } from '@/lib/briefing-font-size'
+import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-size'
 
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
 function readInitialLeftSidebarCollapsed(): boolean {
@@ -72,8 +72,9 @@ export function Echo() {
   }, [closeSource])
 
   const isAcademic = briefingTheme !== 'newspaper'
-  const baseUiSize = parseFloat(WRITING_UI_STYLES.base)
-  const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || WRITING_UI_STYLES.base) / baseUiSize) * 1000) / 1000
+  const uiStepIndex = Math.max(0, BRIEFING_FONT_SIZES.indexOf(writingUIFontSize))
+  // 每点一次严格 ±12%，避免 WRITING_UI_STYLES 中 lg/xl 同为 14px 造成的空档点击无变化
+  const fontScale = Math.round((1 + (uiStepIndex - 1) * 0.12) * 100) / 100
   const baseBodySize = parseFloat(ACADEMIC_BODY_STYLES.base.size)
   const bodyScale = Math.round((parseFloat(ACADEMIC_BODY_STYLES[briefingFontSize]?.size || ACADEMIC_BODY_STYLES.base.size) / baseBodySize) * 1000) / 1000
   const panelStyle = {

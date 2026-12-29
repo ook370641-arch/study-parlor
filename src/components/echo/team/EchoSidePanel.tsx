@@ -591,7 +591,7 @@ export function EchoSidePanel() {
   return (
     <aside
       data-testid="echo-side-panel"
-      className={`shrink-0 relative rounded-xl flex flex-col overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}
+      className={`echo-side-panel-root shrink-0 relative rounded-xl flex flex-col overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}
       style={{
         width: panelWidth, flexBasis: panelWidth,
         background: isAcademic ? 'rgba(20,14,11,0.92)' : '#ffffff',

@@ -355,3 +355,12 @@ html, body, #root { height: 100%; }
 .echo-hover-tools { opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity .18s ease, transform .18s ease; }
 .echo-hover-zone:hover .echo-hover-tools, .echo-hover-zone:focus-within .echo-hover-tools, .echo-hover-tools:focus-within { opacity: 1; pointer-events: auto; transform: none; }
 .echo-rail-theme [data-testid="briefing-theme-toggle"] { border-color: transparent !important; border-radius: 8px !important; background: transparent !important; }
+
+/* Echo 右侧概览/资产面板：界面字号统一随 --echo-font-scale 缩放（覆盖 Tailwind 固定 px 工具类） */
+.echo-side-panel-root .text-\[11px\] { font-size: calc(11px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-xs { font-size: calc(12px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-sm { font-size: calc(14px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-base { font-size: calc(16px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-\[12px\] { font-size: calc(12px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-\[12\.5px\] { font-size: calc(12.5px * var(--echo-font-scale, 1)); }
+.echo-side-panel-root .text-\[13px\] { font-size: calc(13px * var(--echo-font-scale, 1)); }

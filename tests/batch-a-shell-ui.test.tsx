@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { EchoAgentProfile, TeamRoomItem } from '@shared/echo'
 
 vi.mock('@/lib/ipc', () => {
@@ -224,7 +224,7 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.queryByTestId('echo-agent-running-dot-agent-w')).toBeNull()
   })
 
-  it('③ 主群聊 Muse 徽章贴在助理气泡左上（运行三层含状态文案、历史两层静态头像+名字，用户消息无徽章），header 48px 紧凑', () => {
+  it('③ 常驻动态陪伴头像在顶栏左侧（玩偶→状态→名字），消息左侧为固定发送人头像、无气泡徽章', () => {
     const items: TeamRoomItem[] = [
       { id: 'u1', seq: 1, createdAt: 1, kind: 'user', authorName: '我', text: '问题' } as TeamRoomItem,
       { id: 'run', seq: 2, createdAt: 2, kind: 'agent', authorId: 'main-assistant', authorAvatarId: 'dengdeng', authorName: '主助理', text: '正在写', status: 'running' } as TeamRoomItem,
@@ -234,7 +234,7 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     render(<EchoTeamRoomMain />)
 
     const header = screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement
-    expect(header.style.height).toBe('48px')
+    expect(header.style.minHeight).toBe('116px')
     expect(header.style.paddingRight).toBe('16px')
     expect(header.textContent).not.toContain('主对话')
     expect(header.textContent).not.toContain('主群聊')
@@ -243,26 +243,26 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.getByTestId('echo-side-panel-toggle')).toBeTruthy()
     expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
     expect(screen.queryByTestId('echo-room-member-count')).toBeNull()
+    expect(screen.queryByTestId('echo-doll-companion-badge')).toBeNull()
 
-    const userItem = screen.getByTestId('echo-room-item-u1')
-    expect(within(userItem).queryByTestId('echo-doll-companion-badge')).toBeNull()
+    const resident = screen.getByTestId('echo-doll-companion-resident')
+    expect(header.contains(resident)).toBe(true)
+    expect(header.firstElementChild?.contains(resident)).toBe(true)
+    expect(resident.querySelector('img')?.getAttribute('width')).toBe('62')
+    expect(resident.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
+    expect(resident.children[1].textContent).toBeTruthy()
+    expect(resident.children[1].textContent).not.toBe('陪伴中')
+    expect(resident.children[2]).toHaveAttribute('data-testid', 'echo-doll-companion-name')
+    expect(resident.children[2].textContent).toBe('主助理')
 
-    const runBadge = within(screen.getByTestId('echo-room-item-run')).getByTestId('echo-doll-companion-badge')
-    expect(runBadge.getAttribute('data-running')).toBe('true')
-    expect(runBadge.children).toHaveLength(3)
-    expect(runBadge.children[0].querySelector('img')?.getAttribute('width')).toBe('40')
-    expect(runBadge.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
-    expect(runBadge.children[1].textContent).toBeTruthy()
-    expect(runBadge.children[1].textContent).not.toBe('陪伴中')
-    expect(runBadge.children[2].textContent).toBe('主助理')
-
-    const doneBadge = within(screen.getByTestId('echo-room-item-done')).getByTestId('echo-doll-companion-badge')
-    expect(doneBadge.getAttribute('data-running')).toBe('false')
-    expect(doneBadge.children).toHaveLength(2)
-    expect(doneBadge.children[0].querySelector('img')?.getAttribute('width')).toBe('40')
-    expect((doneBadge.querySelector('img') as HTMLImageElement).src).toContain('_anchor.webp')
-    expect(doneBadge.children[1].textContent).toBe('主助理')
-    expect(doneBadge.textContent).not.toContain('陪伴中')
+    expect(within(screen.getByTestId('echo-room-item-u1')).queryByTestId('echo-sender-avatar')).toBeNull()
+    for (const id of ['run', 'done']) {
+      const row = screen.getByTestId(`echo-room-item-${id}`)
+      const av = within(row).getByTestId('echo-sender-avatar').querySelector('img') as HTMLImageElement
+      expect(av.getAttribute('width')).toBe('36')
+      expect(av.src).toContain('_anchor.webp')
+      expect(within(row).queryByTestId('echo-doll-companion-label')).toBeNull()
+    }
   })
 
   it('③ --echo-font-scale 接入左栏与资产行文字，--echo-body-scale 独立驱动聊天气泡正文', () => {
@@ -309,5 +309,30 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     }
     const selected = buttons.find(b => b.getAttribute('aria-pressed') === 'true')
     expect(selected?.className).toContain('border-[#d97757]')
+  })
+})
+
+describe('界面字号步进与右栏全量缩放（修复点击不变问题）', () => {
+  afterEach(() => cleanup())
+  it('界面按钮接通 store 步进 action，且 --echo-font-scale 在 base/lg/xl 严格递增无死档，右栏带缩放作用域类', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const spy = vi.fn()
+    useStore.setState({ writingUIFontSize: 'base', increaseWritingUIFontSize: spy } as never)
+    render(<Echo />)
+    fireEvent.click(screen.getByTestId('study-controls-font-size-increase'))
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    const scaleNow = () => parseFloat(screen.getByTestId('echo-page').style.getPropertyValue('--echo-font-scale'))
+    expect(scaleNow()).toBe(1)
+    act(() => useStore.setState({ writingUIFontSize: 'lg' } as never))
+    expect(scaleNow()).toBe(1.12)
+    act(() => useStore.setState({ writingUIFontSize: 'xl' } as never))
+    expect(scaleNow()).toBe(1.24)
+
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/globals.css'), 'utf8')
+    expect(css).toContain('.echo-side-panel-root .text-xs')
+    expect(css).toContain('--echo-font-scale')
+    expect(screen.getByTestId('echo-side-panel').className).toContain('echo-side-panel-root')
   })
 })

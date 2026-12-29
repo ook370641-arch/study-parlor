@@ -129,30 +129,23 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     } as never)
     render(<EchoTeamRoomMain />)
     expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
+    expect(screen.queryByTestId('echo-doll-companion-badge')).toBeNull()
+
+    const resident = screen.getByTestId('echo-doll-companion-resident')
+    expect(screen.getByTestId('echo-main-topbar').contains(resident)).toBe(true)
+    expect(resident.querySelector('img')!.getAttribute('width')).toBe('62')
+    expect(within(resident).getByTestId('echo-doll-companion-label').textContent).toBe('热身中')
+    expect(within(resident).getByTestId('echo-doll-companion-name').textContent).toBe('资料专家')
+    expect(resident.textContent).not.toContain('陪伴中')
 
     const t1 = screen.getByTestId('echo-private-turn-t1')
     const t2 = screen.getByTestId('echo-private-turn-t2')
-    const runBadge = within(t2).getByTestId('echo-doll-companion-badge')
-    expect(runBadge.getAttribute('data-running')).toBe('true')
-    expect(runBadge.className).toContain('absolute')
-    expect(runBadge.className).toContain('flex-col')
-    const runImg = runBadge.querySelector('img') as HTMLImageElement
-    expect(runImg.getAttribute('width')).toBe('40')
-    expect(runImg.src).not.toContain('_anchor.webp')
-    expect(runBadge.children[0].contains(runImg)).toBe(true)
-    expect(runBadge.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
-    expect(runBadge.children[1].textContent).toBe('热身中')
-    expect(runBadge.children[2]).toHaveAttribute('data-testid', 'echo-doll-companion-name')
-    expect(runBadge.children[2].textContent).toBe('资料专家')
-    expect(runBadge.textContent).not.toContain('陪伴中')
-
-    const histBadge = within(t1).getByTestId('echo-doll-companion-badge')
-    expect(histBadge.getAttribute('data-running')).toBe('false')
-    expect(within(histBadge).queryByTestId('echo-doll-companion-label')).toBeNull()
-    expect(within(histBadge).getByTestId('echo-doll-companion-name').textContent).toBe('资料专家')
-    expect(histBadge.textContent).not.toContain('陪伴中')
-    expect(t1.querySelector('img')!.src).toContain('_anchor.webp')
-    expect(t2.querySelector('img')!.src).not.toContain('_anchor.webp')
+    for (const t of [t1, t2]) {
+      const av = within(t).getByTestId('echo-sender-avatar').querySelector('img') as HTMLImageElement
+      expect(av.getAttribute('width')).toBe('36')
+      expect(av.src).toContain('_anchor.webp')
+      expect(within(t).queryByTestId('echo-doll-companion-badge')).toBeNull()
+    }
   })
 
   it('Hook 纯 idle 只排一次到 180s 的 timeout，进入 resting 后无任何定时器', () => {
