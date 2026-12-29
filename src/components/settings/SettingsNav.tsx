@@ -57,7 +57,7 @@ export function SettingsNav({ variant = 'briefing' }: { variant?: 'briefing' | '
   const setSettingsSection = useStore(s => s.setSettingsSection)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
 
-  const groupLabelCls = `font-sans w-full text-left bg-transparent border-none cursor-pointer text-[11px] font-normal px-2 mt-3 mb-1 transition-colors ${
+  const groupLabelCls = `font-sans w-full text-left bg-transparent border-none cursor-pointer text-[12px] font-normal px-2.5 mt-4 mb-1.5 transition-colors ${
     isAcademic ? 'text-parchment/45 hover:text-parchment/75' : 'text-[#6f6a62] hover:text-[#2a1f1a]'
   }`
   const activeCls = variant === 'echo'
@@ -77,8 +77,8 @@ export function SettingsNav({ variant = 'briefing' }: { variant?: 'briefing' | '
         aria-current={selected ? 'page' : undefined}
         data-active={selected ? 'true' : undefined}
         onClick={() => setSettingsSection(item.key)}
-        style={{ fontSize: '13px', fontFamily: NAV_SANS_FONT }}
-        className={`font-sans w-full text-left px-2 rounded-lg flex items-center text-[13px] h-[30px] shrink-0 border-none cursor-pointer transition-colors ${standalone ? 'mt-1' : ''} ${selected ? activeCls : idleCls}`}
+        style={{ fontSize: '15px', fontFamily: NAV_SANS_FONT }}
+        className={`font-sans w-full text-left px-2.5 rounded-lg flex items-center text-[15px] h-9 shrink-0 border-none cursor-pointer transition-colors ${standalone ? 'mt-1' : ''} ${selected ? activeCls : idleCls}`}
       >
         <span className="truncate">{item.label}</span>
       </button>

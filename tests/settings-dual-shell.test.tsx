@@ -236,9 +236,16 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     expect(screen.queryByTestId('echo-team-room-btn')).toBeNull()
     expect(screen.queryByTestId('echo-sidebar-import-audio')).toBeNull()
     expect(screen.getByTestId('echo-bottom-settings-btn').className).toContain('font-normal')
-    expect(screen.getByTestId('settings-back-button').style.fontSize).toBe('13px')
-    expect(screen.getByTestId('settings-general-ai').style.fontSize).toBe('13px')
+    expect(screen.getByTestId('settings-back-button').style.fontSize).toBe('15px')
+    expect(screen.getByTestId('settings-back-button').style.fontFamily).toContain('sans-serif')
+    expect(screen.getByTestId('settings-general-ai').style.fontSize).toBe('15px')
     expect(screen.getByTestId('settings-general-ai').className).toContain('font-sans')
+    expect(screen.getByTestId('settings-general-ai').className).toContain('h-9')
+    expect(screen.getByTestId('settings-general-ai').style.fontFamily.toLowerCase()).not.toContain('serif,')
+    expect(screen.getByTestId('settings-primary-profile').style.fontSize).toBe('15px')
+    expect(screen.getByTestId('settings-primary-profile').className).toContain('h-9')
+    expect(screen.getByTestId('settings-primary-general').className).toContain('text-[12px]')
+    expect(screen.getByTestId('settings-primary-general').className).toContain('font-normal')
 
     // 右侧 EchoSettings 全量内容，无阉割/无仪器调校/无重置卡
     expect(await screen.findByTestId('settings-echo-service')).toBeVisible()
