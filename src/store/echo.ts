@@ -15,6 +15,7 @@ export type EchoQueuedMessage = { id: string; text: string; createdAt: number }
 
 type EchoState = {
   initialized: boolean
+  onboardingOpen: boolean
   tab: EchoTab
   configSubTab: EchoConfigSubTab
   sessionsMeta: EchoSessionMeta[]
@@ -206,6 +207,7 @@ export const useEchoStore = create<EchoState & {
   init: () => Promise<void>
   dispose: () => void
   setTab: (t: EchoTab) => void
+  setOnboardingOpen: (v: boolean) => void
   setConfigSubTab: (t: EchoConfigSubTab) => void
   selectSession: (id: string) => Promise<void>
   startNewChat: () => Promise<void>
@@ -219,7 +221,7 @@ export const useEchoStore = create<EchoState & {
   renameSessionAction: (id: string, title: string) => Promise<void>
   deleteSessionAction: (id: string) => Promise<void>
   ingestPaths: (paths: string[]) => Promise<void>
-  pickAudio: () => Promise<{ materialIds: string[]; canceled?: boolean }>
+  pickAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
   ingestBytes: (bytes: number[], ext: string, title?: string) => Promise<void>
   importText: (text: string, title?: string) => Promise<void>
   useFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial | undefined>
@@ -252,6 +254,7 @@ export const useEchoStore = create<EchoState & {
   }
   return ({
   initialized: false,
+  onboardingOpen: false,
   tab: 'chat',
   configSubTab: 'context',
   sessionsMeta: [],
@@ -404,6 +407,7 @@ export const useEchoStore = create<EchoState & {
     set({ tab: t })
     if (t === 'materials') void get().refreshOrganized()
   },
+  setOnboardingOpen: v => set({ onboardingOpen: v }),
   setConfigSubTab: t => set({ configSubTab: t }),
 
   selectSession: async id => {

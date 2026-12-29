@@ -14,7 +14,7 @@ import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
 import { prepareEchoCodexHome, getEchoCodexHomeStatus } from './codex-home'
 import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
 import {
-  appendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread,
+  appendRoomItem as storageAppendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread as storageSaveTeamThread,
   toThreadView, listAgentArtifacts, type TeamThreadRecord,
 } from './team-storage'
 import { materializeThreadSkills, teamSkillNamesForAgent, TEAM_CREATE_AGENT_SKILL } from './skills-mounter'
@@ -94,17 +94,34 @@ export class EchoTeamEngine {
     }
   }
 
+  private emitEvent(e: EchoTeamStreamEvent): void {
+    if (this.closed) return
+    this.opts.emit(e)
+  }
+
+  private saveTeamThread(libraryPath: string, thread: TeamThreadRecord): TeamThreadRecord {
+    if (this.closed) return thread
+    return storageSaveTeamThread(libraryPath, thread)
+  }
+
+  private appendRoomItem(libraryPath: string, item: Omit<TeamRoomItem, 'seq'>): TeamRoomItem {
+    if (this.closed) return { ...item, seq: 0 } as TeamRoomItem
+    return storageAppendRoomItem(libraryPath, item)
+  }
+
   private emitRoom(item: TeamRoomItem, isNew = true): TeamRoomItem {
+    if (this.closed) return item
     if (isNew) {
       this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
-      this.opts.emit({ type: 'room_item', item: structuredClone(item) })
+      this.emitEvent({ type: 'room_item', item: structuredClone(item) })
     } else {
-      this.opts.emit({ type: 'room_item_update', item: structuredClone(item) })
+      this.emitEvent({ type: 'room_item_update', item: structuredClone(item) })
     }
     return item
   }
 
   private patchRoom(id: string, patch: Partial<TeamRoomItem>): TeamRoomItem | null {
+    if (this.closed) return null
     const item = updateRoomItem(this.opts.libraryPath, id, patch)
     if (item) {
       this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
@@ -122,7 +139,7 @@ export class EchoTeamEngine {
   }
 
   private emitRunning(key: string, running: boolean) {
-    this.opts.emit({ type: 'running', key, running })
+    this.emitEvent({ type: 'running', key, running })
   }
 
   isRunning(key: string): boolean { return this.activeTurns.has(key) }
@@ -189,9 +206,10 @@ export class EchoTeamEngine {
   }
 
   async upsertAgent(input: Partial<EchoAgentProfile> & { name: string }): Promise<{ ok: boolean; agent?: EchoAgentProfile; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
     try {
       const agent = upsertAgent(this.opts.libraryPath, input)
-      this.opts.emit({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
+      this.emitEvent({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
       return { ok: true, agent }
     } catch (e) {
       return { ok: false, error: (e as Error)?.message || '保存成员失败' }
@@ -199,6 +217,7 @@ export class EchoTeamEngine {
   }
 
   async removeAgent(agentId: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
     try {
       if (agentId === MAIN_AGENT_ID) return { ok: false, error: '主助理不可删除' }
       this.stop(privateScopeKey(agentId))
@@ -206,7 +225,7 @@ export class EchoTeamEngine {
       this.evictClient(privateThreadIdFor(agentId))
       this.evictClient(roomThreadIdFor(agentId))
       deleteAgent(this.opts.libraryPath, agentId)
-      this.opts.emit({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
+      this.emitEvent({ type: 'agents', agents: listAgents(this.opts.libraryPath) })
       return { ok: true }
     } catch (e) {
       return { ok: false, error: (e as Error)?.message || '删除失败' }
@@ -223,6 +242,7 @@ export class EchoTeamEngine {
   }
 
   private recordMemberMention(member: EchoAgentProfile, fromName: string, text: string): void {
+    if (this.closed) return
     const clean = text.replace(/\s+/g, ' ').trim().slice(0, 180)
     if (!clean) return
     const dir = getAgentPaths(this.opts.libraryPath, member.id).memoryDir
@@ -235,11 +255,11 @@ export class EchoTeamEngine {
   }
 
   private emitMemoryFiles(agentId: string) {
-    this.opts.emit({ type: 'memory_files', agentId, files: this.listMemoryFiles(agentId) })
+    this.emitEvent({ type: 'memory_files', agentId, files: this.listMemoryFiles(agentId) })
   }
 
   private emitArtifacts(agentId: string) {
-    this.opts.emit({ type: 'artifacts', agentId, artifacts: listAgentArtifacts(this.opts.libraryPath, agentId) })
+    this.emitEvent({ type: 'artifacts', agentId, artifacts: listAgentArtifacts(this.opts.libraryPath, agentId) })
   }
 
   private buildMcpConfigForSession(threadKey: string, scopeKey: string, agent: EchoAgentProfile): { config: Record<string, unknown>; token: string } {
@@ -452,14 +472,14 @@ export class EchoTeamEngine {
       })
       threadRecord.externalThreadId = res.externalThreadId
       this.upsertThreadTurn(threadRecord, res.turn)
-      saveTeamThread(lib, threadRecord)
+      this.saveTeamThread(lib, threadRecord)
       opts.callbacks.onDone?.(res.turn, res.finalText)
       return { finalText: res.finalText, turn: res.turn, status: res.status }
     } catch (e) {
       const msg = (e as Error)?.message || String(e)
       const failedTurn: EchoTurn = { id: crypto.randomUUID(), userMessage: opts.displayText, startedAt: Date.now(), durationMs: 0, status: 'error', errorMessage: msg, blocks: [{ kind: 'assistant_text', text: `出错了：${msg}` }] }
       this.upsertThreadTurn(threadRecord, failedTurn)
-      saveTeamThread(lib, threadRecord)
+      this.saveTeamThread(lib, threadRecord)
       opts.callbacks.onDone?.(failedTurn, '')
       return { finalText: '', turn: failedTurn, status: 'error' }
     } finally {
@@ -502,6 +522,7 @@ export class EchoTeamEngine {
   }
 
   async sendUserMessage(input: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }): Promise<{ ok: boolean; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
     const lib = this.opts.libraryPath
     const text = (input.text || '').trim()
     if (!text && !(input.contextRefs?.length)) return { ok: false, error: '消息内容不能为空' }
@@ -514,7 +535,7 @@ export class EchoTeamEngine {
     this.emitRunning(targetKey, true)
 
     void this.runUserTurnWorkflow(input, targetKey, agents, controller).catch(err => {
-      appendRoomItem(lib, { id: crypto.randomUUID(), createdAt: Date.now(), kind: 'system', authorName: '系统', text: `运行异常：${(err as Error)?.message || err}` })
+      this.appendRoomItem(lib, { id: crypto.randomUUID(), createdAt: Date.now(), kind: 'system', authorName: '系统', text: `运行异常：${(err as Error)?.message || err}` })
       const item = listRoomItems(lib).at(-1)
       if (item) this.emitRoom(item, true)
     }).finally(() => {
@@ -552,7 +573,7 @@ export class EchoTeamEngine {
       const mentions = unique([...explicitIds, ...textMentions])
       const mentionAll = input.text.includes('@所有人') || input.text.includes('@全体成员')
 
-      const userItem = appendRoomItem(lib, {
+      const userItem = this.appendRoomItem(lib, {
         id: crypto.randomUUID(), createdAt: Date.now(), kind: 'user', authorName: '你', authorId: 'user',
         text: userTextForDisplay, mentionAgentIds: mentions,
       })
@@ -616,7 +637,7 @@ export class EchoTeamEngine {
       nonInteractive,
       callbacks: {
         onStart: () => {
-          item = appendRoomItem(lib, {
+          item = this.appendRoomItem(lib, {
             id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
             authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
             text: '', status: 'running',
@@ -638,7 +659,7 @@ export class EchoTeamEngine {
           const knownAgents = listAgents(lib).filter(a => a.name).sort((a, b) => b.name.length - a.name.length)
           const mentionIds = extractTextMentionIds(finalText || '', knownAgents)
           if (!item) {
-            item = appendRoomItem(lib, {
+            item = this.appendRoomItem(lib, {
               id: crypto.randomUUID(), createdAt: Date.now(), kind: 'agent',
               authorId: mainAgent.id, authorName: mainAgent.name, authorAvatarId: mainAgent.avatarId,
               status: turn.status === 'done' ? 'done' : 'error',
@@ -649,7 +670,7 @@ export class EchoTeamEngine {
           } else if (mentionIds.length) {
             item = this.patchRoom(item.id, { mentionAgentIds: mentionIds }) || item
           }
-          thread.turns = thread.turns.slice(-200); saveTeamThread(lib, thread)
+          thread.turns = thread.turns.slice(-200); this.saveTeamThread(lib, thread)
         },
       },
     })
@@ -657,7 +678,7 @@ export class EchoTeamEngine {
 
   private async runRoomMemberCard(member: EchoAgentProfile, thread: TeamThreadRecord, prompt: string, displayUserText: string, controller: AbortController, existingItem?: TeamRoomItem, taskLabel?: string, nonInteractive = false) {
     const lib = this.opts.libraryPath
-    let item: TeamRoomItem = existingItem || appendRoomItem(lib, {
+    let item: TeamRoomItem = existingItem || this.appendRoomItem(lib, {
       id: crypto.randomUUID(), createdAt: Date.now(), kind: existingItem ? 'delegation' : 'agent',
       authorId: member.id, authorName: member.name, authorAvatarId: member.avatarId,
       text: '', status: 'running',
@@ -690,7 +711,7 @@ export class EchoTeamEngine {
         },
       },
     })
-    saveTeamThread(lib, thread)
+    this.saveTeamThread(lib, thread)
     return res
   }
 
@@ -706,7 +727,7 @@ export class EchoTeamEngine {
       callbacks: {
         onStart: () => {},
         onUpdate: () => {
-          this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
+          this.emitEvent({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
         },
         onDone: (turn, finalText) => {
           const last = thread.turns.find(t => t.id === turn.id)
@@ -714,8 +735,8 @@ export class EchoTeamEngine {
             last.userMessage = displayText
             void finalText
           }
-          saveTeamThread(lib, thread)
-          this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
+          this.saveTeamThread(lib, thread)
+          this.emitEvent({ type: 'thread_update', agentId: agent.id, thread: toThreadView(thread) })
         },
       },
     })
@@ -764,8 +785,8 @@ export class EchoTeamEngine {
       const agent = r.agent
       // upsertAgent 已广播最新 agents 列表；补齐私聊线程文件与私聊/右栏初始化事件，保证私聊入口立即可点
       const privateThread = getTeamThread(lib, privateThreadIdFor(agent.id), { agentId: agent.id, scope: 'private', title: `${agent.name} 私聊` })
-      saveTeamThread(lib, privateThread)
-      this.opts.emit({ type: 'thread_update', agentId: agent.id, thread: toThreadView(privateThread) })
+      this.saveTeamThread(lib, privateThread)
+      this.emitEvent({ type: 'thread_update', agentId: agent.id, thread: toThreadView(privateThread) })
       this.emitArtifacts(agent.id)
       this.emitMemoryFiles(agent.id)
       return textRes({
@@ -858,7 +879,7 @@ export class EchoTeamEngine {
     budgetEntry.count += 1
 
     // 先落一张醒目的委派气泡：@成员名 高亮标签由 UI 渲染在气泡头部
-    let item = appendRoomItem(lib, {
+    let item = this.appendRoomItem(lib, {
       id: crypto.randomUUID(),
       createdAt: Date.now(),
       kind: 'delegation',
@@ -937,7 +958,7 @@ export class EchoTeamEngine {
       this.scheduleEventDrain()
       return { ok: true, eventId: input.eventId, duplicate: true }
     }
-    const item = appendRoomItem(lib, {
+    const item = this.appendRoomItem(lib, {
       id: crypto.randomUUID(), createdAt: Date.now(), kind: 'event',
       authorId: 'echo-event', authorName: input.type === 'recording.ready' ? '录音事件' : '简报轮询事件',
       text: `${input.title}\n${input.summary}`,
@@ -1149,9 +1170,23 @@ export class EchoTeamEngine {
     }
   }
 
-  async close(): Promise<void> {
+  /** 中止所有活跃 turn 与待审批请求，阻止关闭后旧回调继续 emit 或落盘。 */
+  stopAllForReset(): void {
     this.closed = true
+    const scopes = new Set<string>()
+    for (const [, entry] of this.activeTurns) {
+      scopes.add(entry.scopeKey)
+      entry.controller.abort()
+    }
+    this.activeTurns.clear()
+    for (const p of this.broker.listPending()) scopes.add(p.scopeKey)
+    for (const scope of scopes) this.broker.cancelScope(scope)
     this.eventQueue = []
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return
+    this.stopAllForReset()
     const waiters = this.eventIdleWaiters.splice(0)
     for (const w of waiters) w()
     const closings = Array.from(this.clients.values()).map(h => h.client.close().catch(() => {}))

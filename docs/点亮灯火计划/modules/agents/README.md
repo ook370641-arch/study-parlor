@@ -23,6 +23,11 @@ verified: 2026-12-27
 - 已持久化的老主助理 `agent.json` 不会被重写 `skillNames`（运行期物化自动附带 `create-agent`），其他勾选保持不变。
 - **对话动态创建成员**：新增 Team MCP 工具 `create_agent`（对 `main` 与 `member` 开放，供主群与私聊确认后执行），调用 `upsertAgent` 落盘 `agent.json` / `SOUL.md` / `MEMORY.md` 后广播 `agents`、`thread_update`（私聊初始化）、`artifacts`、`memory_files` 事件，前端 `echo-team` store 实时刷新列表并立即可点进私聊。创建流程遵循 `create-agent` 技能：独立领域提议或对话直建、默认先经 Codex 原生 `request_user_input`（`message_user` 命名空间）弹 GUI 确认卡（「确认创建」/「暂不创建」）；Echo 线程 config 注入 `'features.default_mode_request_user_input': true` 保证 Default 模式向模型开放该工具；非交互轮（主动事件/委派子任务）由 `team-engine.ts` 在服务端按 `nonInteractiveThreadIds` 硬拒绝。
 
+### 重置边界与首次进入引导
+
+- **重置边界（回到首次进入）**：记事板「重置灯火数据」整棵清空 `<Echo>/agents/`（不循环调 `deleteAgent`），下次 `listAgents` / `ensureTeamSeed` 仅重建纯默认主助理 `main-assistant`，子 Agent 与主助理旧记忆/产物不恢复。同时按 `getEchoCodexHome`（含 `ECHO_CODEX_HOME` / override）清理 `sessions/`、`archived_sessions/`、`history.jsonl`，并同步清理 legacy `~/.studyparlor/echo-codex-home` 这三项回填补源（防止下次进入拷回旧会话）；保留 `auth.json`/`config.toml`、sqlite/锁文件、模型/语音配置、技能与提示词、`briefing-sync.json`、A 社后台摘要基线、`.profile.json` 与学习库数据。重置由 `reset-state.ts` 维护 epoch 与 `isEchoResetting()`：Team `close()` 中止全部活跃 turn、取消 pending 审批并封死旧实例 emit/落盘，Ingest/声学洞察写盘前校验 epoch，重置期间拒绝新 ingest 与新 turn，并短暂抑制旧 inflight 简报主动事件注入。
+- **首次进入轻量引导**：`src/components/echo/EchoOnboardingModal.tsx` 挂载于 `Echo.tsx` 顶层（`AgentEditorModal` 也已上移到 `Echo.tsx` 顶层单次挂载），只引导三步：创建帮手（显式带 `skillNames: ['parlor-notes', 'parlor-books']`，成功后原地「去私聊 / 调整」）、传录音（本地文件或示例录音 `meeting`，卡内展示转写状态）与夜航简报已联通（可手动「立即同步」）。不预置子 Agent，符合 D32。已看标记存 localStorage `studyparlor.echo.onboarding.v1 = '1'`，重置时会清除；主群空态「新手三步」可手动重看。
+
 ## 3. 原始方案文档
 
 完整 Agent Team 设计、Q1–Q13 拍板记录、技能去重表、三空间设计与三方案选型对比保留在 [`agent-team-design.md`](./agent-team-design.md)（`status: current`；方案 1 已落地，方案 2/3 为历史备选记录）。

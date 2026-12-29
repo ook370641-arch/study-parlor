@@ -5,6 +5,7 @@ import { assertInsideEchoDir, getEchoDir, readJsonSafe, writeJsonAtomic } from '
 import { generateAudioInsightsReport, audioInsightsToMarkdown } from './audio-insights'
 import { listenAudioSegment } from './listen-segment'
 import { findOriginalAudioPath, getRecordingDir } from './recording-store'
+import { getEchoResetEpoch } from './reset-state'
 
 export function assertSafeMaterialId(materialId: string): string {
   const id = String(materialId || '').trim()
@@ -31,7 +32,8 @@ export function readAudioInsights(libraryPath: string, materialId: string): Audi
   } catch { return null }
 }
 
-export function writeAudioInsights(libraryPath: string, report: AudioInsightReport, title: string): AudioInsightReport {
+export function writeAudioInsights(libraryPath: string, report: AudioInsightReport, title: string, expectedEpoch?: number): AudioInsightReport {
+  if (expectedEpoch !== undefined && expectedEpoch !== getEchoResetEpoch()) return report
   const { jsonPath, mdPath } = insightsPaths(libraryPath, report.recordingId)
   writeJsonAtomic(jsonPath, report)
   fs.writeFileSync(mdPath, audioInsightsToMarkdown(report, title), 'utf8')
@@ -63,6 +65,7 @@ export async function generateAndStoreAudioInsights(opts: {
   baseUrl?: string
   workspaceId?: string
   signal?: AbortSignal
+  expectedEpoch?: number
   fetchImpl?: typeof fetch
   splitFn?: (mp3Path: string, segmentSec: number) => Promise<{ dir: string; files: string[] }>
   analyzeFn?: (mp3Path: string, prompt: string) => Promise<string>
@@ -82,7 +85,7 @@ export async function generateAndStoreAudioInsights(opts: {
     splitFn: opts.splitFn,
     analyzeFn: opts.analyzeFn,
   })
-  return writeAudioInsights(opts.libraryPath, report, opts.material.title)
+  return writeAudioInsights(opts.libraryPath, report, opts.material.title, opts.expectedEpoch)
 }
 
 export async function runListenOnMaterial(opts: {

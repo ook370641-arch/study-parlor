@@ -19,6 +19,10 @@ import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { audioMimeType } from '../../src/lib/echo-recording'
 import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
 import { clearEchoWorkspaceData } from '../lib/echo/reset-data'
+import {
+  beginEchoReset, endEchoReset, isEchoResetting, shouldSuppressEchoAgentEvent,
+  getEchoResetEpoch, ECHO_RESET_BUSY_MESSAGE,
+} from '../lib/echo/reset-state'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
 import { getAgentPaths } from '../lib/echo/team/paths'
 import { LocalSearchService } from '../lib/echo/local-search/service'
@@ -97,6 +101,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
         },
         afterTranscript: async (material, transcript, signal) => {
+          const epochAtStart = getEchoResetEpoch()
           const s = readEchoSettings(lib)
           if ((material.asrProvider || s.asrProvider) !== 'dashscope' || s.audioInsightEnabled === false) return
           const key = await getAsrApiKey()
@@ -108,10 +113,15 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
               libraryPath: lib, material, transcript, apiKey: key,
               model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal,
+              expectedEpoch: epochAtStart,
             })
-            e.updateMaterialMeta(material.id, { audioInsightsStatus: 'ready', audioInsightsError: undefined })
+            if (epochAtStart === getEchoResetEpoch()) {
+              e.updateMaterialMeta(material.id, { audioInsightsStatus: 'ready', audioInsightsError: undefined })
+            }
           } catch (err) {
-            e.updateMaterialMeta(material.id, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '声学洞察报告生成失败' })
+            if (epochAtStart === getEchoResetEpoch()) {
+              e.updateMaterialMeta(material.id, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '声学洞察报告生成失败' })
+            }
           }
         },
         summarize: async (text) => {
@@ -150,10 +160,15 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const deletedIds = new Set<string>()
   const localSearch = new LocalSearchService()
   const emitTeam = (e: unknown) => send('echo:team-event', e)
-  const team = () => getTeamEngine(cfg.libraryPath, emitTeam)
+  const team = () => {
+    if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+    return getTeamEngine(cfg.libraryPath, emitTeam)
+  }
   configureBriefingSyncRuntime({
     libraryPath: cfg.libraryPath,
-    emitAgentEvent: ev => team().emitAgentEvent(ev),
+    emitAgentEvent: ev => shouldSuppressEchoAgentEvent()
+      ? Promise.resolve({ ok: false, skipped: 'reset' })
+      : team().emitAgentEvent(ev),
     emitBackfill: articles => send('anthropic:backfill', { articles }),
   })
   team().resumePendingEvents()
@@ -186,20 +201,28 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoWorkspaceInfo: () => ensureEchoWorkspace(cfg.libraryPath),
     echoResetData: async () => {
       const lib = cfg.libraryPath
-      // 先中止旧式录音会话请求与转写队列，等待在途任务退出后再删文件
-      for (const [, ctl] of activeTurns) ctl.abort()
-      activeTurns.clear()
-      const engine = getEngine()
-      engine.cancelAll()
-      await Promise.race([
-        engine.waitForIdle(),
-        new Promise<void>(resolve => setTimeout(resolve, 8000)),
-      ])
-      // 关闭并移除 Team 引擎缓存（关闭 app-server 连接），下次访问自动重建
-      await closeTeamEngine(lib)
-      const summary = clearEchoWorkspaceData(lib)
-      send('echo:materials-progress', [])
-      return summary
+      beginEchoReset()
+      try {
+        // 先中止旧式录音会话请求与转写队列，等待在途任务退出后再删文件
+        for (const [, ctl] of activeTurns) ctl.abort()
+        activeTurns.clear()
+        const engine = getEngine()
+        engine.cancelAll()
+        await Promise.race([
+          engine.waitForIdle(),
+          new Promise<void>(resolve => setTimeout(resolve, 8000)),
+        ])
+        // 关闭并移除 Team 引擎缓存（close 内部中止活跃 turn、取消审批并封死旧实例 emit/落盘）
+        await closeTeamEngine(lib)
+        const summary = clearEchoWorkspaceData(lib)
+        send('echo:materials-progress', [])
+        // 立即重建纯默认主助理并广播 agents 更新
+        const agents = listAgents(lib)
+        emitTeam({ type: 'agents', agents })
+        return summary
+      } finally {
+        endEchoReset()
+      }
     },
     echoOpenFolder: async () => {
       const info = ensureEchoWorkspace(cfg.libraryPath)
@@ -211,6 +234,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     },
     echoListMaterials: () => getEngine().listMaterials(),
     echoPickAndIngestAudio: async () => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       if (isE2E() && process.env.E2E_OPEN_DIALOG_CANCEL === '1') return { materialIds: [], canceled: true }
       let filePaths: string[] | undefined
       if (isE2E() && process.env.E2E_OPEN_DIALOG_PATHS) {
@@ -234,15 +258,23 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
     },
     echoIngestPaths: (paths: string[]) => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const report = getEngine().enqueuePathsWithReport(Array.isArray(paths) ? paths : [], 'drop')
       return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
     },
     echoIngestBytes: (data: number[], ext: string, title?: string) => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const m = getEngine().enqueueBytes(new Uint8Array(data), ext, title)
       return { materialIds: [m.id] }
     },
-    echoImportTranscriptText: (text: string, title?: string) => getEngine().importText(text, title),
-    echoUseFixture: (kind: 'meeting' | 'cafe') => getEngine().useFixture(kind),
+    echoImportTranscriptText: (text: string, title?: string) => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+      return getEngine().importText(text, title)
+    },
+    echoUseFixture: (kind: 'meeting' | 'cafe') => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+      return getEngine().useFixture(kind)
+    },
     echoCancelIngest: (materialId: string) => { getEngine().cancel(materialId) },
     echoDeleteMaterial: (materialId: string) => getEngine().deleteMaterial(materialId),
     echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => { getEngine().retry(materialId, asrProvider) },
@@ -299,6 +331,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       deleteSession(cfg.libraryPath, id)
     },
     echoSendTurn: async (a: { sessionId: string; text: string; materialId?: string; materialIds?: string[]; turnId?: string }) => {
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const lib = cfg.libraryPath
       if (!a.text?.trim()) throw new Error('消息内容不能为空')
       const session = getSession(lib, a.sessionId)
@@ -436,6 +469,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoGetAudioInsights: (materialId: string) => readAudioInsights(cfg.libraryPath, materialId),
     echoGenerateAudioInsights: async (materialId: string) => {
       const lib = cfg.libraryPath
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+      const epochAtStart = getEchoResetEpoch()
       ensureEchoWorkspace(lib)
       const s = readEchoSettings(lib)
       if (s.asrProvider !== 'dashscope') throw new Error('请先切换到「阿里云百炼」语音通道并保存百炼 API Key')
@@ -451,16 +486,22 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           libraryPath: lib, material, transcript, apiKey: key,
           model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
           baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined,
+          expectedEpoch: epochAtStart,
         })
+        if (epochAtStart !== getEchoResetEpoch()) return report
         e.updateMaterialMeta(materialId, { audioInsightsStatus: 'ready', audioInsightsError: undefined })
         return report
       } catch (err) {
-        e.updateMaterialMeta(materialId, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '生成失败' })
+        if (epochAtStart === getEchoResetEpoch()) {
+          e.updateMaterialMeta(materialId, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '生成失败' })
+        }
         throw err
       }
     },
     echoListenAudioSegment: async (a: EchoListenAudioSegmentArgs) => {
       const lib = cfg.libraryPath
+      if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+      const epochAtStart = getEchoResetEpoch()
       ensureEchoWorkspace(lib)
       const s = readEchoSettings(lib)
       if (s.asrProvider !== 'dashscope') throw new Error('按需复听当前走百炼语音理解模型，请先将语音识别切换为「阿里云百炼」并保存 Key')
@@ -469,19 +510,22 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       const e = getEngine()
       const material = e.listMaterials().find(m => m.id === a?.materialId)
       if (!material) throw new Error(`素材不存在：${a?.materialId}`)
-      return runListenOnMaterial({
+      const result = await runListenOnMaterial({
         libraryPath: lib, material, transcript: e.getTranscript(material.id),
         startSec: Number(a?.startSec), endSec: Number(a?.endSec), question: a?.question,
         apiKey: key, model: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
         baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined,
       })
+      if (epochAtStart !== getEchoResetEpoch()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
+      return result
     },
     echoLocalAsrStatus: () => getLocalAsrStatus(),
     echoLocalAsrPrepare: () => prepareLocalAsrModel({ appPath: process.cwd() }),
     echoTeamSnapshot: () => team().getSnapshot(),
     echoTeamUpsertAgent: (a: Partial<import('@shared/echo').EchoAgentProfile> & { name: string }) => team().upsertAgent(a),
     echoTeamDeleteAgent: (a: { agentId: string }) => team().removeAgent(String(a?.agentId || '')),
-    echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }) => team().sendUserMessage(a),
+    echoTeamSend: (a: { target: string; text: string; mentionAgentIds?: string[]; materialId?: string; contextRefs?: string[] }) =>
+      isEchoResetting() ? { ok: false, error: ECHO_RESET_BUSY_MESSAGE } : team().sendUserMessage(a),
     echoTeamStop: (a: { target: string }) => { team().stop(a.target); return { ok: true } },
     echoTeamApprovalRespond: (a: { callId: string; decision?: string; answer?: string }) => team().respondApproval(a.callId, a),
     echoTeamRetryEvent: (itemId: string) => team().retryAgentEvent(itemId),

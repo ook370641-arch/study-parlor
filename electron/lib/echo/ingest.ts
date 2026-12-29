@@ -6,6 +6,7 @@ import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readJsonSafe, wri
 import { buildSegmentsFromText, cleanSegments, transcriptToMarkdown, type RawAsrResult } from './asr'
 import { getFixtureData } from './fixtures'
 import { classifyIngestFailure } from './ingest-error'
+import { getEchoResetEpoch } from './reset-state'
 import {
   deleteRecordingFiles, ensureRecordingDir, findOriginalAudioPath, getRecordingTranscodePath,
   patchMaterialRecord, readRecordingTranscript, writeRecordingRuns, writeRecordingTranscript,
@@ -288,6 +289,8 @@ export class IngestEngine {
     this.activeId = job.materialId
     const ctl = new AbortController()
     this.activeCtl = ctl
+    const jobEpoch = getEchoResetEpoch()
+    const epochStale = () => jobEpoch !== getEchoResetEpoch()
     let activeRunId = ''
     try {
       const m = this.listMaterials().find(x => x.id === job.materialId)
@@ -310,6 +313,7 @@ export class IngestEngine {
         })
         mp3Path = getRecordingTranscodePath(this.deps.libraryPath, m.id)
         const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal, chosenAsr)
+        if (epochStale()) return
         const mp3Final = converted || mp3Path
         const threshold = this.deps.sizeThresholdBytes ?? 16 * 1024 * 1024
         const fsize = fs.existsSync(mp3Final) ? fs.statSync(mp3Final).size : 0
@@ -364,6 +368,7 @@ export class IngestEngine {
         createdAt: new Date().toISOString(), estimatedTimestamps: raw.estimatedTimestamps, rawText: raw.text, segments,
         ...(findOriginalAudioPath(this.deps.libraryPath, m) ? { audioPath: findOriginalAudioPath(this.deps.libraryPath, m)! } : {}),
       }
+      if (epochStale()) return
       this.writeTranscript(transcript)
 
       this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec })
@@ -377,6 +382,7 @@ export class IngestEngine {
       } catch {
         // 降级保留默认概览，不阻塞 ready
       }
+      if (epochStale()) return
       this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined, errorDetail: undefined })
       if (job.kind === 'audio' && this.deps.afterTranscript) {
         const current = this.listMaterials().find(x => x.id === m.id)
@@ -408,6 +414,7 @@ export class IngestEngine {
         }
       }
     } catch (err) {
+      if (epochStale()) return
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'
       if (aborted) {
         this.patch(job.materialId, { status: 'canceled', progressText: '已取消', errorMessage: undefined, errorDetail: undefined })

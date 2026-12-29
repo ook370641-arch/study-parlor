@@ -33,6 +33,7 @@ type EchoTeamState = {
   sideTabsByTarget: EchoSideTabsByTarget
 
   init: () => Promise<void>
+  refreshSnapshot: () => Promise<void>
   dispose: () => void
   selectTarget: (target: string) => void
   setPrivateTab: (t: TeamPrivateTab) => void
@@ -62,6 +63,7 @@ type EchoTeamState = {
 
 let unsubscribe: (() => void) | null = null
 let initPromise: Promise<void> | null = null
+let snapshotSeq = 0
 
 const SIDE_PANEL_STORAGE_KEY = 'studyparlor.echo.sidePanelOpen'
 function readInitialSidePanelOpen(): boolean {
@@ -93,46 +95,48 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   sideTabsByTarget: {},
 
   init: async () => {
+    if (!unsubscribe && typeof ipc.echoOnTeamEvent === 'function') {
+      unsubscribe = ipc.echoOnTeamEvent((e: EchoTeamStreamEvent) => {
+        const st = get()
+        switch (e.type) {
+          case 'room_item':
+            if (!st.roomItems.some(i => i.id === e.item.id)) set({ roomItems: sortRoomItems([...st.roomItems, e.item]) })
+            break
+          case 'room_item_update': {
+            const exists = st.roomItems.some(i => i.id === e.item.id)
+            set({
+              roomItems: sortRoomItems(exists
+                ? st.roomItems.map(i => i.id === e.item.id ? e.item : i)
+                : [...st.roomItems, e.item]),
+            })
+            break
+          }
+          case 'thread_update':
+            if (e.thread.scope === 'private') set({ privateThreads: { ...st.privateThreads, [e.agentId]: e.thread } })
+            break
+          case 'running':
+            set({ runningByKey: { ...st.runningByKey, [e.key]: e.running } })
+            break
+          case 'agents':
+            set({ agents: e.agents })
+            break
+          case 'artifacts':
+            set({ artifacts: { ...st.artifacts, [e.agentId]: e.artifacts } })
+            break
+          case 'memory_files':
+            set({ memoryFiles: { ...st.memoryFiles, [e.agentId]: e.files } })
+              break
+        }
+      })
+    }
     if (initPromise) return initPromise
     if (get().initialized) return
     initPromise = (async () => {
-      if (!unsubscribe && typeof ipc.echoOnTeamEvent === 'function') {
-        unsubscribe = ipc.echoOnTeamEvent((e: EchoTeamStreamEvent) => {
-          const st = get()
-          switch (e.type) {
-            case 'room_item':
-              if (!st.roomItems.some(i => i.id === e.item.id)) set({ roomItems: sortRoomItems([...st.roomItems, e.item]) })
-              break
-            case 'room_item_update': {
-              const exists = st.roomItems.some(i => i.id === e.item.id)
-              set({
-                roomItems: sortRoomItems(exists
-                  ? st.roomItems.map(i => i.id === e.item.id ? e.item : i)
-                  : [...st.roomItems, e.item]),
-              })
-              break
-            }
-            case 'thread_update':
-              if (e.thread.scope === 'private') set({ privateThreads: { ...st.privateThreads, [e.agentId]: e.thread } })
-              break
-            case 'running':
-              set({ runningByKey: { ...st.runningByKey, [e.key]: e.running } })
-              break
-            case 'agents':
-              set({ agents: e.agents })
-              break
-            case 'artifacts':
-              set({ artifacts: { ...st.artifacts, [e.agentId]: e.artifacts } })
-              break
-            case 'memory_files':
-              set({ memoryFiles: { ...st.memoryFiles, [e.agentId]: e.files } })
-              break
-          }
-        })
-      }
       if (typeof ipc.echoTeamSnapshot !== 'function') { set({ initialized: true }); return }
+      const mySnapSeq = ++snapshotSeq
       try {
         const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
+        if (mySnapSeq !== snapshotSeq) return
         set({
           agents: snap.agents,
           roomItems: sortRoomItems(snap.roomItems),
@@ -143,14 +147,35 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
           initialized: true,
         })
       } catch (err) {
-        set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: true })
+        if (mySnapSeq === snapshotSeq) set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: true })
       }
     })().finally(() => { initPromise = null })
     return initPromise
   },
 
+  refreshSnapshot: async () => {
+    if (typeof ipc.echoTeamSnapshot !== 'function') { set({ initialized: true }); return }
+    const mySnapSeq = ++snapshotSeq
+    try {
+      const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
+      if (mySnapSeq !== snapshotSeq) return
+      set({
+        agents: snap.agents,
+        roomItems: sortRoomItems(snap.roomItems),
+        privateThreads: snap.privateThreads,
+        runningByKey: snap.runningByKey,
+        artifacts: snap.artifacts,
+        memoryFiles: snap.memoryFiles || {},
+        initialized: true,
+      })
+    } catch (err) {
+      if (mySnapSeq === snapshotSeq) set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: true })
+    }
+  },
+
   dispose: () => {
     if (unsubscribe) { try { unsubscribe() } catch { /* ignore */ } unsubscribe = null }
+    snapshotSeq++
     set({ initialized: false })
   },
 

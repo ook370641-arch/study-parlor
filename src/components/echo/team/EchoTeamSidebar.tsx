@@ -6,7 +6,6 @@ import type { EchoAgentProfile } from '@shared/echo'
 import { EchoAvatar } from '../EchoAvatar'
 import { useEchoDollLiveState } from '../useEchoDollLiveState'
 import { dollStateLabel } from '@/lib/echo-doll-state'
-import { AgentEditorModal } from './AgentEditorModal'
 
 function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNavigate }: {
   a: EchoAgentProfile
@@ -121,8 +120,6 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="mt-auto" />
-
-      <AgentEditorModal />
     </div>
   )
 }
