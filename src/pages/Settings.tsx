@@ -19,8 +19,8 @@ export function Settings() {
   return (
     <div
       data-testid="settings-page"
-      className={`settings-ui-font relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden h-full w-full ${isAcademic ? 'text-[#f3e7d3]' : 'bg-[#f5f2ed] text-[#1a1a1a]'}`}
-      style={{ fontSize: uiSize, '--settings-ui-scale': Number.parseInt(uiSize, 10) / 12 } as React.CSSProperties}
+      className={`font-sans settings-ui-font relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden h-full w-full ${isAcademic ? 'text-[#f3e7d3]' : 'bg-[#f5f2ed] text-[#1a1a1a]'}`}
+      style={{ fontFamily: '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif', fontSize: uiSize, '--settings-ui-scale': Number.parseInt(uiSize, 10) / 12 } as React.CSSProperties}
     >
       {error && (
         <div data-testid="settings-error-display" className={`mx-6 mt-4 shrink-0 border rounded-md px-4 py-3 ${isAcademic ? 'bg-wine/10 border-wine/40' : 'bg-red-50 border-red-200'}`}>

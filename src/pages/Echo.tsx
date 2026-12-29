@@ -207,7 +207,8 @@ export function Echo() {
         )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
-          {/* 唯一右栏开关：固定屏幕坐标，展开/收起同一 DOM 节点不移动 */}
+          {/* 唯一右栏开关：固定屏幕坐标，展开/收起同一 DOM 节点不移动（设置态无右栏资产区，不挂载该浮动开关） */}
+          {!isSettingsOpen && (
           <button
             type="button"
             data-testid="echo-side-panel-toggle"
@@ -220,6 +221,7 @@ export function Echo() {
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
           </button>
+          )}
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings /></div>

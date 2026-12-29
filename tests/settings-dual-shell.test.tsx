@@ -187,6 +187,10 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     expect(screen.queryByText(/仪器调校/)).toBeNull()
     expect(screen.queryByText('重置点亮灯火')).toBeNull()
     expect(screen.queryByTestId('settings-back-button')).toBeNull()
+    const settingsPage = screen.getByTestId('settings-page')
+    expect(settingsPage.className).toContain('font-sans')
+    expect(settingsPage.style.fontFamily).toContain('Microsoft YaHei')
+    expect(/(^|[,\s])serif([,\s]|$)|SimSun|Songti|思源宋体/i.test(settingsPage.style.fontFamily)).toBe(false)
 
     // 默认选中 AI 面板
     expect(screen.getByTestId('settings-general-ai')).toHaveAttribute('aria-current', 'page')
@@ -221,6 +225,7 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     await waitFor(() => expect(useStore.getState().currentPage).toBe('settings'))
     expect(useStore.getState().settingsReturnTo).toBe('echo')
     expect(screen.getByTestId('echo-page')).toBeInTheDocument()
+    expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
 
     // 左栏变为设置目录模式
     expect(screen.getByTestId('settings-back-button')).toBeInTheDocument()
@@ -254,6 +259,7 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     expect(await screen.findByTestId('echo-team-room-btn')).toBeInTheDocument()
     expect(screen.getByTestId('echo-sidebar-import-audio')).toBeInTheDocument()
     expect(screen.queryByTestId('settings-page')).toBeNull()
+    expect(screen.getByTestId('echo-side-panel-toggle')).toBeInTheDocument()
   })
 
   it('同一 settingsSection 在两侧渲染完全相同的表单根与导航高亮', async () => {

@@ -39,7 +39,7 @@ export function ProfileSettings() {
       <div data-testid="profile-page" className="h-full overflow-y-auto px-6 py-5">
         <div className={`${isAcademic ? 'bg-ink/72' : 'bg-white'} backdrop-blur-md border ${isAcademic ? 'border-slate/30' : 'border-[#1a1a1a]/10'} rounded-xl p-6`}>
           <div className={`pb-3 mb-4 border-b ${isAcademic ? 'border-slate/25' : 'border-[#1a1a1a]/10'}`}>
-            <h2 className="text-2xl font-serif font-semibold">你</h2>
+            <h2 className="text-2xl font-sans font-semibold">你</h2>
             <p data-testid="settings-profile-global-note" className={`mt-2 text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#777]'}`}>
               卷宗将供应用内所有 AI 生成参考。
             </p>
@@ -81,7 +81,7 @@ export function ProfileSettings() {
   return (
     <div data-testid="profile-page" className="h-full overflow-y-auto px-6 py-5">
       <div className={`${isAcademic ? 'bg-ink/78' : 'bg-white'} backdrop-blur-md border ${isAcademic ? 'border-slate/30' : 'border-[#1a1a1a]/10'} rounded-xl p-5 flex flex-col gap-3`}>
-        <h2 className={`text-xl font-serif font-semibold pb-2 mb-1 border-b ${isAcademic ? 'border-slate/20' : 'border-[#1a1a1a]/10'}`}>改写</h2>
+        <h2 className={`text-xl font-sans font-semibold pb-2 mb-1 border-b ${isAcademic ? 'border-slate/20' : 'border-[#1a1a1a]/10'}`}>改写</h2>
 
         <div>
           <div className={`text-[11px] ${isAcademic ? 'text-parchment/60' : 'text-[#777]'} font-sans mb-1`}>{t.profileNameLabel}</div>
@@ -95,7 +95,7 @@ export function ProfileSettings() {
             rows={4}
             value={text}
             onChange={e => setText(e.target.value)}
-            className={`w-full ${isAcademic ? 'bg-ink/50 border-slate/40 text-parchment' : 'bg-white border-[#1a1a1a]/15 text-[#1a1a1a]'} rounded-md p-3 focus:outline-none focus:border-ember/60 font-serif resize-y min-h-[80px]`}
+            className={`w-full ${isAcademic ? 'bg-ink/50 border-slate/40 text-parchment' : 'bg-white border-[#1a1a1a]/15 text-[#1a1a1a]'} rounded-md p-3 focus:outline-none focus:border-ember/60 font-sans resize-y min-h-[80px]`}
           />
         </div>
 

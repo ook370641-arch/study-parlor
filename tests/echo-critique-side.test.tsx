@@ -158,7 +158,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(screen.getByRole('button', { name: '高级设置' }).className).toContain('text-parchment/80')
     })
 
-    it('F16 主对话行精简为 15px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
+    it('F16 主对话行精简为 16px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
       seedStores({ main: { briefingTheme: 'newspaper' } })
       render(<EchoTeamSidebar />)
       const roomBtn = screen.getByTestId('echo-team-room-btn')
@@ -166,7 +166,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(roomBtn.textContent).not.toContain('位成员')
       expect(roomBtn.textContent).not.toContain('掌管')
       expect(roomBtn.querySelector('img')).toBeNull()
-      expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('15')
+      expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('16')
       const addBtn = screen.getByTestId('echo-team-add-agent')
       expect(addBtn.className).toContain('opacity-60')
       expect(addBtn.className).toContain('group-hover/side:opacity-100')

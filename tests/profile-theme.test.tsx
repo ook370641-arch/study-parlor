@@ -78,6 +78,19 @@ describe('Profile theme', () => {
     expect(screen.getByTestId('profile-name-display')).toHaveTextContent('测试')
   })
 
+  it('卷宗标题与编辑输入框使用无衬线 font-sans 而非衬线字体', () => {
+    renderProfile()
+    const viewTitle = screen.getByRole('heading', { name: '你' })
+    expect(viewTitle.className).toContain('font-sans')
+    expect(viewTitle.className).not.toContain('font-serif')
+    fireEvent.click(screen.getByTestId('profile-edit-button'))
+    const textarea = screen.getByTestId('profile-text-input')
+    expect(textarea.className).toContain('font-sans')
+    expect(textarea.className).not.toContain('font-serif')
+    const editTitle = screen.getByRole('heading', { name: '改写' })
+    expect(editTitle.className).toContain('font-sans')
+  })
+
   it('renders edit button', () => {
     renderProfile()
     expect(screen.getByTestId('profile-edit-button')).toBeInTheDocument()
