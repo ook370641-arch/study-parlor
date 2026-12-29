@@ -235,11 +235,12 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
 
     const header = screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement
     expect(header.style.height).toBe('48px')
-    expect(header.style.paddingRight).toBe('56px')
+    expect(header.style.paddingRight).toBe('16px')
     expect(header.textContent).not.toContain('主对话')
     expect(header.textContent).not.toContain('主群聊')
     expect(header.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
     expect(screen.getByTestId('echo-room-member-cluster')).toBeTruthy()
+    expect((screen.getByTestId('echo-team-stream') as HTMLElement).style.maskImage || (screen.getByTestId('echo-team-stream') as HTMLElement).style.webkitMaskImage).toContain('linear-gradient')
     expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
     expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
     expect(screen.queryByTestId('echo-room-member-count')).toBeNull()
@@ -247,7 +248,8 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
 
     const resident = screen.getByTestId('echo-doll-companion-resident')
     expect(header.contains(resident)).toBe(false)
-    expect(header.nextElementSibling?.contains(resident)).toBe(true)
+    expect(resident.style.top).toBe('8px')
+    expect(resident.className).toContain('z-20')
     expect(resident.querySelector('img')?.getAttribute('width')).toBe('56')
     expect(resident.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
     expect(resident.children[1].textContent).toBeTruthy()

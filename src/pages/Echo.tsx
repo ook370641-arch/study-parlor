@@ -120,28 +120,29 @@ export function Echo() {
     </button>
   )
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLElement | null>(null)
+  const [rightTitleBarSlot, setRightTitleBarSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     setTitleBarSlot(document.getElementById('app-titlebar-left-slot'))
+    setRightTitleBarSlot(document.getElementById('app-titlebar-right-slot'))
   }, [])
   const toggleSlot = (
     <div data-testid="echo-titlebar-toggle-slot" className="flex h-10 w-16 shrink-0 items-center justify-center">
       {leftSidebarToggleBtn}
     </div>
   )
-
-  const importAudioIcon = (size: number) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-  )
-  const collapsedImportBtn = leftSidebarCollapsed && !isSettingsOpen ? (
+  const rightPanelToggleBtn = (
     <button
       type="button"
-      data-testid="echo-sidebar-import-audio-collapsed"
-      aria-label="导入录音"
-      title="导入录音"
-      onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
-      className={`w-8 h-8 rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-[#f0a486] hover:bg-white/[0.05]' : 'bg-transparent text-[#a84627] hover:bg-black/[0.04]'}`}
-    >{importAudioIcon(16)}</button>
-  ) : undefined
+      data-testid="echo-side-panel-toggle"
+      aria-label={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
+      aria-expanded={sidePanelOpen}
+      title={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
+      onClick={() => setSidePanelOpen(!sidePanelOpen)}
+      className={`app-no-drag w-8 h-8 rounded-lg flex items-center justify-center border-none bg-transparent cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10' : 'text-[#5f5348] hover:text-[#2d261f] hover:bg-black/[0.06]'}`}
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+    </button>
+  )
 
   return (
     <div
@@ -157,6 +158,7 @@ export function Echo() {
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
+      {!isSettingsOpen && (rightTitleBarSlot ? createPortal(rightPanelToggleBtn, rightTitleBarSlot) : <div style={{ position: 'fixed', top: 6, right: 152, zIndex: 70 }} className="app-no-drag">{rightPanelToggleBtn}</div>)}
       <AgentEditorModal />
       <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
@@ -207,35 +209,19 @@ export function Echo() {
         )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
-          {/* 唯一右栏开关：固定屏幕坐标，展开/收起同一 DOM 节点不移动（设置态无右栏资产区，不挂载该浮动开关） */}
-          {!isSettingsOpen && (
-          <button
-            type="button"
-            data-testid="echo-side-panel-toggle"
-            aria-label={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
-            aria-expanded={sidePanelOpen}
-            title={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
-            onClick={() => setSidePanelOpen(!sidePanelOpen)}
-            style={{ position: 'absolute', top: 8, right: 14, zIndex: 45 }}
-            className={`app-no-drag w-8 h-8 rounded-lg flex items-center justify-center border cursor-pointer shrink-0 ${isAcademic ? 'bg-[#241a13]/80 text-parchment/90 border-parchment/15 hover:bg-white/15' : 'bg-white/90 text-[#3f3932] border-[#1a1a1a]/15 hover:bg-white'}`}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
-          </button>
-          )}
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-                {tab !== 'config' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} leadingControl={collapsedImportBtn} />}
+                {tab !== 'config' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} />}
                 {tab === 'config' && (
                   <div className="flex-1 min-w-0 min-h-0 flex">
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                       <div
                         data-testid="echo-secondary-toolbar"
-                        className={`flex h-12 shrink-0 items-center justify-end border-b pl-4 pr-14 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
+                        className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
                       >
-                        {collapsedImportBtn && <div className="mr-auto">{collapsedImportBtn}</div>}
                         <EchoHoverControls />
                       </div>
                       <EchoConfigPanel />
