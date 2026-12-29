@@ -28,7 +28,7 @@ export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspap
   const storeTheme = useStore(s => s.briefingTheme)
   const isAcademic = (themeProp ?? storeTheme) !== 'newspaper'
   const optionClass = isAcademic ? 'bg-[#2a1f1a] text-[#e8d5b7]' : 'bg-white text-[#2a2420]'
-  const selectClass = `text-[1em] border rounded px-1.5 py-0.5 ${isAcademic ? 'bg-[#2a1f1a] text-parchment/90 border-parchment/25' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
+  const selectClass = `text-[1em] border rounded px-1.5 py-0.5 ${isAcademic ? 'bg-[#2b2018] text-parchment border-parchment/15' : 'bg-white text-[#2a2420] border-[#c9c0b4]'}`
   const notesList = useStore(s => s.notesList)
   const notesSortBy = useStore(s => s.notesSortBy)
   const setNotesSortBy = useStore(s => s.setNotesSortBy)
@@ -80,14 +80,14 @@ export function NotesShelf({ theme: themeProp }: { theme?: 'academic' | 'newspap
           ))}
         </select>
         <button data-testid="notes-new-button" onClick={() => setNewNote({ step: 'title' })}
-          className={`ml-auto min-h-[28px] rounded border px-2 py-0.5 text-[1em] ${isAcademic ? 'text-parchment border-ember/50 bg-ember/15' : 'text-[#2a1f1a] border-[#b89f8d] bg-ember/15'}`}>
+          className={`ml-auto min-h-[28px] rounded-md border px-2 py-0.5 text-[1em] ${isAcademic ? 'text-ink bg-ember border-ember font-medium hover:bg-ember/90' : 'text-[#2a1f1a] border-[#b89f8d] bg-ember/15'}`}>
           ＋ 新笔记
         </button>
       </div>
       <div className="flex items-center gap-2 px-3 pt-1.5 pb-1">
         <button data-testid="notes-import-button" title="导入已读" aria-label="导入已读"
           onClick={() => { void importReadNotesAction() }}
-          className={`inline-flex min-h-[30px] min-w-[32px] items-center justify-center rounded border px-1.5 py-0.5 text-[1em] ${isAcademic ? 'text-parchment/85 hover:text-parchment border-parchment/25' : 'text-[#2a2420] hover:text-[#1a1512] border-[#c9c0b4] bg-white'}`}>
+          className={`inline-flex min-h-[30px] min-w-[32px] items-center justify-center rounded border px-1.5 py-0.5 text-[1em] ${isAcademic ? 'bg-[#2b2018] text-parchment border-parchment/15 hover:bg-ember/20 hover:text-[#f2a487]' : 'text-[#2a2420] hover:text-[#1a1512] border-[#c9c0b4] bg-white'}`}>
           ⬆
         </button>
         <select data-testid="notes-sort-select" value={notesSortBy}

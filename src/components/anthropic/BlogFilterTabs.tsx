@@ -14,7 +14,7 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
   const muted = isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a1f1a]'
   const buttonClass = (active: boolean) =>
     `min-h-7 shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-xs transition-colors ${active
-      ? isAcademic ? 'bg-[#8a3a22] text-[#fbeadd]' : 'bg-[#1a1a1a]/10 text-[#1a1a1a]'
+      ? isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-[#1a1a1a]/10 text-[#1a1a1a]'
       : muted}`
 
   const viewButton = (view: BlogView, label: string) => {
@@ -57,7 +57,7 @@ export function BlogFilterTabs({ area, value, onChange, theme = 'academic' }: Pr
           aria-label="按来源筛选"
           value={value.source}
           onChange={event => onChange(selectBlogSource(value, event.target.value as BlogSourceFilter))}
-          className={`min-h-8 min-w-0 max-w-full rounded border px-2 py-1 text-xs ${isAcademic ? 'border-parchment/25 bg-[#2a1f1a] text-parchment' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
+          className={`min-h-8 min-w-0 max-w-full rounded border px-2 py-1 text-xs ${isAcademic ? 'border-parchment/15 bg-[#2b2018] text-parchment' : 'border-[#c9c3b8] bg-[#f5f2ed] text-[#2a1f1a]'}`}
         >
           <option data-testid={`${area}-source-all`} value="all">全部来源</option>
           {ANTHROPIC_SOURCES.map(source => (

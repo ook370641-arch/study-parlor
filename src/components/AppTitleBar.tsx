@@ -9,7 +9,7 @@ function detectIsWindows(): boolean {
 
 /**
  * Windows 薄拖拽条（40px 透明，与 titleBarOverlay.height 对齐）。
- * 右侧预留 138px 给原生最小化/最大化/关闭按钮；Echo 页不渲染此组件。
+ * 右侧预留 138px 给原生最小化/最大化/关闭按钮；Echo 页与夜航简报页不渲染此组件。
  */
 export function AppTitleBar({ platform }: AppTitleBarProps = {}) {
   const isWindows = platform !== undefined ? platform === 'win32' : detectIsWindows()

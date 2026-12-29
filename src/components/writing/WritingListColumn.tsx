@@ -183,7 +183,7 @@ export function WritingListColumn({ theme = 'academic', collapsed }: { theme?: '
             onKeyDown={(e) => handleTabKeyDown(e, t)}
             className={`flex-1 py-1.5 transition-colors ${
               tab === t
-                ? isAcademic ? 'bg-[#f6e3d3] text-[#a84326]' : 'bg-[#1a1a1a] text-white'
+                ? isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-[#1a1a1a] text-white'
                 : tabIdle
             }`}
             style={{ fontSize: 'var(--writing-ui-size)' }}

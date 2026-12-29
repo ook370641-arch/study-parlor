@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -10,7 +11,7 @@ import { BookReader } from './BookReader'
 import type { BriefingTheme } from '@shared/index'
 
 /** 书籍来源面板：可展开书籍列 + 章节阅读器（右栏导读/对照由阅读器挂载）。 */
-export function BookPanel({ theme }: { theme: BriefingTheme }) {
+export function BookPanel({ theme, dirListContainer, onItemOpened }: { theme: BriefingTheme; dirListContainer?: HTMLElement | null; onItemOpened?: () => void }) {
   const loadBooks = useStore((s) => s.loadBooks)
   const increaseFontSize = useStore((s) => s.increaseBriefingFontSize)
   const decreaseFontSize = useStore((s) => s.decreaseBriefingFontSize)
@@ -77,11 +78,54 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
       return
     }
     void st.selectArticleCompanion('book', chapter.path, filePath)
+    onItemOpened?.()
   }
+
+  const bookInfoExtra = pickerOpen ? undefined : (
+    <span ref={bookInfoRef} className="book-source-info-wrap contents">
+      <style>{`.book-source-info-wrap button[data-testid="demo-info-book-source"] { color: ${isAcademic ? '#e8d5b7' : '#4a4038'} !important; }`}</style>
+      <DemoInfoButton
+        noteId="book-source"
+        testId="demo-info-book-source"
+        label="为什么要把读书接进来，PDF 怎么变成章节"
+        theme={theme}
+        active={openNote === 'book-source'}
+        onClick={() => setOpenNote((v) => (v === 'book-source' ? null : 'book-source'))}
+      />
+    </span>
+  )
+  const bookListBody = pickerOpen ? (
+    <CompanionWritingPicker
+      theme={theme}
+      currentTarget={chapter && chapterLabel ? { key: chapter.path, label: chapterLabel, noteExists: hasChapterNote } : null}
+      onCreateNote={chapter ? createChapterNoteForCompanion : undefined}
+      emptyHint="先选择章节，才能为本章新建笔记"
+      onPickFile={pickCompanion}
+    />
+  ) : (
+    <BookListColumn
+      theme={theme}
+      onRequestDelete={(dir, title) => setPendingDelete({ dir, title })}
+      onViewBookGuide={dir => { setGuideViewBookDir(cur => cur === dir ? null : dir); onItemOpened?.() }}
+      viewingGuideDir={guideViewBookDir}
+      onChapterSelect={() => { setGuideViewBookDir(null); onItemOpened?.() }}
+    />
+  )
 
   return (
     <div data-testid="book-panel" className="relative flex-1 flex min-w-0 overflow-hidden z-[5]">
-      {!immersive && (
+      {dirListContainer !== undefined ? (
+        dirListContainer ? createPortal(
+          <div data-testid="book-dir-list" className={`flex h-full w-full flex-col ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}>
+            <div className={`flex shrink-0 items-center justify-between border-b px-3 py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#c9c3b8]'}`}>
+              <span className={`text-sm font-serif ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>{pickerOpen ? '选对照文' : '书籍'}</span>
+              {bookInfoExtra}
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{bookListBody}</div>
+          </div>,
+          dirListContainer,
+        ) : null
+      ) : !immersive && (
       <div data-testid="book-list-column-wrapper" className="contents">
         <BriefingListColumn
           collapsed={listCollapsed}
@@ -89,37 +133,9 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
           theme={theme}
           width={64}
           title={pickerOpen ? '选对照文' : '书籍'}
-          headerExtra={pickerOpen ? undefined : (
-            <span ref={bookInfoRef} className="book-source-info-wrap contents">
-              <style>{`.book-source-info-wrap button[data-testid="demo-info-book-source"] { color: ${isAcademic ? '#e8d5b7' : '#4a4038'} !important; }`}</style>
-              <DemoInfoButton
-                noteId="book-source"
-                testId="demo-info-book-source"
-                label="为什么要把读书接进来，PDF 怎么变成章节"
-                theme={theme}
-                active={openNote === 'book-source'}
-                onClick={() => setOpenNote((v) => (v === 'book-source' ? null : 'book-source'))}
-              />
-            </span>
-          )}
+          headerExtra={bookInfoExtra}
         >
-          {pickerOpen ? (
-            <CompanionWritingPicker
-              theme={theme}
-              currentTarget={chapter && chapterLabel ? { key: chapter.path, label: chapterLabel, noteExists: hasChapterNote } : null}
-              onCreateNote={chapter ? createChapterNoteForCompanion : undefined}
-              emptyHint="先选择章节，才能为本章新建笔记"
-              onPickFile={pickCompanion}
-            />
-          ) : (
-            <BookListColumn
-              theme={theme}
-              onRequestDelete={(dir, title) => setPendingDelete({ dir, title })}
-              onViewBookGuide={dir => setGuideViewBookDir(cur => cur === dir ? null : dir)}
-              viewingGuideDir={guideViewBookDir}
-              onChapterSelect={() => setGuideViewBookDir(null)}
-            />
-          )}
+          {bookListBody}
         </BriefingListColumn>
       </div>
       )}
@@ -127,7 +143,7 @@ export function BookPanel({ theme }: { theme: BriefingTheme }) {
       <div className="flex-1 min-w-0 flex flex-col">
         {guideBook?.bookGuide ? (
           <div data-testid="book-overview-guide" className={`relative flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'bg-[#faf8f4] text-[#2a2420]'}`}>
-            <div className={`flex shrink-0 items-center gap-3 border-b px-8 py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/10'}`}>
+            <div className={`flex shrink-0 items-center gap-3 border-b pl-8 pr-[148px] py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/10'}`}>
               <button
                 type="button"
                 data-testid="book-overview-back"

@@ -51,7 +51,7 @@ export function BriefingReaderControls({
   const pairLabelCls = 'pointer-events-none select-none text-xs font-medium'
 
   return (
-    <div className={`pointer-events-none absolute ${belowTopNav ? 'top-[84px]' : 'top-4'} right-4 z-20 w-max max-w-[calc(100vw-2rem)] ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
+    <div className={`pointer-events-none absolute ${belowTopNav ? 'top-[84px]' : 'top-4'} right-[148px] z-20 w-max max-w-[calc(100vw-2rem)] ${immersive ? 'group/reader -m-3 p-3' : ''}`}>
       <div
         data-testid="reader-controls"
         className={`pointer-events-none flex max-w-max flex-nowrap items-center gap-1 transition-opacity duration-200 [&_.swap-btn]:!h-8 [&_.swap-btn]:!w-8 ${immersive ? 'opacity-0 group-hover/reader:opacity-100 group-focus-within:opacity-100' : ''}`}

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Group, TopicMeta } from '@shared/index'
 import { BriefingListColumn } from '@/components/BriefingListColumn'
 import { ArchiveReportModal } from '@/components/ArchiveReportModal'
@@ -13,7 +14,12 @@ import { PinToggleButton } from '@/components/PinToggleButton'
 import { globalPinnedItems, normalItems } from '@/lib/content-pins'
 import { PinnedTopicDnd } from './PinnedTopicDnd'
 
-export function StudySourcePanel() {
+export function StudySourcePanel({ embeddedInDirColumn = false, listContainer, onItemOpened }: {
+  embeddedInDirColumn?: boolean
+  /** 方案一外置目录列承载节点；传入 null 表示尚未就绪 */
+  listContainer?: HTMLElement | null
+  onItemOpened?: () => void
+}) {
   const theme = useStore(state => state.briefingTheme)
   const collapsed = useStore(state => state.studyListCollapsed)
   const toggleCollapsed = useStore(state => state.toggleStudyList)
@@ -63,6 +69,7 @@ export function StudySourcePanel() {
       await state.setBriefingSource('study')
       if (useStore.getState().currentPage !== 'briefing') await useStore.getState().goto('briefing')
     })
+    onItemOpened?.()
   }
 
   const submitCreate = () => {
@@ -87,7 +94,7 @@ export function StudySourcePanel() {
       <div key={topic.dirName}>
         <div className="group/topic flex items-center gap-1">
           <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} aria-expanded={topicExpanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className={`inline-flex h-7 w-7 min-h-7 min-w-7 shrink-0 items-center justify-center text-sm ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>{topicExpanded ? '▾' : '▸'}</button>
-          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => void openStudyTopicFromTree(topic.dirName)} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
+          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => { void openStudyTopicFromTree(topic.dirName); onItemOpened?.() }} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
           {pinnedView && <span className={`shrink-0 rounded border px-1 py-0.5 text-[11px] ${isAcademic ? 'border-parchment/20 text-parchment/80' : 'border-[#1a1a1a]/20 text-[#5c5046]'}`}>{group.name}</span>}
           {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className={`min-h-7 shrink-0 text-[11px] ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>新报告</button>}
           <PinToggleButton
@@ -101,7 +108,7 @@ export function StudySourcePanel() {
         {topicExpanded && <div className="ml-5 mt-0.5 space-y-0.5">
           {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
             const pending = pendingArchives.some(item => item.dirName === topic.dirName && item.sessionNumber === session.sessionNumber)
-            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => void openStudyTopicFromTree(topic.dirName, session.sessionNumber)} className={`block min-h-7 w-full truncate text-left text-xs ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
+            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => { void openStudyTopicFromTree(topic.dirName, session.sessionNumber); onItemOpened?.() }} className={`block min-h-7 w-full truncate text-left text-xs ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
           })}
         </div>}
       </div>
@@ -109,16 +116,13 @@ export function StudySourcePanel() {
     return pinnedView ? <PinnedTopicDnd key={topic.dirName} topic={topic} orderedTopics={pinnedTopics}>{row}</PinnedTopicDnd> : row
   }
 
-  return (<>
-    <BriefingListColumn
-      collapsed={collapsed}
-      onToggle={toggleCollapsed}
-      theme={theme}
-      width={80}
-      title="学习"
-      uiFontSize={uiFontSize}
-      headerExtra={demoNotesHidden.includes('study-source') ? undefined : <button ref={guideRef} type="button" data-testid="group-guide-button" aria-label="分组使用指南" onClick={() => setGuideOpen(true)} className={`h-7 w-7 min-h-7 min-w-7 rounded-full border text-xs ${isAcademic ? 'border-parchment/20 text-parchment/85 hover:text-parchment' : 'border-[#1a1a1a]/20 bg-white text-[#5c5046] hover:text-[#2a2420]'}`} title="分组使用指南">?</button>}
-    >
+  const guideButton = demoNotesHidden.includes('study-source') ? undefined : <button ref={guideRef} type="button" data-testid="group-guide-button" aria-label="分组使用指南" onClick={() => setGuideOpen(true)} className={`h-7 w-7 min-h-7 min-w-7 rounded-full border text-xs ${isAcademic ? 'border-parchment/20 text-parchment/85 hover:text-parchment' : 'border-[#1a1a1a]/20 bg-white text-[#5c5046] hover:text-[#2a2420]'}`} title="分组使用指南">?</button>
+  const modals = (<>
+    <GuidePopover open={guideOpen} anchorRef={guideRef} onClose={() => setGuideOpen(false)} />
+    {deleteTarget && <ConfirmDialog open title="解散分组" icon="warning" confirmLabel="确认解散" confirmVariant="danger" onCancel={() => setDeleteTarget(null)} onConfirm={() => { void useStore.getState().deleteGroup(deleteTarget.id); setDeleteTarget(null) }}>分组内主题会移回默认分组，不会删除任何学习文件。</ConfirmDialog>}
+  </>)
+
+  const listBody = (
       <div className="space-y-3 p-3">
         <button data-testid="new-topic-button" onClick={() => openPreStudy({ mode: 'progress', topic: '' })} className="w-full rounded-md bg-ember px-3 py-2 text-[0.9em] font-medium text-ink">新学习</button>
         <input data-testid="study-topic-search" value={query} onChange={event => useStore.getState().setStudySearchQuery(event.target.value)} placeholder="搜索主题……" className={`w-full rounded border bg-transparent px-3 py-2 text-[0.8em] ${isAcademic ? 'border-parchment/20 text-parchment placeholder:text-parchment/65 placeholder:opacity-100' : 'border-[#1a1a1a]/20 text-[#1a1a1a] placeholder:text-[#5c5046] placeholder:opacity-100'}`} />
@@ -134,7 +138,7 @@ export function StudySourcePanel() {
           </div>
         )}
 
-        <button data-testid="group-tab-all" onClick={() => void openWall(null)} className={`min-h-7 w-full rounded px-2 py-1.5 text-left text-[0.8em] ${activeGroupId === null ? (isAcademic ? 'bg-ember/10 text-ember' : 'bg-[#8a3a3a]/10 text-[#8a3a3a]') : isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>全部</button>
+        <button data-testid="group-tab-all" onClick={() => void openWall(null)} className={`min-h-7 w-full rounded px-2 py-1.5 text-left text-[0.8em] ${activeGroupId === null ? (isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-[#8a3a3a]/10 text-[#8a3a3a]') : isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>全部</button>
         <PinnedSection scope="studyTopics" count={pinnedTopics.length}>
           <div className="space-y-1">{pinnedTopics.map(topic => renderTopicRow(topic, true))}</div>
         </PinnedSection>
@@ -186,8 +190,37 @@ export function StudySourcePanel() {
           <button data-testid="create-group-button" onClick={() => setCreating(true)} className={`w-full rounded border border-dashed py-1.5 text-[0.8em] ${isAcademic ? 'border-parchment/30 text-parchment/85 hover:border-parchment/60' : 'border-[#1a1a1a]/25 text-[#4a3f37] hover:border-[#1a1a1a]/50'}`}>+ 新建分组</button>
         )}
       </div>
-      <GuidePopover open={guideOpen} anchorRef={guideRef} onClose={() => setGuideOpen(false)} />
-      {deleteTarget && <ConfirmDialog open title="解散分组" icon="warning" confirmLabel="确认解散" confirmVariant="danger" onCancel={() => setDeleteTarget(null)} onConfirm={() => { void useStore.getState().deleteGroup(deleteTarget.id); setDeleteTarget(null) }}>分组内主题会移回默认分组，不会删除任何学习文件。</ConfirmDialog>}
+  )
+
+  if (embeddedInDirColumn) {
+    return (<>
+      {listContainer ? createPortal(
+        <div data-testid="study-source-dir-list" className={`flex h-full w-full flex-col ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`} style={{ fontSize: uiFontSize }}>
+          <div className={`flex shrink-0 items-center justify-between border-b px-3 py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#c9c3b8]'}`}>
+            <span className={`text-sm font-serif ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}>学习</span>
+            {guideButton}
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{listBody}</div>
+        </div>,
+        listContainer,
+      ) : null}
+      {modals}
+      {reportDirName && pendingReport && <ArchiveReportModal result={pendingReport} onClose={() => { useStore.getState().dismissPendingReport(reportDirName); setReportDirName(null) }} />}
+    </>)
+  }
+
+  return (<>
+    <BriefingListColumn
+      collapsed={collapsed}
+      onToggle={toggleCollapsed}
+      theme={theme}
+      width={80}
+      title="学习"
+      uiFontSize={uiFontSize}
+      headerExtra={guideButton}
+    >
+      {listBody}
+      {modals}
     </BriefingListColumn>
     {reportDirName && pendingReport && <ArchiveReportModal result={pendingReport} onClose={() => { useStore.getState().dismissPendingReport(reportDirName); setReportDirName(null) }} />}
   </>)
