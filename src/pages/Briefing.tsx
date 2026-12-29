@@ -58,11 +58,6 @@ export function Briefing() {
   const writingTab = useStore((s) => s.writingListTab)
   const writingWallVisible = useStore((s) => s.writingWallVisible)
   const writingFilePath = useStore((s) => s.writingFile?.path)
-  const bookNoteOpen = useStore((s) => {
-    if (s.writingListTab !== 'notes' || !s.writingFile) return false
-    const note = s.notesList?.find(item => item.path === s.writingFile?.path)
-    return note?.meta.source === 'book' && Boolean(note.meta.book)
-  })
   const immersive = useStore((s) => s.immersiveMode)
   const exitImmersiveMode = useStore((s) => s.exitImmersiveMode)
   const studySelectedDirName = useStore((s) => s.studySelectedDirName)
@@ -230,6 +225,7 @@ export function Briefing() {
 
   const activeListHost = dirCollapsed && peekOpen ? peekHostEl : dirHostEl
   const isAcademic = theme !== 'newspaper'
+  const toolbarRowCls = `flex min-h-12 shrink-0 items-center justify-end gap-2 border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-[#c9c3b8]/60 bg-[#efe9dd]/60'}`
   const bodyStyle = isAcademic
     ? ACADEMIC_BODY_STYLES[fontSize]
     : NEWSPAPER_BODY_STYLES[fontSize]
@@ -312,33 +308,47 @@ export function Briefing() {
         className="relative z-[5] flex flex-1 min-w-0 min-h-0 flex-col"
       >
         {source === 'study' ? (
-          <main data-testid="study-source-workspace" className="relative z-[5] flex-1 min-h-0 min-w-0">
+          <main data-testid="study-source-workspace" className="relative z-[5] flex-1 min-h-0 min-w-0 flex flex-col">
             <StudySourcePanel embeddedInDirColumn listContainer={activeListHost} onItemOpened={handleItemOpened} />
-            {studySelectedDirName ? <StudyTopicBoard /> : <StudyWall />}
+            <div data-testid="study-reader-toolbar" className={toolbarRowCls}>
+              <BriefingReaderControls
+                theme={theme}
+                fontSize={fontSize}
+                onDecrease={() => void decreaseBriefingFontSize()}
+                onIncrease={() => void increaseBriefingFontSize()}
+                swapTestId="briefing-swap-painting-button"
+                fontTestIdPrefix="briefing"
+              />
+            </div>
+            <div className="relative flex-1 min-h-0 min-w-0">
+              {studySelectedDirName ? <StudyTopicBoard /> : <StudyWall />}
+            </div>
           </main>
         ) : source === 'writing' ? (
-          <main className="relative z-[5] flex-1 min-h-0 min-w-0">
-            <BriefingReaderControls
-              theme={theme}
-              fontSize={fontSize}
-              onDecrease={() => void decreaseBriefingFontSize()}
-              onIncrease={() => void increaseBriefingFontSize()}
-              swapTestId="briefing-swap-painting-button"
-              fontTestIdPrefix="writing-ui"
-              disabled={htmlDeleteMode}
-              disabledTitle="删除模式下不可调整字号"
-              label="阅读字号"
-              belowTopNav={bookNoteOpen}
-            />
-            {(() => {
-              const openRoot = writingFilePath ? writingRootOf(writingFilePath) : null
-              const tabRoot = writingTab === 'articles' ? 'writing' : writingTab === 'repository' ? 'repository' : 'notes'
-              const hasMatchingDocument = openRoot === tabRoot
-              if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall showFilters={false} />
-              return hasMatchingDocument && !writingWallVisible[tabRoot]
-                ? <WritingBoard />
-                : <WritingWall root={tabRoot} theme={theme} />
-            })()}
+          <main className="relative z-[5] flex-1 min-h-0 min-w-0 flex flex-col">
+            <div data-testid="writing-reader-toolbar" className={toolbarRowCls}>
+              <BriefingReaderControls
+                theme={theme}
+                fontSize={fontSize}
+                onDecrease={() => void decreaseBriefingFontSize()}
+                onIncrease={() => void increaseBriefingFontSize()}
+                swapTestId="briefing-swap-painting-button"
+                fontTestIdPrefix="writing-ui"
+                disabled={htmlDeleteMode}
+                disabledTitle="删除模式下不可调整字号"
+              />
+            </div>
+            <div className="relative flex-1 min-h-0 min-w-0 flex flex-col">
+              {(() => {
+                const openRoot = writingFilePath ? writingRootOf(writingFilePath) : null
+                const tabRoot = writingTab === 'articles' ? 'writing' : writingTab === 'repository' ? 'repository' : 'notes'
+                const hasMatchingDocument = openRoot === tabRoot
+                if (tabRoot === 'notes') return hasMatchingDocument ? <NoteBoard /> : <NotesWall showFilters={false} />
+                return hasMatchingDocument && !writingWallVisible[tabRoot]
+                  ? <WritingBoard />
+                  : <WritingWall root={tabRoot} theme={theme} />
+              })()}
+            </div>
           </main>
         ) : source === 'book' ? (
           <BookPanel theme={theme} dirListContainer={activeListHost} onItemOpened={handleItemOpened} />

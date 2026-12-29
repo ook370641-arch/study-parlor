@@ -64,7 +64,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(overlays[0].className).toContain('bg-[#0c0806]/[0.72]')
   })
 
-  it('左栏贴边方形、材质与 1px 右发丝线、40px 品牌行 paddingLeft 50 且内部无开关', () => {
+  it('左栏贴边方形、材质与 1px 右发丝线，无旧 40px 品牌行双顶槽', () => {
     render(<Echo />)
     const aside = screen.getByTestId('echo-left-sidebar')
     expect(aside.className).not.toContain('rounded-2xl')
@@ -72,39 +72,39 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(aside.style.backdropFilter).toBe('blur(16px)')
     expect(aside.style.borderRight.replace(/\s/g, '')).toBe('1pxsolidrgba(232,213,183,0.09)')
 
-    const brand = screen.getByTestId('echo-brand-row')
-    expect(brand.style.height).toBe('40px')
-    expect(brand.style.paddingLeft).toBe('50px')
-    expect(brand.textContent).toContain('点亮灯火')
-    expect(brand.querySelector('[data-testid="echo-left-sidebar-toggle"]')).toBeNull()
+    expect(screen.queryByTestId('echo-brand-row')).toBeNull()
 
     act(() => { useStore.setState({ briefingTheme: 'newspaper' } as never) })
     expect(screen.getByTestId('echo-left-sidebar').style.backgroundColor).toMatch(/#f2ede4|rgb\(242,\s*237,\s*228\)/)
     expect(screen.getByTestId('echo-left-sidebar').style.borderRight.replace(/\s/g, '')).toBe('1pxsolidrgba(42,31,26,0.1)')
   })
 
-  it('中栏顶段 40px 透明叠画、主标题 15px whitespace-nowrap 不折行、按左栏收放调整左内边距与 WCO 右避让', () => {
+  it('中栏顶段为干净紧凑单行 48px 工具行：左侧无会话标题/面包屑，右侧放外观工具条/成员簇/侧栏开关，无 WCO 冗余内边距', () => {
     render(<Echo />)
     const main = screen.getByTestId('echo-team-room-main')
     const header = main.querySelector('header') as HTMLElement
     expect(header).toBeTruthy()
-    expect(header.style.height).toBe('40px')
-    expect(header.className).toContain('h-10')
+    expect(header.style.height).toBe('48px')
+    expect(header.className).toContain('h-12')
     expect(header.className).toContain('bg-transparent')
     expect(header.style.paddingLeft).toBe('16px')
+    expect(header.style.paddingRight).toBe('16px')
     expect(header.style.textShadow.replace(/\s/g, '')).toContain('rgba(0,0,0,0.55)')
 
-    const title = Array.from(header.querySelectorAll('span')).find(s => s.textContent?.includes('主群聊'))!
-    expect(title.className).toContain('whitespace-nowrap')
-    expect(title.className).toContain('text-[15px]')
+    expect(header.textContent).not.toContain('主对话')
+    expect(header.textContent).not.toContain('主群聊')
+    expect(screen.queryByTestId('echo-room-member-count')).toBeNull()
+    expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
+    expect(header.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
+    expect(screen.getByTestId('study-controls-font-size-decrease')).toHaveAttribute('aria-label', '减小界面字号')
+    expect(screen.getByTestId('echo-body-font-decrease')).toHaveAttribute('aria-label', '减小阅读字号')
 
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起左栏
-    expect((screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement).style.paddingLeft).toBe('56px')
-    // 右栏展开时中栏顶段右侧不需要额外 WCO 避让
+    expect((screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement).style.paddingLeft).toBe('16px')
     expect(header.style.paddingRight).toBe('16px')
   })
 
-  it('右栏独立浮板 rounded-xl + 1px border + 深色 0.92 材质，tabsHeader 40px 且给三键留 >=136px', () => {
+  it('右栏独立浮板 rounded-xl + 1px border + 深色 0.92 材质，tabsHeader 40px 且 + 紧跟标签、收起钮 ml-auto 靠右', () => {
     render(<Echo />)
     const side = screen.getByTestId('echo-side-panel')
     expect(side.className).toContain('rounded-xl')
@@ -115,7 +115,13 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
 
     const tabsHeader = screen.getByTestId('echo-side-panel-toggle').parentElement as HTMLElement
     expect(tabsHeader.style.height).toBe('40px')
-    expect(parseInt(tabsHeader.style.paddingRight, 10)).toBeGreaterThanOrEqual(136)
+    expect(parseInt(tabsHeader.style.paddingRight, 10)).toBe(12)
+    const plus = screen.getByTestId('echo-side-panel-new-tab')
+    const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
+    expect(plus.nextElementSibling).toBe(collapseBtn)
+    expect(plus.className.split(/\s+/)).toContain('ml-0')
+    expect(plus.className.split(/\s+/)).not.toContain('ml-auto')
+    expect(collapseBtn.className.split(/\s+/)).toContain('ml-auto')
 
     expect(screen.getByTestId('echo-side-resize-handle')).toBeTruthy()
     expect(side.parentElement!.className).toBe('pl-2 pr-2 pb-2 shrink-0 flex min-h-0')
@@ -137,7 +143,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
     const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
     expect(screen.getByTestId('echo-side-panel').contains(collapseBtn)).toBe(true)
-    expect(parseInt((collapseBtn.parentElement as HTMLElement).style.paddingRight, 10)).toBeGreaterThanOrEqual(136)
+    expect(parseInt((collapseBtn.parentElement as HTMLElement).style.paddingRight, 10)).toBe(12)
 
     fireEvent.click(collapseBtn)
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(false)
@@ -152,15 +158,15 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
   })
 
-  it('内嵌设置页收起左栏时给左开关留出顶部 40px 避让区，且按钮仍挂在固定外层不被覆盖', () => {
+  it('内嵌设置页左开关已入顶栏槽位、设置区不再留 40px 顶部空槽，按钮仍挂在稳定槽位不卸载', () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起左栏
     act(() => { useStore.setState({ currentPage: 'settings', settingsReturnTo: 'echo' } as never) })
     expect(screen.getByTestId('mock-embedded-settings')).toBeTruthy()
     const settingsWrap = screen.getByTestId('mock-embedded-settings').parentElement as HTMLElement
-    expect(settingsWrap.style.paddingTop).toBe('40px')
+    expect(settingsWrap.style.paddingTop).toBe('')
     const btn = screen.getByTestId('echo-left-sidebar-toggle')
-    expect(btn.parentElement).toBe(screen.getByTestId('echo-page').parentElement)
-    expect(Number(btn.style.zIndex)).toBeGreaterThanOrEqual(50)
+    expect(btn.parentElement).toHaveAttribute('data-testid', 'echo-titlebar-toggle-slot')
+    expect(btn.className).toContain('app-no-drag')
   })
 })

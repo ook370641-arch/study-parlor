@@ -142,7 +142,7 @@ function MaterialRow({ m }: { m: RecordingMaterial }) {
         <div className="flex-1 min-w-0">
           <button type="button" disabled={isWorking || m.status !== 'ready'} data-testid={`echo-material-body-${m.id}`} onClick={() => void toggleOpen()} className="block w-full text-left bg-transparent border-none p-0 cursor-pointer disabled:cursor-default focus:ring-0 focus:ring-offset-0">
             <div className="flex items-baseline justify-between gap-2">
-              <div className={`text-[14px] font-semibold truncate ${s.text}`}>{m.title}</div>
+              <div className={`font-semibold truncate ${s.text}`} style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{m.title}</div>
               <div className={`text-xs shrink-0 ${s.muted}`}>{m.sourceType === 'text' || m.provider === 'text' ? '文字转写' : fmtDur(m.durationSec)}</div>
             </div>
             {isWorking ? (

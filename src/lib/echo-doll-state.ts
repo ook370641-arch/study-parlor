@@ -37,6 +37,18 @@ export function dollStateLabel(state: EchoDollState): string {
   }
 }
 
+/** Muse 式陪伴徽章的状态字段文案（与 dollStateLabel 解耦，不用「陪伴中」兜底）。 */
+export function companionDollLabel(state: EchoDollState): string {
+  switch (state) {
+    case 'idle': return '在呢'
+    case 'warming': return '热身中'
+    case 'working': return '干活中'
+    case 'thinking': return '思考中'
+    case 'resting': return '小憩中'
+    case 'celebrating': return '完成啦！'
+  }
+}
+
 /** 纯迁移状态：idleForMs 从回合完成（或挂载初始化）算起，不随鼠标每秒刷新。 */
 export interface EchoDollTracker {
   running: boolean

@@ -62,10 +62,13 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
   })
   afterEach(() => { cleanup() })
 
-  it('左栏顶部为固定置顶的主群聊行，下方是各成员固定窗口列表（无旧「主对话」标题）', async () => {
+  it('左栏顶部为精简「主对话」行（头像+主对话，无成员数副标题），下方是各成员固定窗口列表', async () => {
     render(<Echo />)
     await waitFor(() => expect(screen.getByTestId('echo-team-room-btn')).toBeVisible())
-    expect(screen.queryByText('主对话')).toBeNull()
+    const roomBtn = screen.getByTestId('echo-team-room-btn')
+    expect(roomBtn.textContent).toContain('主对话')
+    expect(roomBtn.textContent).not.toContain('位成员')
+    expect(roomBtn.querySelector('img[data-testid="echo-avatar"]')).not.toBeNull()
     expect(screen.getByTestId('echo-team-agent-item-agent-lib')).toBeVisible()
     expect(screen.getByText('资料专家')).toBeVisible()
   })

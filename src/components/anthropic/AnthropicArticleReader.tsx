@@ -267,25 +267,30 @@ export function AnthropicArticleReader({ filePath, theme = 'academic', scrollMem
       className={`relative flex h-full ${themeClasses.bg} ${themeClasses.text}`}
     >
       <div className="relative flex-1 min-w-0 flex flex-col">
-        <button
-          type="button"
-          data-testid="blog-back-to-wall"
-          onClick={() => { closeAnthropicReader(); void closeArticleCompanion() }}
-          className={`absolute left-2 top-3 z-20 inline-flex min-h-[28px] min-w-[48px] items-center px-2 py-1 text-xs ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'} ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}
+        {/* 统一外观工具行 — 固定中间主区顶部文档流内右端，不压正文卡片；沉浸态顶部细带内 hover 浮现 */}
+        <div
+          data-testid="blog-reader-toolbar"
+          className={`flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-[#c9c3b8]/60 bg-[#efe9dd]/60'}`}
         >
-          ← 博客墙
-        </button>
-        {/* 固定控件 — 位于文章区右上角、不随文章滚动。报纸版式只显示字号按钮。 */}
-        <BriefingReaderControls
-          theme={theme}
-          fontSize={fontSize}
-          onDecrease={() => void decreaseFontSize()}
-          onIncrease={() => void increaseFontSize()}
-          swapTestId="anthropic-swap-painting-button"
-          fontTestIdPrefix="briefing"
-          copyContent={sourceBody}
-          copyTestId="blog-copy-full-text"
-        />
+          <button
+            type="button"
+            data-testid="blog-back-to-wall"
+            onClick={() => { closeAnthropicReader(); void closeArticleCompanion() }}
+            className={`inline-flex min-h-[28px] min-w-[48px] items-center rounded px-2 py-1 text-xs ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a3a] hover:text-[#6a2a2a]'} ${immersive ? 'opacity-0 hover:opacity-100 transition-opacity duration-200' : ''}`}
+          >
+            ← 博客墙
+          </button>
+          <BriefingReaderControls
+            theme={theme}
+            fontSize={fontSize}
+            onDecrease={() => void decreaseFontSize()}
+            onIncrease={() => void increaseFontSize()}
+            swapTestId="anthropic-swap-painting-button"
+            fontTestIdPrefix="briefing"
+            copyContent={sourceBody}
+            copyTestId="blog-copy-full-text"
+          />
+        </div>
         <div className={`flex-1 flex flex-col overflow-y-auto min-w-0 ${immersive ? 'immersive-reader-scroll' : ''} ${transientScrollbar.scrolling ? 'is-scrolling' : ''}`} ref={scrollContainerRef} onScroll={() => { onReaderScroll(); transientScrollbar.onScroll() }} data-testid="anthropic-reader-scroll">
           <style dangerouslySetInnerHTML={{ __html: articleStyles }} />
           <div ref={containerRef} style={immersiveStyle} className={`relative ${immersive ? '' : 'w-[95%] max-w-[1200px] min-w-0'} mx-auto px-6 py-10 pb-24 briefing-article-body arrive-item`}>

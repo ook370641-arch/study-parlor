@@ -63,10 +63,15 @@ describe('App Echo 设置路由外壳', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Echo 与简报页（含 Echo 内嵌设置）不渲染独立 AppTitleBar，三键符号色随 briefingTheme 同步；其他页面恢复薄拖拽条', async () => {
+  it('Echo、简报页（含 Echo 内嵌设置）与其他页面统一渲染 40px AppTitleBar 拖拽条，三键符号色随 briefingTheme 同步', async () => {
     render(<App />)
     await screen.findByTestId('route-echo')
-    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+    const titleBar = screen.getByTestId('app-titlebar')
+    expect(titleBar).toBeInTheDocument()
+    expect(titleBar.className).toContain('app-drag-region')
+    expect(titleBar.className).toContain('pr-[138px]')
+    expect(titleBar.className).toContain('h-10')
+    expect(screen.getByTestId('app-titlebar-title').textContent).toBe('点亮灯火')
     expect(syncTitleBarTheme).toHaveBeenCalledWith(true)
 
     await act(async () => { useStore.setState({ briefingTheme: 'newspaper' } as never) })
@@ -74,10 +79,11 @@ describe('App Echo 设置路由外壳', () => {
 
     await act(async () => { await useEchoStore.getState().gotoSettingsSection('service') })
     expect(screen.getByTestId('route-echo')).toBeInTheDocument()
-    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+    expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()
 
     await act(async () => { await useStore.getState().goto('briefing') })
-    expect(screen.queryByTestId('app-titlebar')).toBeNull()
+    expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()
+    expect(screen.getByTestId('app-titlebar-title').textContent).toBe('夜航简报')
 
     await act(async () => { await useStore.getState().goto('study') })
     expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()

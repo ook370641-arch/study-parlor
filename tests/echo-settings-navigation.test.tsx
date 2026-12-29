@@ -88,7 +88,7 @@ describe('Echo 专属设置入口与外壳', () => {
     expect(useStore.getState().currentPage).toBe('settings')
     expect(screen.getByTestId('echo-page')).toBeInTheDocument()
     expect(screen.queryByTestId('briefing-source-sidebar')).not.toBeInTheDocument()
-    expect(screen.getByTestId('echo-tab-chat')).toBeVisible()
+    expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
     expect(screen.getByTestId('echo-tab-materials')).toBeVisible()
     expect(screen.getByTestId('echo-tab-config')).toBeVisible()
     expect(screen.getByTestId('echo-team-room-btn')).toBeVisible()

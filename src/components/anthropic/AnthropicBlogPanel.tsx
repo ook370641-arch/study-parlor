@@ -11,7 +11,7 @@ import { ConstitutionReportView } from './ConstitutionReportView'
 import { BlogWall } from './BlogWall'
 import { BlogRecommendationStatus } from './BlogRecommendationStatus'
 import { BlogFilterTabs } from './BlogFilterTabs'
-import { SwapPaintingButton } from '@/components/SwapPaintingButton'
+import { BriefingReaderControls } from '@/components/briefing/BriefingReaderControls'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ArticleAssistantPanel } from '@/components/article-assistant'
 import { CompanionWritingPicker } from '@/components/article-assistant/CompanionWritingPicker'
@@ -59,8 +59,6 @@ const KEYFRAME_STYLES = `
 
 export function AnthropicBlogPanel({ theme = 'academic', dirListContainer, onItemOpened }: Props) {
   const isAcademic = theme !== 'newspaper'
-  // 与换画按钮同款（.swap-btn 实底 + backdrop blur），避免背景透出
-  const fontSizeBtnCls = `pointer-events-auto ${isAcademic ? 'swap-btn' : 'swap-btn-newspaper w-9 h-9 flex items-center justify-center'}`
   const themeClasses = useMemo(() => isAcademic
     ? {
         panelBg: 'bg-transparent',
@@ -580,29 +578,19 @@ export function AnthropicBlogPanel({ theme = 'academic', dirListContainer, onIte
             scrollMemoryKey={readerFilePath}
           />
         ) : (
-          <div className="relative flex-1 min-h-0">
-            <div className="pointer-events-none absolute top-4 right-[148px] z-20 flex items-start gap-1">
-              {isAcademic && (
-                <SwapPaintingButton
-                  surface="briefing"
-                  data-testid="anthropic-swap-painting-button"
-                  className="text-parchment/70 hover:text-parchment"
-                />
-              )}
-              <button type="button" data-testid="briefing-font-size-decrease"
-                disabled={fontSize === 'sm'}
-                aria-label="减小字号"
-                onClick={() => void decreaseFontSize()}
-                className={`text-sm disabled:opacity-20 disabled:cursor-not-allowed ${fontSizeBtnCls}`}
-                title="减小字号">−</button>
-              <button type="button" data-testid="briefing-font-size-increase"
-                disabled={fontSize === '7xl'}
-                aria-label="增大字号"
-                onClick={() => void increaseFontSize()}
-                className={`text-sm disabled:opacity-20 disabled:cursor-not-allowed ${fontSizeBtnCls}`}
-                title="增大字号">+</button>
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            <div className={`flex min-h-12 shrink-0 items-center justify-end border-b px-4 py-1.5 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-[#c9c3b8]/60 bg-[#efe9dd]/60'}`}>
+              <BriefingReaderControls
+                theme={theme}
+                fontSize={fontSize}
+                onDecrease={() => void decreaseFontSize()}
+                onIncrease={() => void increaseFontSize()}
+                swapTestId="anthropic-swap-painting-button"
+                fontTestIdPrefix="briefing"
+              />
             </div>
-            <BlogWall
+            <div className="flex-1 min-h-0">
+              <BlogWall
               articles={wallArticles}
               loading={loading}
               filter={listFilter}
@@ -618,7 +606,8 @@ export function AnthropicBlogPanel({ theme = 'academic', dirListContainer, onIte
               onClearFilters={() => setListFilter({ view: 'all', source: 'all' })}
               theme={theme}
               showFilters={false}
-            />
+              />
+            </div>
           </div>
         )}
       </div>

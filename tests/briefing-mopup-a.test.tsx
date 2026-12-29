@@ -136,11 +136,11 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Mop-up Worker A fixes', () => {
-  it('B1/N2: BriefingReaderControls ignores pointer events and keeps painting label out of flex flow', () => {
+  it('B1/N2: BriefingReaderControls wrapper lets events pass outside while controls receive them, painting label stays out of flex flow', () => {
     render(<BriefingReaderControls theme="academic" fontSize="base" onDecrease={vi.fn()} onIncrease={vi.fn()} swapTestId="swap" fontTestIdPrefix="reader" copyContent="正文" disabled disabledTitle="暂不可用" />)
     const controls = screen.getByTestId('reader-controls')
     expect(controls.parentElement).toHaveClass('pointer-events-none')
-    expect(controls).toHaveClass('pointer-events-none', 'max-w-max')
+    expect(controls).toHaveClass('pointer-events-auto', 'max-w-max')
     const label = screen.getByTestId('painting-label')
     expect(label.parentElement?.className).toContain('relative')
     expect(label.parentElement?.className).toContain("[&_[data-testid='painting-label']]:absolute")
@@ -151,21 +151,21 @@ describe('Mop-up Worker A fixes', () => {
     expect(screen.getByTestId('reader-ui-font-increase')).toBeDisabled()
   })
 
-  it('B1: NoteBoard header row reserves right clearance for floating controls', () => {
+  it('B1: NoteBoard header row no longer needs floating clearance now that controls live in the top toolbar', () => {
     useStore.setState({ updateWritingBody: vi.fn(), saveWritingFile: vi.fn() } as any)
     render(<NoteBoard />)
-    expect(screen.getByTestId('note-header-row')).toHaveClass('pr-[310px]')
+    expect(screen.getByTestId('note-header-row')).not.toHaveClass('pr-[310px]')
     expect(screen.getByTestId('note-copy-full-text')).toBeInTheDocument()
   })
 
-  it('N10: WritingBoard renders an H1 document title scaled from briefing heading/body vars', () => {
+  it('N10: WritingBoard renders an H1 document title without legacy overlay clearance', () => {
     useStore.setState({ writingFile: { path: 'writing/我的文章.md', body: '正文', kind: 'md', dirty: false, saving: 'idle' } } as any)
     render(<WritingBoard />)
     const title = screen.getByTestId('writing-document-title')
     expect(title.tagName).toBe('H1')
     expect(title).toHaveClass('truncate')
     expect(title.style.fontSize).toContain('var(--briefing-heading-size')
-    expect(title.parentElement).toHaveClass('pr-[300px]')
+    expect(title.parentElement).not.toHaveClass('pr-[300px]')
   })
 
   it('N14: WritingTree uses one roving row tab stop, ArrowUp/Down moves rows, Enter opens', () => {

@@ -51,7 +51,7 @@ export function NoteBoard() {
         ['--writing-ui-quote-size' as string]: WRITING_UI_QUOTE_SIZES[writingUISize],
       }}
     >
-      <div data-testid="note-header-row" className={`flex min-h-10 flex-wrap items-center gap-2 px-3 pr-[310px] py-1 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
+      <div data-testid="note-header-row" className={`flex min-h-10 flex-wrap items-center gap-2 px-3 py-1 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-[#1a1a1a]/10'}`}>
         <button
           data-testid="note-back-to-wall"
           className={`min-h-[28px] px-1.5 text-[12px] rounded ${isAcademic ? 'text-ember hover:text-ember/80' : 'text-[#8a3a2b] hover:bg-ember/10'}`}

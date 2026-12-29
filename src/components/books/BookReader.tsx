@@ -65,19 +65,23 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
 
   if (!chapter) {
     return (
-      <div data-testid="book-reader" className="relative h-full flex items-center justify-center">
-        <BriefingReaderControls
-          theme={theme}
-          fontSize={fontSize}
-          onDecrease={() => void decreaseFontSize()}
-          onIncrease={() => void increaseFontSize()}
-          swapTestId="book-swap-painting-button"
-          fontTestIdPrefix="book"
-          immersiveDisabled
-        />
-        <div className="px-6 text-center">
-          <p className={`text-base font-medium ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>选择一个章节开始阅读</p>
-          <p className={`mt-2 text-[13px] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>从左侧选择一本书的章节，或查看全书导读</p>
+      <div data-testid="book-reader" className="h-full flex flex-col min-h-0">
+        <div data-testid="book-reader-toolbar" className={`flex min-h-12 shrink-0 items-center justify-end border-b px-4 py-1.5 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-[#c9c3b8]/60 bg-[#efe9dd]/60'}`}>
+          <BriefingReaderControls
+            theme={theme}
+            fontSize={fontSize}
+            onDecrease={() => void decreaseFontSize()}
+            onIncrease={() => void increaseFontSize()}
+            swapTestId="book-swap-painting-button"
+            fontTestIdPrefix="book"
+            immersiveDisabled
+          />
+        </div>
+        <div className="flex flex-1 items-center justify-center">
+          <div className="px-6 text-center">
+            <p className={`text-base font-medium ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>选择一个章节开始阅读</p>
+            <p className={`mt-2 text-[13px] ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>从左侧选择一本书的章节，或查看全书导读</p>
+          </div>
         </div>
       </div>
     )
@@ -109,17 +113,20 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
 
   return (
     <div data-testid="book-reader" className="h-full flex min-h-0">
-      <div className="relative flex-1 min-w-0 min-h-0">
-        <BriefingReaderControls
-          theme={theme}
-          fontSize={fontSize}
-          onDecrease={() => void decreaseFontSize()}
-          onIncrease={() => void increaseFontSize()}
-          swapTestId="book-swap-painting-button"
-          fontTestIdPrefix="book"
-          copyContent={chapter.content}
-          copyTestId="book-copy-full-text"
-        />
+      <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+        <div data-testid="book-reader-toolbar" className={`flex min-h-12 shrink-0 items-center justify-end border-b px-4 py-1.5 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-[#c9c3b8]/60 bg-[#efe9dd]/60'}`}>
+          <BriefingReaderControls
+            theme={theme}
+            fontSize={fontSize}
+            onDecrease={() => void decreaseFontSize()}
+            onIncrease={() => void increaseFontSize()}
+            swapTestId="book-swap-painting-button"
+            fontTestIdPrefix="book"
+            copyContent={chapter.content}
+            copyTestId="book-copy-full-text"
+          />
+        </div>
+        <div className="relative flex-1 min-w-0 min-h-0">
         <div
           ref={scrollContainerRef}
           data-testid="book-reader-scroll"
@@ -131,7 +138,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
           <div ref={containerRef} style={immersiveStyle} className={`relative px-8 py-6 ${immersive ? 'mx-auto' : 'w-full'}`}>
             {/* 画作 + 语录与文章/笔记阅读区同款：画作受左下角「并置画框」开关控制 */}
             {isAcademic && <PaintingPlate />}
-            <div className="mb-1 flex items-start gap-3 pr-[310px]">
+            <div className="mb-1 flex items-start gap-3">
               <h1
                 style={{
                   fontSize: 'max(var(--briefing-heading-size, 28px), calc(var(--briefing-body-size, 19px) * 1.35))',
@@ -185,6 +192,7 @@ export function BookReader({ theme }: { theme: BriefingTheme }) {
               briefingFontSize={fontSize}
             />
           </div>
+        </div>
         </div>
       </div>
       <ArticleAssistantPanel

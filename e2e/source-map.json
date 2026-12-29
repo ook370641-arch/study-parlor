@@ -331,7 +331,8 @@
         "src/components/NotepadFab.tsx",
         "src/lib/use-transient-scrollbar.ts",
         "src/store/index.ts",
-        "tests/immersive-mode.test.ts"
+        "tests/immersive-mode.test.ts",
+        "src/components/briefing/FontStepperPair.tsx"
       ],
       "specs": [
         "immersive-mode.spec.ts"
@@ -360,7 +361,8 @@
         "src/components/AcademicStageBackdrop.tsx",
         "electron/lib/briefing/**",
         "electron/lib/anthropic-refresh.ts",
-        "src/types/briefing.ts"
+        "src/types/briefing.ts",
+        "src/components/echo/team/EchoHoverControls.tsx"
       ],
       "specs": [
         "echo-agent-team.spec.ts",

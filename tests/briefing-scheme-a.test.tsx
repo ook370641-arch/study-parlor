@@ -430,7 +430,9 @@ describe('方案一：沉浸与既有功能保留', () => {
 
     expect(screen.getByTestId('mock-writing-assistant-panel')).toBeInTheDocument()
     const rc = screen.getByTestId('reader-controls')
-    expect(rc.parentElement?.className).toContain('right-[148px]')
+    expect(rc.parentElement?.className).not.toContain('right-[148px]')
+    expect(rc.parentElement?.className).not.toContain('absolute')
+    expect(screen.getByTestId('writing-reader-toolbar').contains(rc)).toBe(true)
   })
 
   it('学习/博客/书籍目录功能入口在新第二栏内完整保留（Guide、新学习、筛选、书源信息）', async () => {

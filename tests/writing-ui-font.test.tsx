@@ -55,7 +55,9 @@ describe('writing UI font size', () => {
   it('writing source separates reading font and UI font controls and persists both UI scales', async () => {
     render(<Briefing />)
     expect(screen.queryByTestId('briefing-font-size-increase')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reader-controls').parentElement).toHaveClass('top-4')
+    const controls = screen.getByTestId('reader-controls')
+    expect(screen.getByTestId('writing-reader-toolbar').contains(controls)).toBe(true)
+    expect(controls.parentElement).not.toHaveClass('absolute')
     fireEvent.click(screen.getByTestId('writing-ui-ui-font-increase'))
     await waitFor(() => {
       expect(useStore.getState().writingUIFontSize).toBe('lg')
@@ -63,7 +65,7 @@ describe('writing UI font size', () => {
     expect(patchState).toHaveBeenCalledWith(expect.objectContaining({ writingUIFontSize: 'lg', studyFontSize: expect.any(String) }))
   })
 
-  it('book note workspace moves reader controls below the chapter navigation', () => {
+  it('book note workspace keeps reader controls in the top flow toolbar above the chapter navigation', () => {
     useStore.setState({
       writingListTab: 'notes',
       writingFile: { path: 'notes/whole.md', body: '# 整书', kind: 'md', dirty: false, saving: 'idle' },
@@ -75,8 +77,10 @@ describe('writing UI font size', () => {
 
     render(<Briefing />)
 
-    expect(screen.getByTestId('reader-controls').parentElement).toHaveClass('top-[84px]')
-    expect(screen.getByTestId('reader-controls').parentElement).not.toHaveClass('top-4')
+    const toolbar = screen.getByTestId('writing-reader-toolbar')
+    expect(toolbar.contains(screen.getByTestId('reader-controls'))).toBe(true)
+    expect(toolbar.className).not.toContain('absolute')
+    expect(toolbar.compareDocumentPosition(screen.getByTestId('note-board')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('writing list column tabs and tree nodes consume --writing-ui-size', () => {

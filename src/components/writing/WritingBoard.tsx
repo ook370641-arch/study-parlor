@@ -65,7 +65,7 @@ export function WritingBoard() {
   const root = writingRootOf(file.path)
   const rawFileName = file.path.split('/').pop() || file.path
   const documentTitle = (
-    <div className="shrink-0 pr-[300px]">
+    <div className="shrink-0 min-w-0">
       <h1
         data-testid="writing-document-title"
         className={`truncate px-3 pt-2 font-serif ${briefingTheme === 'newspaper' ? 'text-[#1a1a1a]' : 'text-parchment'}`}

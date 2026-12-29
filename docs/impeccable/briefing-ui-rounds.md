@@ -95,7 +95,7 @@ verified: 2026-12-27
   - 唯一开关 `briefing-dir-toggle`（PanelLeft SVG）固定在 `left:18px; top:6px`（28×28、圆角 8）槽位，切来源/开合/沉浸全程同一 DOM 引用；快捷键 `Ctrl+B` / `[`（输入框与 contentEditable 豁免）+ `localStorage` `briefing-dir-collapsed` 记忆（默认展开）。
   - 悬停预展 Peek：目录 0px 时悬停 ≥170ms 弹出 `briefing-dir-peek`（`left:68px; top:48px; bottom:8px; width:272px; z-index:40` 浮在主区上方，不改主区宽度），移出共同热区 ≥340ms 收回；点击收起设 `suppressPeekUntilLeave` 直到鼠标离开按钮防回弹；预展点文章打开并收回（常驻列保持收起），「钉住」展开常驻列，`Esc` / 关闭按钮关闭。
   - 列表内嵌方式：学习 `StudySourcePanel embeddedInDirColumn` portal 列表、写作由 `Briefing` 直接 portal `WritingListColumn`（无 `w-14`/`briefing-list-collapsed-label` 残留）、博客/书籍以 `dirListContainer` 外置列表 portal（独立渲染时不传该 prop 保留原 `BriefingListColumn` 行为）；`GuidePopover`、DemoInfo、旁读助理、阅读器、导读面板全部保留。
-  - 顶栏：简报页不渲染 `AppTitleBar`（与 Echo 一致），WCO 40px 透明三键叠画作，`briefingTheme` 切换同步 `window:sync-titlebar-theme`；右浮动控制 `BriefingReaderControls` 等移至 `right:148px` 避让原生三键。沉浸模式用 `display:none` 隐藏图标坞与目录列（DOM 节点不重建），`Esc` 或切换阅读对象退出逻辑不变。
+  - 顶栏（2026-12-29 后续批次已更新）：简报与 Echo 统一恢复 40px 雾面 `AppTitleBar` 拖拽栏（`bg-[#241a13]/90` / 报纸浅暖底，`pr-[138px]` 避让原生三键，`window:sync-titlebar-theme` 同步三键色），◧ 开关 portal 进顶栏左格共享 40px 高度带；`BriefingReaderControls` 改为固定在中间主区顶部文档流工具行右端（不再 `right:148px` 浮动压卡片），按钮造型沿用 `SwapPaintingButton` 圆钮与「字体/界面」胶囊。沉浸模式用 `display:none` 隐藏图标坞与目录列（DOM 节点不重建），`Esc` 或切换阅读对象退出逻辑不变。
 - **学术配色统一（记事板 `nmy7jetkdban2`）**：
   - 主操作标准色定为「新学习」同款：`bg-ember`（`#d97757`）实心 + `text-ink`（`#2a1f1a`）深字，WCAG 对比度 5.14:1；写作「＋ 新笔记」由半透明棕底改为该标准色。
   - 选中胶囊统一 `bg-ember/20` + `text-[#f2a487]`（暖陶橙软底 + 暖橙字，对深底对比度 ≥7.8:1）：图标坞来源按钮、写作「文章/仓库/笔记」tab、博客「我的/全部」tab、学习「全部」分组条；去掉 `bg-[#f6e3d3]` 米白块、`bg-[#8a3a22]` 暗棕块与 `border-l-[3px]` 粗橙线。
