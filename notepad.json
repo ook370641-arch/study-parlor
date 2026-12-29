@@ -1,5 +1,26 @@
 {
-  "notepadItems": [],
+  "notepadItems": [
+    {
+      "id": "nmy8sy2xg49ph",
+      "title": "重置的时候 子agent也要清…",
+      "text": "重置的时候 子agent也要清空！ 应该模拟用户第一次进入点亮灯火的效果",
+      "category": "feature",
+      "createdAt": "2026-12-29T14:29:18.292Z",
+      "images": [
+        "notepad-images/7a1d50a143176b24.png"
+      ]
+    },
+    {
+      "id": "nmy8tzyahcuul",
+      "title": "出一个时间显示策略",
+      "text": "出一个时间显示策略，两条消息气泡间超过30mins，就显示时间分割线，如果日期是昨天以及以前，就需要再显示下日期，可以看看现在是怎么实现的",
+      "category": "feature",
+      "createdAt": "2026-12-29T14:58:45.209Z",
+      "images": [
+        "notepad-images/6a036bee01923617.png"
+      ]
+    }
+  ],
   "notepadLog": [
     {
       "id": "nmws2t17rls8b",
@@ -1690,6 +1711,43 @@
         "notepad-images/a9474ac1ff48e151.png"
       ],
       "resolvedAt": "2026-12-29T14:00:59.864Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8snqerlz61",
+      "title": "窗口拖拽范围太小了",
+      "text": "窗口拖拽范围太小了，能不能还是有个顶部栏起码可以拖拽呢？ 两边都需要一个顶部栏",
+      "category": "improvement",
+      "createdAt": "2026-12-29T14:21:15.507Z",
+      "images": [
+        "notepad-images/edf6157f36f5f7fa.png",
+        "notepad-images/89aa14276feff281.png"
+      ],
+      "resolvedAt": "2026-12-29T15:15:33.162Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8sqe64xr3o",
+      "title": "夜航简报/点亮灯火的这个hov…",
+      "text": "夜航简报/点亮灯火的这个hover工具栏能不能样式和位置统一下（就放中间主页，不进左右侧页，然后界面+字体分开，点亮灯火现在不能调资产区字体）",
+      "category": "improvement",
+      "createdAt": "2026-12-29T14:23:19.612Z",
+      "images": [
+        "notepad-images/285e82aa11b17c4b.png"
+      ],
+      "resolvedAt": "2026-12-29T15:15:33.162Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8sun8q6fhp",
+      "title": "图片需求",
+      "text": "",
+      "category": "feature",
+      "createdAt": "2026-12-29T14:26:37.994Z",
+      "images": [
+        "notepad-images/eae9e49d5169aaac.png"
+      ],
+      "resolvedAt": "2026-12-29T15:15:33.162Z",
       "source": "agent"
     }
   ]
