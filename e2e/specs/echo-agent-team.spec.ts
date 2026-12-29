@@ -63,16 +63,17 @@ test('1. 方案 1：主群聊委派气泡明确 @ 对应成员、新增 Agent �
   await window.getByTestId('echo-team-agent-item-agent-lib-starter').click()
   await expect(window.getByTestId('echo-team-agent-main')).toBeVisible()
   await expect(window.getByTestId('echo-team-subtab-work')).toHaveCount(0)
-  await expect(window.getByTestId('echo-side-group-work')).toBeVisible()
-  await expect(window.getByTestId('echo-side-group-artifacts')).toBeVisible()
-  await expect(window.getByTestId('echo-side-group-memory')).toBeVisible()
+  await expect(window.getByTestId('echo-side-tab-home')).toContainText('任务与事项')
+  await expect(window.getByTestId('echo-side-session-tasks')).toBeVisible()
+  await expect(window.getByTestId('echo-side-group-work')).toHaveCount(0)
+  await expect(window.getByTestId('echo-side-group-artifacts')).toHaveCount(0)
+  await expect(window.getByTestId('echo-side-group-memory')).toHaveCount(0)
 
-  await window.getByTestId('echo-side-tool-search').click()
-  await expect(window.getByTestId('echo-local-search-input')).toBeVisible()
-  await window.getByTestId('echo-local-search-subagent').check()
-  await expect(window.getByTestId('echo-local-search-subagent')).toBeChecked()
+  await window.getByTestId('echo-side-panel-new-tab').click()
+  await window.getByTestId('echo-side-newtab-tool-events').click()
+  await expect(window.getByTestId('echo-recordings-events-view')).toBeVisible()
   await window.getByTestId('echo-side-tab-home').click()
-  await expect(window.getByTestId('echo-local-search-input')).toHaveCount(0)
+  await expect(window.getByTestId('echo-recordings-events-view')).toHaveCount(0)
 
   await window.getByTestId('echo-tab-config').click()
   await window.getByTestId('echo-config-tab-team').click()
@@ -120,23 +121,26 @@ test('4. Codex 通过真实 MCP 子进程写入产物与记忆，窗口页签实
   await window.getByTestId('echo-team-send').click()
   await expect(window.getByTestId('echo-team-stream').getByText('已保存产物和记忆。')).toBeVisible({ timeout: 20000 })
 
-  // 产物与记忆在右侧「概览」侧栏的标签页中直接预览，不弹中央预览窗
-  await window.getByTestId('echo-side-tab-home').click()
-  const artifactRow = window.locator('[data-testid^="echo-side-artifact-"]').filter({ hasText: 'E2E测试产物.md' }).first()
+  // 产物与记忆在右侧「Agent 工作区」（默认全部空间根）文件树中直接只读预览，不弹中央预览窗
+  await window.getByTestId('echo-side-panel-new-tab').click()
+  await window.getByTestId('echo-side-newtab-tool-workspace').click()
+  await expect(window.getByTestId('echo-side-workspace-root-title')).toHaveText('主助理')
+  const artifactRow = window.getByTestId('echo-ws-node-artifacts/E2E测试产物.md')
   await expect(artifactRow).toBeVisible({ timeout: 10000 })
   await artifactRow.click()
-  await expect(window.getByTestId('echo-side-file-content')).toContainText('这是 Codex 通过 MCP 写入的正文。', { timeout: 10000 })
+  await expect(window.getByTestId('echo-side-workspace-preview')).toContainText('这是 Codex 通过 MCP 写入的正文。', { timeout: 10000 })
 
-  await window.getByTestId('echo-side-tab-home').click()
-  const memoryRow = window.locator('[data-testid^="echo-side-memory-"]').filter({ hasText: 'e2e-pref.md' }).first()
+  await window.getByRole('button', { name: '← 返回目录' }).click()
+  const memoryRow = window.getByTestId('echo-ws-node-memory/e2e-pref.md')
   await expect(memoryRow).toBeVisible({ timeout: 10000 })
   await memoryRow.click()
-  await expect(window.getByTestId('echo-side-file-content')).toContainText('MEMORY-E2E-77', { timeout: 10000 })
+  await expect(window.getByTestId('echo-side-workspace-preview')).toContainText('MEMORY-E2E-77', { timeout: 10000 })
 })
 
-test('5. 本机历史会话搜索：磁盘 Codex JSONL → 检索命中 → 预览 → 引用进输入框（只读不接管）', async ({ window }) => {
+// 第一期工具收敛后 search 分支代码保留，但首页与 + 页已无搜索工具入口；保留原检索断言体，待搜索入口确定后恢复
+test.skip('5. 本机历史会话搜索：磁盘 Codex JSONL → 检索命中 → 预览 → 引用进输入框（只读不接管）', async ({ window }) => {
   await enterEcho(window)
-  await window.getByTestId('echo-side-tool-search').click()
+  // TODO(搜索入口恢复后): 在此打开 kind=search 侧栏标签
   await window.getByTestId('echo-local-search-input').fill('灯火回声暗号')
   await window.getByTestId('echo-local-search-run').click()
   await expect(window.getByTestId('echo-local-search-result').first()).toBeVisible({ timeout: 15000 })

@@ -388,6 +388,7 @@ export type EchoTeamThreadView = {
 }
 
 export type EchoTeamArtifactMeta = { name: string; path: string; size: number; mtimeMs: number }
+export type EchoWorkspaceTreeNode = { name: string; relPath: string; type: 'dir' | 'file'; children?: EchoWorkspaceTreeNode[] }
 
 export type EchoTeamSnapshot = {
   agents: EchoAgentProfile[]
@@ -498,8 +499,9 @@ export interface EchoIpcMethods {
   echoTeamRetryEvent: (itemId: string) => Promise<{ ok: boolean; error?: string }>
   echoTeamRetryMaterialEvent: (materialId: string) => Promise<{ ok: boolean; error?: string }>
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
-  echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => Promise<{ content: string }>
-  echoTeamOpenDir: (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => Promise<void>
+  echoTeamListWorkspace: (a: { agentId: string }) => Promise<EchoWorkspaceTreeNode[]>
+  echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root' | 'workspace'; name: string }) => Promise<{ content: string }>
+  echoTeamOpenDir: (a: { agentId: string; subdir: 'root' | 'workspace' | 'artifacts' | 'memory' }) => Promise<void>
   echoTeamCodexStatus: () => Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }>
   echoTeamModels: () => Promise<{ models: { id: string; label: string; efforts: string[]; defaultEffort?: string }[] }>
   echoOnTeamEvent: (cb: (e: EchoTeamStreamEvent) => void) => () => void

@@ -274,11 +274,11 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect((within(modal).getByDisplayValue('原准则') as HTMLTextAreaElement).value).toBe('原准则')
     })
 
-    it('R20 私聊产物范围诚实文案；成员编辑标签直接打开对应成员', () => {
+    it('R20 私聊首页显示当前成员会话名且无旧产物范围按钮；成员编辑标签直接打开对应成员', () => {
       seedStores({ activeTarget: 'agent-lib' })
       render(<EchoSidePanel />)
-      expect(screen.getByTestId('echo-side-scope').textContent).toContain('与 资料专家 私聊')
-      expect(screen.getByTestId('echo-side-scope').textContent).toContain('▾')
+      expect(screen.getByTestId('echo-side-session-tasks').textContent).toContain('资料专家')
+      expect(screen.queryByTestId('echo-side-scope')).toBeNull()
       act(() => { useEchoTeamStore.getState().openSideTab('agent-lib', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '资料专家', refId: 'agent-lib' }) })
       const ts2 = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
       expect(ts2.tabs.find(t => t.key === ts2.activeKey)?.title).toBe('资料专家')

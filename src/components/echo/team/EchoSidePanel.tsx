@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   EchoAgentProfile, EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource,
-  EchoPlanItem, TeamRoomItem, TranscriptData,
+  EchoPlanItem, EchoSettings, EchoTeamThreadView, EchoWorkspaceTreeNode, MaterialStatus, TeamRoomItem, TranscriptData,
 } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
@@ -37,20 +37,20 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 }
 
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
-  home: 'grid', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
+  home: 'check', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
   workspace: 'folder', 'agent-edit': 'settings', search: 'search',
-  'search-result': 'search', material: 'mic', browser: 'globe',
+  'search-result': 'search', material: 'mic', browser: 'globe', events: 'mic',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '任务清单', workspace: '文件', search: '历史检索', browser: '浏览器',
+  plan: '任务清单', workspace: '工作区', search: '历史检索', browser: '浏览器', events: '录音与事件',
 }
 
 type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
 
 const HOME_SPACE_TOOLS: Omit<ToolOption, 'testId'>[] = [
-  { kind: 'workspace', label: '文件', desc: '浏览产物与记忆文件，打开工作区目录', meta: '目录', icon: 'folder' },
-  { kind: 'browser', label: '浏览器', desc: '内置网页浏览与收藏，与夜航简报同源', meta: '网页', icon: 'globe' },
-  { kind: 'search', label: '历史检索', desc: '检索 Codex / Claude 等本机会话并引用', meta: '检索', icon: 'search' },
+  { kind: 'home', label: '任务与事项', desc: '查看当前会话的任务与负责人', meta: '', icon: 'check' },
+  { kind: 'events', label: '录音与事件', desc: '录音导入解析记录与主动触发事件源', meta: '', icon: 'mic' },
+  { kind: 'workspace', label: 'Agent 工作区', desc: '浏览成员工作区文件树并预览文件', meta: '', icon: 'folder' },
 ]
 
 function ToolOptionList({ options, onOpen, isAcademic, testId }: {
@@ -194,23 +194,6 @@ export function collectTeamPlanItems(isRoom: boolean, target: string, threads: R
   return out
 }
 
-function SideGroup({ label, open, onToggle, right, children, testId }: {
-  label: string; open: boolean; onToggle: () => void; right?: ReactNode; children: ReactNode; testId?: string
-}) {
-  return (
-    <div className="mb-3" data-testid={testId}>
-      <div className="flex items-center justify-between px-1.5 pt-1.5 pb-1 text-[11px] text-inherit">
-        <button type="button" onClick={onToggle} className="bg-transparent border-none cursor-pointer text-inherit font-medium flex items-center gap-1 p-0">
-          <span className="inline-flex transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined }}><Svg name="chevron" size={10} /></span>
-          <span>{label}</span>
-        </button>
-        {right}
-      </div>
-      {open && children}
-    </div>
-  )
-}
-
 function SideRow({ icon, title, meta, onOpen, actionLabel, onAction, testId, isAcademic }: {
   icon: string; title: string; meta?: string; onOpen: () => void; actionLabel?: string; onAction?: () => void; testId?: string; isAcademic: boolean
 }) {
@@ -240,28 +223,18 @@ function SideRow({ icon, title, meta, onOpen, actionLabel, onAction, testId, isA
 export function EchoSidePanel() {
   const target = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
-  const roomItems = useEchoTeamStore(s => s.roomItems)
-  const privateThreads = useEchoTeamStore(s => s.privateThreads)
-  const artifacts = useEchoTeamStore(s => s.artifacts)
-  const memoryFiles = useEchoTeamStore(s => s.memoryFiles)
   const tabMap = useEchoTeamStore(s => s.sideTabsByTarget)
   const openTab = useEchoTeamStore(s => s.openSideTab)
   const newTab = useEchoTeamStore(s => s.openNewSideTab)
   const activateTab = useEchoTeamStore(s => s.activateSideTab)
   const closeTab = useEchoTeamStore(s => s.closeSideTab)
-  const materials = useEchoStore(s => s.materials)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
-  const isRoom = target === 'room'
-  const targetAgentName = !isRoom ? agents.find(a => a.id === target)?.name : undefined
-  const currentAgent = isRoom ? (agents.find(a => a.isMain) || agents[0]) : agents.find(a => a.id === target)
+  const currentAgent = target !== 'room' ? agents.find(a => a.id === target) : (agents.find(a => a.isMain) || agents[0])
 
   const tabSet = getTargetTabSet(tabMap, target)
   const activeTab = tabSet.tabs.find(t => t.key === tabSet.activeKey) || tabSet.tabs[0]
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const tabsHeaderRef = useRef<HTMLDivElement | null>(null)
-  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({ todo: true, work: true, artifacts: true, memory: true, context: true })
-  const [moreArtifacts, setMoreArtifacts] = useState(false)
-  const [scopeAll, setScopeAll] = useState(false)
   const [inlineNotice, setInlineNotice] = useState('')
   const [panelWidth, setPanelWidth] = useState(initSidePanelWidth)
   const [overflowOpen, setOverflowOpen] = useState(false)
@@ -442,119 +415,25 @@ export function EchoSidePanel() {
     openTab(target, { key, kind, title: title || SHORT_SPECIAL_TITLES[kind] || '标签页', refId, meta })
   }, [openTab, target])
 
-  const openWork = useCallback((item: TeamRoomItem) => {
-    openTab(target, { key: `work:${item.id}`, kind: 'work', title: (item.task || item.text || '').trim() || '协作记录', refId: item.id })
-  }, [openTab, target])
-
-  const planItems = collectTeamPlanItems(isRoom, target, privateThreads)
-  const donePlanCount = planItems.filter(i => i.status === 'completed').length
-  const workItems = roomItems.filter(i => isRoom ? i.kind === 'delegation' : (i.kind === 'delegation' || i.kind === 'agent') && (i.targetAgentId === target || i.authorId === target)).slice().reverse()
-  const artifactEntries = useMemo(() => {
-    const ids = scopeAll ? Object.keys(artifacts) : (currentAgent ? [currentAgent.id] : [])
-    return ids.flatMap(id => (artifacts[id] || []).map(a => ({ ...a, ownerId: id, ownerName: agents.find(x => x.id === id)?.name || '成员' })))
-  }, [artifacts, scopeAll, currentAgent, agents])
-  const memoryOwnerId = currentAgent?.id || 'main-assistant'
-  const memoryNames = memoryFiles[memoryOwnerId] || []
-  const readyMaterials = materials.filter(m => m.status === 'ready')
-
-  const toggleGroup = (k: string) => setGroupOpen(s => ({ ...s, [k]: s[k] === false }))
-  const smallLink = `bg-transparent border-none cursor-pointer text-[11px] ${isAcademic ? 'text-parchment/70 hover:text-ember' : 'text-[#6f6a62] hover:text-[#262421]'}`
-  const mutedText = isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'
-
   const openToolOption = (opt: { kind: EchoSideTabKind; label: string }) => {
-    openSpecial(opt.kind, opt.label)
+    if (opt.kind === 'home') { activateTab(target, 'home'); return }
+    openSpecial(opt.kind)
   }
 
   const newtabToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-newtab-tool-${o.kind}` }))
-  const homeToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-tool-${o.kind}` }))
 
   const body = (() => {
     if (activeTab.kind === 'home') {
       return (
         <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-home">
-          <div className="flex items-center justify-between px-3 pt-1 pb-2">
-            <button type="button" onClick={() => setScopeAll(v => !v)} className={`bg-transparent border-none cursor-pointer text-[11px] flex items-center gap-1 px-1 py-1 rounded ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`} data-testid="echo-side-scope">
-              <Svg name="folder" size={11} /><span>产物：{scopeAll ? '全部成员' : (isRoom ? '当前群聊' : `与 ${targetAgentName || '成员'} 私聊`)}</span><span aria-hidden="true">▾</span>
-            </button>
-            <button type="button" onClick={() => newTab(target)} aria-label="打开工具与文件列表" title="打开工具与文件列表" className={smallLink}><Svg name="grid" size={13} /></button>
-          </div>
-          <div className={`flex-1 min-h-0 overflow-y-auto px-2.5 pb-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
-            <SideGroup label="任务清单" open={groupOpen.todo} onToggle={() => toggleGroup('todo')} right={<button type="button" className={smallLink} onClick={() => openSpecial('plan')} data-testid="echo-side-group-plan-link">{donePlanCount}/{planItems.length} ›</button>} testId="echo-side-group-plan">
-              {planItems.length === 0 ? <div className={`text-[11px] px-2 py-1.5 ${mutedText}`}>暂无任务清单</div> : planItems.slice(0, 3).map(p => (
-                <div key={p.id} onClick={() => openSpecial('plan')} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs ${isAcademic ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}>
-                  <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] shrink-0 ${p.status === 'completed' ? 'bg-[#8ec29c] text-[#183021]' : p.status === 'in_progress' ? 'border border-[#e07c58] text-[#e07c58]' : 'border border-current opacity-50'}`}>{p.status === 'completed' ? '✓' : ''}</span>
-                  <span className="truncate flex-1">{p.text}</span>
-                </div>
-              ))}
-            </SideGroup>
-
-            <SideGroup label="协作与工作记录" open={groupOpen.work} onToggle={() => toggleGroup('work')} right={<button type="button" className={smallLink} onClick={() => openSpecial('work', '工作记录')}>全部 ›</button>} testId="echo-side-group-work">
-              {workItems.length === 0 ? <div className={`text-[11px] px-2 py-1.5 ${mutedText}`}>还没有成员委派或协作记录</div> : workItems.slice(0, 3).map(w => (
-                <SideRow key={w.id} icon="clock" title={`${w.kind === 'delegation' ? `${w.targetAgentName || w.authorName} · ` : ''}${w.task || w.text || ''}`} meta={w.status === 'running' ? '进行中' : w.status === 'error' ? '出错' : '已完成'} onOpen={() => openWork(w)} isAcademic={isAcademic} testId={`echo-side-work-row-${w.id}`} />
-              ))}
-            </SideGroup>
-
-            <SideGroup label="产物" open={groupOpen.artifacts} onToggle={() => toggleGroup('artifacts')} right={artifactEntries.length > 3 ? <button type="button" className={smallLink} onClick={() => setMoreArtifacts(v => !v)}>{moreArtifacts ? '收起' : '全部'}</button> : undefined} testId="echo-side-group-artifacts">
-              {artifactEntries.length === 0 ? <div className={`text-[11px] px-2 py-1.5 ${mutedText}`}>产物空间还没有文件</div> : artifactEntries.slice(0, moreArtifacts ? undefined : 3).map(a => (
-                <SideRow key={`${a.ownerId}-${a.name}`} icon="file" title={a.name} meta={scopeAll ? a.ownerName : `${Math.max(1, Math.round(a.size / 1024))} KB`} onOpen={() => openArtifactSide(a.ownerId, a.name)} isAcademic={isAcademic} testId={`echo-side-artifact-${a.name}`} />
-              ))}
-            </SideGroup>
-
-            <SideGroup label="记忆" open={groupOpen.memory} onToggle={() => toggleGroup('memory')} testId="echo-side-group-memory">
-              <SideRow icon="brain" title="MEMORY.md" meta="长期索引" onOpen={() => openMemorySide(memoryOwnerId, 'MEMORY.md', true)} isAcademic={isAcademic} testId="echo-side-memory-index" />
-              {memoryNames.slice(0, 3).map(n => <SideRow key={n} icon="brain" title={n} onOpen={() => openMemorySide(memoryOwnerId, n)} isAcademic={isAcademic} testId={`echo-side-memory-${n}`} />)}
-            </SideGroup>
-
-            <SideGroup label="录音与引用" open={groupOpen.context} onToggle={() => toggleGroup('context')} right={<button type="button" aria-label="添加录音素材" title="导入音频文件" className={smallLink} onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}>＋</button>} testId="echo-side-group-context">
-              {readyMaterials.length === 0 ? <div className={`text-[11px] px-2 py-1.5 ${mutedText}`}>已转写录音会出现在这里，可查看或挂载</div> : readyMaterials.slice(0, 3).map(m => (
-                <SideRow key={m.id} icon="mic" title={m.title} meta="录音" actionLabel="挂载" onAction={() => useEchoStore.getState().mountMaterial?.(m.id)} onOpen={() => openTab(target, { key: `material:${m.id}`, kind: 'material', title: m.title, refId: m.id })} isAcademic={isAcademic} testId={`echo-side-material-${m.id}`} />
-              ))}
-            </SideGroup>
-
-            <div className="mt-1">
-              <div className={`px-1.5 pb-1.5 text-[11px] ${mutedText}`}>空间与工具</div>
-              <ToolOptionList options={homeToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-home-tool-list" />
-            </div>
-          </div>
+          <SessionTasksView target={target} isAcademic={isAcademic} />
         </div>
       )
     }
     if (activeTab.kind === 'newtab') {
       return (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5 space-y-4" data-testid="echo-side-newtab-page">
-          <div data-testid="echo-side-newtab-tool-list" className="flex flex-col items-center gap-3 pt-6 pb-4">
-            {newtabToolOptions.map(opt => (
-              <button
-                key={opt.kind}
-                type="button"
-                data-testid={opt.testId}
-                onClick={() => openToolOption(opt)}
-                className={`w-full max-w-[280px] mx-auto rounded-2xl py-4 px-5 flex flex-col items-center justify-center text-center gap-2 border cursor-pointer transition-colors ${isAcademic ? 'bg-white/[0.04] border-parchment/10 text-parchment hover:bg-white/[0.08] hover:border-ember/30' : 'bg-white/80 border-black/10 text-[#2d261f] hover:bg-white hover:border-[#c96445]/30 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'}`}
-              >
-                <span className={`w-11 h-11 rounded-xl flex items-center justify-center ${isAcademic ? 'bg-ember/15 text-[#e8a68c]' : 'bg-[#f6e8de] text-[#9c3f1e]'}`}><Svg name={opt.icon} size={22} /></span>
-                <span className="text-sm font-semibold leading-snug">{opt.label}</span>
-                <span className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'}`}>{opt.desc}</span>
-              </button>
-            ))}
-          </div>
-          <div>
-            <div className={`px-1 pb-1 text-[11px] ${mutedText}`}>常用文件与记忆</div>
-            <div className="flex flex-col">
-              <SideRow icon="brain" title="MEMORY.md" meta="长期记忆" onOpen={() => openMemorySide(memoryOwnerId, 'MEMORY.md', true)} isAcademic={isAcademic} testId="echo-side-newtab-memory-index" />
-              {memoryNames.slice(0, 3).map(n => (
-                <SideRow key={`nt-mem-${n}`} icon="brain" title={n} meta="记忆" onOpen={() => openMemorySide(memoryOwnerId, n)} isAcademic={isAcademic} testId={`echo-side-newtab-memory-${n}`} />
-              ))}
-              {artifactEntries.slice(0, 5).map(a => (
-                <SideRow
-                  key={`nt-asset-${a.ownerId}-${a.name}`}
-                  icon="file" title={a.name} meta={a.ownerName}
-                  onOpen={() => openArtifactSide(a.ownerId, a.name)}
-                  isAcademic={isAcademic}
-                  testId={`echo-side-newtab-artifact-${a.name}`}
-                />
-              ))}
-            </div>
-          </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5" data-testid="echo-side-newtab-page">
+          <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
         </div>
       )
     }
@@ -565,6 +444,7 @@ export function EchoSidePanel() {
   const normalTabs = tabSet.tabs.filter(t => !t.pinned)
   const renderTab = (tab: EchoSideTab) => {
     const active = tab.key === activeTab.key
+    const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'workspace' ? '工作区' : tab.title
     return (
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
@@ -572,8 +452,8 @@ export function EchoSidePanel() {
         className={`group relative flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
         style={{ flex: tab.pinned ? '0 0 auto' : '0 1 128px', minWidth: tab.pinned ? 78 : 104, maxWidth: tab.pinned ? 120 : 152 }}
       >
-        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${tab.pinned ? 'pr-2' : active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
-          <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className={`truncate ${tab.pinned ? 'whitespace-nowrap' : ''}`}>{tab.title}</span>
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={label} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${tab.pinned ? 'pr-2' : active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
+          <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className={`truncate ${tab.pinned ? 'whitespace-nowrap' : ''}`}>{label}</span>
         </button>
         {!tab.pinned && (
           <button
@@ -586,8 +466,7 @@ export function EchoSidePanel() {
               scheduleFocusFallback(() => focusStripTab(nextActiveKey))
             }}
             title={tab.kind === 'agent-edit' ? `关闭标签 ${tab.title}（暂存草稿，重开可恢复）` : undefined}
-            className={`absolute right-0.5 top-1/2 -translate-y-1/2 flex w-6 h-6 min-w-6 min-h-6 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}
-          >×</button>
+            className={`absolute right-0.5 top-1/2 -translate-y-1/2 flex w-6 h-6 min-w-6 min-h-6 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}>×</button>
         )}
       </div>
     )
@@ -707,7 +586,8 @@ function SideTabContent(props: ContentProps) {
   if (tab.kind === 'material') return <MaterialDetailView tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'work') return <WorkView tab={tab} target={props.target} isAcademic={props.isAcademic} openArtifact={props.openArtifact} />
   if (tab.kind === 'plan') return <PlanView target={props.target} isRoom={props.target === 'room'} isAcademic={props.isAcademic} />
-  if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} openArtifact={props.openArtifact} openMemory={props.openMemory} />
+  if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} />
+  if (tab.kind === 'events') return <RecordingsEventsView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
   if (tab.kind === 'browser') return (
     <div data-testid="echo-side-browser-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
@@ -848,66 +728,301 @@ function PlanView({ target, isRoom, isAcademic }: { target: string; isRoom: bool
   )
 }
 
-function WorkspaceFilesToolView({ target, currentAgent, isAcademic, openArtifact, openMemory }: {
+export type SessionTaskItem = { id: string; text: string; status: EchoPlanItem['status']; agentId: string; agentName: string; avatarId: string }
+
+export function collectSessionTasks(
+  threads: Record<string, EchoTeamThreadView>,
+  roomItems: TeamRoomItem[],
+  targetKey: string,
+  agents: EchoAgentProfile[] = useEchoTeamStore.getState().agents,
+): SessionTaskItem[] {
+  const delegations: SessionTaskItem[] = []
+  if (targetKey === 'room') {
+    const items = roomItems
+      .filter(i => i.kind === 'delegation')
+      .slice()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    for (const i of items) {
+      const owner = agents.find(a => a.id === i.targetAgentId)
+        || (i.targetAgentName ? agents.find(a => a.name === i.targetAgentName) : undefined)
+        || agents.find(a => a.id === 'main-assistant')
+      delegations.push({
+        id: `dlg-${i.id}`,
+        text: i.task || i.text || '委派事项',
+        status: i.status === 'done' ? 'completed' : 'in_progress',
+        agentId: owner?.id || i.targetAgentId || 'main-assistant',
+        agentName: i.targetAgentName || owner?.name || '主助理',
+        avatarId: owner?.avatarId || 'dengdeng',
+      })
+    }
+  }
+  const matched = Object.values(threads)
+    .filter(t => targetKey === 'room' ? t.scope === 'room' : (t.scope === 'private' && t.agentId === targetKey))
+    .sort((a, b) => (Date.parse(b.updatedAt) || b.plan?.updatedAt || 0) - (Date.parse(a.updatedAt) || a.plan?.updatedAt || 0))
+  const out: SessionTaskItem[] = []
+  const seen = new Set<string>()
+  for (const t of matched) {
+    const owner = agents.find(a => a.id === t.agentId)
+    for (const it of t.plan?.items || []) {
+      const key = `${it.id}:${it.status}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({
+        id: it.id, text: it.text, status: it.status, agentId: t.agentId,
+        agentName: owner?.name || '主助理', avatarId: owner?.avatarId || 'dengdeng',
+      })
+    }
+  }
+  return [...delegations, ...out]
+}
+
+function SessionTasksView({ target, isAcademic }: { target: string; isAcademic: boolean }) {
+  const threads = useEchoTeamStore(s => s.privateThreads)
+  const roomItems = useEchoTeamStore(s => s.roomItems)
+  const agents = useEchoTeamStore(s => s.agents)
+  const tasks = useMemo(() => collectSessionTasks(threads, roomItems, target, agents), [threads, roomItems, target, agents])
+  const sessionName = target === 'room' ? '主会话' : (agents.find(a => a.id === target)?.name || target)
+  const doneCount = tasks.filter(t => t.status === 'completed').length
+  const mutedText = isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-4" data-testid="echo-side-session-tasks">
+      <div className="flex items-center justify-between px-2 pt-1.5 pb-2.5 gap-2">
+        <div className="min-w-0 flex items-baseline gap-2">
+          <span className="text-xs font-semibold shrink-0">任务与事项</span>
+          <span className={`text-[11px] truncate ${mutedText}`}>{sessionName}</span>
+        </div>
+        <span className={`text-[11px] shrink-0 ${mutedText}`} data-testid="echo-side-task-count">{doneCount}/{tasks.length}</span>
+      </div>
+      {tasks.length === 0 ? (
+        <div className={`text-xs px-2 py-6 text-center ${mutedText}`} style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>当前会话暂无任务与事项</div>
+      ) : tasks.map(task => (
+        <div key={`${task.agentId}-${task.id}-${task.status}`} data-testid={`echo-side-task-item-${task.id}`} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`}>
+          <span className={`shrink-0 w-3.5 text-center ${task.status === 'completed' ? (isAcademic ? 'text-[#8ec29c]' : 'text-[#2f6a44]') : task.status === 'in_progress' ? 'text-[#e07c58]' : mutedText}`}>
+            {task.status === 'completed' ? '✓' : task.status === 'in_progress' ? '●' : '○'}
+          </span>
+          <span className="min-w-0 flex-1 leading-snug break-words" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{task.text}</span>
+          <span data-testid={`echo-side-task-owner-${task.id}`} title={task.agentName} className="shrink-0 flex items-center">
+            <EchoAvatar id={task.avatarId} size={22} animated={false} />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const MATERIAL_STATUS_LABEL: Record<MaterialStatus, string> = {
+  queued: '排队中', transcoding: '转码中', transcribing: '转写中', summarizing: '总结中',
+  ready: '已完成', failed: '失败', canceled: '已取消',
+}
+const MATERIAL_ACTIVE_STATUSES: MaterialStatus[] = ['queued', 'transcoding', 'transcribing', 'summarizing']
+
+function RecordingsEventsView({ isAcademic, openSpecial }: {
+  isAcademic: boolean
+  openSpecial: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
+}) {
+  const materials = useEchoStore(s => s.materials)
+  const settings = useEchoStore(s => s.settings)
+  const sorted = materials.slice().sort((a, b) => (Date.parse(b.createdAt) || Number(b.createdAt) || 0) - (Date.parse(a.createdAt) || Number(a.createdAt) || 0))
+  const mutedText = isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'
+  const briefingChecked = settings?.briefingDailyTriggerEnabled !== false
+  const recordingChecked = settings?.recordingEventTriggerEnabled !== false
+
+  const saveTrigger = async (patch: Partial<EchoSettings>) => {
+    if (typeof ipc.echoSettingsSave !== 'function') return
+    const next = await ipc.echoSettingsSave(patch)
+    useEchoStore.setState({ settings: next })
+  }
+  const renderSwitch = (checked: boolean, testId: string, label: string, onToggle: () => void) => (
+    <button
+      type="button" role="switch" aria-checked={checked} aria-label={label} data-testid={testId} onClick={onToggle}
+      className={`w-8 h-5 rounded-full relative transition-colors border-none cursor-pointer shrink-0 ${checked ? 'bg-[#86b397]' : (isAcademic ? 'bg-white/20' : 'bg-[#d8d4cc]')}`}
+    >
+      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${checked ? 'left-3.5' : 'left-0.5'}`} />
+    </button>
+  )
+  const formatDuration = (sec?: number) => {
+    const n = Math.max(0, Math.floor(sec || 0))
+    return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
+  }
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-6 space-y-4" data-testid="echo-recordings-events-view">
+      <section className="pt-2">
+        <div className="px-1 pb-1.5 font-semibold" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>录音导入与解析记录</div>
+        {sorted.length === 0 ? (
+          <div className={`text-[11px] px-1 py-3 ${mutedText}`}>暂无录音导入与解析记录</div>
+        ) : sorted.map(m => (
+          <button
+            key={m.id} type="button" data-testid={`echo-events-material-${m.id}`}
+            onClick={() => openSpecial('material', m.title || m.fileName, m.id)}
+            title={m.status === 'failed' ? m.errorMessage : undefined}
+            className={`w-full flex items-center gap-2 px-1.5 py-1.5 rounded-lg border-none cursor-pointer text-left bg-transparent ${isAcademic ? 'text-parchment/90 hover:bg-white/[0.06]' : 'text-[#2d261f] hover:bg-black/[0.04]'}`}
+          >
+            <span className="shrink-0 text-[#d97757]"><Svg name="mic" size={14} /></span>
+            <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+              <span className="truncate" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{m.title || m.fileName}</span>
+              <span className={`text-[11px] truncate ${mutedText}`}>{formatDuration(m.durationSec)}{(m.createdAt || '').slice(0, 10) ? ` · ${(m.createdAt || '').slice(0, 10)}` : ''}</span>
+            </span>
+            <span className={`shrink-0 text-[11px] ${m.status === 'failed' ? 'text-[#e07c58]' : mutedText}`}>
+              {MATERIAL_STATUS_LABEL[m.status] || m.status}{MATERIAL_ACTIVE_STATUSES.includes(m.status) && m.progressText ? ` · ${m.progressText}` : ''}
+            </span>
+          </button>
+        ))}
+      </section>
+      <section className={`pt-2 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
+        <div className="px-1 pb-2 font-semibold" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>主动触发事件源</div>
+        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+          <div className="min-w-0">
+            <div className="text-xs" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>简报轮询有变更 → 主群聊</div>
+            <div className={`text-[11px] ${mutedText}`}>简报轮询发现新内容时自动通知主群聊</div>
+          </div>
+          {renderSwitch(briefingChecked, 'echo-event-source-briefing-switch', '简报轮询事件开关', () => { void saveTrigger({ briefingDailyTriggerEnabled: !briefingChecked }) })}
+        </div>
+        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+          <div className="min-w-0">
+            <div className="text-xs" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>录音解析就绪 → 主群聊</div>
+            <div className={`text-[11px] ${mutedText}`}>录音解析完成就绪后自动通知主群聊</div>
+          </div>
+          {renderSwitch(recordingChecked, 'echo-event-source-recording-switch', '录音事件开关', () => { void saveTrigger({ recordingEventTriggerEnabled: !recordingChecked }) })}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function WorkspaceDirNode({ node, depth, isAcademic, onOpenFile }: {
+  node: EchoWorkspaceTreeNode; depth: number; isAcademic: boolean; onOpenFile: (n: EchoWorkspaceTreeNode) => void
+}) {
+  const [open, setOpen] = useState(depth === 0)
+  return (
+    <div>
+      <button
+        type="button" data-testid={`echo-ws-node-${node.relPath}`} aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+        style={{ paddingLeft: 8 + depth * 14, fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}
+        className={`w-full flex items-center gap-1.5 pr-2 py-1 rounded-md border-none bg-transparent cursor-pointer text-left ${isAcademic ? 'text-parchment/90 hover:bg-white/[0.06]' : 'text-[#2d261f] hover:bg-black/[0.04]'}`}
+      >
+        <span className="w-3.5 shrink-0 text-[10px] text-center">{open ? '▾' : '>'}</span>
+        <span className={`shrink-0 flex ${isAcademic ? 'text-[#e8a68c]' : 'text-[#b07942]'}`}><Svg name="folder" size={14} /></span>
+        <span className="truncate">{node.name}</span>
+      </button>
+      {open && node.children && node.children.length > 0 && (
+        <WorkspaceTreeNodes nodes={node.children} depth={depth + 1} isAcademic={isAcademic} onOpenFile={onOpenFile} />
+      )}
+    </div>
+  )
+}
+
+function WorkspaceTreeNodes({ nodes, depth, isAcademic, onOpenFile }: {
+  nodes: EchoWorkspaceTreeNode[]; depth: number; isAcademic: boolean; onOpenFile: (n: EchoWorkspaceTreeNode) => void
+}) {
+  return (
+    <div>
+      {nodes.map(node => node.type === 'dir' ? (
+        <WorkspaceDirNode key={node.relPath} node={node} depth={depth} isAcademic={isAcademic} onOpenFile={onOpenFile} />
+      ) : (
+        <button
+          key={node.relPath} type="button" data-testid={`echo-ws-node-${node.relPath}`}
+          onClick={() => onOpenFile(node)}
+          style={{ paddingLeft: 8 + depth * 14, fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}
+          className={`w-full flex items-center gap-1.5 pr-2 py-1 rounded-md border-none bg-transparent cursor-pointer text-left ${isAcademic ? 'text-parchment/85 hover:bg-white/[0.06]' : 'text-[#3f3932] hover:bg-black/[0.04]'}`}
+        >
+          <span className="w-3.5 shrink-0" />
+          <span className="shrink-0 flex opacity-70"><Svg name="file" size={13} /></span>
+          <span className="truncate">{node.name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function WorkspaceFilesToolView({ target, currentAgent, isAcademic }: {
   target: string; currentAgent?: EchoAgentProfile; isAcademic: boolean
-  openArtifact: (agentId: string, name: string) => void
-  openMemory: (agentId: string, name: string, isIndex?: boolean) => void
 }) {
   const agents = useEchoTeamStore(s => s.agents)
-  const artifacts = useEchoTeamStore(s => s.artifacts)
-  const memoryFiles = useEchoTeamStore(s => s.memoryFiles)
-  const isRoom = target === 'room'
-  const defaultAgentId = currentAgent?.id || (isRoom ? 'main-assistant' : target)
-  const [section, setSection] = useState<'artifacts' | 'memory'>('artifacts')
-  const [artifactOwner, setArtifactOwner] = useState<string>(isRoom ? 'all' : defaultAgentId)
-  const [memoryAgentId, setMemoryAgentId] = useState(defaultAgentId)
+  const defaultAgentId = target === 'room'
+    ? (agents.find(a => a.id === 'main-assistant')?.id || currentAgent?.id || 'main-assistant')
+    : target
+  const [agentId, setAgentId] = useState(defaultAgentId)
+  const [tree, setTree] = useState<EchoWorkspaceTreeNode[] | null>(null)
+  const [unsupported, setUnsupported] = useState(false)
+  const [preview, setPreview] = useState<{ relPath: string; loading: boolean; content?: string; error?: string } | null>(null)
   const mutedText = isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'
-  const dirAgentId = section === 'memory' ? memoryAgentId : (artifactOwner === 'all' ? defaultAgentId : artifactOwner)
 
-  const artifactRows = Object.entries(artifacts)
-    .filter(([id]) => artifactOwner === 'all' || id === artifactOwner)
-    .flatMap(([ownerId, list]) => (list || []).map(a => ({ ...a, ownerId, ownerName: agents.find(x => x.id === ownerId)?.name || '成员' })))
-    .sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0))
-  const memoryNames = memoryFiles[memoryAgentId] || []
-  const selectClass = `max-w-[132px] rounded-md px-1.5 py-1 text-[11px] border outline-none ${isAcademic ? 'bg-[#211913] text-parchment border-parchment/20' : 'bg-white text-[#2d261f] border-black/15'}`
-  const segBtn = (active: boolean) => `px-2.5 py-1 rounded-lg text-xs border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/15 text-parchment font-semibold' : 'bg-white text-[#262421] font-semibold shadow-sm') : (isAcademic ? 'bg-transparent text-parchment/65 hover:text-parchment' : 'bg-transparent text-[#6f6a62] hover:text-[#2d261f]')}`
-  const openDir = (subdir: 'workspace' | 'artifacts' | 'memory') => { if (typeof ipc.echoTeamOpenDir === 'function') void ipc.echoTeamOpenDir({ agentId: dirAgentId, subdir }) }
+  useEffect(() => {
+    let alive = true
+    setPreview(null)
+    if (typeof ipc.echoTeamListWorkspace !== 'function') {
+      setUnsupported(true)
+      setTree([])
+      return
+    }
+    setUnsupported(false)
+    setTree(null)
+    ipc.echoTeamListWorkspace({ agentId })
+      .then(nodes => { if (alive) setTree(nodes || []) })
+      .catch(() => { if (alive) setTree([]) })
+    return () => { alive = false }
+  }, [agentId])
+
+  const openFile = (node: EchoWorkspaceTreeNode) => {
+    setPreview({ relPath: node.relPath, loading: true })
+    if (typeof ipc.echoTeamReadFile !== 'function') {
+      setPreview({ relPath: node.relPath, loading: false, error: '文件读取不可用' })
+      return
+    }
+    ipc.echoTeamReadFile({ agentId, subdir: 'workspace', name: `agents/${agentId}/${node.relPath}` })
+      .then(r => setPreview({ relPath: node.relPath, loading: false, content: r?.content ?? '' }))
+      .catch(e => setPreview({ relPath: node.relPath, loading: false, error: (e as Error)?.message || '读取失败' }))
+  }
+  const openWorkspaceDir = () => {
+    if (typeof ipc.echoTeamOpenDir === 'function') void ipc.echoTeamOpenDir({ agentId, subdir: 'root' })
+  }
+  const selectClass = `flex-1 min-w-0 max-w-[180px] rounded-md px-1.5 py-1 text-[11px] border outline-none ${isAcademic ? 'bg-[#211913] text-parchment border-parchment/20' : 'bg-white text-[#2d261f] border-black/15'}`
+  const agent = agents.find(a => a.id === agentId)
+
+  if (preview) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-workspace-preview">
+        <div className={`px-3 py-2 flex items-center justify-between gap-2 border-b shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
+          <button type="button" onClick={() => setPreview(null)} className={`bg-transparent border-none cursor-pointer p-0 text-[11px] shrink-0 ${isAcademic ? 'text-parchment/80 hover:text-ember' : 'text-[#5f5348] hover:text-ember'}`}>← 返回目录</button>
+          <span className="min-w-0 flex-1 truncate text-xs text-center">{preview.relPath}</span>
+          <button type="button" onClick={openWorkspaceDir} className={`bg-transparent border-none cursor-pointer p-0 text-[11px] shrink-0 ${mutedText} hover:text-ember`}>打开所在目录</button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-auto p-3">
+          {preview.loading && <div className="text-xs">读取中…</div>}
+          {preview.error && <div className="text-xs text-[#e07c58]">{preview.error}</div>}
+          {!preview.loading && !preview.error && (
+            <pre className={`m-0 font-mono whitespace-pre-wrap break-all leading-relaxed ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{preview.content || '（空文件）'}</pre>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-workspace-tab">
-      <div className="px-3 pt-1 pb-2.5 flex items-center justify-between gap-2 shrink-0">
-        <div className={`flex items-center gap-0.5 p-0.5 rounded-xl ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/[0.05]'}`}>
-          <button type="button" data-testid="echo-side-files-tab-artifacts" aria-pressed={section === 'artifacts'} onClick={() => setSection('artifacts')} className={segBtn(section === 'artifacts')}>产物</button>
-          <button type="button" data-testid="echo-side-files-tab-memory" aria-pressed={section === 'memory'} onClick={() => setSection('memory')} className={segBtn(section === 'memory')}>记忆</button>
-        </div>
-        {section === 'artifacts' ? (
-          <select aria-label="产物成员筛选" data-testid="echo-side-files-artifact-owner" value={artifactOwner} onChange={e => setArtifactOwner(e.target.value)} className={selectClass}>
-            <option value="all">全部成员</option>
-            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        ) : (
-          <select aria-label="记忆所属成员" data-testid="echo-side-files-memory-owner" value={memoryAgentId} onChange={e => setMemoryAgentId(e.target.value)} className={selectClass}>
-            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        )}
+      <div className="px-3 pt-1 pb-2 flex items-center justify-between gap-2 shrink-0">
+        <select aria-label="选择成员" data-testid="echo-side-workspace-agent-select" value={agentId} onChange={e => setAgentId(e.target.value)} className={selectClass}>
+          {!agents.some(a => a.id === agentId) && <option value={agentId}>{agentId}</option>}
+          {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <button
+          type="button" data-testid="echo-side-open-workspace-dir" aria-label="打开 Agent 空间目录" title="打开 Agent 空间目录" onClick={openWorkspaceDir}
+          className={`w-7 h-7 rounded-md flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
+        ><Svg name="folder" size={15} /></button>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-3">
-        {section === 'artifacts' ? (
-          artifactRows.length === 0
-            ? <div className={`text-[11px] px-2 py-6 text-center ${mutedText}`}>产物空间还没有文件</div>
-            : artifactRows.map(a => (
-              <SideRow key={`${a.ownerId}-${a.name}`} icon="file" title={a.name} meta={artifactOwner === 'all' ? a.ownerName : `${Math.max(1, Math.round(a.size / 1024))} KB`} onOpen={() => openArtifact(a.ownerId, a.name)} isAcademic={isAcademic} testId={`echo-side-files-artifact-${a.ownerId}-${a.name}`} />
-            ))
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
+        <div className="px-2 pb-1 font-semibold" data-testid="echo-side-workspace-root-title" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{agent?.name || agentId}</div>
+        {unsupported ? (
+          <div className={`text-[11px] px-2 py-4 text-center ${mutedText}`}>重启应用后加载 Agent 工作区目录</div>
+        ) : tree === null ? (
+          <div className={`text-[11px] px-2 py-4 text-center ${mutedText}`}>读取中…</div>
+        ) : tree.length === 0 ? (
+          <div className={`text-[11px] px-2 py-4 text-center ${mutedText}`}>该成员空间暂无文件</div>
         ) : (
-          <>
-            <SideRow icon="brain" title="MEMORY.md" meta="长期记忆索引" onOpen={() => openMemory(memoryAgentId, 'MEMORY.md', true)} isAcademic={isAcademic} testId="echo-side-files-memory-index" />
-            {memoryNames.map(n => <SideRow key={n} icon="brain" title={n} meta="记忆" onOpen={() => openMemory(memoryAgentId, n)} isAcademic={isAcademic} testId={`echo-side-files-memory-${n}`} />)}
-          </>
+          <WorkspaceTreeNodes key={agentId} nodes={tree} depth={0} isAcademic={isAcademic} onOpenFile={openFile} />
         )}
-      </div>
-      <div className={`px-3 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] shrink-0 ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
-        <button type="button" data-testid="echo-side-open-artifacts-dir" onClick={() => openDir('artifacts')} className={`bg-transparent border-none cursor-pointer p-0 ${mutedText} hover:text-ember`}>打开产物文件夹</button>
-        <button type="button" data-testid="echo-side-open-workspace-dir" onClick={() => openDir('workspace')} className={`bg-transparent border-none cursor-pointer p-0 ${mutedText} hover:text-ember`}>打开工作区目录</button>
       </div>
     </div>
   )

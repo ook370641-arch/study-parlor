@@ -187,7 +187,7 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     const menu = await screen.findByTestId('echo-side-tab-overflow-menu')
     fireEvent.click(within(menu).getByTestId('echo-side-tab-overflow-item-newtab:z5b'))
 
-    const input = screen.getByTestId('echo-side-newtab-tool-browser') as HTMLButtonElement
+    const input = screen.getByTestId('echo-side-newtab-tool-events') as HTMLButtonElement
     act(() => { input.focus() })
     await act(async () => { await new Promise(r => setTimeout(r, 30)) })
     expect(document.activeElement).toBe(input)
@@ -229,13 +229,13 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     expect(document.activeElement).toBe(overflowBtn)
   })
 
-  it('Z10 新标签工具列的历史检索按钮可直接打开侧栏历史检索标签', () => {
+  it('Z10 新标签工具列的录音与事件按钮可直接打开侧栏录音与事件标签', () => {
     useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-search'))
+    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-events'))
     const ts = useEchoTeamStore.getState().sideTabsByTarget.room
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('search')
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.title).toBe('历史检索')
+    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('events')
+    expect(ts.tabs.find(t => t.key === ts.activeKey)?.title).toBe('录音与事件')
   })
 
   it('Z11 内联表单与成员弹窗错误提示均为 role=alert 且触发 scrollIntoView', async () => {

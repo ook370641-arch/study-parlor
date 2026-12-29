@@ -5,9 +5,9 @@ import {
 } from '@/lib/echo-side-tabs'
 
 describe('Echo 右侧概览侧栏 · 浏览器式标签状态机', () => {
-  it('固定「概览」首页不可关闭', () => {
+  it('固定「任务与事项」首页不可关闭', () => {
     const s = createEchoSideTabSet()
-    expect(s.tabs[0]).toMatchObject({ kind: 'home', title: '概览', pinned: true })
+    expect(s.tabs[0]).toMatchObject({ kind: 'home', title: '任务与事项', pinned: true })
     expect(closeSideTabInSet(s, 'home')).toBe(s)
   })
 

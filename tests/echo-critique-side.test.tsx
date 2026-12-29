@@ -105,28 +105,24 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
   afterEach(() => { cleanup() })
 
-  describe('F7 SideRow 键盘与嵌套按钮', () => {
-    it('挂载按钮与打开行是并列原生 button，Enter/点击只触发挂载不打开标签', () => {
+  describe('F7 录音与事件列表与详情按钮语义', () => {
+    it('录音行是原生 button，打开详情后挂载按钮只触发挂载不新增标签', async () => {
+      openSideTabDirect({ key: 'special:events', kind: 'events', title: '录音与事件' })
       render(<EchoSidePanel />)
-      const openBtn = screen.getByTestId('echo-side-material-m-1')
+      const openBtn = screen.getByTestId('echo-events-material-m-1')
       expect(openBtn.tagName).toBe('BUTTON')
       expect(openBtn.closest('div[role="button"]')).toBeNull()
       expect(openBtn.querySelector('button')).toBeNull()
 
-      const rowWrap = openBtn.parentElement!
-      const actionBtn = within(rowWrap).getByRole('button', { name: '挂载' }) as HTMLButtonElement
+      fireEvent.click(openBtn)
+      const detail = await screen.findByTestId('echo-side-material-detail')
+      const actionBtn = within(detail).getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
       expect(actionBtn.tagName).toBe('BUTTON')
-      expect(actionBtn.parentElement!.className).toContain('group-focus-within:opacity-100')
-      expect(actionBtn.parentElement!.className).toContain('group-hover:opacity-100')
-
-      actionBtn.focus()
-      expect(actionBtn).toHaveFocus()
-      fireEvent.keyDown(actionBtn, { key: 'Enter', bubbles: true })
-      expect(useEchoTeamStore.getState().sideTabsByTarget.room?.activeKey || 'home').toBe('home')
-
+      expect(actionBtn.disabled).toBe(false)
+      const tabCount = useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.length
       fireEvent.click(actionBtn)
       expect(useEchoStore.getState().mountedMaterialId).toBe('m-1')
-      expect(useEchoTeamStore.getState().sideTabsByTarget.room?.activeKey || 'home').toBe('home')
+      expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs).toHaveLength(tabCount)
     })
   })
 
@@ -330,43 +326,30 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
           roomItems: [{ id: 'w-long', seq: 1, createdAt: 10, kind: 'delegation', authorId: 'main-assistant', authorName: '主助理', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: longTask, text: '', status: 'done' }],
         },
       })
+      openSideTabDirect({ key: 'work:w-long', kind: 'work', title: longTask, refId: 'w-long' })
       render(<EchoSidePanel />)
-      fireEvent.click(screen.getByTestId('echo-side-work-row-w-long'))
       const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
       const workTab = ts.tabs.find(t => t.kind === 'work')!
       expect(workTab.title).toBe(longTask)
       const tabBtn = screen.getByTestId(`echo-side-tab-${workTab.key}`)
       expect(tabBtn.getAttribute('title')).toBe(longTask)
       expect(tabBtn.querySelector('.truncate')).not.toBeNull()
+      expect(screen.getByTestId('echo-private-work-tab').textContent).toContain(longTask)
     })
   })
 
-  describe('F26 / F27 / F28 首页分组按钮语义', () => {
-    it('录音组 ＋ 直接导入音频文件且不自动挂载第一条；≤3 产物无全部按钮；范围按钮文案与 ▾ 常显', () => {
-      const mountSpy = vi.fn()
-      const importSpy = vi.fn().mockResolvedValue({ materialIds: [] })
-      useEchoStore.setState({ mountMaterial: mountSpy, importAudioFromSidebar: importSpy } as never)
-      seedStores({ main: { currentPage: 'settings' } })
-      useEchoStore.setState({ tab: 'chat', mountMaterial: mountSpy, importAudioFromSidebar: importSpy } as never)
+  describe('F26 / F27 / F28 首页收敛为任务与事项', () => {
+    it('首页只渲染当前会话任务与事项，无旧分组、范围切换与空间与工具三卡', () => {
       render(<EchoSidePanel />)
-
-      const addBtn = screen.getByRole('button', { name: '添加录音素材' })
-      expect(addBtn.getAttribute('title')).toBe('导入音频文件')
-      fireEvent.click(addBtn)
-      expect(mountSpy).not.toHaveBeenCalled()
-      expect(importSpy).toHaveBeenCalledTimes(1)
-      expect(useEchoStore.getState().tab).toBe('chat')
-      expect(useStore.getState().currentPage).toBe('settings')
-
-      const artGroup = screen.getByTestId('echo-side-group-artifacts')
-      expect(within(artGroup).queryByRole('button', { name: /^全部$|^查看全部$|^收起$/ })).toBeNull()
-
-      const scopeBtn = screen.getByTestId('echo-side-scope')
-      expect(scopeBtn.textContent).toContain('产物：当前群聊')
-      expect(scopeBtn.textContent).toContain('▾')
-      fireEvent.click(scopeBtn)
-      expect(scopeBtn.textContent).toContain('产物：全部成员')
-      expect(scopeBtn.textContent).toContain('▾')
+      expect(screen.getByTestId('echo-side-tab-home').textContent).toContain('任务与事项')
+      expect(screen.getByTestId('echo-side-session-tasks')).toHaveTextContent('当前会话暂无任务与事项')
+      expect(screen.queryByTestId('echo-side-scope')).toBeNull()
+      expect(screen.queryByTestId('echo-side-group-plan')).toBeNull()
+      expect(screen.queryByTestId('echo-side-group-artifacts')).toBeNull()
+      expect(screen.queryByTestId('echo-side-group-memory')).toBeNull()
+      expect(screen.queryByTestId('echo-side-home-tool-list')).toBeNull()
+      expect(screen.queryByTestId('echo-side-material-m-1')).toBeNull()
+      expect(screen.queryByText('空间与工具')).toBeNull()
     })
   })
 
@@ -509,8 +492,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     })
   })
 
-  describe('F47 / F49 / F50 / F53 展品、徽章与新标签页居中工具卡', () => {
-    it('新标签页为居中的 3 张纵向工具卡，无顶部提示块与右侧 meta，无旧画框或服务跳转工具', () => {
+  describe('F47 / F49 / F50 / F53 展品、徽章与新标签页工具列表', () => {
+    it('新标签页只列三个核心工具选项，无顶部提示块、右侧 meta、旧三卡与常用文件区', () => {
       render(<EchoSidePanel />)
       fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
       const nt = screen.getByTestId('echo-side-newtab-page')
@@ -524,28 +507,21 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       const list = screen.getByTestId('echo-side-newtab-tool-list')
       expect(list.children.length).toBe(3)
       expect(list.className).toContain('flex-col')
-      const cards = [
+      const items = [
+        screen.getByTestId('echo-side-newtab-tool-home'),
+        screen.getByTestId('echo-side-newtab-tool-events'),
         screen.getByTestId('echo-side-newtab-tool-workspace'),
-        screen.getByTestId('echo-side-newtab-tool-browser'),
-        screen.getByTestId('echo-side-newtab-tool-search'),
       ]
-      const metas = ['目录', '网页', '检索']
-      cards.forEach((card, i) => {
-        expect(card.tagName).toBe('BUTTON')
-        expect(card.type).toBe('button')
-        expect(card.className).toContain('flex-col')
-        expect(card.className).toContain('items-center')
-        expect(card.className).toContain('text-center')
-        expect(within(card).queryByText(metas[i])).toBeNull()
-        expect(card.querySelectorAll('svg')).toHaveLength(1)
-        const svg = card.querySelector('svg')
-        expect(svg?.getAttribute('width')).toBe('22')
-        const desc = i === 0 ? '浏览产物与记忆文件，打开工作区目录' : i === 1 ? '内置网页浏览与收藏，与夜航简报同源' : '检索 Codex / Claude 等本机会话并引用'
-        const descEl = within(card).getByText(desc)
-        expect(descEl.className).not.toContain('truncate')
+      expect(within(items[0]).getByText('任务与事项')).toBeTruthy()
+      expect(within(items[1]).getByText('录音与事件')).toBeTruthy()
+      expect(within(items[2]).getByText('Agent 工作区')).toBeTruthy()
+      items.forEach(item => {
+        expect(item.tagName).toBe('BUTTON')
+        expect(item.type).toBe('button')
       })
-      expect(within(nt).getByText('常用文件与记忆')).toBeTruthy()
-      expect(screen.getByTestId('echo-side-newtab-memory-index')).toBeTruthy()
+      expect(screen.queryByTestId('echo-side-newtab-tool-browser')).toBeNull()
+      expect(screen.queryByTestId('echo-side-newtab-tool-search')).toBeNull()
+      expect(screen.queryByText('常用文件与记忆')).toBeNull()
       expect(screen.queryByTestId('echo-side-newtab-tool-exhibit')).toBeNull()
       expect(screen.queryByTestId('echo-side-newtab-tool-runtime')).toBeNull()
     })

@@ -242,6 +242,7 @@ export const ipc = {
   get echoTeamRetryEvent() { return ensure().echoTeamRetryEvent },
   get echoTeamRetryMaterialEvent() { return ensure().echoTeamRetryMaterialEvent },
   get echoTeamListArtifacts() { return ensure().echoTeamListArtifacts },
+  get echoTeamListWorkspace() { return ensure().echoTeamListWorkspace },
   get echoTeamReadFile() { return ensure().echoTeamReadFile },
   get echoTeamOpenDir() { return ensure().echoTeamOpenDir },
   get echoTeamCodexStatus() { return ensure().echoTeamCodexStatus },
