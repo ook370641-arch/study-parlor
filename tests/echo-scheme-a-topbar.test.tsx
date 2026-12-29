@@ -128,14 +128,14 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(side.parentElement!.className).toBe('pl-2 pr-2 pb-2 shrink-0 flex min-h-0')
   })
 
-  it('宽度 clamp 上限收敛到 400、下限 260，旧 localStorage 580 自动收敛', () => {
-    expect(clampEchoSidePanelWidth(900)).toBe(400)
-    expect(clampEchoSidePanelWidth(580)).toBe(400)
+  it('宽度 clamp 上限放宽到 760、下限 260，localStorage 超上限 900 自动收敛为 760', () => {
+    expect(clampEchoSidePanelWidth(900)).toBe(760)
+    expect(clampEchoSidePanelWidth(580)).toBe(580)
     expect(clampEchoSidePanelWidth(100)).toBe(260)
     expect(clampEchoSidePanelWidth(350)).toBe(350)
-    localStorage.setItem('studyparlor.echo.sidePanelWidth', '580')
+    localStorage.setItem('studyparlor.echo.sidePanelWidth', '900')
     render(<Echo />)
-    expect(screen.getByTestId('echo-side-panel').style.width).toBe('400px')
+    expect(screen.getByTestId('echo-side-panel').style.width).toBe('760px')
   })
 
   it('右栏开关收起/展开真实生效且全页始终只有一个 echo-side-panel-toggle', () => {

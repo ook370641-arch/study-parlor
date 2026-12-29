@@ -157,7 +157,7 @@ const SIDE_WIDTH_KEY = 'studyparlor.echo.sidePanelWidth'
 const EMPTY_QUOTED_REFS: string[] = []
 export function clampEchoSidePanelWidth(w: number): number {
   if (!Number.isFinite(w)) return 312
-  return Math.min(400, Math.max(260, Math.round(w)))
+  return Math.min(760, Math.max(260, Math.round(w)))
 }
 function initSidePanelWidth(): number {
   try {
@@ -524,13 +524,20 @@ export function EchoSidePanel() {
     if (activeTab.kind === 'newtab') {
       return (
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5 space-y-4" data-testid="echo-side-newtab-page">
-          <div className="px-1">
-            <div className={`font-semibold text-xs ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>工具与文件</div>
-            <div className={`text-[11px] mt-0.5 ${mutedText}`}>点选后在当前标签页打开</div>
-          </div>
-          <div>
-            <div className={`px-1 pb-1.5 text-[11px] ${mutedText}`}>侧栏工具</div>
-            <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
+          <div data-testid="echo-side-newtab-tool-list" className="flex flex-col items-center gap-3 pt-6 pb-4">
+            {newtabToolOptions.map(opt => (
+              <button
+                key={opt.kind}
+                type="button"
+                data-testid={opt.testId}
+                onClick={() => openToolOption(opt)}
+                className={`w-full max-w-[280px] mx-auto rounded-2xl py-4 px-5 flex flex-col items-center justify-center text-center gap-2 border cursor-pointer transition-colors ${isAcademic ? 'bg-white/[0.04] border-parchment/10 text-parchment hover:bg-white/[0.08] hover:border-ember/30' : 'bg-white/80 border-black/10 text-[#2d261f] hover:bg-white hover:border-[#c96445]/30 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'}`}
+              >
+                <span className={`w-11 h-11 rounded-xl flex items-center justify-center ${isAcademic ? 'bg-ember/15 text-[#e8a68c]' : 'bg-[#f6e8de] text-[#9c3f1e]'}`}><Svg name={opt.icon} size={22} /></span>
+                <span className="text-sm font-semibold leading-snug">{opt.label}</span>
+                <span className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'}`}>{opt.desc}</span>
+              </button>
+            ))}
           </div>
           <div>
             <div className={`px-1 pb-1 text-[11px] ${mutedText}`}>常用文件与记忆</div>
