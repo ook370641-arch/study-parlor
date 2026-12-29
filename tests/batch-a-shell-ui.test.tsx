@@ -248,7 +248,7 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
 
     const resident = screen.getByTestId('echo-doll-companion-resident')
     expect(header.contains(resident)).toBe(false)
-    expect(resident.style.top).toBe('0px')
+    expect(resident.style.top).toBe('10px')
     expect(resident.className).toContain('z-20')
     expect(resident.querySelector('img')?.getAttribute('width')).toBe('56')
     expect(resident.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
