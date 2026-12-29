@@ -169,8 +169,10 @@ function ConfigPageBody({
           <button
             type="button" data-testid="echo-agent-config-save" disabled={!isDirty || saving} onClick={() => void save()}
             style={formFontStyle}
-            className={`font-sans px-3.5 h-8 rounded-lg text-[12px] font-medium border-none cursor-pointer disabled:opacity-45 ${
-              isAcademic ? 'bg-[#F3E7D3] text-[#211A14]' : 'bg-[#2D261F] text-[#FFFDF9]'
+            className={`font-sans px-3.5 h-8 rounded-lg text-[12px] font-medium cursor-pointer ${isDirty ? 'border-none' : 'border'} ${
+              isDirty
+                ? (isAcademic ? 'bg-[#F3E7D3] text-[#211A14]' : 'bg-[#2D261F] text-[#FFFDF9]')
+                : (isAcademic ? 'bg-white/[0.05] text-parchment/45 border-parchment/10 cursor-default' : 'bg-black/[0.04] text-[#8b7f72] border-black/10 cursor-default')
             }`}
           >{saving ? '保存中…' : '保存更改'}</button>
         </div>

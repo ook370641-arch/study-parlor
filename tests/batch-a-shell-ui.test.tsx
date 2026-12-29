@@ -210,9 +210,10 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('18')
 
     const addBtn = screen.getByTestId('echo-team-add-agent')
-    expect(addBtn.className).toContain('group-hover/side:opacity-100')
-    expect(addBtn.className).toContain('group-focus-within/side:opacity-100')
-    expect(screen.getByTestId('echo-team-sidebar').className).toContain('group/side')
+    expect(addBtn.className).toContain('opacity-0')
+    expect(addBtn.className).toContain('group-hover/agent-header:opacity-100')
+    expect(addBtn.className).toContain('group-focus-within/agent-header:opacity-100')
+    expect(addBtn.className).not.toContain('group-focus-within/side:opacity-100')
 
     const runningRow = screen.getByTestId('echo-team-agent-item-agent-lib')
     expect(runningRow.textContent).toBe('资料检索')

@@ -85,6 +85,7 @@ describe('M1 Agent 设置弹窗、成员级 disabledTools 开关与整页配置�
     const navIds = ['basic', 'model', 'skills', 'tools', 'soul'].map(k => screen.getByTestId(`echo-agent-modal-nav-${k}`))
     expect(navIds.map(b => b.textContent)).toEqual(['基础与简介', '模型与强度', '技能', '工具与权限', '人设准则'])
     expect(modal.className).toContain('font-sans')
+    expect(document.querySelectorAll('[data-testid^="echo-agent-modal-dirty-"]')).toHaveLength(0)
 
     fireEvent.click(screen.getByTestId('echo-agent-modal-nav-model'))
     await waitFor(() => expect(screen.getByTestId('echo-agent-model-input')).toBeTruthy())

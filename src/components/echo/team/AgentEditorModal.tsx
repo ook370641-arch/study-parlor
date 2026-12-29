@@ -287,7 +287,7 @@ export function AgentEditorModal() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  type="button" onClick={requestClose}
+                  type="button" data-testid="echo-agent-modal-cancel" onClick={requestClose}
                   style={formFontStyle}
                   className={`font-sans px-3.5 h-8 rounded-lg text-[12px] cursor-pointer ${theme.card} ${theme.text}`}
                 >取消</button>

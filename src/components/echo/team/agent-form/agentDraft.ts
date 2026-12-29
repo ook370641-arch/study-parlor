@@ -97,7 +97,7 @@ export function sectionDirtyMap(d: AgentFormDraft, base: AgentFormDraft): Record
   return {
     basic: d.name !== base.name || d.avatarId !== base.avatarId || d.specialty !== base.specialty || d.includeGlobalProfile !== base.includeGlobalProfile,
     model: d.model !== base.model || d.effort !== base.effort,
-    skills: JSON.stringify([...d.skillNames].sort()) === JSON.stringify([...base.skillNames].sort()),
+    skills: JSON.stringify([...d.skillNames].sort()) !== JSON.stringify([...base.skillNames].sort()),
     tools: d.permissionPreset !== base.permissionPreset || JSON.stringify(normTools(d.disabledTools)) !== JSON.stringify(normTools(base.disabledTools)),
     soul: d.soul !== base.soul,
   }

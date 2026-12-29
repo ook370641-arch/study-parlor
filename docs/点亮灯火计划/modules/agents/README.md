@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-27
+verified: 2026-12-30
 ---
 
 # Agents 模块 · 身份、三空间、记忆与技能分配

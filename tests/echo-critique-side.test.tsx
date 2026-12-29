@@ -157,8 +157,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(roomBtn.querySelector('img')).toBeNull()
       expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('18')
       const addBtn = screen.getByTestId('echo-team-add-agent')
-      expect(addBtn.className).toContain('opacity-60')
-      expect(addBtn.className).toContain('group-hover/side:opacity-100')
+      expect(addBtn.className).toContain('opacity-0')
+      expect(addBtn.className).toContain('group-hover/agent-header:opacity-100')
     })
   })
 

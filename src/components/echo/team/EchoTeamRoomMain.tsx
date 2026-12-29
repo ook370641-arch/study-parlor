@@ -731,46 +731,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               ? { backgroundColor: 'rgba(34,27,21,0.96)', boxShadow: '0 6px 24px rgba(0,0,0,0.24)' }
               : { backgroundColor: '#fffdf9', boxShadow: '0 6px 24px rgba(64,45,25,0.08)' }}
           >
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              data-testid="echo-team-composer-input"
-              value={draft}
-              onChange={e => {
-                const val = e.target.value
-                useEchoTeamStore.getState().setDraft(activeTarget, val)
-                if (isRoom && !(e.nativeEvent as InputEvent).isComposing) {
-                  const caret = e.target.selectionStart ?? val.length
-                  const match = val.slice(0, caret).match(/(?:^|[\s\p{Script=Han}，。、：；（）「」『』])@([^\s@]{0,20})$/u)
-                  if (match) {
-                    const q = match[1]
-                    setMentionQuery({ start: caret - q.length - 1, query: q })
-                    setPlusOpen(true)
-                    setPlusPage('mention')
-                    setMenuIndex(0)
-                  } else {
-                    setMentionQuery(null)
-                    if (plusOpen && plusPage === 'mention') { setPlusOpen(false); setPlusPage('root'); setMenuIndex(0) }
-                  }
-                }
-              }}
-              onSelect={e => {
-                if (!mentionQuery) return
-                const sel = e.currentTarget.selectionStart
-                if (sel < mentionQuery.start || sel > mentionQuery.start + mentionQuery.query.length + 1) {
-                  setMentionQuery(null)
-                  if (plusOpen && plusPage === 'mention') setPlusOpen(false)
-                }
-              }}
-              onKeyDown={e => {
-                if (handleComposerMenuKeyDown(e)) return
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void doSend() }
-              }}
-              placeholder={isRoom ? '发消息给团队，@ 点名成员…' : `给 ${currentAgent?.name || '成员'} 发消息…`}
-              title="Enter 发送，Shift+Enter 换行"
-              style={{ fontSize: '14px', lineHeight: '24px', height: 24, maxHeight: 160 }}
-              className={`flex-1 min-w-0 my-[2px] bg-transparent border-none outline-none focus-visible:outline-none resize-none font-sans ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
-            />
             <div className="relative shrink-0" onKeyDown={e => { handleComposerMenuKeyDown(e, { openFromClosed: true }) }}>
               <button
                 ref={plusTriggerRef} type="button"
@@ -794,7 +754,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                   data-echo-composer-popover="1"
                   data-testid="echo-team-plus-menu"
                   onKeyDown={e => { handleComposerMenuKeyDown(e) }}
-                  className={`absolute bottom-10 left-0 w-[264px] rounded-2xl p-1.5 z-30 font-sans border shadow-[0_12px_32px_rgba(0,0,0,0.32)] ${isAcademic ? 'bg-[#221B15] text-parchment border-[rgba(245,226,199,0.12)]' : 'bg-[#fffdf9] text-[#2d261f] border-[rgba(74,52,32,0.12)]'}`}
+                  style={{ bottom: (mentionIds.length > 0 || quotedRefs.length > 0 || mountedMaterialId) ? 76 : 40 }}
+                  className={`absolute left-0 w-[264px] rounded-2xl p-1.5 z-30 font-sans border shadow-[0_12px_32px_rgba(0,0,0,0.32)] ${isAcademic ? 'bg-[#221B15] text-parchment border-[rgba(245,226,199,0.12)]' : 'bg-[#fffdf9] text-[#2d261f] border-[rgba(74,52,32,0.12)]'}`}
                 >
                   {plusPage === 'root' && (
                     <div role="menu" aria-label="添加与上下文">
@@ -906,6 +867,46 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                 </div>
               )}
             </div>
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              data-testid="echo-team-composer-input"
+              value={draft}
+              onChange={e => {
+                const val = e.target.value
+                useEchoTeamStore.getState().setDraft(activeTarget, val)
+                if (isRoom && !(e.nativeEvent as InputEvent).isComposing) {
+                  const caret = e.target.selectionStart ?? val.length
+                  const match = val.slice(0, caret).match(/(?:^|[\s\p{Script=Han}，。、：；（）「」『』])@([^\s@]{0,20})$/u)
+                  if (match) {
+                    const q = match[1]
+                    setMentionQuery({ start: caret - q.length - 1, query: q })
+                    setPlusOpen(true)
+                    setPlusPage('mention')
+                    setMenuIndex(0)
+                  } else {
+                    setMentionQuery(null)
+                    if (plusOpen && plusPage === 'mention') { setPlusOpen(false); setPlusPage('root'); setMenuIndex(0) }
+                  }
+                }
+              }}
+              onSelect={e => {
+                if (!mentionQuery) return
+                const sel = e.currentTarget.selectionStart
+                if (sel < mentionQuery.start || sel > mentionQuery.start + mentionQuery.query.length + 1) {
+                  setMentionQuery(null)
+                  if (plusOpen && plusPage === 'mention') setPlusOpen(false)
+                }
+              }}
+              onKeyDown={e => {
+                if (handleComposerMenuKeyDown(e)) return
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void doSend() }
+              }}
+              placeholder={isRoom ? '发消息给团队，@ 点名成员…' : `给 ${currentAgent?.name || '成员'} 发消息…`}
+              title="Enter 发送，Shift+Enter 换行"
+              style={{ fontSize: '14px', lineHeight: '24px', height: 24, maxHeight: 160 }}
+              className={`flex-1 min-w-0 my-[2px] bg-transparent border-none outline-none focus-visible:outline-none resize-none font-sans ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
+            />
             {running ? (
               <button type="button" data-testid="echo-team-stop" aria-label="停止本轮" title="停止本轮" onClick={() => void useEchoTeamStore.getState().stop()} className="w-7 h-7 rounded-full border-none cursor-pointer bg-[#b04a3a] text-white flex items-center justify-center shrink-0">
                 <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>

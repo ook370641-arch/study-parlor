@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-29
+verified: 2026-12-30
 ---
 
 # Conversation 模块 · 对话页、消息流与事件卡

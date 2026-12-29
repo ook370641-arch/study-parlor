@@ -22,10 +22,10 @@ export function AgentBasicSection({
   const inputCls = `w-full rounded-lg px-3 py-2 text-[12.5px] leading-5 outline-none font-sans transition-colors ${theme.input}`
 
   return (
-    <div style={{ fontFamily: AGENT_FORM_SANS_FONT }} className={`font-sans ${theme.text} space-y-5`}>
+    <div style={{ fontFamily: AGENT_FORM_SANS_FONT }} className={`font-sans ${theme.text} space-y-4`}>
       <div>
         <SectionHeader title="身份与头像" sub="名字用于群聊里的 @ 点名；头像沿用 Echo 玩偶形象" theme={theme} />
-        <div data-testid="echo-avatar-preview-stage" className={`mb-3 flex items-center gap-4 rounded-xl px-4 py-3 ${theme.card}`}>
+        <div data-testid="echo-avatar-preview-stage" className={`mb-3 flex items-center gap-4 rounded-xl px-4 py-2.5 ${theme.card}`}>
           <EchoAvatar id={draft.avatarId} size={52} state={previewState} />
           <div className="min-w-0">
             <div className={`text-[11.5px] mb-2 font-sans ${theme.muted}`}>动作状态预览（仅预览，不影响配置）</div>
@@ -55,13 +55,13 @@ export function AgentBasicSection({
                 key={a.id} type="button" onClick={() => onChange({ avatarId: a.id })} title={a.label}
                 aria-label={a.label} aria-pressed={selected}
                 style={formFontStyle}
-                className={`font-sans flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 border cursor-pointer transition-colors ${
+                className={`font-sans flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 border cursor-pointer transition-colors ${
                   selected
                     ? (isAcademic ? 'border-[#e07c58]/75 bg-[#d97757]/[0.12]' : 'border-[#b44e2d]/60 bg-[#fbece5]')
                     : `${theme.card} hover:bg-black/[0.03]`
                 }`}
               >
-                <EchoAvatar id={a.id} size={36} animated={false} />
+                <EchoAvatar id={a.id} size={34} animated={false} />
                 <span className={`text-[10.5px] leading-4 truncate max-w-full ${theme.sub}`}>{a.defaultName}</span>
               </button>
             )
@@ -69,7 +69,7 @@ export function AgentBasicSection({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-5">
         <div>
           <label htmlFor="echo-agent-name-field" className="flex items-center justify-between mb-2 font-sans">
             <span className={`text-[12px] font-medium ${theme.label}`}>名字</span>
@@ -210,13 +210,13 @@ export function AgentSoulSection({
               aria-label="人设与工作准则"
               value={draft.soul}
               onChange={e => onChange({ soul: e.target.value })}
-              rows={11}
+              rows={14}
               placeholder="留空则使用默认人设模板"
               style={formFontStyle}
               className={`w-full rounded-xl px-3 py-2.5 text-[12.5px] leading-5 outline-none resize-y font-sans ${theme.input}`}
             />
           ) : (
-            <div className={`rounded-xl px-3.5 py-2 min-h-[240px] max-h-[340px] overflow-y-auto ${theme.card}`}>
+            <div className={`rounded-xl px-3.5 py-2 min-h-[300px] max-h-[360px] overflow-y-auto ${theme.card}`}>
               <SoulPreview text={draft.soul || '（尚未填写人设正文，保存后使用默认模板）'} theme={theme} />
             </div>
           )}

@@ -10,6 +10,8 @@ import {
 import type { TeamModelOption } from './useAgentDraft'
 import { agentFormTheme, formFontStyle, FormSwitch, PermissionCards, SectionHeader, type FormTheme } from './formUi'
 
+const GLOBAL_CODEX_EFFORT = 'high'
+
 export function AgentModelSection({
   draft, onChange, isAcademic, models, modelOpen: modelOpenProp, setModelOpen: setModelOpenProp,
 }: {
@@ -152,11 +154,11 @@ export function AgentModelSection({
         </div>
         <div className="flex items-center justify-between gap-3 px-3.5 py-3 text-[12px] font-sans">
           <span className={theme.sub}><span className="font-mono mr-2 text-[11px]">2</span>Codex 全局默认（~/.codex/config.toml）</span>
-          <span className="font-semibold font-mono text-[11.5px]">model_reasoning_effort = {defaultEffortValue}</span>
+          <span className="font-semibold font-mono text-[11.5px]">model_reasoning_effort = {GLOBAL_CODEX_EFFORT}</span>
         </div>
       </div>
       <p className={`m-0 text-[11.5px] leading-4 font-sans ${theme.muted}`}>
-        生效链路：成员默认思考强度（留空则跟随模型/Codex 默认）→ Codex 全局默认（~/.codex/config.toml 的 model_reasoning_effort，当前机器默认 {defaultEffortValue}）。
+        生效链路：成员默认思考强度（留空则跟随模型/Codex 默认）→ Codex 全局默认（~/.codex/config.toml 的 model_reasoning_effort，当前机器为 {GLOBAL_CODEX_EFFORT}）。
       </p>
     </div>
   )
