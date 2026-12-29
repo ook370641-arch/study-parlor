@@ -48,7 +48,7 @@ function agentItemWithBlocks(id: string, blocks: unknown[], extra: Record<string
   return {
     id, seq: 1, createdAt: Date.UTC(2026, 11, 26, 12, 0), kind: 'agent', authorId: 'main-assistant', authorName: '主助理',
     text: '', status: 'done',
-    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: 'done', blocks } as never,
+    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: (extra.status as string) || 'done', blocks } as never,
     ...extra,
   } as TeamRoomItem
 }
@@ -267,7 +267,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
       setRoomItems([agentItemWithBlocks('r-order', [
         { kind: 'tool_group', id: 'tg1', items: [{ callId: 'tc1', name: 'read_file', label: '读取文件', risk: 'read', phase: 'done', args: { path: 'notes/a.md' }, startedAt: 1, durationMs: 1200, modelText: 'RAW_SECRET_SNIPPET' }] },
         { kind: 'assistant_text', text: '最终结论句' },
-      ])])
+      ], { status: 'running' })])
       render(<EchoTeamRoomMain />)
       const trace = screen.getByTestId('echo-tool-trace-summary')
       const conclusion = screen.getByText('最终结论句').closest('[data-testid="echo-agent-bubble"]')!
@@ -283,7 +283,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
         { kind: 'assistant_text', text: '模型前言' },
         { kind: 'tool_group', id: 'tg-mid', items: [{ callId: 'tc-mid', name: 'read_file', label: '读取文件', risk: 'read', phase: 'done', args: { path: 'notes/a.md' }, startedAt: 1, durationMs: 1200 }] },
         { kind: 'assistant_text', text: '最终结论' },
-      ])])
+      ], { status: 'running' })])
       render(<EchoTeamRoomMain />)
       const preface = screen.getByText('模型前言').closest('[data-testid="echo-agent-bubble"]')!
       const conclusion = screen.getByText('最终结论').closest('[data-testid="echo-agent-bubble"]')!
@@ -391,8 +391,8 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     setRoomItems([agentItemWithBlocks('r-art', [{ kind: 'assistant_text', text: '好了' }], { artifactNames: ['结论卡.md'] })])
     render(<EchoTeamRoomMain />)
     const mountBtn = screen.getByTestId('echo-team-mount-material-btn')
-    expect(mountBtn.getAttribute('aria-label')).toBe('挂载已有录音转写')
-    expect(mountBtn.getAttribute('title')).toBe('挂载已有录音转写')
+    expect(mountBtn.getAttribute('aria-label')).toBe('挂载已有录音')
+    expect(mountBtn.getAttribute('title')).toBe('挂载已有录音')
     expect(mountBtn.querySelector('svg')).toBeTruthy()
 
     fireEvent.click(mountBtn)

@@ -29,8 +29,8 @@ const subAgent = { id: 'agent-plan', name: '方案结构师', avatarId: 'yier', 
 function agentItem(id: string, blocks: TraceBlock[]): TeamRoomItem {
   return {
     id, seq: 1, createdAt: 1700000000000, kind: 'agent', authorId: mainAgent.id, authorName: mainAgent.name,
-    text: '', status: 'done',
-    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, durationMs: 14000, status: 'done', blocks } as EchoTurn,
+    text: '', status: 'running',
+    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, durationMs: 14000, status: 'running', blocks } as EchoTurn,
   } as TeamRoomItem
 }
 

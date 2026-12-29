@@ -37,8 +37,8 @@ const writerAgent = { ...subAgent, id: 'agent-write', name: '写作伙伴', spec
 function agentItemWithBlocks(id: string, blocks: TraceBlock[]): TeamRoomItem {
   return {
     id, seq: 1, createdAt: 1700000000000, kind: 'agent', authorId: mainAgent.id, authorName: mainAgent.name,
-    text: '', status: 'done',
-    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: 'done', blocks } as EchoTurn,
+    text: '', status: 'running',
+    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: 'running', blocks } as EchoTurn,
   } as TeamRoomItem
 }
 

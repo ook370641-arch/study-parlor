@@ -317,10 +317,11 @@ describe('F4/F15/F46 store ingestPaths、send 布尔返回与 organizeMaterial',
     expect(await useEchoTeamStore.getState().send()).toBe(false)
   })
 
-  it('ingestPaths 成功切到素材页并保留 Team 草稿，部分失败与全部失败提示具体原因', async () => {
+  it('ingestPaths 成功留在当前页并记入 recentImportIds、保留 Team 草稿，部分失败与全部失败提示具体原因', async () => {
     vi.mocked(ipc.echoIngestPaths).mockResolvedValueOnce({ materialIds: ['m1', 'm2'] })
     await useEchoStore.getState().ingestPaths(['/a.wav', '/b.wav'])
-    expect(useEchoStore.getState().tab).toBe('materials')
+    expect(useEchoStore.getState().tab).toBe('chat')
+    expect(useEchoStore.getState().recentImportIds).toEqual(expect.arrayContaining(['m1', 'm2']))
     expect(useEchoTeamStore.getState().draftsByTarget.room).toBe('保留草稿')
     expect(useStore.getState().toast?.message).toContain('2')
     expect(useStore.getState().toast?.message).not.toContain('可在')
@@ -330,7 +331,8 @@ describe('F4/F15/F46 store ingestPaths、send 布尔返回与 organizeMaterial',
       failed: [{ path: '/bad.txt', reason: '不支持的音频格式 .txt' }],
     })
     await useEchoStore.getState().ingestPaths(['/ok.wav', '/bad.txt'])
-    expect(useStore.getState().currentPage).toBe('echo')
+    expect(useStore.getState().currentPage).toBe('settings')
+    expect(useEchoStore.getState().recentImportIds).toContain('m3')
     expect(useStore.getState().toast?.message).toContain('1')
     expect(useStore.getState().toast?.message).toContain('不支持的音频格式 .txt')
     useEchoStore.setState({ tab: 'chat' })

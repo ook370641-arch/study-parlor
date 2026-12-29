@@ -158,18 +158,17 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(screen.getByRole('button', { name: '高级设置' }).className).toContain('text-parchment/80')
     })
 
-    it('F16 主对话行精简为主助理头像+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
+    it('F16 主对话行精简为 15px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
       seedStores({ main: { briefingTheme: 'newspaper' } })
       render(<EchoTeamSidebar />)
       const roomBtn = screen.getByTestId('echo-team-room-btn')
       expect(roomBtn.textContent).toContain('主对话')
       expect(roomBtn.textContent).not.toContain('位成员')
       expect(roomBtn.textContent).not.toContain('掌管')
-      const avatar = roomBtn.querySelector('img[data-testid="echo-avatar"]') as HTMLImageElement
-      expect(avatar).toBeTruthy()
-      expect(avatar.getAttribute('width')).toBe('32')
+      expect(roomBtn.querySelector('img')).toBeNull()
+      expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('15')
       const addBtn = screen.getByTestId('echo-team-add-agent')
-      expect(addBtn.className).toContain('opacity-0')
+      expect(addBtn.className).toContain('opacity-60')
       expect(addBtn.className).toContain('group-hover/side:opacity-100')
     })
   })
@@ -255,7 +254,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       seedStores({ team: { runningByKey: { room: true } } })
       const { rerender } = render(<EchoTeamSidebar />)
       expect(screen.getByTestId('echo-room-running-indicator')).toBeTruthy()
-      expect(screen.getByTestId('echo-team-room-btn').textContent).toContain('正在回复')
+      expect(screen.getByTestId('echo-room-running-indicator').getAttribute('title')).toBe('正在回复')
+      expect(screen.getByTestId('echo-team-room-btn').textContent).not.toContain('正在回复')
       expect(screen.queryByTestId('echo-agent-running-dot-agent-lib')).toBeNull()
       expect(screen.queryByTestId('echo-agent-running-dot-agent-w')).toBeNull()
 
@@ -342,19 +342,21 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F26 / F27 / F28 首页分组按钮语义', () => {
-    it('录音组 ＋ 去素材页且不自动挂载第一条；≤3 产物无全部按钮；范围按钮文案与 ▾ 常显', () => {
+    it('录音组 ＋ 直接导入音频文件且不自动挂载第一条；≤3 产物无全部按钮；范围按钮文案与 ▾ 常显', () => {
       const mountSpy = vi.fn()
-      useEchoStore.setState({ mountMaterial: mountSpy } as never)
+      const importSpy = vi.fn().mockResolvedValue({ materialIds: [] })
+      useEchoStore.setState({ mountMaterial: mountSpy, importAudioFromSidebar: importSpy } as never)
       seedStores({ main: { currentPage: 'settings' } })
-      useEchoStore.setState({ mountMaterial: mountSpy } as never)
+      useEchoStore.setState({ tab: 'chat', mountMaterial: mountSpy, importAudioFromSidebar: importSpy } as never)
       render(<EchoSidePanel />)
 
       const addBtn = screen.getByRole('button', { name: '添加录音素材' })
-      expect(addBtn.getAttribute('title')).toBe('去素材页添加或选择录音')
+      expect(addBtn.getAttribute('title')).toBe('导入音频文件')
       fireEvent.click(addBtn)
       expect(mountSpy).not.toHaveBeenCalled()
-      expect(useEchoStore.getState().tab).toBe('materials')
-      expect(useStore.getState().currentPage).toBe('echo')
+      expect(importSpy).toHaveBeenCalledTimes(1)
+      expect(useEchoStore.getState().tab).toBe('chat')
+      expect(useStore.getState().currentPage).toBe('settings')
 
       const artGroup = screen.getByTestId('echo-side-group-artifacts')
       expect(within(artGroup).queryByRole('button', { name: /^全部$|^查看全部$|^收起$/ })).toBeNull()
@@ -411,7 +413,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(within(settingsBtn).getByText('设置').className).toContain('text-[11px]')
       expect(coverBtn.textContent).toContain('封面')
       expect(within(coverBtn).getByText('封面').className).toContain('text-[11px]')
-      expect(settingsBtn.parentElement!.querySelectorAll('span')).toHaveLength(1)
+      expect(settingsBtn.querySelectorAll('span')).toHaveLength(1)
 
       const themeWrap = document.querySelector('.echo-rail-theme')!
       expect(themeWrap).not.toBeNull()

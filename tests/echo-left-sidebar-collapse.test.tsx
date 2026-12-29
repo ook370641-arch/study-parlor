@@ -58,7 +58,7 @@ describe('Echo 左栏收起与展开（全 A 顶栏：开关移入顶栏左槽�
 
   afterEach(() => cleanup())
 
-  it('展开/收起与切换对话/录音/配置/内嵌设置全程只有一个开关且为同一 DOM 节点、位置不变、持久化生效', () => {
+  it('展开/收起与切换对话/配置/内嵌设置全程只有一个开关且为同一 DOM 节点、位置不变、持久化生效', () => {
     render(<Echo />)
     const firstBtn = screen.getByTestId('echo-left-sidebar-toggle')
     const parent = firstBtn.parentElement
@@ -86,9 +86,9 @@ describe('Echo 左栏收起与展开（全 A 顶栏：开关移入顶栏左槽�
     expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
     expect(localStorage.getItem('studyparlor.echo.leftSidebarCollapsed')).toBe('0')
 
-    // 收起后依次切 录音 / 配置 / 内嵌设置：按钮仍不卸载、位置不动
+    // 收起后依次切 配置 / 对话 / 内嵌设置：按钮仍不卸载、位置不动
     fireEvent.click(afterCollapse) // 再收起
-    for (const tabTestId of ['echo-tab-materials', 'echo-tab-config']) {
+    for (const tabTestId of ['echo-tab-config', 'echo-team-room-btn']) {
       fireEvent.click(afterCollapse) // 展开以点 tab
       fireEvent.click(screen.getByTestId(tabTestId))
       fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起

@@ -146,7 +146,7 @@ describe('Round-5 Worker B', () => {
     })
     render(<EchoTeamSidebar />)
     const roomBtn = screen.getByTestId('echo-team-room-btn')
-    expect(roomBtn.className).toContain('bg-white/[0.14]')
+    expect(roomBtn.className).toContain('bg-white/10')
     // 历史录音会话入口已移除：即使存在旧非主群 session 元数据也不在左栏渲染
     expect(screen.queryByTestId('echo-legacy-sessions-section')).toBeNull()
     expect(screen.queryByTestId('echo-legacy-session-item-legacy-1')).toBeNull()

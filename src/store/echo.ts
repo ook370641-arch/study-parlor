@@ -21,6 +21,7 @@ type EchoState = {
   sessionsMeta: EchoSessionMeta[]
   session: EchoSession | null
   materials: RecordingMaterial[]
+  recentImportIds: string[]
   cards: EchoEventCard[]
   todos: EchoTodo[]
   skills: EchoSkillMeta[]
@@ -72,6 +73,10 @@ function mountFlatPatch(
     mountedMaterialId: mid,
     mountedMaterialTitle: mid ? (state.materials.find(m => m.id === mid)?.title || '') : '',
   }
+}
+
+function mergeRecentImportIds(existing: string[], added: string[]): string[] {
+  return Array.from(new Set([...added, ...existing])).slice(0, 5)
 }
 
 function materialsPruneMountsPatch(
@@ -222,6 +227,8 @@ export const useEchoStore = create<EchoState & {
   deleteSessionAction: (id: string) => Promise<void>
   ingestPaths: (paths: string[]) => Promise<void>
   pickAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  importAudioFromSidebar: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  dismissRecentImport: (id: string) => void
   ingestBytes: (bytes: number[], ext: string, title?: string) => Promise<void>
   importText: (text: string, title?: string) => Promise<void>
   useFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial | undefined>
@@ -260,6 +267,7 @@ export const useEchoStore = create<EchoState & {
   sessionsMeta: [],
   session: null,
   materials: [],
+  recentImportIds: [],
   cards: [],
   todos: [],
   skills: [],
@@ -572,17 +580,15 @@ export const useEchoStore = create<EchoState & {
       const addedCount = new Set(res.materialIds || []).size
       const failed = res.failed || []
       if (addedCount > 0) {
-        set({ tab: 'materials' })
-        if (useStore.getState().currentPage === 'settings') void useStore.getState().goto('echo')
+        set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, res.materialIds || []) })
         if (failed.length) {
           useStore.getState().showToast(`已加入 ${addedCount} 段录音，另有 ${failed.length} 个文件未导入：${failed[0].reason}`)
         } else {
-          useStore.getState().showToast(`已加入 ${addedCount} 段录音，正在素材页处理`)
+          useStore.getState().showToast(`已加入 ${addedCount} 段录音，正在后台转写`)
         }
       } else if (failed.length) {
         useStore.getState().showToast(`录音导入失败：${failed.slice(0, 2).map(f => f.reason).join('；')}`)
       } else {
-        set({ tab: 'materials' })
         useStore.getState().showToast('对应录音已在队列或素材库中，无需重复导入')
       }
     } catch (e) {
@@ -594,6 +600,21 @@ export const useEchoStore = create<EchoState & {
     const res = await ipc.echoPickAndIngestAudio()
     applyMaterials(await ipc.echoListMaterials())
     return res
+  },
+
+  importAudioFromSidebar: async () => {
+    const res = await get().pickAudio()
+    if (res.materialIds?.length) {
+      set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, res.materialIds) })
+      useStore.getState().showToast(`已加入 ${res.materialIds.length} 段录音，正在后台转写`)
+    } else if (res.failed?.length) {
+      useStore.getState().showToast('录音导入失败：' + (res.failed[0].reason || '格式不支持或读取失败'))
+    }
+    return res
+  },
+
+  dismissRecentImport: id => {
+    set({ recentImportIds: get().recentImportIds.filter(x => x !== id) })
   },
 
   ingestBytes: async (bytes, ext, title) => {

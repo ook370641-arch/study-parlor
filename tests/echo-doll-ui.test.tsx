@@ -86,7 +86,7 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     expect(previewImg.getAttribute('data-doll-state')).toBe('idle')
   })
 
-  it('侧栏私聊状态只保留两态：非运行无状态文字，运行中仅运行图标无状态短语，头像仍随状态动画', () => {
+  it('侧栏私聊状态只保留两态：非运行无状态文字，运行中仅运行图标无状态短语，行内不渲染玩偶头像', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(1_700_000_000_000)
     render(<EchoTeamSidebar />)
@@ -100,11 +100,10 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     expect(idleRow.textContent).not.toContain('热身中')
     expect(idleRow.textContent).not.toContain('思考中')
     expect(screen.queryByTestId('echo-agent-doll-label-agent-lib')).toBeNull()
-    const avatar = idleRow.querySelector('img[data-testid="echo-avatar"]')!
-    expect(avatar.getAttribute('data-doll-state')).toBe('warming')
+    expect(idleRow.querySelector('img[data-testid="echo-avatar"]')).toBeNull()
 
     act(() => { vi.advanceTimersByTime(2600) })
-    expect(avatar.getAttribute('data-doll-state')).toBe('thinking')
+    expect(screen.getByTestId('echo-agent-running-dot-agent-lib')).toBeTruthy()
     expect(idleRow.textContent).not.toContain('思考中')
 
     act(() => { useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': false } }) })

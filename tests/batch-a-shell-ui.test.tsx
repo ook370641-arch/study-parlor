@@ -175,17 +175,16 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(incBody).toHaveBeenCalledTimes(1)
   })
 
-  it('③ 左栏去掉「对话」按钮，录音/配置图标按钮切换 tab，非聊天 tab 外观工具行在顶部右端文档流内', () => {
+  it('③ 左栏去掉录音 tab，菜单「配置」切换 tab，非聊天 tab 外观工具行在顶部右端文档流内', () => {
     render(<Echo />)
     expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
-    const materials = screen.getByTestId('echo-tab-materials')
+    expect(screen.queryByTestId('echo-tab-materials')).toBeNull()
     const config = screen.getByTestId('echo-tab-config')
-    expect(materials.querySelector('svg')).not.toBeNull()
     expect(config.querySelector('svg')).not.toBeNull()
-    expect(materials.style.fontSize).toContain('var(--echo-font-scale')
+    expect(config.style.fontSize).toContain('var(--echo-font-scale')
 
-    fireEvent.click(materials)
-    expect(useEchoStore.getState().tab).toBe('materials')
+    fireEvent.click(config)
+    expect(useEchoStore.getState().tab).toBe('config')
     const secondaryBar = screen.getByTestId('echo-secondary-toolbar')
     expect(secondaryBar.className).not.toContain('absolute')
     expect(secondaryBar.className).toContain('justify-end')
@@ -201,15 +200,15 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.queryByTestId('echo-secondary-toolbar')).toBeNull()
   })
 
-  it('③ 主对话行只含 32px 头像+主对话（无 X位成员/掌管），＋新增 hover/focus 浮现，专属 Agent 行两态无短语', () => {
+  it('③ 主对话行含 15px 线性图标+主对话（无玩偶头像/成员数副标题），＋新增浮现，专属 Agent 行两态无短语', () => {
     useEchoTeamStore.setState({ activeTarget: 'agent-lib', runningByKey: { 'private:agent-lib': true } } as never)
     render(<EchoTeamSidebar />)
     const roomBtn = screen.getByTestId('echo-team-room-btn')
     expect(roomBtn.textContent).toBe('主对话')
-    expect(roomBtn.querySelector('img')?.getAttribute('width')).toBe('32')
+    expect(roomBtn.querySelector('img')).toBeNull()
+    expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('15')
 
     const addBtn = screen.getByTestId('echo-team-add-agent')
-    expect(addBtn.className).toContain('opacity-0')
     expect(addBtn.className).toContain('group-hover/side:opacity-100')
     expect(addBtn.className).toContain('group-focus-within/side:opacity-100')
     expect(screen.getByTestId('echo-team-sidebar').className).toContain('group/side')

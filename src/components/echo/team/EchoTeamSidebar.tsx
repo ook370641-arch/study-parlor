@@ -2,9 +2,15 @@ import { useEffect } from 'react'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
-import type { EchoAgentProfile } from '@shared/echo'
-import { EchoAvatar } from '../EchoAvatar'
-import { useEchoDollLiveState } from '../useEchoDollLiveState'
+import type { EchoAgentProfile, RecordingMaterial } from '@shared/echo'
+
+function MenuIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
 
 function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNavigate }: {
   a: EchoAgentProfile
@@ -17,21 +23,19 @@ function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNaviga
   const running = useEchoTeamStore(s => Boolean(s.runningByKey[`private:${a.id}`]))
   const selectTarget = useEchoTeamStore(s => s.selectTarget)
   const openEditor = useEchoTeamStore(s => s.openEditor)
-  const dollState = useEchoDollLiveState(`private:${a.id}`)
 
   return (
     <div className="relative group flex items-center gap-1" data-testid={`echo-team-agent-wrap-${a.id}`}>
       <button
         type="button"
         data-testid={`echo-team-agent-item-${a.id}`}
+        aria-current={isActive ? 'page' : undefined}
         onClick={() => { selectTarget(a.id); useEchoStore.getState().setTab('chat'); onNavigate?.() }}
         style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
-        className={`flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-left border-none cursor-pointer ${isActive ? activeCls : idleCls}`}
-        title={`${a.name}：${a.specialty || '点击查看专属窗口'}`}
+        className={`flex-1 min-w-0 h-[30px] flex items-center gap-2.5 px-2 py-0 rounded-lg text-left border-none cursor-pointer transition-colors ${isActive ? activeCls : idleCls}`}
+        title={a.name}
       >
-        <span className="relative shrink-0">
-          <EchoAvatar id={a.avatarId} size={30} state={dollState} />
-        </span>
+        <MenuIcon><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></MenuIcon>
         <span className="flex-1 min-w-0 truncate">{a.name}</span>
         {running && (
           <span
@@ -52,8 +56,58 @@ function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNaviga
         aria-label={`编辑 ${a.name}`}
         data-testid={`echo-team-edit-agent-${a.id}`}
         onClick={() => openEditor(a)}
-        className={`w-6 h-6 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
+        className={`w-5 h-5 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
       >⋯</button>
+    </div>
+  )
+}
+
+const BUSY_STATUSES = new Set(['queued', 'transcoding', 'transcribing', 'summarizing'])
+
+function RecentImports({ isAcademic, onNavigate }: { isAcademic: boolean; onNavigate?: () => void }) {
+  const recentImportIds = useEchoStore(s => s.recentImportIds)
+  const materials = useEchoStore(s => s.materials)
+  const items = (recentImportIds || [])
+    .map(id => (materials || []).find(m => m.id === id))
+    .filter((m): m is RecordingMaterial => Boolean(m))
+    .slice(0, 3)
+
+  if (!items.length) return null
+  return (
+    <div data-testid="echo-sidebar-import-progress" className={`ml-3 pl-2 border-l flex flex-col gap-1 my-1 ${isAcademic ? 'border-[#c96445]/25' : 'border-[#c96445]/35'}`}>
+      {items.map(m => (
+        <div key={m.id} data-testid={`echo-sidebar-import-item-${m.id}`} className="flex flex-col gap-1">
+          {BUSY_STATUSES.has(m.status) ? (
+            <>
+              <div className="flex items-center justify-between gap-1">
+                <span className={`text-[11px] truncate ${isAcademic ? 'text-parchment/80' : 'text-[#4b3f35]'}`}>{m.fileName || m.title}</span>
+                <button type="button" aria-label="收起这条导入提示" data-testid={`echo-sidebar-import-dismiss-${m.id}`} onClick={() => useEchoStore.getState().dismissRecentImport(m.id)} className={`shrink-0 bg-transparent border-none cursor-pointer text-xs leading-none px-0.5 ${isAcademic ? 'text-parchment/50 hover:text-parchment' : 'text-[#8b8177] hover:text-[#2a1f1a]'}`}>×</button>
+              </div>
+              <div className={`h-[3px] rounded-full overflow-hidden ${isAcademic ? 'bg-white/10' : 'bg-black/10'}`}>
+                <div data-testid={`echo-sidebar-import-bar-${m.id}`} className="h-full bg-[#d97757] animate-pulse" style={{ width: '45%' }} />
+              </div>
+            </>
+          ) : m.status === 'ready' ? (
+            <div className="flex items-center justify-between gap-1">
+              <span className={`text-[11px] truncate ${isAcademic ? 'text-parchment/80' : 'text-[#4b3f35]'}`}>{m.fileName || m.title}</span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-testid={`echo-sidebar-material-chat-${m.id}`}
+                  onClick={() => { const st = useEchoStore.getState(); st.mountMaterial(m.id); st.setTab('chat'); st.dismissRecentImport(m.id); onNavigate?.() }}
+                  className={`text-[11px] bg-transparent border-none cursor-pointer p-0 whitespace-nowrap ${isAcademic ? 'text-[#f0a486]' : 'text-[#a84627]'}`}
+                >去聊聊 ›</button>
+                <button type="button" aria-label="收起这条导入提示" data-testid={`echo-sidebar-import-dismiss-${m.id}`} onClick={() => useEchoStore.getState().dismissRecentImport(m.id)} className={`bg-transparent border-none cursor-pointer text-xs leading-none px-0.5 ${isAcademic ? 'text-parchment/50 hover:text-parchment' : 'text-[#8b8177] hover:text-[#2a1f1a]'}`}>×</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-1">
+              <span className={`text-[11px] truncate ${m.status === 'failed' ? 'text-[#e58b7b]' : (isAcademic ? 'text-parchment/50' : 'text-[#8b8177]')}`}>{m.status === 'failed' ? '转写失败' : '已取消'}</span>
+              <button type="button" aria-label="收起这条导入提示" data-testid={`echo-sidebar-import-dismiss-${m.id}`} onClick={() => useEchoStore.getState().dismissRecentImport(m.id)} className={`shrink-0 bg-transparent border-none cursor-pointer text-xs leading-none px-0.5 ${isAcademic ? 'text-parchment/50 hover:text-parchment' : 'text-[#8b8177] hover:text-[#2a1f1a]'}`}>×</button>
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -66,7 +120,11 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const openEditor = useEchoTeamStore(s => s.openEditor)
   const init = useEchoTeamStore(s => s.init)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
-  const roomDollState = useEchoDollLiveState('room')
+  const currentPage = useStore(s => s.currentPage)
+  const goto = useStore(s => s.goto)
+  const isSettingsOpen = currentPage === 'settings'
+  const tab = useEchoStore(s => s.tab)
+  const setTab = useEchoStore(s => s.setTab)
 
   useEffect(() => {
     void init()
@@ -75,30 +133,59 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const mainAgent = agents.find(a => a.isMain) || agents[0]
   const members = agents.filter(a => a.id !== mainAgent?.id)
   const roomRunning = Boolean(runningByKey.room)
+  const roomActive = activeTarget === 'room' && tab === 'chat' && !isSettingsOpen
+  const configActive = tab === 'config' && !isSettingsOpen
 
-  const itemBase = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left border-none cursor-pointer transition-colors'
-  const activeCls = isAcademic ? 'bg-white/[0.14] text-parchment font-semibold shadow-sm' : 'bg-white text-[#262421] font-semibold shadow-sm'
-  const idleCls = isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/5' : 'bg-transparent text-[#5f5a52] hover:bg-white/50'
+  const menuRowBase = 'h-[30px] px-2 rounded-lg gap-2.5 flex items-center w-full text-left border-none cursor-pointer transition-colors'
+  const activeCls = isAcademic ? 'bg-white/10 text-[#f7ecda] font-medium' : 'bg-black/[0.06] text-[#2a1f1a] font-medium'
+  const idleCls = isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.05]' : 'bg-transparent text-[#3d342c] hover:bg-black/[0.04]'
 
   return (
-    <div className="group/side mt-1 flex-1 min-h-0 flex flex-col overflow-y-auto" data-testid="echo-team-sidebar">
-      <button
-        type="button"
-        data-testid="echo-team-room-btn"
-        onClick={() => { selectTarget('room'); useEchoStore.getState().setTab('chat'); onNavigate?.() }}
-        style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}
-        className={`${itemBase} ${activeTarget === 'room' ? activeCls : idleCls}`}
-      >
-        <EchoAvatar id={mainAgent?.avatarId} size={32} state={roomDollState} />
-        <span className="flex-1 min-w-0 truncate font-semibold">主对话</span>
-        {roomRunning && (
-          <span data-testid="echo-room-running-indicator" title="正在回复" className={`inline-flex items-center gap-1 text-[11px] font-normal shrink-0 ${isAcademic ? 'text-[#9ed0ab]' : 'text-[#2f6a44]'}`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#7fa68c] animate-pulse" aria-hidden="true" />正在回复
-          </span>
-        )}
-      </button>
+    <div className="group/side flex-1 min-h-0 flex flex-col overflow-y-auto" data-testid="echo-team-sidebar">
+      <div className="flex flex-col gap-0.5 px-1">
+        <button
+          type="button"
+          data-testid="echo-sidebar-import-audio"
+          onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
+          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+          className={`h-[30px] rounded-lg px-2 flex items-center gap-2.5 w-full text-left border-none cursor-pointer transition-colors font-medium bg-transparent ${isAcademic ? 'text-[#f0a486] hover:bg-white/[0.05]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
+        >
+          <MenuIcon><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></MenuIcon>
+          <span>导入录音</span>
+        </button>
 
-      <div className={`px-3 mt-4 mb-1.5 flex items-center justify-between ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`} style={{ fontSize: 'calc(11.5px * var(--echo-font-scale, 1))' }}>
+        <RecentImports isAcademic={isAcademic} onNavigate={onNavigate} />
+
+        <button
+          type="button"
+          data-testid="echo-team-room-btn"
+          aria-current={roomActive ? 'page' : undefined}
+          onClick={() => { selectTarget('room'); setTab('chat'); onNavigate?.() }}
+          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+          className={`${menuRowBase} ${roomActive ? activeCls : idleCls}`}
+        >
+          <MenuIcon><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/></MenuIcon>
+          <span className="flex-1 min-w-0 truncate">主对话</span>
+          {roomRunning && (
+            <span data-testid="echo-room-running-indicator" title="正在回复" className="w-1.5 h-1.5 rounded-full bg-[#8ec79b] shrink-0 ml-auto" aria-label="正在回复" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          data-testid="echo-tab-config"
+          aria-label="配置"
+          aria-current={configActive ? 'page' : undefined}
+          onClick={() => { setTab('config'); if (isSettingsOpen) void goto('echo') }}
+          style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+          className={`${menuRowBase} ${configActive ? activeCls : idleCls}`}
+        >
+          <MenuIcon><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></MenuIcon>
+          <span>配置</span>
+        </button>
+      </div>
+
+      <div className={`mt-4 mb-1 px-2 flex items-center justify-between text-[11px] font-normal ${isAcademic ? 'text-parchment/45' : 'text-[#6f6a62]/80'}`}>
         <span>专属 Agent</span>
         <button
           type="button"
@@ -106,17 +193,17 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
           title="新增 Agent"
           aria-label="新增 Agent"
           onClick={() => openEditor(null)}
-          className={`opacity-0 group-hover/side:opacity-100 group-focus-within/side:opacity-100 focus-visible:opacity-100 transition-opacity bg-transparent border-none cursor-pointer text-xs font-medium ${isAcademic ? 'text-[#f0a082] hover:text-parchment' : 'text-[#a84627]'}`}
-        >＋ 新增</button>
+          className={`text-[13px] leading-none opacity-60 group-hover/side:opacity-100 group-focus-within/side:opacity-100 focus-visible:opacity-100 transition-opacity bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f0a486]' : 'text-[#a84627]'}`}
+        >＋</button>
       </div>
 
-      <div className="space-y-0.5">
+      <div className="flex flex-col gap-0.5 px-1">
         {members.map(a => (
           <AgentSidebarRow
             key={a.id}
             a={a}
             isAcademic={isAcademic}
-            isActive={activeTarget === a.id}
+            isActive={activeTarget === a.id && tab === 'chat' && !isSettingsOpen}
             activeCls={activeCls}
             idleCls={idleCls}
             onNavigate={onNavigate}

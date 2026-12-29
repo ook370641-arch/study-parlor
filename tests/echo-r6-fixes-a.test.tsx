@@ -75,8 +75,8 @@ function toolBlock(id: string) {
 function roomItemWithBlocks(id: string, blocks: unknown[]): TeamRoomItem {
   return {
     id, seq: 1, createdAt: 1700000000000, kind: 'agent', authorId: mainAgent.id, authorName: mainAgent.name,
-    text: '', status: 'done',
-    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: 'done', blocks } as never,
+    text: '', status: 'running',
+    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1000, status: 'running', blocks } as never,
   } as TeamRoomItem
 }
 
