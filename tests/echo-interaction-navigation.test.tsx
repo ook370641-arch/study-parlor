@@ -86,13 +86,13 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
     expect((screen.getByTestId('echo-team-composer-input') as HTMLTextAreaElement).value).toBe('群聊里的草稿')
   })
 
-  it('切换标签到素材/配置再切回对话保留当前窗口与草稿；去封面再返回仍在同一目标窗口', async () => {
+  it('切换标签到配置再切回对话保留当前窗口与草稿；去封面再返回仍在同一目标窗口', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-team-composer-input')
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-a'))
     fireEvent.change(screen.getByTestId('echo-team-composer-input'), { target: { value: '留在A窗口的草稿' } })
 
-    fireEvent.click(screen.getByTestId('echo-tab-materials'))
+    fireEvent.click(screen.getByTestId('echo-tab-config'))
     expect(screen.queryByTestId('echo-team-composer-input')).toBeNull()
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-a'))
     expect(useEchoTeamStore.getState().activeTarget).toBe('agent-a')

@@ -89,7 +89,7 @@ describe('Echo 专属设置入口与外壳', () => {
     expect(screen.getByTestId('echo-page')).toBeInTheDocument()
     expect(screen.queryByTestId('briefing-source-sidebar')).not.toBeInTheDocument()
     expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
-    expect(screen.getByTestId('echo-tab-materials')).toBeVisible()
+    expect(screen.getByTestId('echo-sidebar-import-audio')).toBeVisible()
     expect(screen.getByTestId('echo-tab-config')).toBeVisible()
     expect(screen.getByTestId('echo-team-room-btn')).toBeVisible()
     expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()
@@ -103,9 +103,9 @@ describe('Echo 专属设置入口与外壳', () => {
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))
     await screen.findByTestId('echo-asr-card')
-    fireEvent.click(screen.getByTestId('echo-tab-materials'))
+    fireEvent.click(screen.getByTestId('echo-tab-config'))
     expect(useStore.getState().currentPage).toBe('echo')
-    expect(useEchoStore.getState().tab).toBe('materials')
+    expect(useEchoStore.getState().tab).toBe('config')
     expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))

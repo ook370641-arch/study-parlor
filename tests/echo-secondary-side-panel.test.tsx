@@ -58,7 +58,7 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 
-describe('录音/配置页右侧资产区展开与收起', () => {
+describe('配置页右侧资产区展开与收起', () => {
   beforeAll(() => {
     globalThis.ResizeObserver = class {
       observe() {}
@@ -78,7 +78,7 @@ describe('录音/配置页右侧资产区展开与收起', () => {
   })
   afterEach(() => cleanup())
 
-  for (const tab of ['materials', 'config'] as const) {
+  for (const tab of ['config'] as const) {
     it(`${tab} 页工具条右侧可展开/收起资产区，与群聊共享 sidePanelOpen 状态`, () => {
       useEchoStore.setState({ tab } as never)
       render(<Echo />)
@@ -88,7 +88,7 @@ describe('录音/配置页右侧资产区展开与收起', () => {
       expect(expandBtn.getAttribute('aria-label')).toBe('展开侧栏')
       expect(toolbar.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
       expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-      expect(screen.getByTestId(tab === 'materials' ? 'mock-materials-panel' : 'mock-config-panel')).toBeTruthy()
+      expect(screen.getByTestId('mock-config-panel')).toBeTruthy()
 
       fireEvent.click(expandBtn)
       expect(useEchoTeamStore.getState().sidePanelOpen).toBe(true)
@@ -106,8 +106,8 @@ describe('录音/配置页右侧资产区展开与收起', () => {
     })
   }
 
-  it('录音页展开资产区后新标签页与浏览器/检索工具自包含渲染', async () => {
-    useEchoStore.setState({ tab: 'materials' } as never)
+  it('配置页展开资产区后新标签页与浏览器/检索工具自包含渲染', async () => {
+    useEchoStore.setState({ tab: 'config' } as never)
     render(<Echo />)
     fireEvent.click(screen.getByLabelText('展开侧栏'))
 

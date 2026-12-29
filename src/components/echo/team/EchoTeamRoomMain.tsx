@@ -250,20 +250,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     useEchoStore.getState().mountMaterial?.(id)
     closeComposerMenus()
   }
-  const openMaterialTextImport = () => {
-    useEchoStore.getState().setTab('materials')
-    try { sessionStorage.setItem('sp.echo.openTextImport', '1') } catch { /* ignore */ }
-    window.dispatchEvent(new CustomEvent('echo:open-material-text-import'))
-    closeComposerMenus()
-  }
-  const materialActions = [
-    { key: 'upload', label: '上传音频文件', run: () => { void useEchoStore.getState().pickAudio(); closeComposerMenus() } },
-    { key: 'record', label: '去素材页录一段录音', run: () => { useEchoStore.getState().setTab('materials'); closeComposerMenus() } },
-    { key: 'text', label: '去素材页粘贴转写文字', run: openMaterialTextImport },
-  ]
   const runMaterialIndex = (idx: number) => {
     if (idx < readyMaterials.length) mountMaterialById(readyMaterials[idx].id)
-    else materialActions[idx - readyMaterials.length]?.run()
   }
   const handleMenuKeyDown = (e: React.KeyboardEvent, kind: 'mention' | 'material', opts?: { returnFocus?: boolean; openFromClosed?: boolean }): boolean => {
     if (e.nativeEvent.isComposing) return false
@@ -282,7 +270,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       }
       return false
     }
-    const count = kind === 'mention' ? mentionMenuAgents.length : readyMaterials.length + materialActions.length
+    const count = kind === 'mention' ? mentionMenuAgents.length : readyMaterials.length
     const index = kind === 'mention' ? mentionMenuIndex : materialMenuIndex
     const setIndex = kind === 'mention' ? setMentionMenuIndex : setMaterialMenuIndex
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -345,7 +333,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     const blocks = turn.blocks || []
     const nodes: React.ReactNode[] = []
     // 方案 A：同一 turn 的思考与工具合并为唯一一条默认收起的轨迹，不再因交替而拆成多组
-    const traceBlocks = blocks.filter(b => b.kind === 'reasoning' || b.kind === 'tool_group')
+    const traceBlocks = turn.status === 'running' ? blocks.filter(b => b.kind === 'reasoning' || b.kind === 'tool_group') : []
     let traceRendered = false
     blocks.forEach((b, i) => {
       if (b.kind === 'reasoning' || b.kind === 'tool_group') {
@@ -392,10 +380,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   )
   const renderAgentItem = (item: TeamRoomItem) => {
     const isRunning = item.status === 'running'
+    const senderAgent = agents.find(a => a.id === item.authorId)
     return (
       <div key={item.id} className="group flex items-start gap-3" data-testid={`echo-room-item-${item.id}`}>
         <div className="pt-0.5 shrink-0" data-testid="echo-sender-avatar">
-          <EchoAvatar id={item.authorAvatarId || mainAgent?.avatarId} size={36} animated={false} state="idle" />
+          <EchoAvatar id={senderAgent?.avatarId || item.authorAvatarId || mainAgent?.avatarId} size={36} animated={false} state="idle" />
         </div>
         <div className="flex-1 min-w-0 flex flex-col items-start gap-1.5">
           <div className="flex items-center gap-2 px-1">
@@ -718,7 +707,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             <div className="flex items-center justify-between mt-1.5 relative">
               <div className="flex items-center gap-1.5 relative">
                 <div className="relative" onKeyDown={e => { handleMenuKeyDown(e, 'material', { openFromClosed: true }) }}>
-                  <button ref={materialTriggerRef} type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音转写" title="挂载已有录音转写" aria-haspopup="menu" aria-expanded={materialMenuOpen} onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false); setMentionQuery(null); setMaterialMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
+                  <button ref={materialTriggerRef} type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音" title="挂载已有录音" aria-haspopup="menu" aria-expanded={materialMenuOpen} onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false); setMentionQuery(null); setMaterialMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
                   </button>
                   {materialMenuOpen && (
@@ -726,10 +715,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                       data-echo-composer-popover="1"
                       data-testid="echo-team-material-menu"
                       role="menu"
-                      aria-label="素材与添加材料"
+                      aria-label="挂载已有录音"
                       className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 max-h-64 overflow-y-auto ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}
                     >
-                      {readyMaterials.length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音素材</div>}
+                      {readyMaterials.length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音（可在左栏导入）</div>}
                       {readyMaterials.map((m, idx) => {
                         const active = materialMenuIndex === idx
                         const durationText = fmtDurText(m.durationSec)
@@ -748,28 +737,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                           >
                             {WAVE_ICON}<span className="truncate">挂载转写：{m.title}</span>
                             {durationText && <span className={`ml-auto shrink-0 text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{durationText}</span>}
-                          </button>
-                        )
-                      })}
-                      <div className={`px-2.5 pt-2 pb-1 mt-1 border-t text-[11px] font-medium ${isAcademic ? 'border-white/10 text-parchment/60' : 'border-black/10 text-[#6f6a62]'}`}>添加新材料</div>
-                      {materialActions.map((action, actionIdx) => {
-                        const idx = readyMaterials.length + actionIdx
-                        const active = materialMenuIndex === idx
-                        return (
-                          <button
-                            key={action.key}
-                            id={`echo-material-opt-${idx}`}
-                            role="menuitem"
-                            type="button"
-                            tabIndex={-1}
-                            data-testid={`echo-material-action-${action.key}`}
-                            data-highlighted={active ? 'true' : undefined}
-                            onMouseEnter={() => setMaterialMenuIndex(idx)}
-                            onClick={action.run}
-                            className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.14] text-parchment' : 'bg-[#f7efe7] text-[#262421]') : `bg-transparent ${isAcademic ? 'text-parchment hover:bg-white/10' : 'text-[#262421] hover:bg-[#f7f4ee]'}`}`}
-                          >
-                            {action.key === 'upload' ? FILE_ICON : WAVE_ICON}
-                            <span>{action.label}</span>
                           </button>
                         )
                       })}

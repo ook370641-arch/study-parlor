@@ -12,7 +12,6 @@ import { EchoOnboardingModal } from '@/components/echo/EchoOnboardingModal'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { useEchoTeamStore } from '@/store/echo-team'
-import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
 import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-size'
@@ -30,7 +29,6 @@ export function Echo() {
   const currentPage = useStore(s => s.currentPage)
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
-  const setTab = useEchoStore(s => s.setTab)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
@@ -87,9 +85,9 @@ export function Echo() {
   } as React.CSSProperties
   const sideStyle = isAcademic ? { backgroundColor: 'rgba(18,13,10,0.48)', backdropFilter: 'blur(16px)' } as React.CSSProperties : { backgroundColor: '#f2ede4' } as React.CSSProperties
 
-  const railBtn = 'flex flex-col items-center justify-center gap-1 w-full py-1.5 rounded-xl border-none cursor-pointer transition-colors ' +
+  const railBtn = 'flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
     (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
-  const settingsRailBtn = 'flex flex-col items-center justify-center gap-1 w-full py-1.5 rounded-xl border-none cursor-pointer transition-colors ' +
+  const settingsRailBtn = 'flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
     (isSettingsOpen
       ? (isAcademic ? 'bg-ember/20 text-[#f2a487] font-semibold' : 'bg-white text-[#262421] font-semibold shadow-sm')
       : (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent'))
@@ -127,18 +125,19 @@ export function Echo() {
     </div>
   )
 
-  const tabBadges = ([
-    {
-      key: 'materials',
-      label: '录音',
-      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></svg>,
-    },
-    {
-      key: 'config',
-      label: '配置',
-      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>,
-    },
-  ] as const)
+  const importAudioIcon = (size: number) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+  )
+  const collapsedImportBtn = leftSidebarCollapsed && !isSettingsOpen ? (
+    <button
+      type="button"
+      data-testid="echo-sidebar-import-audio-collapsed"
+      aria-label="导入录音"
+      title="导入录音"
+      onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
+      className={`w-8 h-8 rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-[#f0a486] hover:bg-white/[0.05]' : 'bg-transparent text-[#a84627] hover:bg-black/[0.04]'}`}
+    >{importAudioIcon(16)}</button>
+  ) : undefined
 
   return (
     <div
@@ -158,54 +157,28 @@ export function Echo() {
       <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
-          <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
-            <div className="flex gap-2 px-3 pt-3">
-              {tabBadges.map(({ key: t, label, icon }) => {
-                const active = tab === t && !isSettingsOpen
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    data-testid={`echo-tab-${t}`}
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={label}
-                    onClick={() => {
-                      setTab(t)
-                      if (isSettingsOpen) void goto('echo')
-                    }}
-                    style={{ fontSize: 'calc(11.5px * var(--echo-font-scale, 1))' }}
-                    className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 rounded-xl border border-solid cursor-pointer transition-colors ${active
-                      ? (isAcademic ? 'bg-ember/20 border-ember/30 font-semibold text-[#f2a487]' : 'bg-white border-black/10 font-semibold text-[#a84627] shadow-sm')
-                      : (isAcademic ? 'bg-white/[0.04] border-parchment/10 text-parchment/80 hover:bg-white/[0.08]' : 'bg-transparent border-black/10 text-[#5f5a52] hover:bg-black/5')}`}
-                  >
-                    {icon}
-                    <span className="leading-tight">{label}</span>
-                  </button>
-                )
-              })}
+          <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col px-3 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
+            <div className="flex items-center px-2 pt-2 pb-3">
+              <span className={`text-[12px] font-medium tracking-wide ${isAcademic ? 'text-parchment/55' : 'text-[#6f6256]'}`}>点亮灯火</span>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-3"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
 
-            <div data-testid="echo-rail-controls" className="flex items-center justify-around gap-1 px-3 pt-2 pb-5 mt-2">
-              <div className="flex-1 flex flex-col items-center">
-                <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
-                  onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                  <span className={isSettingsOpen ? `text-[11px] leading-none font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
-                </button>
-              </div>
+            <div data-testid="echo-rail-controls" className={`mt-auto px-1 pt-2 pb-1 flex items-center justify-around gap-1 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
+              <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
+                onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-3.5 h-3.5"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                <span className={isSettingsOpen ? `text-[11px] leading-none font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
+              </button>
 
-              <div className="flex-1 flex flex-col items-center">
-                <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
-                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
-                  </svg>
-                  <span className={railLabel}>封面</span>
-                </button>
-              </div>
+              <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
+                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+                </svg>
+                <span className={railLabel}>封面</span>
+              </button>
 
-              <div className="echo-rail-theme flex-1 flex flex-col items-center gap-1">
+              <div className="echo-rail-theme flex flex-col items-center justify-center gap-0.5 [&>button]:w-6 [&>button]:h-6 [&_svg]:w-3.5 [&_svg]:h-3.5">
                 <BriefingThemeToggle />
                 <span className={railLabel}>版式</span>
               </div>
@@ -232,18 +205,18 @@ export function Echo() {
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-                {tab === 'chat' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} />}
-                {tab !== 'chat' && (
+                {tab !== 'config' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} leadingControl={collapsedImportBtn} />}
+                {tab === 'config' && (
                   <div className="flex-1 min-w-0 min-h-0 flex">
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                       <div
                         data-testid="echo-secondary-toolbar"
                         className={`flex h-12 shrink-0 items-center justify-end border-b pl-4 pr-14 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
                       >
+                        {collapsedImportBtn && <div className="mr-auto">{collapsedImportBtn}</div>}
                         <EchoHoverControls />
                       </div>
-                      {tab === 'materials' && <EchoMaterialsPanel />}
-                      {tab === 'config' && <EchoConfigPanel />}
+                      <EchoConfigPanel />
                     </div>
                     {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
                   </div>

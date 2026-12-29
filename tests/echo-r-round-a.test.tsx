@@ -250,37 +250,30 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
   })
 
-  it('R9：+ 菜单含添加新材料分区、键盘可达上传/文字导入且保留挂载转写', () => {
-    const pickAudio = vi.fn(async () => ({ materialIds: [] }))
+  it('R9：⊕ 菜单仅挂载已有转写录音，不含上传/录音/文字导入项，键盘可达挂载', () => {
     useEchoStore.setState({
-      pickAudio: pickAudio as never,
       materials: [{ id: 'm-r3', title: '周三录音', status: 'ready', sourceType: 'audio', provider: 'local' } as never],
     } as never)
     render(<EchoTeamRoomMain />)
     const mountBtn = screen.getByTestId('echo-team-mount-material-btn')
     expect(mountBtn.getAttribute('aria-haspopup')).toBe('menu')
+    expect(mountBtn.getAttribute('aria-label')).toBe('挂载已有录音')
     fireEvent.click(mountBtn)
-    expect(screen.getByText('添加新材料')).toBeTruthy()
+    expect(screen.queryByText('添加新材料')).toBeNull()
+    expect(screen.queryByTestId('echo-material-action-upload')).toBeNull()
+    expect(screen.queryByTestId('echo-material-action-record')).toBeNull()
+    expect(screen.queryByTestId('echo-material-action-text')).toBeNull()
     expect(screen.getByRole('menuitem', { name: /挂载转写：周三录音/ })).toBeTruthy()
-    expect(screen.getByText('上传音频文件')).toBeTruthy()
-    expect(screen.getByText('去素材页录一段录音')).toBeTruthy()
-    expect(screen.getByText('去素材页粘贴转写文字')).toBeTruthy()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
 
-    fireEvent.click(screen.getByText('上传音频文件'))
-    expect(pickAudio).toHaveBeenCalledTimes(1)
-    expect(document.querySelector('[data-echo-composer-popover]')).toBeNull()
-
-    fireEvent.click(mountBtn)
     const input = screen.getByTestId('echo-team-composer-input')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-    expect(useEchoStore.getState().tab).toBe('materials')
-    expect(sessionStorage.getItem('sp.echo.openTextImport')).toBe('1')
+    expect(useEchoStore.getState().mountedMaterialId).toBe('m-r3')
+    expect(useEchoStore.getState().tab).toBe('chat')
   })
 
-  it('R14：提及胶囊统一使用深陶红 #a84627，头像 +N 为 11px', () => {
+  it('R14：提及胶囊统一使用深陶红 #a84627，头像 +N 徽标为 text-xs', () => {
     useEchoTeamStore.setState({ mentionsByTarget: { room: ['agent-1'] } } as never)
     render(<div><MentionText text="请 @资料专家 核对" names={['资料专家']} /><EchoTeamRoomMain /></div>)
     for (const chip of screen.getAllByTestId('echo-inline-mention')) {
@@ -290,7 +283,7 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     }
     expect(screen.getByTestId('echo-composer-mention-chip-agent-1').className).toContain('bg-[#a84627]')
     const overflow = screen.getByText('+1')
-    expect(overflow.className).toContain('text-[11px]')
+    expect(overflow.className).toContain('text-xs')
     expect(overflow.className).not.toContain('text-[10px]')
   })
 

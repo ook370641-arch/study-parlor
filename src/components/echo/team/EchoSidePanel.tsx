@@ -505,7 +505,7 @@ export function EchoSidePanel() {
               {memoryNames.slice(0, 3).map(n => <SideRow key={n} icon="brain" title={n} onOpen={() => openMemorySide(memoryOwnerId, n)} isAcademic={isAcademic} testId={`echo-side-memory-${n}`} />)}
             </SideGroup>
 
-            <SideGroup label="录音与引用" open={groupOpen.context} onToggle={() => toggleGroup('context')} right={<button type="button" aria-label="添加录音素材" title="去素材页添加或选择录音" className={smallLink} onClick={() => { useEchoStore.getState().setTab('materials'); if (useStore.getState().currentPage === 'settings') void useStore.getState().goto('echo') }}>＋</button>} testId="echo-side-group-context">
+            <SideGroup label="录音与引用" open={groupOpen.context} onToggle={() => toggleGroup('context')} right={<button type="button" aria-label="添加录音素材" title="导入音频文件" className={smallLink} onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}>＋</button>} testId="echo-side-group-context">
               {readyMaterials.length === 0 ? <div className={`text-[11px] px-2 py-1.5 ${mutedText}`}>已转写录音会出现在这里，可查看或挂载</div> : readyMaterials.slice(0, 3).map(m => (
                 <SideRow key={m.id} icon="mic" title={m.title} meta="录音" actionLabel="挂载" onAction={() => useEchoStore.getState().mountMaterial?.(m.id)} onOpen={() => openTab(target, { key: `material:${m.id}`, kind: 'material', title: m.title, refId: m.id })} isAcademic={isAcademic} testId={`echo-side-material-${m.id}`} />
               ))}

@@ -292,21 +292,25 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
       expect(skills).toHaveAttribute('aria-selected', 'false')
     })
 
-    it('左主导航录音/配置图标标签 aria-current=page 随切换迁移（无独立「对话」tab 钮）', () => {
+    it('左主菜单主对话/配置 aria-current=page 随切换迁移（无独立「对话」tab 钮、无录音 tab）', () => {
+      useEchoStore.setState({ tab: 'chat' } as never)
+      useEchoTeamStore.setState({ activeTarget: 'room' } as never)
+      useStore.setState({ currentPage: 'echo' } as never)
       render(<Echo />)
       expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
-      const materials = screen.getByTestId('echo-tab-materials')
+      expect(screen.queryByTestId('echo-tab-materials')).toBeNull()
+      const room = screen.getByTestId('echo-team-room-btn')
       const config = screen.getByTestId('echo-tab-config')
-      expect(materials).not.toHaveAttribute('aria-current')
-      expect(config).not.toHaveAttribute('aria-current')
-
-      fireEvent.click(materials)
-      expect(materials).toHaveAttribute('aria-current', 'page')
+      expect(room).toHaveAttribute('aria-current', 'page')
       expect(config).not.toHaveAttribute('aria-current')
 
       fireEvent.click(config)
       expect(config).toHaveAttribute('aria-current', 'page')
-      expect(materials).not.toHaveAttribute('aria-current')
+      expect(room).not.toHaveAttribute('aria-current')
+
+      fireEvent.click(room)
+      expect(room).toHaveAttribute('aria-current', 'page')
+      expect(config).not.toHaveAttribute('aria-current')
     })
   })
 })

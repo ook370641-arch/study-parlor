@@ -40,7 +40,6 @@ vi.mock('@/lib/ipc', () => ({
 vi.mock('@/pages/Settings', () => ({ Settings: () => <div data-testid="mock-echo-settings" /> }))
 vi.mock('@/components/echo/EchoMaterialsPanel', () => ({ EchoMaterialsPanel: () => <div data-testid="mock-materials-panel" /> }))
 vi.mock('@/components/echo/EchoConfigPanel', () => ({ EchoConfigPanel: () => <div data-testid="mock-config-panel" /> }))
-vi.mock('@/components/echo/team/EchoTeamSidebar', () => ({ EchoTeamSidebar: () => <div data-testid="mock-team-sidebar" /> }))
 
 const mainAgent = { id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true, harness: 'codex', model: null, reasoningEffort: null, soul: '', skillNames: [], permissionPreset: 'workspace', createdAt: '1', updatedAt: '1' }
 const memberAgent = { id: 'agent-x', name: '成员X', avatarId: 'yier', specialty: '专长', isMain: false, harness: 'codex', model: null, reasoningEffort: null, soul: '', skillNames: [], permissionPreset: 'workspace', createdAt: '1', updatedAt: '1' }
@@ -74,11 +73,11 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
   })
 
   describe('P2 Echo.tsx 合法 Tailwind 透明度类', () => {
-    it('学术主题非激活标签 hover 使用 bracket 透明度而不是 hover:bg-white/8', () => {
+    it('学术主题非激活标签 hover 使用浅暖 hover:bg-white/[0.05] 而不是 hover:bg-white/8', () => {
       useEchoStore.setState({ tab: 'chat' } as never)
       render(<Echo />)
       const inactive = screen.getByTestId('echo-tab-config')
-      expect(inactive.className).toContain('hover:bg-white/[0.08]')
+      expect(inactive.className).toContain('hover:bg-white/[0.05]')
       expect(inactive.className).not.toContain('hover:bg-white/8 ')
       expect(inactive.className.split(/\s+/)).not.toContain('hover:bg-white/8')
     })
@@ -90,7 +89,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       useStore.setState({ briefingTheme: 'academic', currentPage: 'settings' } as never)
       render(<Echo />)
       expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
-      for (const id of ['echo-tab-materials', 'echo-tab-config']) {
+      for (const id of ['echo-team-room-btn', 'echo-tab-config']) {
         const cls = screen.getByTestId(id).className
         expect(cls).not.toContain('bg-ember/20')
         expect(cls).not.toContain('font-semibold')
@@ -108,7 +107,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       useEchoStore.setState({ tab: 'chat' } as never)
       useStore.setState({ briefingTheme: 'newspaper', currentPage: 'settings' } as never)
       render(<Echo />)
-      for (const id of ['echo-tab-materials', 'echo-tab-config']) {
+      for (const id of ['echo-team-room-btn', 'echo-tab-config']) {
         const cls = screen.getByTestId(id).className.split(/\s+/)
         expect(cls).not.toContain('bg-white')
         expect(cls).not.toContain('font-semibold')

@@ -5,6 +5,7 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { Echo } from '@/pages/Echo'
+import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
@@ -64,7 +65,7 @@ describe('Echo critique F13 / F52 补齐', () => {
   afterEach(() => cleanup())
 
   it('F13: 点逐句「引用」就地加入引用 chip 不跳走页面，转写保持展开；点「去对话」后才切页且回来仍保持展开与滚动位置', async () => {
-    render(<Echo />)
+    const view = render(<EchoMaterialsPanel />)
     await screen.findByTestId('echo-material-row-m-1')
     fireEvent.click(await screen.findByTestId('echo-material-open-m-1'))
     await screen.findByText('第 3 句关键原话')
@@ -82,7 +83,9 @@ describe('Echo critique F13 / F52 补齐', () => {
 
     fireEvent.click(screen.getByTestId('echo-material-goto-chat-m-1'))
     await waitFor(() => expect(useEchoStore.getState().tab).toBe('chat'))
-    fireEvent.click(screen.getByTestId('echo-tab-materials'))
+    view.unmount()
+    useEchoStore.setState({ tab: 'materials' })
+    render(<EchoMaterialsPanel />)
     await screen.findByText('第 3 句关键原话')
     expect(screen.getByTestId('echo-material-detail-m-1').scrollTop).toBe(64)
   })

@@ -51,8 +51,8 @@ const traceTurn: EchoTurn = {
 function agentItemWithBlocks(id: string, blocks: EchoTurn['blocks']): TeamRoomItem {
   return {
     id, seq: 1, createdAt: 1700000000000, kind: 'agent', authorId: mainAgent.id, authorName: mainAgent.name,
-    text: '', status: 'done',
-    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1, durationMs: 1000, status: 'done', blocks } as EchoTurn,
+    text: '', status: 'running',
+    childTurn: { id: `turn-${id}`, userMessage: 'hi', startedAt: 1, durationMs: 1000, status: 'running', blocks } as EchoTurn,
   } as TeamRoomItem
 }
 
