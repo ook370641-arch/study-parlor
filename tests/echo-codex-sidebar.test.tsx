@@ -146,11 +146,7 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle'))
     expect(screen.queryByTestId('echo-left-sidebar')).toBeNull()
     expect(screen.queryByTestId('echo-sidebar-import-audio')).toBeNull()
-    vi.mocked(ipc.echoPickAndIngestAudio).mockResolvedValueOnce({ materialIds: ['m2'] })
-    vi.mocked(ipc.echoListMaterials).mockResolvedValueOnce([mkMat('m2', 'queued', 'm2.m4a')])
-    fireEvent.click(screen.getByTestId('echo-sidebar-import-audio-collapsed'))
-    await waitFor(() => expect(useEchoStore.getState().recentImportIds).toContain('m2'))
-    expect(ipc.echoPickAndIngestAudio).toHaveBeenCalledTimes(3)
+    expect(screen.queryByTestId('echo-sidebar-import-audio-collapsed')).toBeNull() // 主人拍板移除收起态顶部导入钮
   })
 
   it('3. 输入框 ⊕ 仅用于挂载已有录音，无上传/录音/文字导入入口', () => {

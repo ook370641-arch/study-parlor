@@ -507,13 +507,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header
           data-testid="echo-main-topbar"
-          className="echo-hover-zone app-drag-region h-12 px-4 flex items-center justify-between gap-4 shrink-0 relative bg-transparent"
+          className="app-drag-region px-4 flex items-center justify-between gap-4 shrink-0 relative z-10 bg-transparent"
           style={{
             height: 48,
             paddingLeft: 16,
-            paddingRight: 56,
-            paddingTop: 8,
-            paddingBottom: 8,
+            paddingRight: 16,
             ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
           }}
         >
@@ -525,7 +523,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               <button
                 type="button" data-testid="echo-room-member-cluster" aria-label="群聊成员" aria-expanded={memberMenuOpen}
                 onClick={() => setMemberMenuOpen(v => !v)}
-                className={`flex items-center rounded-full px-2 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
+                className={`relative z-20 flex items-center rounded-full px-2 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
               >
                 {clusterMembers.map((a, idx) => (
                   <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -6, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
@@ -559,12 +557,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             </div>
           )}
         </header>
-        <div className="flex justify-center pt-2 pb-1 shrink-0 relative z-10">
-<div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none" title="当前助理实时陪伴状态">
-            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
-            <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
-            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
-          </div>
+        <div data-testid="echo-doll-companion-resident" className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex flex-col items-center select-none z-20" style={{ top: 8, textShadow: isAcademic ? '0 1px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.75)' : '0 1px 8px rgba(255,250,240,0.95), 0 0 14px rgba(255,250,240,0.9)' }} title="当前助理实时陪伴状态">
+          <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
+          <span data-testid="echo-doll-companion-label" className={`mt-0.5 text-[12px] font-semibold leading-4 ${isAcademic ? 'text-[#f2a487]' : 'text-[#c2522f]'}`}>{companionDollLabel(activeDollState)}</span>
+          <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
         </div>
 
         {codexMissing && (
@@ -580,7 +576,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         <div
           ref={streamRef}
           onScroll={e => { const el = e.currentTarget; stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}
-          className="flex-1 min-h-0 overflow-y-auto px-6 py-4 bg-transparent"
+          className="flex-1 min-h-0 overflow-y-auto px-6 pb-4 pt-24 bg-transparent"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 34px, rgba(0,0,0,0.42) 78px, rgba(0,0,0,1) 148px)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 34px, rgba(0,0,0,0.42) 78px, rgba(0,0,0,1) 148px)',
+          }}
           data-testid={isRoom ? 'echo-team-stream' : undefined}
         >
           {isRoom ? (
