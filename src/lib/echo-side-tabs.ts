@@ -1,6 +1,6 @@
 export type EchoSideTabKind =
   | 'home' | 'newtab' | 'artifact' | 'memory' | 'work' | 'plan'
-  | 'workspace' | 'agent-edit' | 'search' | 'search-result'
+  | 'workspace' | 'search' | 'search-result'
   | 'material' | 'browser' | 'events'
 
 export type EchoSideTab = {
@@ -68,5 +68,16 @@ export function updateSideTabMetaInSet(
 }
 
 export function getTargetTabSet(map: EchoSideTabsByTarget, target: string): EchoSideTabSet {
-  return map[target] || createEchoSideTabSet()
+  const set = map[target]
+  if (!set) return createEchoSideTabSet()
+  // 过滤内存里遗留的已下线标签 kind（如旧的成员内联编辑标签），activeKey 被滤掉时回落到剩余首个标签或 home
+  const validKinds: ReadonlySet<string> = new Set<EchoSideTabKind>([
+    'home', 'newtab', 'artifact', 'memory', 'work', 'plan', 'workspace',
+    'search', 'search-result', 'material', 'browser', 'events',
+  ])
+  const tabs = set.tabs.filter(t => validKinds.has(t.kind as string))
+  if (tabs.length === set.tabs.length) return set
+  if (!tabs.length) return createEchoSideTabSet()
+  const activeKey = tabs.some(t => t.key === set.activeKey) ? set.activeKey : tabs[0].key
+  return { tabs, activeKey }
 }

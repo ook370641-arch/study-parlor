@@ -209,48 +209,34 @@ describe('Round-5 Worker B', () => {
     expect(document.activeElement).toBe(overflowBtn)
   })
 
-  it('P7 内联表单点「取消」放弃草稿并清缓存，重开恢复原保存值且无恢复横幅；标签 × 仍保留草稿', async () => {
-    useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-    render(<EchoSidePanel />)
-    const specInput = await screen.findByTestId('echo-side-agent-specialty') as HTMLInputElement
+  it('P7 弹窗放弃更改后重开恢复已保存原值；内联确认「继续编辑」保留当前草稿', async () => {
+    act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+    render(<AgentEditorModal />)
+    const specInput = await screen.findByTestId('echo-agent-specialty-input') as HTMLInputElement
     expect(specInput.value).toBe('查资料')
     fireEvent.change(specInput, { target: { value: '取消前临时专长' } })
 
-    const cancelBtn = screen.getByRole('button', { name: '放弃未保存修改并关闭' })
-    expect(cancelBtn.textContent).toBe('取消')
-    expect(cancelBtn.getAttribute('title')).toBe('放弃未保存修改并关闭')
-    fireEvent.click(cancelBtn)
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room?.tabs.some(t => t.key === 'agent-edit:agent-lib')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByTestId('echo-agent-discard-bar')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-agent-discard-continue'))
+    expect((screen.getByTestId('echo-agent-specialty-input') as HTMLInputElement).value).toBe('取消前临时专长')
 
-    act(() => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-    })
-    const reopenedSpec = await screen.findByTestId('echo-side-agent-specialty') as HTMLInputElement
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByTestId('echo-agent-discard-confirm'))
+    await waitFor(() => expect(useEchoTeamStore.getState().editorOpen).toBeNull())
+
+    act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+    const reopenedSpec = await screen.findByTestId('echo-agent-specialty-input') as HTMLInputElement
     await waitFor(() => expect(reopenedSpec.value).toBe('查资料'))
-    expect(screen.queryByTestId('echo-inline-draft-restored')).toBeNull()
 
-    // 对比：标签 × 关闭仍保留草稿
-    fireEvent.change(reopenedSpec, { target: { value: '标签叉关闭保留专长' } })
-    fireEvent.click(screen.getByRole('button', { name: '关闭标签 成员设置' }))
-    act(() => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-    })
-    const restoredSpec = await screen.findByTestId('echo-side-agent-specialty') as HTMLInputElement
-    await waitFor(() => expect(restoredSpec.value).toBe('标签叉关闭保留专长'))
-
-    // 新建成员草稿点取消后重开名字为空
-    act(() => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:new-r5', kind: 'agent-edit', title: '新增成员', refId: 'new-r5', meta: { isNew: true } })
-    })
-    const nameInput = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
-    fireEvent.change(nameInput, { target: { value: '未保存新成员' } })
-    fireEvent.click(screen.getByRole('button', { name: '放弃未保存修改并关闭' }))
-    act(() => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:new-r5', kind: 'agent-edit', title: '新增成员', refId: 'new-r5', meta: { isNew: true } })
-    })
-    const reopenedName = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
+    // 新增成员放弃后重开名字为空
+    fireEvent.change(reopenedSpec, { target: { value: '临时再改' } })
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByTestId('echo-agent-discard-confirm'))
+    await waitFor(() => expect(useEchoTeamStore.getState().editorOpen).toBeNull())
+    act(() => { useEchoTeamStore.getState().openEditor(null) })
+    const reopenedName = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
     expect(reopenedName.value).toBe('')
-    expect(screen.queryByTestId('echo-inline-draft-restored')).toBeNull()
   })
 
   it('P10-UI 引用按钮状态派生自 store：未引用 -> 点击插入 -> 已引用 -> 再点取消；外部移除同步回退', async () => {
@@ -285,6 +271,7 @@ describe('Round-5 Worker B', () => {
   it('P13 模型 combobox aria-activedescendant 指向真实 option，aria-selected 跟随高亮索引', async () => {
     render(<AgentEditorModal />)
     act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+    fireEvent.click(await screen.findByTestId('echo-agent-modal-nav-model'))
     const input = await screen.findByTestId('echo-agent-model-input') as HTMLInputElement
     expect(input.getAttribute('role')).toBe('combobox')
     expect(input.getAttribute('aria-controls')).toBe('echo-agent-model-listbox')

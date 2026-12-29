@@ -150,15 +150,19 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     const btn = screen.getByTestId('echo-team-mount-material-btn')
     btn.focus()
     fireEvent.keyDown(btn, { key: 'ArrowDown' })
-    let menu = screen.getByTestId('echo-team-material-menu')
     expect(btn.getAttribute('aria-expanded')).toBe('true')
-    expect(highlightedIndex(menu)).toBe(0)
+    // 一级菜单：点名成员(index 0) -> 挂载已有录音(index 1)
+    fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    expect(highlightedIndex(screen.getByTestId('echo-team-plus-menu'))).toBe(1)
+    fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
+    let menu = screen.getByTestId('echo-team-material-menu')
     expect(menu.querySelectorAll('[role="menuitem"] button')).toHaveLength(0)
     for (const item of menu.querySelectorAll('[role="menuitem"]')) {
       expect(item.tagName).toBe('BUTTON')
       expect((item as HTMLButtonElement).tabIndex).toBe(-1)
     }
 
+    // 子页里 ArrowDown 到第 2 条录音（m2）
     fireEvent.keyDown(btn, { key: 'ArrowDown' })
     expect(highlightedIndex(menu)).toBe(1)
     fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
@@ -169,26 +173,34 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     expect(pickAudio).not.toHaveBeenCalled()
 
     fireEvent.click(btn)
-    menu = screen.getByTestId('echo-team-material-menu')
-    expect(menu).toBeTruthy()
+    // 点击 + 打开一级菜单，再键盘进入素材子页后 Escape 先退回一级
+    fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
+    expect(screen.getByTestId('echo-team-material-menu')).toBeTruthy()
     fireEvent.keyDown(btn, { key: 'Escape' })
     expect(screen.queryByTestId('echo-team-material-menu')).toBeNull()
+    expect(screen.getByTestId('echo-composer-plus-material-entry')).toBeTruthy()
+    fireEvent.keyDown(btn, { key: 'Escape' })
+    expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull()
     expect(document.activeElement).toBe(btn)
 
     fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
     fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
     expect(useEchoStore.getState().mountedMaterialId).toBe('m1')
     expect(pickAudio).not.toHaveBeenCalled()
     expect(sendSpy).not.toHaveBeenCalled()
   })
 
-  it('Q3：@ 菜单从触发按钮方向键移动高亮、Enter 仅选中一次成员且不发送、Escape 回焦', () => {
+  it('Q3：+ 点名子页方向键移动高亮、Enter 多选切换不发送、Escape 分级返回并回焦', () => {
     const sendSpy = vi.fn(async () => true)
     useEchoTeamStore.setState({ draftsByTarget: { room: '别发' }, send: sendSpy } as never)
     render(<EchoTeamRoomMain />)
-    const btn = screen.getByTestId('echo-team-mention-btn')
+    const btn = screen.getByTestId('echo-team-mount-material-btn')
     btn.focus()
-    fireEvent.click(btn)
+    fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' }) // root 第 0 项「点名成员」
     const menu = screen.getByTestId('echo-team-mention-menu')
     expect(menu.querySelectorAll('[role="menuitem"] button')).toHaveLength(0)
     expect(highlightedIndex(menu)).toBe(0)
@@ -198,29 +210,33 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     fireEvent.keyDown(btn, { key: 'ArrowUp' })
     expect(highlightedIndex(menu)).toBe(0)
     fireEvent.keyDown(btn, { key: 'ArrowDown' })
+    const highlightedId = menu.querySelector('[data-highlighted="true"]')?.getAttribute('data-testid')!.replace('echo-team-mention-pick-', '')
     fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' })
 
-    expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
-    expect(screen.getByTestId('echo-composer-mention-chip-agent-1')).toBeTruthy()
-    expect(useEchoTeamStore.getState().mentionsByTarget.room).toEqual(['agent-1'])
+    // 手动子页多选语义：菜单保持打开
+    expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
+    expect(screen.getByTestId(`echo-composer-mention-chip-${highlightedId}`)).toBeTruthy()
+    expect(useEchoTeamStore.getState().mentionsByTarget.room).toEqual([highlightedId])
     expect(sendSpy).not.toHaveBeenCalled()
     expect(ipc.echoTeamSend).not.toHaveBeenCalled()
 
-    fireEvent.keyDown(btn, { key: 'ArrowUp' })
-    expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
     fireEvent.keyDown(btn, { key: 'Escape' })
-    expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
+    expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull() // 退回 root
+    expect(screen.getByTestId('echo-team-plus-menu')).toBeTruthy()
+    fireEvent.keyDown(btn, { key: 'Escape' })
+    expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull()
     expect(document.activeElement).toBe(btn)
   })
 
-  it('Q3：textarea 内菜单键盘处理不冒泡重复触发（Enter 一次只选一个）', () => {
+  it('Q3：textarea 内正文 @ 菜单键盘 Enter 一次只选一个且不冒泡发送', () => {
     render(<EchoTeamRoomMain />)
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
     const input = screen.getByTestId('echo-team-composer-input')
+    fireEvent.change(input, { target: { value: '@', selectionStart: 1 } })
+    expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
-    expect(useEchoTeamStore.getState().mentionsByTarget.room).toEqual(['agent-1'])
+    expect(useEchoTeamStore.getState().mentionsByTarget.room?.length).toBe(1)
     expect(ipc.echoTeamSend).not.toHaveBeenCalled()
   })
 
@@ -273,7 +289,7 @@ describe('Round-4 Worker A：B1/Q1 轨迹与澄清卡、Q3 菜单键盘、Q9 胶
     expect(screen.getByTestId('echo-quoted-ref-full-0').textContent).toBe(full)
 
     const removeBtn = screen.getByRole('button', { name: '移除 @资料专家' })
-    for (const cls of ['px-1.5', '-mr-1', 'min-w-[20px]', 'min-h-[20px]', 'inline-flex', 'items-center', 'justify-center']) {
+    for (const cls of ['w-5', 'h-5', 'min-w-[20px]', 'min-h-[20px]', 'flex', 'items-center', 'justify-center']) {
       expect(removeBtn.className).toContain(cls)
     }
   })

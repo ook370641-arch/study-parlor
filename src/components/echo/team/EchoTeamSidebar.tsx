@@ -56,10 +56,15 @@ function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNaviga
       <button
         type="button"
         aria-label={`编辑 ${a.name}`}
+        title={`设置 ${a.name}`}
         data-testid={`echo-team-edit-agent-${a.id}`}
         onClick={() => openEditor(a)}
-        className={`w-5 h-5 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
-      >⋯</button>
+        className={`w-5 h-5 rounded-md bg-transparent border-none cursor-pointer shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
+        </svg>
+      </button>
     </div>
   )
 }
@@ -178,7 +183,14 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
           data-testid="echo-tab-config"
           aria-label="配置"
           aria-current={configActive ? 'page' : undefined}
-          onClick={() => { setTab('config'); if (isSettingsOpen) void goto('echo') }}
+          onClick={() => {
+            const teamStore = useEchoTeamStore.getState()
+            teamStore.requestConfigPageLeave(() => {
+              teamStore.closeAgentConfigPage()
+              setTab('config')
+              if (isSettingsOpen) void goto('echo')
+            })
+          }}
           style={{ fontSize: '13px', fontFamily: SIDEBAR_SANS_FONT }}
           className={`${menuRowBase} ${configActive ? activeCls : idleCls}`}
         >

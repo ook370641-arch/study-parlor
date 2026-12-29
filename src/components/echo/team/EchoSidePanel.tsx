@@ -8,7 +8,7 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { getTargetTabSet, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
-import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
+import { EchoAvatar } from '../EchoAvatar'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
@@ -38,7 +38,7 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
   home: 'check', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
-  workspace: 'folder', 'agent-edit': 'settings', search: 'search',
+  workspace: 'folder', search: 'search',
   'search-result': 'search', material: 'mic', browser: 'globe', events: 'mic',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
@@ -79,7 +79,6 @@ function ToolOptionList({ options, onOpen, isAcademic, testId }: {
   )
 }
 const SOURCE_LABEL: Record<EchoLocalSearchSource, string> = { codex: 'Codex', claude: 'Claude', dsh: 'DSH', pi: 'Pi' }
-const EFFORT_LABELS: Record<string, string> = { low: '低（low）', medium: '中（medium）', high: '高（high）', max: '极高（max）' }
 
 function longestCommonSubstringLength(a: string, b: string): number {
   if (!a || !b) return 0
@@ -166,19 +165,6 @@ function initSidePanelWidth(): number {
   return 312
 }
 
-type InlineDraft = { name: string; avatarId: string; specialty: string; soul: string; model: string; reasoningEffort: string }
-const inlineDraftCache = new Map<string, InlineDraft>()
-function baseInlineDraft(cur: EchoAgentProfile | null): InlineDraft {
-  return {
-    name: cur?.name || '', avatarId: cur?.avatarId || 'bubu', specialty: cur?.specialty || '',
-    soul: cur?.soul || '', model: cur?.model || '', reasoningEffort: cur?.reasoningEffort || '',
-  }
-}
-function isInlineDraftDirty(d: InlineDraft, cur: EchoAgentProfile | null): boolean {
-  const b = baseInlineDraft(cur)
-  return d.name !== b.name || d.avatarId !== b.avatarId || d.specialty !== b.specialty || d.soul !== b.soul || d.model !== b.model || d.reasoningEffort !== b.reasoningEffort
-}
-
 export function collectTeamPlanItems(isRoom: boolean, target: string, threads: ReturnType<typeof useEchoTeamStore.getState>['privateThreads']): EchoPlanItem[] {
   const plans = isRoom
     ? Object.values(threads).map(t => t.plan).filter(Boolean)
@@ -235,7 +221,6 @@ export function EchoSidePanel() {
   const activeTab = tabSet.tabs.find(t => t.key === tabSet.activeKey) || tabSet.tabs[0]
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const tabsHeaderRef = useRef<HTMLDivElement | null>(null)
-  const [inlineNotice, setInlineNotice] = useState('')
   const [panelWidth, setPanelWidth] = useState(initSidePanelWidth)
   const [overflowOpen, setOverflowOpen] = useState(false)
   const [tabsOverflow, setTabsOverflow] = useState(false)
@@ -407,9 +392,7 @@ export function EchoSidePanel() {
   }, [openTab, target])
 
   const openSpecial = useCallback((kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => {
-    const key = kind === 'agent-edit'
-      ? `agent-edit:${refId || 'new'}`
-      : kind === 'search-result'
+    const key = kind === 'search-result'
         ? `search-result:${String(meta?.filePath || refId || Date.now())}`
         : `special:${kind}${refId ? `:${refId}` : ''}`
     openTab(target, { key, kind, title: title || SHORT_SPECIAL_TITLES[kind] || '标签页', refId, meta })
@@ -437,7 +420,7 @@ export function EchoSidePanel() {
         </div>
       )
     }
-    return <SideTabContent tab={activeTab} target={target} currentAgent={currentAgent} isAcademic={isAcademic} openArtifact={openArtifactSide} openMemory={openMemorySide} openSpecial={openSpecial} inlineNotice={inlineNotice} setInlineNotice={setInlineNotice} />
+    return <SideTabContent tab={activeTab} target={target} currentAgent={currentAgent} isAcademic={isAcademic} openArtifact={openArtifactSide} openMemory={openMemorySide} openSpecial={openSpecial}  />
   })()
 
   const pinned = tabSet.tabs.filter(t => t.pinned)
@@ -465,7 +448,6 @@ export function EchoSidePanel() {
               focusStripTab(nextActiveKey)
               scheduleFocusFallback(() => focusStripTab(nextActiveKey))
             }}
-            title={tab.kind === 'agent-edit' ? `关闭标签 ${tab.title}（暂存草稿，重开可恢复）` : undefined}
             className={`absolute right-0.5 top-1/2 -translate-y-1/2 flex w-6 h-6 min-w-6 min-h-6 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}>×</button>
         )}
       </div>
@@ -570,8 +552,6 @@ type ContentProps = {
   openArtifact: (agentId: string, name: string) => void
   openMemory: (agentId: string, name: string, isIndex?: boolean) => void
   openSpecial: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
-  inlineNotice: string
-  setInlineNotice: (s: string) => void
 }
 
 function SideTabContent(props: ContentProps) {
@@ -586,14 +566,13 @@ function SideTabContent(props: ContentProps) {
   if (tab.kind === 'material') return <MaterialDetailView tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'work') return <WorkView tab={tab} target={props.target} isAcademic={props.isAcademic} openArtifact={props.openArtifact} />
   if (tab.kind === 'plan') return <PlanView target={props.target} isRoom={props.target === 'room'} isAcademic={props.isAcademic} />
-  if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} />
+  if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} initialAgentId={typeof tab.meta?.agentId === 'string' ? tab.meta.agentId : undefined} />
   if (tab.kind === 'events') return <RecordingsEventsView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
   if (tab.kind === 'browser') return (
     <div data-testid="echo-side-browser-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
     </div>
   )
-  if (tab.kind === 'agent-edit') return <AgentInlineFormView key={tab.key} tab={tab} isAcademic={props.isAcademic} />
   if (tab.kind === 'search') return <SideLocalSearchView isAcademic={props.isAcademic} openResult={(it, query) => props.openSpecial('search-result', it.title.slice(0, 12), it.key, { filePath: it.filePath, source: it.source, title: it.title, snippet: it.snippet, query })} />
   if (tab.kind === 'search-result') return <SearchResultPreviewView tab={tab} isAcademic={props.isAcademic} />
   return null
@@ -936,14 +915,15 @@ function WorkspaceTreeNodes({ nodes, depth, isAcademic, onOpenFile }: {
   )
 }
 
-function WorkspaceFilesToolView({ target, currentAgent, isAcademic }: {
-  target: string; currentAgent?: EchoAgentProfile; isAcademic: boolean
+function WorkspaceFilesToolView({ target, currentAgent, isAcademic, initialAgentId }: {
+  target: string; currentAgent?: EchoAgentProfile; isAcademic: boolean; initialAgentId?: string
 }) {
   const agents = useEchoTeamStore(s => s.agents)
-  const defaultAgentId = target === 'room'
+  const defaultAgentId = initialAgentId || (target === 'room'
     ? (agents.find(a => a.id === 'main-assistant')?.id || currentAgent?.id || 'main-assistant')
-    : target
+    : target)
   const [agentId, setAgentId] = useState(defaultAgentId)
+  useEffect(() => { if (initialAgentId) setAgentId(initialAgentId) }, [initialAgentId])
   const [tree, setTree] = useState<EchoWorkspaceTreeNode[] | null>(null)
   const [unsupported, setUnsupported] = useState(false)
   const [preview, setPreview] = useState<{ relPath: string; loading: boolean; content?: string; error?: string } | null>(null)
@@ -1024,133 +1004,6 @@ function WorkspaceFilesToolView({ target, currentAgent, isAcademic }: {
           <WorkspaceTreeNodes key={agentId} nodes={tree} depth={0} isAcademic={isAcademic} onOpenFile={openFile} />
         )}
       </div>
-    </div>
-  )
-}
-
-type TeamModelOption = { id: string; label: string; efforts: string[]; defaultEffort?: string }
-
-function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic: boolean }) {
-  const agents = useEchoTeamStore(s => s.agents)
-  const upsert = useEchoTeamStore(s => s.upsertAgent)
-  const cur = tab.meta?.isNew ? null : (agents.find(a => a.id === tab.refId) || null)
-  const isMain = Boolean(cur?.isMain)
-  const [initial] = useState<InlineDraft>(() => inlineDraftCache.get(tab.key) || baseInlineDraft(cur))
-  const restoredRef = useRef(inlineDraftCache.has(tab.key))
-  const savedRef = useRef(false)
-  const [name, setName] = useState(initial.name)
-  const [avatarId, setAvatarId] = useState(initial.avatarId)
-  const [specialty, setSpecialty] = useState(initial.specialty)
-  const [soul, setSoul] = useState(initial.soul)
-  const [model, setModel] = useState(initial.model)
-  const [effort, setEffort] = useState(initial.reasoningEffort)
-  const [models, setModels] = useState<TeamModelOption[]>([])
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState('')
-  const agentErrorRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!err) return
-    try { agentErrorRef.current?.scrollIntoView?.({ block: 'nearest' }) } catch { /* ignore */ }
-  }, [err])
-  const target = useEchoTeamStore(s => s.activeTarget)
-
-  useEffect(() => {
-    let alive = true
-    void Promise.resolve(typeof ipc.echoTeamModels === 'function' ? ipc.echoTeamModels() : { models: [] })
-      .then(r => { if (alive) setModels(r?.models || []) }).catch(() => {})
-    return () => { alive = false }
-  }, [])
-
-  useEffect(() => {
-    if (savedRef.current) return
-    const d = { name, avatarId, specialty, soul, model, reasoningEffort: effort }
-    if (isInlineDraftDirty(d, cur)) inlineDraftCache.set(tab.key, d)
-    else inlineDraftCache.delete(tab.key)
-  }, [name, avatarId, specialty, soul, model, effort, tab.key, cur])
-
-  const dirty = isInlineDraftDirty({ name, avatarId, specialty, soul, model, reasoningEffort: effort }, cur)
-  const clearDraft = () => {
-    const b = baseInlineDraft(cur)
-    setName(b.name); setAvatarId(b.avatarId); setSpecialty(b.specialty); setSoul(b.soul); setModel(b.model); setEffort(b.reasoningEffort)
-    inlineDraftCache.delete(tab.key)
-    restoredRef.current = false
-  }
-
-  const save = async () => {
-    if (!name.trim()) { setErr('请填写成员名字'); return }
-    setSaving(true); setErr('')
-    const ok = await upsert({
-      ...(cur?.id ? { id: cur.id } : {}), ...(isMain ? { isMain: true } : {}),
-      name: name.trim(), avatarId, specialty: specialty.trim(), soul,
-      harness: 'codex', model: model.trim() || null, reasoningEffort: effort.trim() || null,
-      permissionPreset: cur?.permissionPreset || 'workspace',
-      includeGlobalProfile: cur?.includeGlobalProfile ?? isMain,
-      skillNames: cur ? [...cur.skillNames] : ['parlor-notes', 'parlor-books'],
-    })
-    if (ok) { savedRef.current = true; inlineDraftCache.delete(tab.key) }
-    setSaving(false)
-    if (!ok) { setErr(useEchoTeamStore.getState().lastAgentError || '保存失败'); return }
-    useEchoTeamStore.getState().clearError()
-    useEchoTeamStore.getState().closeSideTab(target, tab.key)
-  }
-  const inputCls = `w-full rounded-lg px-2.5 py-1.5 text-xs border outline-none mt-1 ${isAcademic ? 'bg-black/25 border-parchment/10 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`
-  const labelCls = `block text-[11px] mb-2.5 ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`
-  const selectedModel = models.find(m => m.id === model.trim())
-  const baseEfforts = selectedModel?.efforts?.length ? selectedModel.efforts : ['low', 'medium', 'high']
-  const effortOpts = Array.from(new Set([...baseEfforts, ...(effort && !baseEfforts.includes(effort) ? [effort] : [])]))
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-agent-form">
-      <PageHead badge={cur ? '编辑成员' : '新增成员'} title={cur?.name} isAcademic={isAcademic} />
-      <p className={`text-[11px] mt-0 mb-2.5 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>常用设置 · 完整配置可点高级设置</p>
-      {dirty && restoredRef.current && (
-        <div data-testid="echo-inline-draft-restored" className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg mb-2.5 text-[11px] ${isAcademic ? 'bg-white/[0.06] text-parchment/85' : 'bg-white border border-black/10 text-[#5f5348]'}`}>
-          <span>恢复上次未保存草稿</span>
-          <button type="button" onClick={clearDraft} className={`bg-transparent border-none cursor-pointer text-[11px] underline p-0 ${isAcademic ? 'text-[#f0a082]' : 'text-[#9c3f1e]'}`}>点此清除草稿</button>
-        </div>
-      )}
-      <label className={labelCls}>名字
-        <input data-testid="echo-side-agent-name" value={name} disabled={isMain} onChange={e => setName(e.target.value)} className={`${inputCls} disabled:opacity-50`} />
-      </label>
-      <div className={`text-[11px] mb-1.5 ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`}>头像</div>
-      <div data-testid="echo-side-avatar-grid" className="grid grid-cols-4 gap-1.5 mb-2">
-        {ECHO_AVATARS.map(a => <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-label={`头像 ${a.label}`} aria-pressed={avatarId === a.id} title={a.label} className={`justify-self-center rounded-full p-0.5 border-2 bg-transparent cursor-pointer ${avatarId === a.id ? 'border-[#d97757]' : 'border-transparent'}`}><EchoAvatar id={a.id} size={38} /></button>)}
-      </div>
-      <label className={labelCls}>专长描述
-        <input data-testid="echo-side-agent-specialty" value={specialty} onChange={e => setSpecialty(e.target.value)} className={inputCls} />
-      </label>
-      <label className={labelCls}>成员模型
-        <select data-testid="echo-side-agent-model" value={model} onChange={e => setModel(e.target.value)} className={inputCls}>
-          <option value="">跟随团队/默认模型</option>
-          {model && !models.some(m => m.id === model) && <option value={model}>{model}</option>}
-          {models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
-      </label>
-      <label className={labelCls}>思考强度
-        <select data-testid="echo-side-agent-effort" value={effort} onChange={e => setEffort(e.target.value)} className={inputCls}>
-          <option value="">跟随模型默认</option>
-          {effortOpts.map(v => <option key={v} value={v}>{EFFORT_LABELS[v] || v}</option>)}
-        </select>
-      </label>
-      <label className={labelCls}>人设与工作准则
-        <textarea rows={4} value={soul} onChange={e => setSoul(e.target.value)} className={inputCls} />
-      </label>
-      {err && <div ref={agentErrorRef} role="alert" data-testid="echo-side-agent-error" className={`text-xs mb-2 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#9c3f1e]'}`}>{err}</div>}
-      <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" data-testid="echo-side-agent-save" disabled={saving} onClick={() => void save()} className="px-3 py-1.5 rounded-lg border-none bg-[#a84627] text-white text-xs cursor-pointer disabled:opacity-50">{saving ? '保存中…' : '保存'}</button>
-        <button
-          type="button" aria-label="放弃未保存修改并关闭" title="放弃未保存修改并关闭"
-          onClick={() => {
-            savedRef.current = true
-            inlineDraftCache.delete(tab.key)
-            restoredRef.current = false
-            useEchoTeamStore.getState().closeSideTab(target, tab.key)
-          }}
-          className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${isAcademic ? 'border-parchment/15 bg-white/10 text-inherit' : 'border-black/10 bg-white text-[#5f5348]'}`}
-        >取消</button>
-        <button type="button" onClick={() => useEchoTeamStore.getState().openEditor(cur, { name, avatarId, specialty, soul, model, reasoningEffort: effort })} className={`border px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${isAcademic ? 'text-parchment/80 border-parchment/25 bg-transparent hover:bg-white/10' : 'text-[#5f5348] border-black/20 bg-white hover:bg-black/5'}`}>高级设置</button>
-      </div>
-      <p data-testid="echo-inline-draft-rule-hint" className={`text-[11px] mt-2 mb-0 ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>草稿规则：关闭标签（×）会暂存草稿、重开可恢复；点「取消」放弃本次未保存修改。</p>
     </div>
   )
 }

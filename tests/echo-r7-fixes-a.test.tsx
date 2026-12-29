@@ -82,7 +82,7 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     render(<EchoTeamRoomMain />)
     const btn = screen.getByTestId('echo-team-send') as HTMLButtonElement
     expect(btn.disabled).toBe(false)
-    expect(btn.className).toContain('bg-[#a84627]')
+    expect(btn.className).toMatch(/bg-\[#(F3E7D3|2D261F)\]/)
     fireEvent.click(btn)
     await waitFor(() => expect(sendSpy).toHaveBeenCalledTimes(1))
 
@@ -98,12 +98,15 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     expect(sendSpy).toHaveBeenCalledTimes(2)
   })
 
-  it('A1: 按钮菜单鼠标选人后焦点回 textarea 文末；打字选人保留文本与 chip', async () => {
+  it('A1: + 子页多选点「完成」后焦点回 textarea 文末；打字选人保留文本与 chip', async () => {
     render(<EchoTeamRoomMain />)
     const input = screen.getByTestId('echo-team-composer-input') as HTMLTextAreaElement
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     fireEvent.click(screen.getByTestId('echo-team-mention-pick-agent-lib'))
     expect(useEchoTeamStore.getState().mentionsByTarget.room).toEqual(['agent-lib'])
+    expect(screen.getByTestId('echo-team-plus-menu')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-composer-plus-done'))
     await waitFor(() => expect(document.activeElement).toBe(input))
     expect(input.selectionStart).toBe(input.value.length)
     expect(input.selectionEnd).toBe(input.value.length)
@@ -134,6 +137,7 @@ describe('Echo 第 7 轮 A7 worker A（A1/A9/A13/A16）', () => {
     } as never)
     render(<EchoTeamRoomMain />)
     fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     const a = screen.getByTestId('echo-team-material-mount-m-a')
     const b = screen.getByTestId('echo-team-material-mount-m-b')
     expect(a.textContent).toContain('挂载转写：周三录音')

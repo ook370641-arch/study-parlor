@@ -380,7 +380,9 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     const pop = screen.getByTestId('echo-room-member-popover')
     expect(within(pop).queryByText('＋ 管理/新增')).toBeNull()
     fireEvent.click(within(pop).getByRole('button', { name: '＋ 新增成员' }))
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.some(t => t.kind === 'agent-edit')).toBe(true)
+    expect(useEchoTeamStore.getState().editorOpen?.agent).toBeNull()
+    expect(useEchoTeamStore.getState().editorOpen).not.toBeNull()
+    expect((useEchoTeamStore.getState().sideTabsByTarget.room?.tabs || []).some(t => (t.kind as string) === 'agent-edit')).toBe(false)
   })
 
   it('F24 / F49 挂载按钮为 + 附件图标与「挂载已有录音转写」文案，🎙/📄 emoji 替换为 SVG', () => {
@@ -391,11 +393,11 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     setRoomItems([agentItemWithBlocks('r-art', [{ kind: 'assistant_text', text: '好了' }], { artifactNames: ['结论卡.md'] })])
     render(<EchoTeamRoomMain />)
     const mountBtn = screen.getByTestId('echo-team-mount-material-btn')
-    expect(mountBtn.getAttribute('aria-label')).toBe('挂载已有录音')
-    expect(mountBtn.getAttribute('title')).toBe('挂载已有录音')
+    expect(mountBtn.getAttribute('aria-label')).toBe('添加与上下文：点名成员或挂载素材')
     expect(mountBtn.querySelector('svg')).toBeTruthy()
 
     fireEvent.click(mountBtn)
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     expect(screen.getByRole('menuitem', { name: /挂载转写：周二复盘录音/ })).toBeTruthy()
     expect(document.querySelector('body')!.textContent).not.toContain('🎙')
 
@@ -406,11 +408,11 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(artBtn.querySelector('svg')).toBeTruthy()
   })
 
-  it('F25 正文气泡按 --echo-body-scale（字体/阅读字号）缩放，输入框按 --echo-font-scale（界面字号）缩放，基准 14px', () => {
+  it('F25 正文气泡按 --echo-body-scale 缩放，C 胶囊输入框固定 14px 基准字号', () => {
     setRoomItems([agentItemWithBlocks('r-font', [{ kind: 'assistant_text', text: '气泡正文' }])])
     render(<EchoTeamRoomMain />)
     const input = screen.getByTestId('echo-team-composer-input')
-    expect(input.style.fontSize).toBe('calc(14px * var(--echo-font-scale, 1))')
+    expect(input.style.fontSize).toBe('14px')
     const bubble = screen.getByTestId('echo-agent-bubble')
     expect(bubble.style.fontSize).toBe('calc(14px * var(--echo-body-scale, 1))')
     const mdWrap = bubble.querySelector('.echo-markdown-dark')!

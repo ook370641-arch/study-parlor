@@ -3,34 +3,13 @@ import path from 'node:path'
 import type { EchoAgentProfile } from '@shared/echo'
 import { assertInsideEchoDir, readJsonSafe, writeJsonAtomic } from '../storage'
 import { assertSafeAgentId, getAgentPaths, getAgentsRoot, MAIN_AGENT_ID } from './paths'
+import { buildDefaultSoul } from '../../../../src/lib/echo-soul-template'
 
 export { MAIN_AGENT_ID }
 
+const defaultSoul = buildDefaultSoul
 const NAME_MAX = 20
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{1,60}$/
-
-function defaultSoul(name: string, specialty: string, isMain: boolean): string {
-  if (isMain) {
-    return [
-      `# ${name} · 掌管`,
-      '你掌管点亮灯火的主群聊，负责理解用户意图、拆解任务、协调团队成员并最终给出清晰汇总。',
-      `你的专长：${specialty || '统筹全局、整合信息、直接回答'}`,
-      '',
-      '## 团队调度规则',
-      '- 简单问答、闲聊或你自己能直接完成的事，直接回答，不必事事委派。',
-      '- 需要其他成员的专业能力时，调用 MCP 工具 `invoke_agent`（传 agentId、task、context）委派；主助理之外的成员不能唤起别人。',
-      '- 委派时及回复用户时，务必在正文里明确写出 `@成员名字`（例如「我已请 @某某 核对原话」），让用户一眼看到你 @ 了谁。',
-      '- 成员完成后你要综合其结论给出最终回复，不要只把工具输出原样转发。',
-    ].join('\n')
-  }
-  return [
-    `# ${name}`,
-    `你是团队中的专业成员，专长：${specialty || '协作研究与内容整理'}。`,
-    '- 直接回应主助理委派给你的任务或用户直接 @ 你的请求，把结论说得清楚可核对。',
-    '- 有价值的长期事实用 `save_memory_note` 记到你自己的记忆里；正式报告/大纲等产物用 `save_artifact` 存到产物空间。',
-    '- 你只对自己的任务负责，不能唤起其他成员（你也没有委派工具权限）。',
-  ].join('\n')
-}
 
 export function ensureAgentDirs(libraryPath: string, agent: EchoAgentProfile): void {
   const p = getAgentPaths(libraryPath, agent.id)
@@ -58,6 +37,7 @@ function defaultMainAgent(): EchoAgentProfile {
     skillNames: ['parlor-notes', 'parlor-study', 'parlor-books', 'parlor-writing', 'parlor-anthropic', 'parlor-changes', 'daily-briefing-digest', 'ingest-recording', 'expand-inspiration', 'create-agent'],
     permissionPreset: 'workspace',
     includeGlobalProfile: true,
+    disabledTools: null,
     createdAt: now,
     updatedAt: now,
   }
@@ -80,6 +60,7 @@ function normalizeProfile(raw: Partial<EchoAgentProfile>): EchoAgentProfile {
     skillNames: Array.isArray(raw.skillNames) ? raw.skillNames.filter(n => typeof n === 'string' && SKILL_NAME_RE.test(n)) : [],
     permissionPreset: raw.permissionPreset === 'readonly' || raw.permissionPreset === 'trusted-workspace' ? raw.permissionPreset : 'workspace',
     includeGlobalProfile: raw.includeGlobalProfile ?? false,
+    disabledTools: Array.isArray(raw.disabledTools) ? raw.disabledTools.filter((t): t is string => typeof t === 'string') : null,
     createdAt: raw.createdAt || now,
     updatedAt: raw.updatedAt || now,
   }

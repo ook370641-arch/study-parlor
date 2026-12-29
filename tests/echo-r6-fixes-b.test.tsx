@@ -107,22 +107,23 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
   })
   afterEach(() => { cleanup() })
 
-  it('Z3 内联表单常驻草稿规则说明，agent-edit 标签 × 提示暂存草稿但 aria-label 不变', async () => {
-    useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-    render(<EchoSidePanel />)
-    const hint = await screen.findByTestId('echo-inline-draft-rule-hint')
-    expect(hint.textContent).toBe('草稿规则：关闭标签（×）会暂存草稿、重开可恢复；点「取消」放弃本次未保存修改。')
-    expect(hint.className).toContain('text-[11px]')
-
-    const closeBtn = screen.getByRole('button', { name: '关闭标签 成员设置' })
-    expect(closeBtn.getAttribute('aria-label')).toBe('关闭标签 成员设置')
-    expect(closeBtn.getAttribute('title')).toBe('关闭标签 成员设置（暂存草稿，重开可恢复）')
-
-    // 非 agent-edit 标签不加该提示 title
+  it('Z3 旧 agent-edit 标签不再渲染编辑表单，普通工作标签 × aria-label 与 title 保持纯净', async () => {
     act(() => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'work:z3-check', kind: 'work', title: '普通工作' })
+      useEchoTeamStore.setState({
+        sideTabsByTarget: { room: { activeKey: 'agent-edit:agent-lib', tabs: [
+          { key: 'home', kind: 'home', title: '任务与事项', pinned: true },
+          { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置' },
+        ] } },
+      } as never)
     })
+    render(<EchoSidePanel />)
+    expect(screen.queryByTestId('echo-side-agent-form')).toBeNull()
+    expect(screen.queryByTestId('echo-side-tab-agent-edit:agent-lib')).toBeNull()
+    expect(screen.getByTestId('echo-side-tab-home')).toHaveAttribute('aria-selected', 'true')
+
+    act(() => { useEchoTeamStore.getState().openSideTab('room', { key: 'work:z3-check', kind: 'work', title: '普通工作' }) })
     const otherClose = screen.getByRole('button', { name: '关闭标签 普通工作' })
+    expect(otherClose.getAttribute('aria-label')).toBe('关闭标签 普通工作')
     expect(otherClose.getAttribute('title')).toBeNull()
   })
 
@@ -238,49 +239,54 @@ describe('Round-6 Worker B: Echo 侧栏与成员编辑器 A5 修复', () => {
     expect(ts.tabs.find(t => t.key === ts.activeKey)?.title).toBe('录音与事件')
   })
 
-  it('Z11 内联表单与成员弹窗错误提示均为 role=alert 且触发 scrollIntoView', async () => {
+  it('Z11 成员弹窗校验与保存错误提示均为 role=alert 且触发 scrollIntoView', async () => {
     const scrollTargets: Element[] = []
     const orig = Element.prototype.scrollIntoView
     Element.prototype.scrollIntoView = function () { scrollTargets.push(this) }
     try {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-      const r1 = render(<EchoSidePanel />)
-      const nameInput = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
-      fireEvent.change(nameInput, { target: { value: '   ' } })
-      fireEvent.click(screen.getByTestId('echo-side-agent-save'))
-      const inlineErr = await screen.findByTestId('echo-side-agent-error')
-      expect(inlineErr.getAttribute('role')).toBe('alert')
-      await waitFor(() => expect(scrollTargets.includes(inlineErr)).toBe(true))
-      r1.unmount()
-
-      scrollTargets.length = 0
       render(<AgentEditorModal />)
       act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
       await screen.findByTestId('echo-agent-editor-modal')
+      const nameInput = screen.getByTestId('echo-agent-name-input') as HTMLInputElement
+      fireEvent.change(nameInput, { target: { value: '   ' } })
+      fireEvent.click(screen.getByTestId('echo-agent-save'))
+      const firstErr = await screen.findByTestId('echo-agent-editor-error')
+      expect(firstErr.getAttribute('role')).toBe('alert')
+      await waitFor(() => expect(scrollTargets.includes(firstErr)).toBe(true))
+
+      scrollTargets.length = 0
+      act(() => { useEchoTeamStore.getState().closeEditor() })
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      const nameInput2 = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
+      fireEvent.change(nameInput2, { target: { value: '资料专家新名' } })
       act(() => { useEchoTeamStore.setState({ lastAgentError: '保存成员失败：重名' } as never) })
-      const modalErr = await screen.findByTestId('echo-agent-editor-error')
+      const modalErr = screen.getByTestId('echo-agent-editor-error')
       expect(modalErr.getAttribute('role')).toBe('alert')
+      expect(modalErr.textContent).toContain('保存成员失败：重名')
       await waitFor(() => expect(scrollTargets.includes(modalErr)).toBe(true))
     } finally {
       Element.prototype.scrollIntoView = orig
     }
   })
 
-  it('Z15 丢弃确认容器为 alertdialog 且 Tab/Shift+Tab 在两个按钮间圈定循环', async () => {
+  it('Z15 丢弃确认为弹窗底栏内联条（不叠第二层 dialog），焦点定位且 Tab 圈定在弹窗内', async () => {
     render(<AgentEditorModal />)
     act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
     const specialty = await screen.findByTestId('echo-agent-specialty-input') as HTMLInputElement
     fireEvent.change(specialty, { target: { value: '改过的专长' } })
     fireEvent.keyDown(window, { key: 'Escape' })
 
-    const dialog = await screen.findByRole('alertdialog', { name: '放弃未保存修改确认' })
-    const continueBtn = within(dialog).getByTestId('echo-agent-discard-continue') as HTMLButtonElement
-    const confirmBtn = within(dialog).getByTestId('echo-agent-discard-confirm') as HTMLButtonElement
+    const modalCard = await screen.findByTestId('echo-agent-editor-modal')
+    const bar = await screen.findByTestId('echo-agent-discard-bar')
+    expect(modalCard.contains(bar)).toBe(true)
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    const continueBtn = within(bar).getByTestId('echo-agent-discard-continue') as HTMLButtonElement
     await waitFor(() => expect(document.activeElement).toBe(continueBtn))
 
-    fireEvent.keyDown(confirmBtn, { key: 'Tab' })
-    expect(document.activeElement).toBe(continueBtn)
+    fireEvent.keyDown(continueBtn, { key: 'Tab' })
+    expect(modalCard.contains(document.activeElement)).toBe(true)
     fireEvent.keyDown(continueBtn, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(confirmBtn)
+    expect(modalCard.contains(document.activeElement)).toBe(true)
   })
 })

@@ -216,41 +216,41 @@ describe('Round-6 Reviewer rework: Worker B (M2/M3/M4/Z9/m1/m2/m3/m7)', () => {
     expect(screen.queryByTestId('echo-side-tab-overflow-menu')).toBeNull()
   })
 
-  it('m1 AgentEditorModal draft.includeGlobalProfile 覆盖 agent 原值并带进 checkbox', async () => {
+  it('m1 AgentEditorModal draft.includeGlobalProfile 覆盖 agent 原值并带进 switch', async () => {
     render(<AgentEditorModal />)
     act(() => {
       useEchoTeamStore.getState().openEditor({ ...agentLib, includeGlobalProfile: true }, { includeGlobalProfile: false })
     })
-    const checkbox = await screen.findByLabelText(/注入你的全局卷宗画像/) as HTMLInputElement
-    await waitFor(() => expect(checkbox.checked).toBe(false))
+    const sw = await screen.findByRole('switch', { name: '注入你的全局卷宗画像' })
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'))
 
     act(() => { useEchoTeamStore.getState().closeEditor() })
     act(() => {
       useEchoTeamStore.getState().openEditor({ ...agentLib, includeGlobalProfile: true }, { name: '只改名字' })
     })
-    await waitFor(() => expect((screen.getByLabelText(/注入你的全局卷宗画像/) as HTMLInputElement).checked).toBe(true))
+    await waitFor(() => expect(screen.getByRole('switch', { name: '注入你的全局卷宗画像' })).toHaveAttribute('aria-checked', 'true'))
   })
 
-  it('m2 内联表单不串显全局陈旧 lastAgentError，保存失败仍显示本次错误并滚动定位', async () => {
+  it('m2 成员弹窗不串显全局陈旧 lastAgentError，保存失败仍显示本次错误并滚动定位', async () => {
     const scrollSpy = vi.fn()
     const orig = Element.prototype.scrollIntoView
     Element.prototype.scrollIntoView = function (this: Element, ...args: unknown[]) {
-      if ((this as HTMLElement).getAttribute?.('data-testid') === 'echo-side-agent-error') scrollSpy(this)
+      if ((this as HTMLElement).getAttribute?.('data-testid') === 'echo-agent-editor-error') scrollSpy(this)
       if (orig) return orig.apply(this, args as never)
     }
     try {
       seedStores({ lastAgentError: 'A成员旧错' })
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-      render(<EchoSidePanel />)
-      const nameInput = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<AgentEditorModal />)
+      const nameInput = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
       expect(nameInput.value).toBe('资料专家')
-      expect(screen.queryByTestId('echo-side-agent-error')).toBeNull()
+      expect(screen.queryByTestId('echo-agent-editor-error')).toBeNull()
       expect(screen.queryByText('A成员旧错')).toBeNull()
       expect(scrollSpy).not.toHaveBeenCalled()
 
       vi.mocked(ipc.echoTeamUpsertAgent).mockResolvedValueOnce({ ok: false, error: 'B成员保存失败' } as never)
-      fireEvent.click(screen.getByTestId('echo-side-agent-save'))
-      const errBox = await screen.findByTestId('echo-side-agent-error')
+      fireEvent.click(screen.getByTestId('echo-agent-save'))
+      const errBox = await screen.findByTestId('echo-agent-editor-error')
       expect(errBox.textContent).toBe('B成员保存失败')
       await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(1))
     } finally {
@@ -258,47 +258,43 @@ describe('Round-6 Reviewer rework: Worker B (M2/M3/M4/Z9/m1/m2/m3/m7)', () => {
     }
   })
 
-  it('m3 放弃确认弹出时焦点被背景输入框占走后按 Tab/Shift+Tab 仍回到确认按钮', async () => {
+  it('m3 内联放弃确认显示期间按 Tab/Shift+Tab 焦点始终圈定在弹窗内', async () => {
     render(<AgentEditorModal />)
     act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
     const specialty = await screen.findByTestId('echo-agent-specialty-input') as HTMLInputElement
     fireEvent.change(specialty, { target: { value: '改过的专长' } })
     fireEvent.keyDown(window, { key: 'Escape' })
 
-    const dialog = await screen.findByRole('alertdialog', { name: '放弃未保存修改确认' })
-    const continueBtn = within(dialog).getByTestId('echo-agent-discard-continue') as HTMLButtonElement
-    const confirmBtn = within(dialog).getByTestId('echo-agent-discard-confirm') as HTMLButtonElement
+    const modalCard = screen.getByTestId('echo-agent-editor-modal')
+    const bar = screen.getByTestId('echo-agent-discard-bar')
+    expect(modalCard.contains(bar)).toBe(true)
+    const continueBtn = within(bar).getByTestId('echo-agent-discard-continue') as HTMLButtonElement
     await waitFor(() => expect(document.activeElement).toBe(continueBtn))
 
     const nameInput = screen.getByTestId('echo-agent-name-input') as HTMLInputElement
     act(() => { nameInput.focus() })
-    expect(document.activeElement).toBe(nameInput)
     fireEvent.keyDown(nameInput, { key: 'Tab' })
-    expect(document.activeElement === continueBtn || document.activeElement === confirmBtn).toBe(true)
+    expect(modalCard.contains(document.activeElement)).toBe(true)
 
-    act(() => { nameInput.focus() })
     fireEvent.keyDown(nameInput, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement === continueBtn || document.activeElement === confirmBtn).toBe(true)
-
-    fireEvent.keyDown(confirmBtn, { key: 'Tab' })
-    expect(document.activeElement).toBe(continueBtn)
-    fireEvent.keyDown(continueBtn, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(confirmBtn)
+    expect(modalCard.contains(document.activeElement)).toBe(true)
   })
 
-  it('m7 成员弹窗三处说明文字使用 text-xs 而非 text-[11px]', async () => {
+  it('m7 成员弹窗说明文字使用固定无衬线字号而非继承全局宋体', async () => {
     render(<AgentEditorModal />)
     act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
     await screen.findByTestId('echo-agent-editor-modal')
+    expect(screen.getByText(/· 默认强度 .* · .* · \d+ 项技能/).className).toContain('font-sans')
     const texts = [
-      '成员完整配置：名字、专长、模型与思考强度、权限、技能与人设',
-      '不同档位决定文件写入与命令是否需要逐次审批',
-      '保存后写入成员的专属人设文件（SOUL.md）',
+      '显示在成员列表卡片，同时注入人设，帮助主助理判断什么时候委派给它',
+      '名字用于群聊里的 @ 点名；头像沿用 Echo 玩偶形象',
     ]
     for (const t of texts) {
       const el = screen.getByText(t)
-      expect(el.className).not.toContain('text-[11px]')
-      expect(el.className).toContain('text-xs')
+      expect(el.className).toContain('font-sans')
+      expect(el.className).toContain('text-[11.5px]')
     }
+    fireEvent.click(screen.getByTestId('echo-agent-modal-nav-tools'))
+    expect(screen.getByText(/Codex 自带的文件\/命令工具由上方权限档位管/).className).toContain('font-sans')
   })
 })

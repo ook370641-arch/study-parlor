@@ -37,6 +37,25 @@ const FILE_ICON = (
 const WAVE_ICON = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg>
 )
+const AT_SIGN_ICON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+)
+const CHEVRON_RIGHT_ICON = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+)
+const FOLDER_ICON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+)
+const ROW_PLUS_ICON = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+)
+const CHECK_ICON = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+)
+const CHIP_X_ICON = (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+)
+
 function formatTime(ts?: number): string {
   if (!ts) return ''
   try { return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) } catch { return '' }
@@ -63,11 +82,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const currentTab = useEchoStore(s => s.tab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
 
-  const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
-  const [materialMenuOpen, setMaterialMenuOpen] = useState(false)
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [plusPage, setPlusPage] = useState<'root' | 'mention' | 'material'>('root')
+  const [menuIndex, setMenuIndex] = useState(0)
   const [memberMenuOpen, setMemberMenuOpen] = useState(false)
-  const [mentionMenuIndex, setMentionMenuIndex] = useState(0)
-  const [materialMenuIndex, setMaterialMenuIndex] = useState(0)
   const [mentionQuery, setMentionQuery] = useState<{ start: number; query: string } | null>(null)
   const [sendBusyHint, setSendBusyHint] = useState<string | null>(null)
   const [expandedQuotes, setExpandedQuotes] = useState<Record<string, boolean>>({})
@@ -76,8 +94,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const codexMissing = codexInfo ? !codexInfo.installed : false
   const streamRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const materialTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const mentionTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const plusTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const composerPopoverRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
   const wasRunningRef = useRef(false)
   const pendingCaretRef = useRef<number | null>(null)
@@ -105,7 +123,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   useEffect(() => { if (currentTab === 'chat') refreshCodexStatus() }, [currentTab])
 
   useEffect(() => {
-    setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false)
+    setPlusOpen(false)
+    setPlusPage('root')
+    setMemberMenuOpen(false)
     setMentionQuery(null)
     setSendBusyHint(null)
   }, [activeTarget])
@@ -114,21 +134,40 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     wasRunningRef.current = running
   }, [running, activeTarget])
   useEffect(() => {
-    if (!mentionMenuOpen && !materialMenuOpen && !memberMenuOpen) return
+    if (!plusOpen && !memberMenuOpen) return
     const onPointer = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null
-      if (t?.closest('[data-echo-composer-popover], [data-testid="echo-team-mention-btn"], [data-testid="echo-team-mount-material-btn"]')) return
-      if (t?.closest('[data-echo-member-popover], [data-testid="echo-room-member-cluster"]')) return
-      setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false)
-      setMentionQuery(null)
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : []
+      const targetNode = e.target as Node | null
+      const popEl = composerPopoverRef.current
+      const trigEl = plusTriggerRef.current
+      const insideComposer = Boolean(
+        (popEl && (path.includes(popEl) || (targetNode && popEl.contains(targetNode)))) ||
+        (trigEl && (path.includes(trigEl) || (targetNode && trigEl.contains(targetNode))))
+      )
+      const insideMember = path.some(n => n instanceof Element && (
+        n.getAttribute('data-echo-member-popover') === '1' || n.getAttribute('data-testid') === 'echo-room-member-cluster'
+      )) || Boolean(targetNode && (targetNode as Element).closest?.('[data-echo-member-popover], [data-testid="echo-room-member-cluster"]'))
+      if (!insideComposer) {
+        setPlusOpen(false)
+        setPlusPage('root')
+        setMentionQuery(null)
+      }
+      if (!insideMember) setMemberMenuOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setMentionMenuOpen(false); setMaterialMenuOpen(false); setMemberMenuOpen(false); setMentionQuery(null) }
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (plusOpen) {
+        e.preventDefault()
+        if (mentionQuery || plusPage === 'root') closeComposerMenus()
+        else { setPlusPage('root'); setMenuIndex(0) }
+      } else if (memberMenuOpen) {
+        setMemberMenuOpen(false)
+      }
     }
     document.addEventListener('pointerdown', onPointer)
-    window.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('pointerdown', onPointer); window.removeEventListener('keydown', onKey) }
-  }, [mentionMenuOpen, materialMenuOpen, memberMenuOpen])
+    window.addEventListener('keydown', onWindowKey)
+    return () => { document.removeEventListener('pointerdown', onPointer); window.removeEventListener('keydown', onWindowKey) }
+  }, [plusOpen, plusPage, mentionQuery, memberMenuOpen])
 
   useEffect(() => {
     const el = streamRef.current
@@ -152,13 +191,23 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   }, [])
 
   const closeComposerMenus = () => {
-    setMentionMenuOpen(false)
-    setMaterialMenuOpen(false)
-    setMentionMenuIndex(0)
-    setMaterialMenuIndex(0)
+    setPlusOpen(false)
+    setPlusPage('root')
+    setMenuIndex(0)
     setMentionQuery(null)
   }
-
+  const focusComposerNow = () => {
+    const el = textareaRef.current
+    if (!el) return
+    el.focus()
+    try { el.setSelectionRange(el.value.length, el.value.length) } catch { /* ignore */ }
+  }
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(Math.max(el.scrollHeight || 24, 24), 160) + 'px'
+  }, [draft, activeTarget])
   useLayoutEffect(() => {
     const pos = pendingCaretRef.current
     if (pos == null) return
@@ -190,34 +239,26 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     if (sentMaterialId && !useEchoTeamStore.getState().error) useEchoStore.getState().unmountMaterial?.(sendTarget, sentMaterialId)
   }
 
-  const mentionMenuAgents = agents
-    .filter(a => isRoom || a.id !== activeTarget)
-    .filter(a => {
-      if (!mentionQuery) return true
-      const q = mentionQuery.query.toLowerCase()
-      return !q || a.name.toLowerCase().includes(q) || (a.specialty || '').toLowerCase().includes(q)
-    })
+  // 手动 + 子页（mentionQuery 为空）：多选候选；正文 @query 触发：按 query 过滤候选并沿用单选插入
+  const mentionMenuAgents = mentionQuery
+    ? agents
+      .filter(a => isRoom || a.id !== activeTarget)
+      .filter(a => {
+        const q = mentionQuery.query.toLowerCase()
+        return !q || a.name.toLowerCase().includes(q) || (a.specialty || '').toLowerCase().includes(q)
+      })
+    : agents
   const readyMaterials = materials.filter(m => m.status === 'ready')
-  const focusTextareaWhenIdle = () => {
-    window.setTimeout(() => {
-      const el = textareaRef.current
-      const active = document.activeElement
-      if (el && (!active || active === document.body || !active.isConnected)) {
-        el.focus()
-        try { el.setSelectionRange(el.value.length, el.value.length) } catch { /* ignore */ }
-      }
-    }, 0)
-  }
+
   const pickMentionMember = (id: string) => {
     const agent = agents.find(a => a.id === id)
     if (mentionQuery && agent) {
       const tail = draft.slice(mentionQuery.start)
       const matched = tail.match(/^@[^\s@]* */)
       const endOffset = mentionQuery.start + (matched ? matched[0].length : 1)
-      const replacement = `@${agent.name} `
+      const replacement = '@' + agent.name + ' '
       const nextDraft = draft.slice(0, mentionQuery.start) + replacement + draft.slice(endOffset)
-      const nextCaret = mentionQuery.start + replacement.length
-      pendingCaretRef.current = nextCaret
+      pendingCaretRef.current = mentionQuery.start + replacement.length
       useEchoTeamStore.getState().setDraft(activeTarget, nextDraft)
       const curMentions = useEchoTeamStore.getState().mentionsByTarget[activeTarget] ?? []
       if (!curMentions.includes(id)) useEchoTeamStore.getState().toggleMention(activeTarget, id)
@@ -225,8 +266,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       return
     }
     useEchoTeamStore.getState().toggleMention(activeTarget, id)
-    closeComposerMenus()
-    focusTextareaWhenIdle()
   }
   const removeMentionChip = (id: string) => {
     const curMentions = useEchoTeamStore.getState().mentionsByTarget[activeTarget] ?? []
@@ -244,58 +283,61 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         useEchoTeamStore.getState().setDraft(activeTarget, next)
       }
     }
-    focusTextareaWhenIdle()
+    focusComposerNow()
   }
   const mountMaterialById = (id: string) => {
     useEchoStore.getState().mountMaterial?.(id)
     closeComposerMenus()
+    focusComposerNow()
   }
-  const runMaterialIndex = (idx: number) => {
-    if (idx < readyMaterials.length) mountMaterialById(readyMaterials[idx].id)
+  const runUploadAudio = () => {
+    closeComposerMenus()
+    void useEchoStore.getState().importAudioFromSidebar?.()
   }
-  const handleMenuKeyDown = (e: React.KeyboardEvent, kind: 'mention' | 'material', opts?: { returnFocus?: boolean; openFromClosed?: boolean }): boolean => {
+  const rootMenuActions = [
+    ...(isRoom ? [{ key: 'mention', testId: 'echo-composer-plus-mention-entry', label: '点名成员', icon: AT_SIGN_ICON, right: 'chevron', run: () => { setMentionQuery(null); setPlusPage('mention'); setMenuIndex(0) } }] : []),
+    { key: 'material', testId: 'echo-composer-plus-material-entry', label: '挂载已有录音转写', icon: WAVE_ICON, right: 'chevron', run: () => { setPlusPage('material'); setMenuIndex(0) } },
+    { key: 'upload', testId: 'echo-composer-plus-upload', label: '上传音频文件…', icon: FOLDER_ICON, right: 'local', run: runUploadAudio },
+  ]
+
+  const handleComposerMenuKeyDown = (e: React.KeyboardEvent, opts?: { openFromClosed?: boolean }): boolean => {
     if (e.nativeEvent.isComposing) return false
-    const open = kind === 'mention' ? mentionMenuOpen : materialMenuOpen
-    if (!open) {
+    if (!plusOpen) {
       if (opts?.openFromClosed && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault()
         e.stopPropagation()
         setMentionQuery(null)
-        if (kind === 'mention') {
-          setMentionMenuIndex(0); setMentionMenuOpen(true); setMaterialMenuOpen(false)
-        } else {
-          setMaterialMenuIndex(0); setMaterialMenuOpen(true); setMentionMenuOpen(false)
-        }
+        setPlusPage('root')
+        setMenuIndex(0)
+        setPlusOpen(true)
         return true
       }
       return false
     }
-    const count = kind === 'mention' ? mentionMenuAgents.length : readyMaterials.length
-    const index = kind === 'mention' ? mentionMenuIndex : materialMenuIndex
-    const setIndex = kind === 'mention' ? setMentionMenuIndex : setMaterialMenuIndex
+    const count = plusPage === 'root' ? rootMenuActions.length : plusPage === 'mention' ? mentionMenuAgents.length : readyMaterials.length
+    const idx = count > 0 ? Math.min(Math.max(0, menuIndex), count - 1) : 0
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       e.stopPropagation()
-      if (count > 0) setIndex(prev => (prev + (e.key === 'ArrowDown' ? 1 : -1) + count) % count)
+      if (count > 0) setMenuIndex(prev => (prev + (e.key === 'ArrowDown' ? 1 : -1) + count) % count)
       return true
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       e.stopPropagation()
-      if (index >= 0 && count > 0) {
-        if (kind === 'mention') { const target = mentionMenuAgents[index]; if (target) pickMentionMember(target.id) }
-        else runMaterialIndex(index)
+      if (count > 0) {
+        if (plusPage === 'root') rootMenuActions[idx]?.run()
+        else if (plusPage === 'mention') { const t = mentionMenuAgents[idx]; if (t) pickMentionMember(t.id) }
+        else { const m = readyMaterials[idx]; if (m) mountMaterialById(m.id) }
       }
       return true
     }
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      closeComposerMenus()
-      if (opts?.returnFocus !== false) {
-        const trigger = kind === 'mention' ? mentionTriggerRef.current : materialTriggerRef.current
-        trigger?.focus()
-      }
+      if (mentionQuery) { closeComposerMenus(); textareaRef.current?.focus() }
+      else if (plusPage === 'root') { closeComposerMenus(); plusTriggerRef.current?.focus() }
+      else { setPlusPage('root'); setMenuIndex(0); plusTriggerRef.current?.focus() }
       return true
     }
     return false
@@ -306,10 +348,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   }
   const openArtifactInSide = (agentId: string, name: string) => {
     openSideTab(activeTarget, { key: `artifact:${agentId}:${name}`, kind: 'artifact', title: name, refId: name, meta: { agentId } })
-  }
-  const openAgentEditInSide = (agentId?: string, isNew = false) => {
-    openSideTab(activeTarget, { key: `agent-edit:${isNew ? 'new' : agentId}`, kind: 'agent-edit', title: isNew ? '新增成员' : (agents.find(a => a.id === agentId)?.name || '成员设置'), ...(agentId ? { refId: agentId } : {}), ...(isNew ? { meta: { isNew: true } } : {}) })
-    setMemberMenuOpen(false)
   }
 
   const bubbleStyle = (): React.CSSProperties => isAcademic ? {
@@ -539,32 +577,49 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           </div>
 
           {memberMenuOpen && (
-            <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`absolute right-4 top-full mt-1 w-[300px] rounded-2xl p-3 z-40 shadow-2xl ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
+            <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`app-no-drag absolute right-4 top-full mt-1 w-[300px] rounded-2xl p-3 z-40 shadow-2xl font-sans ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
               <div className="flex items-center justify-between px-1.5 pb-2">
-                <span className="text-xs font-semibold">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{agents.length} 位</span></span>
-                <button type="button" onClick={() => openAgentEditInSide(undefined, true)} className={`text-[11px] bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>
+                <span className="text-xs font-semibold font-sans">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{agents.length} 位</span></span>
+                <button type="button" data-testid="echo-member-popover-add" onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(null) }} className={`text-[11px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>
               </div>
               {agents.map(a => (
-                <div key={a.id} className={`flex items-center gap-2.5 px-1.5 py-2 rounded-xl ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.04]'}`}>
+                <button
+                  key={a.id} type="button"
+                  aria-label={`设置 ${a.name}`}
+                  data-testid={`echo-member-popover-settings-${a.id}`}
+                  onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(a) }}
+                  className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left border-none cursor-pointer font-sans ${isAcademic ? 'bg-transparent text-parchment hover:bg-white/[0.06]' : 'bg-transparent text-[#2d261f] hover:bg-black/[0.04]'}`}
+                >
                   <EchoAvatar id={a.avatarId} size={30} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold truncate">{a.name}{a.isMain && <span className="ml-1.5 text-[10px] font-normal text-[#f0a082]">掌管</span>}</div>
-                    <div className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</div>
-                  </div>
-                  {a.isMain
-                    ? <button type="button" aria-label={`设置 ${a.name}`} onClick={() => openAgentEditInSide(a.id)} className={`px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/70 hover:bg-white/10' : 'text-[#6f6256]'}`}>设置</button>
-                    : <><button type="button" aria-label={`私聊 ${a.name}`} data-testid={`echo-member-popover-private-${a.id}`} onClick={() => { useEchoTeamStore.getState().selectTarget(a.id); setMemberMenuOpen(false) }} className="px-2 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent text-ember">私聊</button><button type="button" aria-label={`编辑 ${a.name}`} onClick={() => openAgentEditInSide(a.id)} className={`px-1.5 py-1 rounded-md text-[11px] border-none cursor-pointer bg-transparent ${isAcademic ? 'text-parchment/75 hover:bg-white/10' : 'text-[#7c7064]'}`}>编辑</button></>}
-                </div>
+                  <span className="flex-1 min-w-0 block">
+                    <span className="block text-xs font-semibold truncate font-sans">{a.name}{a.isMain && <span className="ml-1.5 text-[10px] font-normal text-[#f0a082]">掌管</span>}</span>
+                    <span className={`block text-[11px] font-normal truncate font-sans ${isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'}`}>{a.specialty}</span>
+                  </span>
+                  <span className={`shrink-0 text-[11.5px] font-sans ${isAcademic ? 'text-parchment/70' : 'text-[#6f6256]'}`}>设置</span>
+                </button>
               ))}
             </div>
           )}
         </header>
         <div className="flex justify-center pt-2 pb-1 shrink-0 relative z-10">
-<div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none" title="当前助理实时陪伴状态">
-            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
-            <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
-            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
-          </div>
+          <button
+            type="button"
+            data-testid="echo-doll-open-config"
+            title={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
+            aria-label={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
+            onClick={() => {
+              const st = useEchoTeamStore.getState()
+              const targetAgentId = isRoom ? (mainAgent?.id || currentAgent?.id || 'main-assistant') : (currentAgent?.id || activeTarget)
+              st.openAgentConfigPage(targetAgentId, st.activeTarget)
+            }}
+            className={`app-no-drag p-1 -m-1 rounded-xl border-none cursor-pointer flex flex-col items-center transition-colors ${isAcademic ? 'bg-transparent hover:bg-white/[0.04]' : 'bg-transparent hover:bg-black/[0.04]'}`}
+          >
+            <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none" title="当前助理实时陪伴状态">
+              <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
+              <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
+              <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
+            </div>
+          </button>
         </div>
 
         {codexMissing && (
@@ -626,35 +681,37 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             </div>
           )}
           {(mentionIds.length > 0 || mountedMaterialId || quotedRefs.length > 0) && (
-            <div className="max-w-[860px] mx-auto mb-2 flex flex-wrap gap-2">
+            <div className={`max-w-[860px] mx-auto mb-2 flex flex-wrap items-center gap-1.5 font-sans ${isAcademic ? 'text-parchment/85' : 'text-[#4a3b2e]'}`}>
               {quotedRefs.map((q, qi) => (
-                <span key={`qr-${qi}`} data-testid={`echo-quoted-ref-chip-${qi}`} title={q} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs max-w-[420px] ${isAcademic ? 'bg-white/10 text-parchment/80' : 'bg-[#efe7db] text-[#5f4a3c]'}`}>
+                <span key={`qr-${qi}`} data-testid={`echo-quoted-ref-chip-${qi}`} title={q} className={`inline-flex items-center gap-1 h-6 pl-2.5 pr-1 rounded-[8px] text-[11.5px] font-normal leading-none border max-w-[420px] ${isAcademic ? 'bg-white/[0.06] border-white/10' : 'bg-[#efe7db] border-black/10'}`}>
                   <button
                     type="button"
                     data-testid={`echo-quoted-ref-toggle-${qi}`}
                     aria-expanded={Boolean(expandedQuotes[`${activeTarget}:${qi}`])}
                     aria-label={expandedQuotes[`${activeTarget}:${qi}`] ? '收起引用全文' : '展开引用全文'}
                     onClick={() => setExpandedQuotes(prev => ({ ...prev, [`${activeTarget}:${qi}`]: !prev[`${activeTarget}:${qi}`] }))}
-                    className="min-w-0 flex-1 text-left bg-transparent border-none text-inherit cursor-pointer p-0"
+                    className="min-w-0 flex-1 text-left bg-transparent border-none text-inherit cursor-pointer p-0 font-sans text-[11.5px]"
                   >
                     <span className="truncate block">{quotedExcerpt(q)}</span>
                   </button>
-                  <button type="button" data-testid={`echo-quoted-ref-remove-${qi}`} aria-label="移除引用" onClick={() => useEchoTeamStore.getState().removeQuotedReference(activeTarget, qi)} className="shrink-0 bg-transparent border-none text-inherit cursor-pointer leading-none">×</button>
+                  <button type="button" data-testid={`echo-quoted-ref-remove-${qi}`} aria-label="移除引用" onClick={() => useEchoTeamStore.getState().removeQuotedReference(activeTarget, qi)} className="shrink-0 w-5 h-5 min-w-[20px] min-h-[20px] rounded flex items-center justify-center bg-transparent border-none text-inherit cursor-pointer">{CHIP_X_ICON}</button>
                 </span>
               ))}
               {mentionIds.map(id => {
                 const a = agents.find(x => x.id === id)
                 if (!a) return null
                 return (
-                  <span key={id} data-testid={`echo-composer-mention-chip-${id}`} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#a84627] text-white text-xs font-semibold">
-                    @{a.name}<button type="button" aria-label={`移除 @${a.name}`} onClick={() => removeMentionChip(id)} className="px-1.5 -mr-1 min-w-[20px] min-h-[20px] inline-flex items-center justify-center bg-transparent border-none text-white cursor-pointer leading-none">×</button>
+                  <span key={id} data-testid={`echo-composer-mention-chip-${id}`} className={`inline-flex items-center gap-1 h-6 pl-2.5 pr-1 rounded-[8px] text-[11.5px] font-normal border ${isAcademic ? 'bg-[#d97757]/[0.12] border-[#e07c58]/25 text-[#f2c4ae]' : 'bg-[#fbece5] border-[#b44e2d]/20 text-[#8a3b22]'}`}>
+                    @{a.name}
+                    <button type="button" aria-label={`移除 @${a.name}`} onClick={() => removeMentionChip(id)} className="shrink-0 w-5 h-5 min-w-[20px] min-h-[20px] -mr-0.5 rounded flex items-center justify-center bg-transparent border-none text-inherit cursor-pointer">{CHIP_X_ICON}</button>
                   </span>
                 )
               })}
               {mountedMaterialId && (
-                <span data-testid="echo-mounted-line" title={mountedDurationText ? `时长 ${mountedDurationText}` : undefined} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs ${isAcademic ? 'bg-[#d97757]/20 text-[#f5b79c]' : 'bg-[#fbece5] text-[#b44e2d]'}`}>
-                  {WAVE_ICON} <span>正在聊《{mountedMaterialTitle || materials.find(m => m.id === mountedMaterialId)?.title || '这段录音'}》</span>
-                  <button type="button" aria-label="取消挂载" onClick={() => useEchoStore.getState().unmountMaterial?.()} className="bg-transparent border-none text-inherit cursor-pointer leading-none">×</button>
+                <span data-testid="echo-mounted-line" title={mountedDurationText ? `时长 ${mountedDurationText}` : undefined} className={`inline-flex items-center gap-1.5 h-6 pl-2.5 pr-1 rounded-[8px] text-[11.5px] font-normal border ${isAcademic ? 'bg-white/[0.06] border-white/10 text-parchment/85' : 'bg-[#efe7db] border-black/10 text-[#4a3b2e]'}`}>
+                  {WAVE_ICON}
+                  <span>正在聊《{mountedMaterialTitle || materials.find(m => m.id === mountedMaterialId)?.title || '这段录音'}》</span>
+                  <button type="button" aria-label="取消挂载" onClick={() => useEchoStore.getState().unmountMaterial?.()} className="shrink-0 w-5 h-5 min-w-[20px] min-h-[20px] rounded flex items-center justify-center bg-transparent border-none text-inherit cursor-pointer">{CHIP_X_ICON}</button>
                 </span>
               )}
             </div>
@@ -667,10 +724,19 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             </div>
           )}
 
-          <div className="max-w-[860px] mx-auto rounded-2xl p-3 transition-colors relative" style={isAcademic ? { backgroundColor: 'rgba(24,18,13,0.80)', backdropFilter: 'blur(20px)', border: '1px solid rgba(245,226,199,0.09)', boxShadow: '0 16px 40px rgba(0,0,0,0.24)' } : { backgroundColor: '#fffdf9', border: '1px solid rgba(74,52,32,0.12)', boxShadow: '0 12px 28px rgba(64,45,25,0.09)' }}>
+          <div
+            data-testid="echo-team-composer-capsule"
+            className={`max-w-[860px] mx-auto relative flex items-end gap-2 px-[10px] py-[9px] min-h-[48px] rounded-[24px] focus-within:rounded-[20px] transition-[border-color,border-radius] duration-150 border border-solid ${isAcademic ? 'border-[rgba(245,226,199,0.11)] focus-within:border-[rgba(245,226,199,0.24)]' : 'border-[rgba(74,52,32,0.12)] focus-within:border-[rgba(74,52,32,0.28)]'}`}
+            style={isAcademic
+              ? { backgroundColor: 'rgba(34,27,21,0.96)', boxShadow: '0 6px 24px rgba(0,0,0,0.24)' }
+              : { backgroundColor: '#fffdf9', boxShadow: '0 6px 24px rgba(64,45,25,0.08)' }}
+          >
             <textarea
               ref={textareaRef}
-              data-testid="echo-team-composer-input" value={draft} onChange={e => {
+              rows={1}
+              data-testid="echo-team-composer-input"
+              value={draft}
+              onChange={e => {
                 const val = e.target.value
                 useEchoTeamStore.getState().setDraft(activeTarget, val)
                 if (isRoom && !(e.nativeEvent as InputEvent).isComposing) {
@@ -679,12 +745,12 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                   if (match) {
                     const q = match[1]
                     setMentionQuery({ start: caret - q.length - 1, query: q })
-                    setMentionMenuOpen(true)
-                    setMaterialMenuOpen(false)
-                    setMentionMenuIndex(0)
+                    setPlusOpen(true)
+                    setPlusPage('mention')
+                    setMenuIndex(0)
                   } else {
                     setMentionQuery(null)
-                    if (mentionMenuOpen) setMentionMenuOpen(false)
+                    if (plusOpen && plusPage === 'mention') { setPlusOpen(false); setPlusPage('root'); setMenuIndex(0) }
                   }
                 }
               }}
@@ -693,100 +759,168 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                 const sel = e.currentTarget.selectionStart
                 if (sel < mentionQuery.start || sel > mentionQuery.start + mentionQuery.query.length + 1) {
                   setMentionQuery(null)
-                  setMentionMenuOpen(false)
+                  if (plusOpen && plusPage === 'mention') setPlusOpen(false)
                 }
               }}
               onKeyDown={e => {
-                if (handleMenuKeyDown(e, 'mention', { returnFocus: false }) || handleMenuKeyDown(e, 'material', { returnFocus: false })) return
+                if (handleComposerMenuKeyDown(e)) return
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void doSend() }
               }}
-              rows={3} placeholder={isRoom ? '在群里说话，输入 @名字 直接点名成员…' : `给 ${currentAgent?.name || '成员'} 发私聊…（Enter 发送，Shift+Enter 换行）`}
-              style={{ fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}
-              className={`w-full bg-transparent border-none outline-none resize-none rounded-lg focus-visible:ring-0 leading-relaxed ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
+              placeholder={isRoom ? '发消息给团队，@ 点名成员…' : `给 ${currentAgent?.name || '成员'} 发消息…`}
+              title="Enter 发送，Shift+Enter 换行"
+              style={{ fontSize: '14px', lineHeight: '24px', height: 24, maxHeight: 160 }}
+              className={`flex-1 min-w-0 my-[2px] bg-transparent border-none outline-none focus-visible:outline-none resize-none font-sans ${isAcademic ? 'text-[#f3e7d3] placeholder:text-parchment/70' : 'text-[#262421] placeholder:text-[#6f6a62]'}`}
             />
-            <div className="flex items-center justify-between mt-1.5 relative">
-              <div className="flex items-center gap-1.5 relative">
-                <div className="relative" onKeyDown={e => { handleMenuKeyDown(e, 'material', { openFromClosed: true }) }}>
-                  <button ref={materialTriggerRef} type="button" data-testid="echo-team-mount-material-btn" aria-label="挂载已有录音" title="挂载已有录音" aria-haspopup="menu" aria-expanded={materialMenuOpen} onClick={() => { setMaterialMenuOpen(v => !v); setMentionMenuOpen(false); setMentionQuery(null); setMaterialMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#6f6256] hover:bg-black/5'}`}>
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-                  </button>
-                  {materialMenuOpen && (
-                    <div
-                      data-echo-composer-popover="1"
-                      data-testid="echo-team-material-menu"
-                      role="menu"
-                      aria-label="挂载已有录音"
-                      className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 max-h-64 overflow-y-auto ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}
-                    >
-                      {readyMaterials.length === 0 && <div className={`text-xs p-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音（可在左栏导入）</div>}
-                      {readyMaterials.map((m, idx) => {
-                        const active = materialMenuIndex === idx
-                        const durationText = fmtDurText(m.durationSec)
-                        return (
-                          <button
-                            key={m.id}
-                            id={`echo-material-opt-${idx}`}
-                            type="button"
-                            role="menuitem"
-                            tabIndex={-1}
-                            data-testid={`echo-team-material-mount-${m.id}`}
-                            data-highlighted={active ? 'true' : undefined}
-                            onMouseEnter={() => setMaterialMenuIndex(idx)}
-                            onClick={() => mountMaterialById(m.id)}
-                            className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.14] text-parchment' : 'bg-[#f7efe7] text-[#262421]') : `bg-transparent ${isAcademic ? 'text-parchment hover:bg-white/10' : 'text-[#262421] hover:bg-[#f7f4ee]'}`}`}
-                          >
-                            {WAVE_ICON}<span className="truncate">挂载转写：{m.title}</span>
-                            {durationText && <span className={`ml-auto shrink-0 text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{durationText}</span>}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-                {isRoom && (
-                  <div className="relative" onKeyDown={e => { handleMenuKeyDown(e, 'mention', { openFromClosed: true }) }}>
-                    <button ref={mentionTriggerRef} type="button" data-testid="echo-team-mention-btn" aria-label="@ 成员" title="点名成员" aria-haspopup="menu" aria-expanded={mentionMenuOpen} onClick={() => { setMentionMenuOpen(v => !v); setMentionQuery(null); setMaterialMenuOpen(false); setMentionMenuIndex(0) }} className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer text-sm font-semibold ${isAcademic ? 'bg-transparent text-[#f2a487] hover:bg-white/10' : 'bg-transparent text-[#b44e2d] hover:bg-black/5'}`}>@</button>
-                    {mentionMenuOpen && (
-                      <div
-                        data-echo-composer-popover="1"
-                        data-testid="echo-team-mention-menu"
-                        role="menu"
-                        aria-label="点名成员"
-                        className={`absolute bottom-10 left-0 w-72 rounded-xl shadow-xl p-2 z-30 space-y-0.5 ${isAcademic ? 'bg-[#251d16] text-parchment' : 'bg-white text-[#262421]'}`}
-                      >
-                        {mentionMenuAgents.map((a, idx) => {
-                          const active = mentionMenuIndex === idx
+            <div className="relative shrink-0" onKeyDown={e => { handleComposerMenuKeyDown(e, { openFromClosed: true }) }}>
+              <button
+                ref={plusTriggerRef} type="button"
+                data-testid="echo-team-mount-material-btn"
+                aria-label="添加与上下文：点名成员或挂载素材"
+                title="添加与上下文：点名成员或挂载素材"
+                aria-haspopup="menu"
+                aria-expanded={plusOpen}
+                onClick={() => {
+                  if (plusOpen) closeComposerMenus()
+                  else { setMemberMenuOpen(false); setMentionQuery(null); setPlusPage('root'); setMenuIndex(0); setPlusOpen(true) }
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center border-none cursor-pointer transition-colors ${isAcademic ? 'text-parchment/60 hover:text-parchment' : 'text-[#6f6256] hover:text-[#2d261f]'} ${plusOpen ? (isAcademic ? 'bg-white/10 text-parchment' : 'bg-black/[0.06] text-[#2d261f]') : 'bg-transparent'}`}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+
+              {plusOpen && (
+                <div
+                  ref={composerPopoverRef}
+                  data-echo-composer-popover="1"
+                  data-testid="echo-team-plus-menu"
+                  onKeyDown={e => { handleComposerMenuKeyDown(e) }}
+                  className={`absolute bottom-10 left-0 w-[264px] rounded-2xl p-1.5 z-30 font-sans border shadow-[0_12px_32px_rgba(0,0,0,0.32)] ${isAcademic ? 'bg-[#221B15] text-parchment border-[rgba(245,226,199,0.12)]' : 'bg-[#fffdf9] text-[#2d261f] border-[rgba(74,52,32,0.12)]'}`}
+                >
+                  {plusPage === 'root' && (
+                    <div role="menu" aria-label="添加与上下文">
+                      <div className={`px-2.5 pt-1.5 pb-1.5 text-[11px] font-sans ${isAcademic ? 'text-parchment/55' : 'text-[#8b7f72]'}`}>添加与上下文</div>
+                      <div className="space-y-0.5">
+                        {rootMenuActions.map((item, idx) => {
+                          const active = menuIndex === idx
                           return (
                             <button
-                              key={a.id}
-                              id={`echo-mention-opt-${a.id}`}
-                              role="menuitem"
-                              type="button"
-                              tabIndex={-1}
-                              data-testid={`echo-team-mention-pick-${a.id}`}
+                              key={item.key} type="button" role="menuitem" tabIndex={-1}
+                              data-testid={item.testId}
                               data-highlighted={active ? 'true' : undefined}
-                              onMouseEnter={() => setMentionMenuIndex(idx)}
-                              onClick={() => pickMentionMember(a.id)}
-                              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs border-none cursor-pointer text-left ${active ? (isAcademic ? 'bg-white/[0.14] text-parchment' : 'bg-[#f7efe7] text-[#262421]') : `bg-transparent ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}`}
+                              onMouseEnter={() => setMenuIndex(idx)}
+                              onMouseDown={e => e.preventDefault()}
+                              onClick={item.run}
+                              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[12.5px] font-sans text-left border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment/90' : 'bg-transparent text-[#3f3932]')}`}
                             >
-                              <span className="shrink-0 whitespace-nowrap font-medium">@{a.name}</span><span className={`truncate ml-auto min-w-0 text-[11px] ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{a.specialty}</span>
+                              <span className={`w-4 flex justify-center ${isAcademic ? 'text-parchment/70' : 'text-[#7c7064]'}`}>{item.icon}</span>
+                              <span className="flex-1 text-left">{item.label}</span>
+                              {item.right === 'local'
+                                ? <span className={`shrink-0 text-[10.5px] font-sans px-1.5 py-0.5 rounded ${isAcademic ? 'bg-white/[0.06] text-parchment/55' : 'bg-black/[0.05] text-[#8b7f72]'}`}>本地</span>
+                                : <span className={`shrink-0 ${isAcademic ? 'text-parchment/45' : 'text-[#8b7f72]'}`}>{CHEVRON_RIGHT_ICON}</span>}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {isRoom && <div className={`mt-1.5 pt-2 pb-1 px-2.5 border-t text-[11px] font-sans ${isAcademic ? 'border-white/[0.08] text-parchment/45' : 'border-black/[0.08] text-[#8b7f72]'}`}>在输入框里直接敲 @ 也能快速点名</div>}
+                    </div>
+                  )}
+
+                  {plusPage === 'mention' && (
+                    <div data-testid="echo-team-mention-menu" role="menu" aria-label="点名成员">
+                      <div className={`flex items-center justify-between px-1 pb-1.5 mb-1 border-b font-sans ${isAcademic ? 'border-white/[0.08]' : 'border-black/[0.08]'}`}>
+                        <button type="button" data-testid="echo-composer-plus-back" onClick={() => { setPlusPage('root'); setMenuIndex(0); setMentionQuery(null) }} className={`px-1.5 py-1 rounded-md text-[11.5px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/75 hover:bg-white/10' : 'text-[#6f6256] hover:bg-black/5'}`}>‹ 返回</button>
+                        <span className={`text-[11.5px] font-sans ${isAcademic ? 'text-parchment/85' : 'text-[#3f3932]'}`}>{mentionQuery ? '点名成员' : '点名成员（可多选）'}</span>
+                        <button type="button" data-testid="echo-composer-plus-done" onClick={() => { closeComposerMenus(); focusComposerNow() }} className={`px-1.5 py-1 rounded-md text-[11.5px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487] hover:bg-white/10' : 'text-[#a84627] hover:bg-black/5'}`}>完成</button>
+                      </div>
+                      <div className="max-h-[248px] overflow-y-auto space-y-0.5">
+                        {mentionMenuAgents.map((a, idx) => {
+                          const active = menuIndex === idx
+                          const selected = mentionIds.includes(a.id)
+                          return (
+                            <button
+                              key={a.id} type="button" role="menuitem"
+                              data-testid={`echo-team-mention-pick-${a.id}`}
+                              aria-pressed={selected}
+                              data-highlighted={active ? 'true' : undefined}
+                              onMouseEnter={() => setMenuIndex(idx)}
+                              onMouseDown={e => e.preventDefault()}
+                              onClick={() => pickMentionMember(a.id)}
+                              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-left border-none cursor-pointer font-sans ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment' : 'bg-transparent text-[#262421]')}`}
+                            >
+                              <EchoAvatar id={a.avatarId} size={28} animated={false} />
+                              <span className="flex-1 min-w-0 block">
+                                <span className="block text-[12.5px] font-semibold leading-4 truncate font-sans">{mentionQuery ? '@' + a.name : a.name}</span>
+                                <span className={`block text-[11px] font-normal leading-4 truncate font-sans mt-0.5 ${isAcademic ? 'text-parchment/55' : 'text-[#7c7064]'}`}>{a.specialty}</span>
+                              </span>
+                              <span className={selected ? 'shrink-0 text-[#f2a487]' : `shrink-0 ${isAcademic ? 'text-parchment/50' : 'text-[#8b7f72]'}`}>{selected ? CHECK_ICON : ROW_PLUS_ICON}</span>
                             </button>
                           )
                         })}
                         {mentionMenuAgents.length === 0 && (
-                          <div className={`px-2.5 py-2 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>无匹配成员</div>
+                          <div className={`px-2.5 py-3 text-[12px] font-sans ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>无匹配成员</div>
                         )}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              {running ? (
-                <button type="button" data-testid="echo-team-stop" aria-label="停止本轮" onClick={() => void useEchoTeamStore.getState().stop()} className="w-8 h-8 rounded-full border-none cursor-pointer bg-[#b04a3a] text-white flex items-center justify-center text-xs">■</button>
-              ) : (
-                <button type="button" data-testid="echo-team-send" aria-label="发送" title="发送" disabled={!hasSendableContent} onClick={() => void doSend()} className={`w-8 h-8 rounded-full border-none flex items-center justify-center text-sm cursor-pointer disabled:opacity-40 ${hasSendableContent ? 'bg-[#a84627] text-white' : isAcademic ? 'bg-white/10 text-parchment/60' : 'bg-black/10 text-[#6f6256]'}`}>↑</button>
+                    </div>
+                  )}
+
+                  {plusPage === 'material' && (
+                    <div data-testid="echo-team-material-menu" role="menu" aria-label="挂载已有录音转写">
+                      <div className={`flex items-center gap-2 px-1 pb-1.5 mb-1 border-b font-sans ${isAcademic ? 'border-white/[0.08]' : 'border-black/[0.08]'}`}>
+                        <button type="button" data-testid="echo-composer-plus-back" onClick={() => { setPlusPage('root'); setMenuIndex(0) }} className={`px-1.5 py-1 rounded-md text-[11.5px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-parchment/75 hover:bg-white/10' : 'text-[#6f6256] hover:bg-black/5'}`}>‹ 返回</button>
+                        <span className={`text-[11.5px] font-sans ${isAcademic ? 'text-parchment/85' : 'text-[#3f3932]'}`}>挂载已有录音转写</span>
+                      </div>
+                      <div className="max-h-[220px] overflow-y-auto space-y-0.5">
+                        {readyMaterials.map((m, idx) => {
+                          const active = menuIndex === idx
+                          const durationText = fmtDurText(m.durationSec)
+                          return (
+                            <button
+                              key={m.id} type="button" role="menuitem" tabIndex={-1}
+                              data-testid={`echo-team-material-mount-${m.id}`}
+                              data-highlighted={active ? 'true' : undefined}
+                              onMouseEnter={() => setMenuIndex(idx)}
+                              onMouseDown={e => e.preventDefault()}
+                              onClick={() => mountMaterialById(m.id)}
+                              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-[12px] font-sans border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment/90' : 'bg-transparent text-[#262421]')}`}
+                            >
+                              {WAVE_ICON}
+                              <span className="truncate">挂载转写：{m.title}</span>
+                              {durationText && <span className={`ml-auto shrink-0 text-[11px] ${isAcademic ? 'text-parchment/55' : 'text-[#8b7f72]'}`}>{durationText}</span>}
+                            </button>
+                          )
+                        })}
+                        {readyMaterials.length === 0 && (
+                          <div data-testid="echo-composer-material-empty" className={`px-2.5 py-3 text-[12px] font-sans ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>还没有已转写完成的录音素材</div>
+                        )}
+                      </div>
+                      <div className={`mt-1 pt-1 border-t ${isAcademic ? 'border-white/[0.08]' : 'border-black/[0.08]'}`}>
+                        <button
+                          type="button" data-testid="echo-composer-material-upload"
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={runUploadAudio}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-sans text-left border-none cursor-pointer bg-transparent ${isAcademic ? 'text-[#f2a487] hover:bg-white/[0.08]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
+                        >{FOLDER_ICON}<span>上传本地音频文件…</span></button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
+            {running ? (
+              <button type="button" data-testid="echo-team-stop" aria-label="停止本轮" title="停止本轮" onClick={() => void useEchoTeamStore.getState().stop()} className="w-7 h-7 rounded-full border-none cursor-pointer bg-[#b04a3a] text-white flex items-center justify-center shrink-0">
+                <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+              </button>
+            ) : (
+              <button
+                type="button" data-testid="echo-team-send" aria-label="发送" title="发送（Enter 发送，Shift+Enter 换行）"
+                disabled={!hasSendableContent} onClick={() => void doSend()}
+                className={`w-7 h-7 rounded-full border-none flex items-center justify-center shrink-0 transition-colors ${hasSendableContent
+                  ? `cursor-pointer ${isAcademic ? 'bg-[#F3E7D3] text-[#211A14]' : 'bg-[#2D261F] text-[#FFFDF9]'}`
+                  : `cursor-default ${isAcademic ? 'bg-[rgba(245,231,211,0.09)] text-[rgba(243,231,211,0.38)]' : 'bg-[rgba(45,38,31,0.08)] text-[rgba(45,38,31,0.38)]'}`}`}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+              </button>
+            )}
           </div>
         </div>
       </div>

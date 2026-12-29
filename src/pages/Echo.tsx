@@ -10,6 +10,7 @@ import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
 import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
 import { EchoOnboardingModal } from '@/components/echo/EchoOnboardingModal'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
+import { EchoAgentConfigPage } from '@/components/echo/team/EchoAgentConfigPage'
 import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
@@ -30,6 +31,7 @@ export function Echo() {
   const currentPage = useStore(s => s.currentPage)
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
+  const agentConfigPage = useEchoTeamStore(s => s.agentConfigPage)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
@@ -225,6 +227,11 @@ export function Echo() {
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings /></div>
+            ) : agentConfigPage ? (
+              <div className="flex-1 min-w-0 min-h-0 flex">
+                <EchoAgentConfigPage />
+                {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
+              </div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                 {tab !== 'config' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} leadingControl={collapsedImportBtn} />}

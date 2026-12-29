@@ -147,8 +147,8 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(modal.getAttribute('role')).toBe('dialog')
       expect(modal.getAttribute('aria-modal')).toBe('true')
       const labelId = modal.getAttribute('aria-labelledby')!
-      expect(document.getElementById(labelId)?.textContent).toContain('编辑团队成员')
-      expect(screen.getByTestId('echo-agent-model-input').getAttribute('aria-label')).toBe('成员模型')
+      expect(document.getElementById(labelId)?.textContent).toContain('设置「资料专家」')
+      expect(screen.getByTestId('echo-agent-name-input')).toBeTruthy()
       await waitFor(() => expect(modal.contains(document.activeElement)).toBe(true))
 
       const focusables = Array.from(modal.querySelectorAll<HTMLElement>('button, input, select, textarea')).filter(el => !el.hasAttribute('disabled'))
@@ -208,14 +208,14 @@ describe('Round-3 Worker B · R 项修复', () => {
       const backdrop = screen.getByTestId('echo-agent-editor-modal').parentElement!
       fireEvent.click(backdrop)
       expect(useEchoTeamStore.getState().editorOpen).not.toBeNull()
-      expect(screen.getByText('有未保存的修改，确定放弃吗？')).toBeTruthy()
+      expect(screen.getByText('有未保存的更改，确定放弃吗？')).toBeTruthy()
       fireEvent.click(screen.getByTestId('echo-agent-discard-continue'))
-      expect(screen.queryByText('有未保存的修改，确定放弃吗？')).toBeNull()
+      expect(screen.queryByText('有未保存的更改，确定放弃吗？')).toBeNull()
       expect(nameInput.value).toBe('未保存名字')
 
       fireEvent.keyDown(window, { key: 'Escape' })
       expect(useEchoTeamStore.getState().editorOpen).not.toBeNull()
-      expect(screen.getByText('有未保存的修改，确定放弃吗？')).toBeTruthy()
+      expect(screen.getByText('有未保存的更改，确定放弃吗？')).toBeTruthy()
       fireEvent.click(screen.getByTestId('echo-agent-discard-continue'))
 
       fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -226,7 +226,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
       fireEvent.change(screen.getByTestId('echo-agent-specialty-input'), { target: { value: '脏专长' } })
       fireEvent.click(screen.getByRole('button', { name: '关闭' }))
-      expect(screen.getByText('有未保存的修改，确定放弃吗？')).toBeTruthy()
+      expect(screen.getByText('有未保存的更改，确定放弃吗？')).toBeTruthy()
       fireEvent.click(screen.getByTestId('echo-agent-discard-confirm'))
       await waitFor(() => expect(useEchoTeamStore.getState().editorOpen).toBeNull())
     })
@@ -234,6 +234,7 @@ describe('Round-3 Worker B · R 项修复', () => {
     it('模型下拉打开时 Esc 只关下拉不关弹窗', async () => {
       act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
       render(<AgentEditorModal />)
+      fireEvent.click(await screen.findByTestId('echo-agent-modal-nav-model'))
       const input = await screen.findByTestId('echo-agent-model-input')
       fireEvent.click(input)
       expect(await screen.findByTestId('echo-agent-model-options')).toBeTruthy()
@@ -242,59 +243,61 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(screen.getByTestId('echo-agent-editor-modal')).toBeTruthy()
     })
 
-    it('R15 学术版暗色磨砂表面与浅色文字、头像插画选项与中文 effort 文案、保存按钮深陶土色', async () => {
+  it('R15 学术版暖墨弹窗与浅色文字、头像插画选项与 effort 分段文案、保存按钮前景反色', async () => {
       act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
       render(<AgentEditorModal />)
       const modal = await screen.findByTestId('echo-agent-editor-modal')
       expect(modal.className).not.toContain('bg-[#fdfcf9]')
       expect(modal.style.backgroundColor || modal.style.getPropertyValue('background-color')).toBeTruthy()
-      expect(screen.getByTestId('echo-agent-save').className).toContain('bg-[#a84627]')
+      expect(screen.getByTestId('echo-agent-save').className).toContain('bg-[#F3E7D3]')
       const avatarBtn = screen.getByRole('button', { name: '一二熊猫玩偶' })
       expect(avatarBtn.getAttribute('aria-pressed')).toBe('true')
       expect(avatarBtn.querySelector('img')).not.toBeNull()
       fireEvent.click(screen.getByRole('button', { name: '布布小熊玩偶' }))
       expect(avatarBtn.getAttribute('aria-pressed')).toBe('false')
-      const effort = screen.getByTestId('echo-agent-effort-select') as HTMLSelectElement
-      const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
-      expect(lowOpt.textContent).toBe('低（low）')
-      expect(effort.value).toBe('low')
+      fireEvent.click(screen.getByTestId('echo-agent-modal-nav-model'))
+      const lowOpt = screen.getByTestId('echo-agent-effort-opt-low')
+      expect(lowOpt.textContent).toBe('低 Low')
+      expect(lowOpt.getAttribute('aria-pressed')).toBe('true')
     })
   })
 
   describe('R12 / R13 / R19 / R20 内联表单与首页标签', () => {
-    it('高级设置携带内联未保存草稿覆盖到弹窗字段', async () => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '资料专家', refId: 'agent-lib' })
-      render(<><EchoSidePanel /><AgentEditorModal /></>)
-      fireEvent.change(await screen.findByTestId('echo-side-agent-name'), { target: { value: '内联新名字' } })
-      fireEvent.change(screen.getByTestId('echo-side-agent-specialty'), { target: { value: '内联新专长' } })
-      fireEvent.click(screen.getByRole('button', { name: '高级设置' }))
-      const modal = await screen.findByTestId('echo-agent-editor-modal')
-      await waitFor(() => expect((within(modal).getByTestId('echo-agent-name-input') as HTMLInputElement).value).toBe('内联新名字'))
-      expect((within(modal).getByTestId('echo-agent-specialty-input') as HTMLInputElement).value).toBe('内联新专长')
-      expect((within(modal).getByDisplayValue('原准则') as HTMLTextAreaElement).value).toBe('原准则')
+    it('弹窗底栏「打开完整配置页」携带弹窗未保存草稿覆盖到整页配置草稿', async () => {
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<AgentEditorModal />)
+      fireEvent.change(await screen.findByTestId('echo-agent-name-input'), { target: { value: '弹窗新名字' } })
+      fireEvent.change(screen.getByTestId('echo-agent-specialty-input'), { target: { value: '弹窗新专长' } })
+      fireEvent.click(screen.getByTestId('echo-agent-open-full-config'))
+      expect(useEchoTeamStore.getState().editorOpen).toBeNull()
+      const page = useEchoTeamStore.getState().agentConfigPage
+      expect(page?.agentId).toBe('agent-lib')
+      expect(page?.draftOverride).toMatchObject({ name: '弹窗新名字', specialty: '弹窗新专长' })
     })
 
-    it('R20 私聊首页显示当前成员会话名且无旧产物范围按钮；成员编辑标签直接打开对应成员', () => {
+    it('R20 私聊首页显示当前成员会话名且无旧产物范围按钮；旧成员编辑标签被过滤', () => {
       seedStores({ activeTarget: 'agent-lib' })
       render(<EchoSidePanel />)
       expect(screen.getByTestId('echo-side-session-tasks').textContent).toContain('资料专家')
       expect(screen.queryByTestId('echo-side-scope')).toBeNull()
-      act(() => { useEchoTeamStore.getState().openSideTab('agent-lib', { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '资料专家', refId: 'agent-lib' }) })
-      const ts2 = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
-      expect(ts2.tabs.find(t => t.key === ts2.activeKey)?.title).toBe('资料专家')
+      act(() => {
+        useEchoTeamStore.setState({
+          sideTabsByTarget: { 'agent-lib': { activeKey: 'legacy-1', tabs: [{ key: 'legacy-1', kind: 'agent-edit', title: '资料专家' }] } },
+        } as never)
+      })
+      expect(screen.getByTestId('echo-side-tab-home')).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('内联表单 R19/R14：人设与工作准则、effort 中文值、头像 aria 与按钮颜色', async () => {
-      useEchoTeamStore.getState().openSideTab('room', { key: 'agent-edit:r19-check', kind: 'agent-edit', title: '资料专家', refId: 'agent-lib' })
-      render(<EchoSidePanel />)
-      expect(await screen.findByText('人设与工作准则')).toBeTruthy()
-      expect(screen.queryByText('工作准则（SOUL）')).toBeNull()
-      const effort = screen.getByTestId('echo-side-agent-effort') as HTMLSelectElement
-      const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
-      expect(lowOpt.textContent).toBe('低（low）')
-      expect(screen.getByRole('button', { name: '头像 一二熊猫玩偶' }).getAttribute('aria-pressed')).toBe('true')
-      expect(screen.getByTestId('echo-side-agent-save').className).toContain('bg-[#a84627]')
-      useEchoTeamStore.getState().closeSideTab('room', 'agent-edit:r19-check')
+    it('M1 弹窗人设与工作准则、effort 中文值、头像 aria 与主按钮颜色', async () => {
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<AgentEditorModal />)
+      expect(await screen.findByRole('button', { name: '一二熊猫玩偶' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('echo-agent-save').className).toContain('bg-[#F3E7D3]')
+      fireEvent.click(screen.getByTestId('echo-agent-modal-nav-model'))
+      expect(screen.getByTestId('echo-agent-effort-opt-low').textContent).toBe('低 Low')
+      fireEvent.click(screen.getByTestId('echo-agent-modal-nav-soul'))
+      expect(screen.getByText(/人设与工作准则/)).toBeTruthy()
+      expect((screen.getByTestId('echo-agent-soul-input') as HTMLTextAreaElement).value).toBe('原准则')
     })
 
     it('R6 普通标签按激活态设置最小宽度，非激活关闭键默认透明，＋ 与收起键紧邻', () => {

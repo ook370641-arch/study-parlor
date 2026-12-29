@@ -65,12 +65,12 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     expect(screen.getByRole('button', { name: '一二熊猫玩偶' }).getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('状态预览小台 6 个胶囊点击切换预览玩偶 data-doll-state', () => {
+  it('状态预览小台 4 个精简胶囊点击切换预览玩偶 data-doll-state', () => {
     act(() => { useEchoTeamStore.getState().openEditor(libAgent) })
     render(<AgentEditorModal />)
     const states: Array<[string, string]> = [
-      ['idle', '陪伴'], ['warming', '热身'], ['working', '干活'],
-      ['thinking', '思考'], ['resting', '小憩'], ['celebrating', '庆祝'],
+      ['idle', '陪伴'], ['working', '干活'],
+      ['thinking', '思考'], ['celebrating', '庆祝'],
     ]
     for (const [state, label] of states) {
       const btn = screen.getByTestId(`echo-avatar-preview-state-${state}`)

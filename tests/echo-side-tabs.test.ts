@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   appendNewTabInSet, closeSideTabInSet, createEchoSideTabSet,
-  openSideTabInSet, updateSideTabMetaInSet,
+  getTargetTabSet, openSideTabInSet, updateSideTabMetaInSet,
+  type EchoSideTabsByTarget,
 } from '@/lib/echo-side-tabs'
 
 describe('Echo 右侧概览侧栏 · 浏览器式标签状态机', () => {
@@ -39,5 +40,24 @@ describe('Echo 右侧概览侧栏 · 浏览器式标签状态机', () => {
     expect(s.activeKey).toBe('nt-1')
     s = closeSideTabInSet(s, 'nt-1')
     expect(s.activeKey).toBe('home')
+  })
+
+  it('getTargetTabSet 过滤旧内存里的 agent-edit 标签，activeKey 被滤掉时回落剩余首个标签', () => {
+    const legacySet = {
+      tabs: [
+        { key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置' },
+        { key: 'special:workspace', kind: 'workspace', title: 'Agent 工作区' },
+      ],
+      activeKey: 'agent-edit:agent-lib',
+    } as unknown as EchoSideTabsByTarget[string]
+    const cleaned = getTargetTabSet({ room: legacySet }, 'room')
+    expect(cleaned.tabs.map(t => t.kind)).toEqual(['workspace'])
+    expect(cleaned.activeKey).toBe('special:workspace')
+
+    const onlyLegacy = { tabs: [legacySet.tabs[0]], activeKey: 'agent-edit:agent-lib' } as unknown as EchoSideTabsByTarget[string]
+    const fallback = getTargetTabSet({ room: onlyLegacy }, 'room')
+    expect(fallback.tabs).toHaveLength(1)
+    expect(fallback.tabs[0]).toMatchObject({ kind: 'home', key: 'home' })
+    expect(fallback.activeKey).toBe('home')
   })
 })

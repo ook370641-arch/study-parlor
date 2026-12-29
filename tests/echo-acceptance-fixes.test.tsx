@@ -183,7 +183,8 @@ describe('点亮灯火验收修复回归（F01–F19）', () => {
   it('补充：composer 下拉菜单点击外部或按 Escape 自动收起，不长期遮挡输入框', () => {
     useEchoTeamStore.setState({ agents: [{ id: 'main-assistant', name: '主助理', isMain: true } as never, { id: 'agent-a', name: '资料专家' } as never] })
     render(<EchoTeamRoomMain />)
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
     fireEvent.pointerDown(document.body)
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()

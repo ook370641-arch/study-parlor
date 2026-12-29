@@ -335,6 +335,8 @@ export type EchoAgentProfile = {
   skillNames: string[]
   permissionPreset: EchoPermissionPreset
   includeGlobalProfile?: boolean
+  /** 成员级额外停用工具；null/undefined 跟随团队全局停用列表（生效取两者并集）。 */
+  disabledTools?: string[] | null
   createdAt: string
   updatedAt: string
 }

@@ -209,7 +209,8 @@ describe('Echo 第 5 轮 A5 worker A 修复', () => {
     fireEvent.pointerDown(document.body)
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     menu = screen.getByTestId('echo-team-mention-menu')
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(3)
     fireEvent.click(screen.getByTestId(`echo-team-mention-pick-${subAgent.id}`))
@@ -233,13 +234,14 @@ describe('Echo 第 5 轮 A5 worker A 修复', () => {
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
   })
 
-  it('Z10: 成员弹层主助理设置与非主助理私聊按钮有带成员名的 aria-label', () => {
+  it('Z10: 成员弹层主助理与普通成员统一为带成员名的「设置」按钮，无私聊/编辑分按钮', () => {
     render(<EchoTeamRoomMain />)
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     const popover = screen.getByTestId('echo-room-member-popover')
     expect(within(popover).getByRole('button', { name: `设置 ${mainAgent.name}` }).getAttribute('aria-label')).toBe(`设置 ${mainAgent.name}`)
-    expect(within(popover).getByRole('button', { name: `私聊 ${subAgent.name}` }).getAttribute('aria-label')).toBe(`私聊 ${subAgent.name}`)
-    expect(within(popover).getByRole('button', { name: `编辑 ${subAgent.name}` })).toBeTruthy()
+    expect(within(popover).getByRole('button', { name: `设置 ${subAgent.name}` }).getAttribute('aria-label')).toBe(`设置 ${subAgent.name}`)
+    expect(within(popover).queryByRole('button', { name: `私聊 ${subAgent.name}` })).toBeNull()
+    expect(within(popover).queryByRole('button', { name: `编辑 ${subAgent.name}` })).toBeNull()
   })
 
   it('Z13: 24 小时同步周期与开关有可访问名称', () => {

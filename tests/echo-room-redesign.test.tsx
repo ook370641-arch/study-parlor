@@ -115,7 +115,9 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     expect(screen.getByTestId('echo-room-member-popover')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-member-popover-private-agent-lib'))
+    expect(screen.queryByTestId('echo-member-popover-private-agent-lib')).toBeNull()
+    expect(screen.getByTestId('echo-member-popover-settings-agent-lib')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
     expect(useEchoTeamStore.getState().activeTarget).toBe('agent-lib')
     expect(useEchoTeamStore.getState().sideTabsByTarget['agent-lib']).toBeUndefined()
     // 私聊标签集合独立从首页开始，主群聊已开标签不串过来
@@ -125,7 +127,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     expect(privateSet.tabs[0].title).toBe('任务与事项')
   })
 
-  it('新标签页为三个独立工具列表（无搜索框/宫格），点选后替换当前标签；成员编辑在侧栏标签保存且不切走当前聊天目标', async () => {
+  it('新标签页为三个独立工具列表（无搜索框/宫格），点选后替换当前标签；成员设置在弹窗保存且不切走当前聊天目标', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-side-panel')
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
@@ -141,10 +143,10 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     expect(afterPick.tabs[1].kind).toBe('workspace')
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
-    fireEvent.click(screen.getAllByRole('button', { name: '编辑 资料专家' }).find(el => el.textContent === '编辑')!)
-    fireEvent.change(await screen.findByTestId('echo-side-agent-name'), { target: { value: '文献专家' } })
+    fireEvent.click(screen.getByTestId('echo-member-popover-settings-agent-lib'))
+    fireEvent.change(await screen.findByTestId('echo-agent-name-input'), { target: { value: '文献专家' } })
     vi.mocked(ipc.echoTeamUpsertAgent).mockImplementation(async input => ({ ok: true, agent: { ...snapshot.agents[1], ...input } as never }))
-    fireEvent.click(screen.getByTestId('echo-side-agent-save'))
+    fireEvent.click(screen.getByTestId('echo-agent-save'))
     await waitFor(() => expect(ipc.echoTeamUpsertAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'agent-lib', name: '文献专家' })))
     expect(useEchoTeamStore.getState().activeTarget).toBe('room')
   })

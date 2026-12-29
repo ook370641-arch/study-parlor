@@ -193,40 +193,33 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
     })
   })
 
-  describe('A3：丢弃确认升级为 portal 真模态', () => {
-    it('alertdialog 挂在 body 遮罩下、背景卡 inert、Tab 循环与 Escape 关闭恢复', async () => {
+  describe('A3：丢弃确认为弹窗内联确认条', () => {
+    it('内联确认条位于弹窗底栏不叠第二层 dialog、Tab 留在弹窗内、Escape 关闭恢复', async () => {
       render(<AgentEditorModal />)
       act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
       const nameInput = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
       fireEvent.change(nameInput, { target: { value: '改过的新名字' } })
       fireEvent.keyDown(window, { key: 'Escape' })
 
-      const dialog = await screen.findByRole('alertdialog', { name: '放弃未保存修改确认' })
       const modalCard = screen.getByTestId('echo-agent-editor-modal')
-      expect(modalCard.contains(dialog)).toBe(false)
-      expect(document.body.contains(dialog)).toBe(true)
-      expect(dialog.parentElement?.className).toContain('fixed')
-      expect(dialog.parentElement?.className).toContain('inset-0')
-      expect(dialog).toHaveAttribute('aria-modal', 'true')
-      expect((modalCard as HTMLElement & { inert?: boolean }).inert).toBe(true)
+      const bar = await screen.findByTestId('echo-agent-discard-bar')
+      expect(modalCard.contains(bar)).toBe(true)
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect((modalCard as HTMLElement & { inert?: boolean }).inert || false).toBe(false)
 
       const continueBtn = screen.getByTestId('echo-agent-discard-continue') as HTMLButtonElement
-      const confirmBtn = screen.getByTestId('echo-agent-discard-confirm') as HTMLButtonElement
       await waitFor(() => expect(document.activeElement).toBe(continueBtn))
 
       fireEvent.keyDown(continueBtn, { key: 'Tab' })
-      expect(document.activeElement).toBe(confirmBtn)
-      fireEvent.keyDown(confirmBtn, { key: 'Tab' })
-      expect(document.activeElement).toBe(continueBtn)
+      expect(modalCard.contains(document.activeElement)).toBe(true)
       fireEvent.keyDown(continueBtn, { key: 'Tab', shiftKey: true })
-      expect(document.activeElement).toBe(confirmBtn)
-
-      const overlay = dialog.parentElement as HTMLElement
-      expect(fireEvent.mouseDown(overlay)).toBe(false)
+      expect(modalCard.contains(document.activeElement)).toBe(true)
 
       fireEvent.keyDown(window, { key: 'Escape' })
-      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-      expect((modalCard as HTMLElement & { inert?: boolean }).inert).toBe(false)
+      await waitFor(() => expect(screen.queryByTestId('echo-agent-discard-bar')).toBeNull())
+      expect(screen.getByTestId('echo-agent-editor-modal')).toBeTruthy()
+      expect((screen.getByTestId('echo-agent-name-input') as HTMLInputElement).value).toBe('改过的新名字')
     })
   })
 

@@ -282,7 +282,7 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
     expect(screen.getByTestId('echo-agent-bubble').style.fontSize).toContain('var(--echo-body-scale')
   })
 
-  it('④ 右侧成员编辑面板头像选择器放大为 38px 且 grid 四列排列，保留 aria 与选中描边', () => {
+  it('④ 旧右侧 agent-edit 编辑标签不再渲染，遗留内存标签自动过滤回落到首页', () => {
     useEchoTeamStore.setState({
       activeTarget: 'room',
       sidePanelOpen: true,
@@ -297,19 +297,9 @@ describe('Batch A 全 A 定稿：40px 顶栏 + 统一外观工具条 + Muse 陪�
       },
     } as never)
     render(<EchoSidePanel />)
-    const grid = screen.getByTestId('echo-side-avatar-grid')
-    expect(grid.className.split(/\s+/)).toContain('grid')
-    expect(grid.className).toContain('grid-cols-4')
-    const buttons = within(grid).getAllByRole('button')
-    expect(buttons).toHaveLength(8)
-    for (const btn of buttons) {
-      expect(btn.querySelector('img')?.getAttribute('width')).toBe('38')
-      expect(btn.getAttribute('aria-label')).toContain('头像 ')
-      expect(btn.getAttribute('title')).toBeTruthy()
-      expect(btn.getAttribute('aria-pressed')).toBeTruthy()
-    }
-    const selected = buttons.find(b => b.getAttribute('aria-pressed') === 'true')
-    expect(selected?.className).toContain('border-[#d97757]')
+    expect(screen.queryByTestId('echo-side-agent-form')).toBeNull()
+    expect(useEchoTeamStore.getState().sideTabsByTarget.room?.tabs.length).toBe(2)
+    expect(screen.getByTestId('echo-side-tab-home')).toHaveAttribute('aria-selected', 'true')
   })
 })
 

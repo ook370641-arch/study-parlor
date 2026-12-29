@@ -240,3 +240,28 @@ export function getTeamEchoToolDescriptors(disabledTools: string[] = []): EchoTo
     enabled: !disabledTools.includes(t.name),
   }))
 }
+
+/** 成员级停用与团队全局停用取并集：成员定制只能更严，不能偷偷重开全局已停用工具。 */
+export function resolveEffectiveDisabledTools(globalDisabled: string[] = [], agentDisabled?: string[] | null): string[] {
+  const out: string[] = []
+  const all = [...(Array.isArray(globalDisabled) ? globalDisabled : []), ...(Array.isArray(agentDisabled) ? agentDisabled : [])]
+  for (const name of all) {
+    if (typeof name === 'string' && name && !out.includes(name)) out.push(name)
+  }
+  return out
+}
+
+export type EchoToolGroupKey = 'retrieval' | 'record' | 'collab'
+
+export const ECHO_TOOL_GROUPS: Array<{ key: EchoToolGroupKey; title: string; tools: string[] }> = [
+  { key: 'retrieval', title: '资料检索与读取', tools: ['search_parlor_context', 'read_parlor_items', 'search_echo', 'get_transcript', 'list_briefing_changes', 'get_briefing_diff'] },
+  { key: 'record', title: '记录产物与复听', tools: ['get_audio_insights', 'listen_audio_segment', 'save_event_card', 'save_todos', 'tag_recording_areas', 'save_memory_note', 'save_artifact'] },
+  { key: 'collab', title: '协作与创建', tools: ['invoke_agent', 'create_agent'] },
+]
+
+export function getEchoToolCapabilityTag(name: string): string {
+  if (name === 'listen_audio_segment') return '外部模型复听'
+  if (name === 'invoke_agent') return '协作委派'
+  if (name === 'create_agent') return '创建成员'
+  return TEAM_WRITE_TOOLS.has(name) ? '写入' : '只读'
+}

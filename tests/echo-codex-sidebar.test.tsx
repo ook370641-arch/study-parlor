@@ -139,17 +139,18 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
     expect(ipc.echoPickAndIngestAudio).toHaveBeenCalledTimes(3)
   })
 
-  it('3. 输入框 ⊕ 仅用于挂载已有录音，无上传/录音/文字导入入口', () => {
+  it('3. 输入框单 + 菜单含挂载已有录音子页与真实上传入口，挂载子页只列就绪录音', () => {
     useEchoStore.setState({ materials: [mkMat('ready-1', 'ready', '已有晨会')], tab: 'chat' })
     render(<EchoTeamRoomMain />)
     const btn = screen.getByTestId('echo-team-mount-material-btn')
-    expect(btn.getAttribute('aria-label')).toBe('挂载已有录音')
-    expect(btn.getAttribute('title')).toBe('挂载已有录音')
+    expect(btn.getAttribute('aria-label')).toBe('添加与上下文：点名成员或挂载素材')
     fireEvent.click(btn)
-    expect(screen.queryByTestId('echo-material-action-upload')).toBeNull()
+    expect(screen.getByTestId('echo-composer-plus-material-entry')).toBeTruthy()
+    expect(screen.getByTestId('echo-composer-plus-upload')).toBeTruthy()
     expect(screen.queryByTestId('echo-material-action-record')).toBeNull()
     expect(screen.queryByTestId('echo-material-action-text')).toBeNull()
     expect(screen.queryByText('添加新材料')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     const item = screen.getByTestId('echo-team-material-mount-ready-1')
     expect(item.textContent).toContain('挂载转写：已有晨会')
     fireEvent.click(item)

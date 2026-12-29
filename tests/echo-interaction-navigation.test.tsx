@@ -106,8 +106,10 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
   it('@ 成员胶囊按目标窗口独立，发送携带 mentionAgentIds 并清空输入框', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-team-composer-input')
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     fireEvent.click(screen.getByTestId('echo-team-mention-pick-agent-a'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-done'))
     expect(screen.getByTestId('echo-composer-mention-chip-agent-a')).toBeTruthy()
 
     // 切到资料专家窗口：群聊里的 @胶囊不跟过来

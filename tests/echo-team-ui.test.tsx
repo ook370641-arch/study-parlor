@@ -165,8 +165,10 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
 
   it('Composer 可通过 @ 菜单添加成员胶囊并发送 mentionAgentIds', async () => {
     render(<EchoTeamRoomMain />)
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
+    fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     fireEvent.click(screen.getByTestId('echo-team-mention-pick-agent-lib'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-done'))
     expect(screen.getByTestId('echo-composer-mention-chip-agent-lib')).toBeTruthy()
     fireEvent.change(screen.getByTestId('echo-team-composer-input'), { target: { value: '查一下注意力原话' } })
     await act(async () => { fireEvent.click(screen.getByTestId('echo-team-send')) })

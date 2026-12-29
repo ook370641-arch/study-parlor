@@ -22,6 +22,7 @@ import { extractTextMentionIds } from './mention-parser'
 import { buildAgentDeveloperInstructions } from './team-instructions'
 import { ApprovalBroker, mapApprovalLabelToDecision } from './approval-broker'
 import { EchoMcpBridge, type McpSessionContext, type BridgeCallResult } from './mcp/mcp-bridge'
+import { resolveEffectiveDisabledTools } from './mcp/tools-defs'
 import { runCodexTurn, buildSandboxPolicy, sandboxModeForPreset } from './turn-runner'
 import {
   getAgentPaths, MAIN_ROOM_KEY, privateScopeKey, roomThreadIdFor, privateThreadIdFor,
@@ -82,7 +83,7 @@ export class EchoTeamEngine {
     this.broker = new ApprovalBroker()
     this.bridge = new EchoMcpBridge({
       onCall: (ctx, name, args) => this.handleMcpCall(ctx, name, args),
-      getDisabledTools: () => readEchoSettings(this.opts.libraryPath).disabledTools || [],
+      getDisabledTools: ctx => this.effectiveDisabledToolsForAgent(ctx.agentId),
     })
     // 重启恢复：中断时为 running、尚未消费为 queued 的事件卡都重新排队；按 eventId 幂等，不新建重复卡。
     const persisted = listRoomItems(this.opts.libraryPath)
@@ -262,11 +263,16 @@ export class EchoTeamEngine {
     this.emitEvent({ type: 'artifacts', agentId, artifacts: listAgentArtifacts(this.opts.libraryPath, agentId) })
   }
 
+  private effectiveDisabledToolsForAgent(agentId: string, agentProfile?: EchoAgentProfile): string[] {
+    const globalDisabled = readEchoSettings(this.opts.libraryPath).disabledTools || []
+    const profile = agentProfile !== undefined ? agentProfile : (agentId ? getAgent(this.opts.libraryPath, agentId) : null)
+    return resolveEffectiveDisabledTools(globalDisabled, profile?.disabledTools ?? null)
+  }
+
   private buildMcpConfigForSession(threadKey: string, scopeKey: string, agent: EchoAgentProfile): { config: Record<string, unknown>; token: string } {
     const role = agent.isMain ? 'main' : 'member'
     let token = this.threadMcpTokens.get(threadKey)
-    const settings = readEchoSettings(this.opts.libraryPath)
-    const disabledTools = settings.disabledTools || []
+    const disabledTools = this.effectiveDisabledToolsForAgent(agent.id, agent)
     if (!token) {
       const registered = this.bridge.registerSession({
         role, agentId: agent.id, threadKey, scopeKey,

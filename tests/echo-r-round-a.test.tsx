@@ -227,11 +227,12 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     const sendSpy = vi.fn(async () => true)
     useEchoTeamStore.setState({ draftsByTarget: { room: '问一句' }, send: sendSpy } as never)
     render(<EchoTeamRoomMain />)
-    const btn = screen.getByTestId('echo-team-mention-btn')
+    const btn = screen.getByTestId('echo-team-mount-material-btn')
     expect(btn.getAttribute('aria-haspopup')).toBe('menu')
     expect(btn.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(btn)
     expect(btn.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     const menu = screen.getByTestId('echo-team-mention-menu')
     expect(menu.getAttribute('role')).toBe('menu')
     const input = screen.getByTestId('echo-team-composer-input')
@@ -240,14 +241,18 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     expect(highlighted).toBeTruthy()
     const targetTestId = highlighted.getAttribute('data-testid')!
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-    expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
+    // 手动子页多选：菜单保持打开、chip 已选中
+    expect(screen.getByTestId('echo-team-mention-menu')).toBeTruthy()
     expect(sendSpy).not.toHaveBeenCalled()
     expect(ipc.echoTeamSend).not.toHaveBeenCalled()
     expect(screen.getByTestId(`echo-composer-mention-chip-${targetTestId!.replace('echo-team-mention-pick-', '')}`)).toBeTruthy()
 
+    fireEvent.click(screen.getByTestId('echo-composer-plus-done'))
+    expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull()
+
     fireEvent.click(btn)
     fireEvent.keyDown(screen.getByTestId('echo-team-composer-input'), { key: 'Escape' })
-    expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
+    expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull()
   })
 
   it('R9：⊕ 菜单仅挂载已有转写录音，不含上传/录音/文字导入项，键盘可达挂载', () => {
@@ -257,10 +262,10 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     render(<EchoTeamRoomMain />)
     const mountBtn = screen.getByTestId('echo-team-mount-material-btn')
     expect(mountBtn.getAttribute('aria-haspopup')).toBe('menu')
-    expect(mountBtn.getAttribute('aria-label')).toBe('挂载已有录音')
+    expect(mountBtn.getAttribute('aria-label')).toBe('添加与上下文：点名成员或挂载素材')
     fireEvent.click(mountBtn)
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     expect(screen.queryByText('添加新材料')).toBeNull()
-    expect(screen.queryByTestId('echo-material-action-upload')).toBeNull()
     expect(screen.queryByTestId('echo-material-action-record')).toBeNull()
     expect(screen.queryByTestId('echo-material-action-text')).toBeNull()
     expect(screen.getByRole('menuitem', { name: /挂载转写：周三录音/ })).toBeTruthy()
@@ -281,7 +286,8 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
       expect(chip.className).toContain('bg-[#a84627]')
       expect(chip.className).not.toContain('bg-[#c96445]')
     }
-    expect(screen.getByTestId('echo-composer-mention-chip-agent-1').className).toContain('bg-[#a84627]')
+    expect(screen.getByTestId('echo-composer-mention-chip-agent-1').className).not.toContain('bg-[#a84627]')
+    expect(screen.getByTestId('echo-composer-mention-chip-agent-1').className).toContain('h-6')
     const overflow = screen.getByText('+1')
     expect(overflow.className).toContain('text-xs')
     expect(overflow.className).not.toContain('text-[10px]')

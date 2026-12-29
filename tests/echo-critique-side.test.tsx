@@ -127,18 +127,14 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F11 / F16 / F41 对比度与图标按钮', () => {
-    it('报纸版内联高级设置为深字带边框按钮，文件夹图标按钮有 aria-label 与 28px 命中区', () => {
+    it('报纸版弹窗完整配置页入口为深字可读按钮，文件夹图标按钮有 aria-label 与 28px 命中区', () => {
       seedStores({ main: { briefingTheme: 'newspaper' } })
-      openSideTabDirect({ key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-      const { rerender } = render(<EchoSidePanel />)
-      const adv = screen.getByRole('button', { name: '高级设置' })
-      expect(adv.className).toContain('text-[#5f5348]')
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<><EchoSidePanel /><AgentEditorModal /></>)
+      const adv = screen.getByTestId('echo-agent-open-full-config')
+      expect(adv.className).toContain('text-[#4b4036]')
       expect(adv.className).not.toContain('text-parchment/55')
-      expect(adv.className).toContain('border')
-      expect(adv.className).toContain('px-2.5')
-      expect(adv.className).toContain('py-1')
       expect(adv.className).toContain('rounded-lg')
-      expect(adv.className).toMatch(/\bborder-black/)
 
       act(() => { openSideTabDirect({ key: 'artifact:main-assistant:产物A.md', kind: 'artifact', title: '产物A.md', refId: '产物A.md', meta: { agentId: 'main-assistant' } }) })
       const folderBtn = screen.getByRole('button', { name: '在文件夹中打开' })
@@ -148,10 +144,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(folderBtn.className).toContain('text-[#5f5348]')
       expect(Number(folderBtn.querySelector('svg')?.getAttribute('width'))).toBeGreaterThanOrEqual(14)
 
-      useStore.setState({ briefingTheme: 'academic' })
-      act(() => { openSideTabDirect({ key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' }) })
-      rerender(<EchoSidePanel />)
-      expect(screen.getByRole('button', { name: '高级设置' }).className).toContain('text-parchment/80')
+      expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.some(t => (t.kind as string) === 'agent-edit')).toBe(false)
     })
 
     it('F16 主对话行精简为 16px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
@@ -169,65 +162,57 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     })
   })
 
-  describe('F12 / F22 / F39 内联成员表单模型与草稿', () => {
-    it('内联表单提供成员模型与思考强度下拉并随保存提交，底部入口直接打开成员模型设置', async () => {
-      openSideTabDirect({ key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-      render(<EchoSidePanel />)
-      const modelSelect = await screen.findByTestId('echo-side-agent-model') as HTMLSelectElement
-      expect(modelSelect.tagName).toBe('SELECT')
+  describe('F12 / F22 / F39 成员模型设置统一走弹窗且草稿边界清晰', () => {
+    it('弹窗模型分区提供可输入 combobox 与强度分段按钮并随保存提交', async () => {
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<AgentEditorModal />)
+      fireEvent.click(await screen.findByTestId('echo-agent-modal-nav-model'))
+      const modelInput = await screen.findByTestId('echo-agent-model-input') as HTMLInputElement
+      expect(modelInput.getAttribute('role')).toBe('combobox')
       expect(screen.getByText('成员模型')).toBeTruthy()
-      await waitFor(() => expect(within(modelSelect).getByRole('option', { name: 'GPT-5.2 Codex' })).toBeTruthy())
-      expect(within(modelSelect).getByRole('option', { name: '跟随团队/默认模型' })).toBeTruthy()
+      fireEvent.focus(modelInput)
+      fireEvent.click(await screen.findByTestId('echo-agent-model-option-gpt-5.2-codex'))
+      await waitFor(() => expect(screen.getByTestId('echo-agent-effort-opt-low')).toBeTruthy())
+      fireEvent.click(screen.getByTestId('echo-agent-effort-opt-low'))
 
-      fireEvent.change(modelSelect, { target: { value: 'gpt-5.2-codex' } })
-      const effortSelect = screen.getByTestId('echo-side-agent-effort') as HTMLSelectElement
-      expect(effortSelect.tagName).toBe('SELECT')
-      fireEvent.change(effortSelect, { target: { value: 'low' } })
-      expect(screen.getByText(/常用设置/)).toBeTruthy()
-
-      fireEvent.click(screen.getByTestId('echo-side-agent-save'))
+      await act(async () => { fireEvent.click(screen.getByTestId('echo-agent-save')) })
       await waitFor(() => expect(ipc.echoTeamUpsertAgent).toHaveBeenCalledWith(expect.objectContaining({
         id: 'agent-lib', model: 'gpt-5.2-codex', reasoningEffort: 'low',
       })))
     })
 
-    it('F12 成员编辑标签直接打开主助理模型设置而不离开聊天', async () => {
-      openSideTabDirect({ key: 'agent-edit:main-assistant', kind: 'agent-edit', title: '主助理', refId: 'main-assistant' })
-      render(<EchoSidePanel />)
-      await screen.findByTestId('echo-side-agent-name')
-      const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-      const active = ts.tabs.find(t => t.key === ts.activeKey)!
-      expect(active.kind).toBe('agent-edit')
-      expect(active.refId).toBe('main-assistant')
+    it('F12 打开主助理设置弹窗不离开聊天，旧右侧编辑标签被过滤', async () => {
+      act(() => {
+        useEchoTeamStore.setState({
+          sideTabsByTarget: { room: { activeKey: 'agent-edit:main-assistant', tabs: [{ key: 'agent-edit:main-assistant', kind: 'agent-edit', title: '主助理' }, { key: 'home', kind: 'home', title: '任务与事项', pinned: true }] } },
+        } as never)
+        useEchoTeamStore.getState().openEditor(useEchoTeamStore.getState().agents.find(a => a.isMain)!)
+      })
+      render(<><EchoSidePanel /><AgentEditorModal /></>)
+      expect(await screen.findByTestId('echo-agent-name-input')).toBeDisabled()
+      expect(screen.getByTestId('echo-side-tab-home')).toHaveAttribute('aria-selected', 'true')
+      expect(screen.queryByTestId('echo-side-tab-agent-edit:main-assistant')).toBeNull()
+      expect(screen.queryByTestId('echo-side-agent-form')).toBeNull()
+      expect(useEchoTeamStore.getState().activeTarget).toBe('room')
       expect(useEchoStore.getState().tab).toBe('chat')
     })
 
-    it('F39 未保存草稿卸载重挂后恢复并可清除，保存成功后清空缓存', async () => {
-      openSideTabDirect({ key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' })
-      const r1 = render(<EchoSidePanel />)
-      const input1 = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
+    it('F39 弹窗内未保存草稿在「继续编辑」时保留，放弃后重开回到已保存值', async () => {
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      render(<AgentEditorModal />)
+      const input1 = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
       fireEvent.change(input1, { target: { value: '未保存的名字草稿' } })
-      r1.unmount()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(screen.getByTestId('echo-agent-discard-continue'))
+      expect((screen.getByTestId('echo-agent-name-input') as HTMLInputElement).value).toBe('未保存的名字草稿')
 
-      render(<EchoSidePanel />)
-      const input2 = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
-      expect(input2.value).toBe('未保存的名字草稿')
-      const restoredBanner = screen.getByTestId('echo-inline-draft-restored')
-      expect(restoredBanner.textContent).toContain('恢复上次未保存草稿')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(screen.getByTestId('echo-agent-discard-confirm'))
+      await waitFor(() => expect(useEchoTeamStore.getState().editorOpen).toBeNull())
 
-      fireEvent.click(within(restoredBanner).getByRole('button'))
-      expect((screen.getByTestId('echo-side-agent-name') as HTMLInputElement).value).toBe('资料专家')
-      expect(screen.queryByTestId('echo-inline-draft-restored')).toBeNull()
-
-      fireEvent.change(screen.getByTestId('echo-side-agent-name'), { target: { value: '保存后的名字' } })
-      vi.mocked(ipc.echoTeamUpsertAgent).mockResolvedValueOnce({ ok: true, agent: { ...agentLib, name: '资料专家' } } as never)
-      fireEvent.click(screen.getByTestId('echo-side-agent-save'))
-      await waitFor(() => expect(ipc.echoTeamUpsertAgent).toHaveBeenCalled())
-
-      act(() => { openSideTabDirect({ key: 'agent-edit:agent-lib', kind: 'agent-edit', title: '成员设置', refId: 'agent-lib' }) })
-      const reopenedInput = await screen.findByTestId('echo-side-agent-name') as HTMLInputElement
-      await waitFor(() => expect(reopenedInput.value).toBe('资料专家'))
-      expect(screen.queryByTestId('echo-inline-draft-restored')).toBeNull()
+      act(() => { useEchoTeamStore.getState().openEditor(agentLib) })
+      const input2 = await screen.findByTestId('echo-agent-name-input') as HTMLInputElement
+      expect(input2.value).toBe('资料专家')
     })
   })
 
@@ -421,9 +406,10 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(modal.querySelector('datalist')).toBeNull()
       await waitFor(() => expect(vi.mocked(ipc.echoTeamModels)).toHaveBeenCalled())
 
+      fireEvent.click(screen.getByTestId('echo-agent-modal-nav-model'))
       const input = screen.getByTestId('echo-agent-model-input') as HTMLInputElement
       expect(input.getAttribute('role')).toBe('combobox')
-      expect(input.getAttribute('placeholder')).toBe('Codex 默认模型')
+      expect(input.getAttribute('placeholder')).toBe('跟随 Codex 默认模型')
       expect(screen.queryByTestId('echo-agent-model-options')).toBeNull()
 
       fireEvent.click(input)
@@ -452,17 +438,13 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       // 切回完整模型以验证 efforts 选项
       fireEvent.change(input, { target: { value: 'gpt-5.2-codex' } })
       fireEvent.click(screen.getByTestId('echo-agent-model-option-gpt-5.2-codex'))
-      const effortSelect = screen.getByTestId('echo-agent-effort-select') as HTMLSelectElement
-      expect(effortSelect.tagName).toBe('SELECT')
-      const values = Array.from(effortSelect.options).map(o => o.value)
-      expect(values).toContain('')
-      expect(values).toContain('low')
-      expect(values).toContain('medium')
-      expect(values).toContain('high')
-      fireEvent.change(effortSelect, { target: { value: 'medium' } })
-      expect(effortSelect.value).toBe('medium')
+      expect(screen.getByTestId('echo-agent-effort-opt-default')).toBeTruthy()
+      expect(screen.getByTestId('echo-agent-effort-opt-low')).toBeTruthy()
+      expect(screen.getByTestId('echo-agent-effort-opt-medium')).toBeTruthy()
+      expect(screen.getByTestId('echo-agent-effort-opt-high')).toBeTruthy()
+      fireEvent.click(screen.getByTestId('echo-agent-effort-opt-medium'))
+      expect(screen.getByTestId('echo-agent-effort-opt-medium')).toHaveAttribute('aria-pressed', 'true')
 
-      fireEvent.change(screen.getByTestId('echo-agent-name-input'), { target: { value: '资料专家' } })
       vi.mocked(ipc.echoTeamUpsertAgent).mockResolvedValueOnce({ ok: true, agent: { ...agentLib } } as never)
       await act(async () => { fireEvent.click(screen.getByTestId('echo-agent-save')) })
       expect(ipc.echoTeamUpsertAgent).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-5.2-codex', reasoningEffort: 'medium' }))
@@ -471,9 +453,10 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     it('已有非标准 effort 保存值保留为选项不静默丢失', async () => {
       act(() => { useEchoTeamStore.getState().openEditor({ ...agentLib, reasoningEffort: 'custom-depth' } as EchoAgentProfile) })
       render(<AgentEditorModal />)
-      const effortSelect = await screen.findByTestId('echo-agent-effort-select') as HTMLSelectElement
-      await waitFor(() => expect(Array.from(effortSelect.options).map(o => o.value)).toContain('custom-depth'))
-      expect(effortSelect.value).toBe('custom-depth')
+      fireEvent.click(await screen.findByTestId('echo-agent-modal-nav-model'))
+      const customBtn = await screen.findByTestId('echo-agent-effort-opt-custom-depth')
+      expect(customBtn).toHaveAttribute('aria-pressed', 'true')
+      expect(customBtn.textContent).toBe('custom-depth')
     })
   })
 

@@ -29,6 +29,7 @@ type EchoTeamState = {
   lastAgentError: string | null
   preview: { title: string; content: string } | null
   editorOpen: { agent: EchoAgentProfile | null; draft?: Partial<EchoAgentProfile> } | null
+  agentConfigPage: { agentId: string; returnTarget: string; draftOverride?: Partial<EchoAgentProfile> } | null
   sidePanelOpen: boolean
   sideTabsByTarget: EchoSideTabsByTarget
 
@@ -48,6 +49,10 @@ type EchoTeamState = {
   deleteAgent: (agentId: string) => Promise<void>
   openEditor: (agent: EchoAgentProfile | null, draftOverride?: Partial<EchoAgentProfile>) => void
   closeEditor: () => void
+  openAgentConfigPage: (agentId: string, returnTarget?: string, draftOverride?: Partial<EchoAgentProfile>) => void
+  closeAgentConfigPage: () => void
+  registerConfigPageLeaveGuard: (guard: ((action: () => void) => void) | null) => void
+  requestConfigPageLeave: (action: () => void) => void
   openArtifact: (agentId: string, name: string) => Promise<void>
   openMemoryFile: (agentId: string, name: string, isIndex?: boolean) => Promise<void>
   closePreview: () => void
@@ -64,6 +69,7 @@ type EchoTeamState = {
 let unsubscribe: (() => void) | null = null
 let initPromise: Promise<void> | null = null
 let snapshotSeq = 0
+let configPageLeaveGuard: ((action: () => void) => void) | null = null
 
 const SIDE_PANEL_STORAGE_KEY = 'studyparlor.echo.sidePanelOpen'
 function readInitialSidePanelOpen(): boolean {
@@ -91,6 +97,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   lastAgentError: null,
   preview: null,
   editorOpen: null,
+  agentConfigPage: null,
   sidePanelOpen: readInitialSidePanelOpen(),
   sideTabsByTarget: {},
 
@@ -179,7 +186,13 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     set({ initialized: false })
   },
 
-  selectTarget: (target) => set({ activeTarget: target, privateTab: 'chat' }),
+  selectTarget: (target) => {
+    if (get().agentConfigPage) {
+      get().requestConfigPageLeave(() => set({ activeTarget: target, privateTab: 'chat', agentConfigPage: null }))
+      return
+    }
+    set({ activeTarget: target, privateTab: 'chat' })
+  },
   setPrivateTab: (t) => set({ privateTab: t }),
   setDraft: (target, text) => set(s => ({ draftsByTarget: { ...s.draftsByTarget, [target]: text } })),
   setMentions: (target, ids) => set(s => ({ mentionsByTarget: { ...s.mentionsByTarget, [target]: ids } })),
@@ -260,12 +273,22 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     set(s => ({
       agents: s.agents.filter(a => a.id !== agentId),
       editorOpen: null,
+      agentConfigPage: s.agentConfigPage?.agentId === agentId ? null : s.agentConfigPage,
       activeTarget: s.activeTarget === agentId ? 'room' : s.activeTarget,
     }))
   },
 
   openEditor: (agent, draftOverride) => set({ editorOpen: { agent: agent ? { ...agent } : null, ...(draftOverride ? { draft: draftOverride } : {}) }, lastAgentError: null, error: null }),
   closeEditor: () => set({ editorOpen: null, lastAgentError: null, error: null }),
+  openAgentConfigPage: (agentId, returnTarget, draftOverride) => set(s => ({
+    agentConfigPage: { agentId, returnTarget: returnTarget || s.activeTarget, ...(draftOverride ? { draftOverride } : {}) },
+  })),
+  closeAgentConfigPage: () => set({ agentConfigPage: null }),
+  registerConfigPageLeaveGuard: (guard) => { configPageLeaveGuard = guard },
+  requestConfigPageLeave: (action) => {
+    if (get().agentConfigPage && configPageLeaveGuard) configPageLeaveGuard(action)
+    else action()
+  },
 
   openArtifact: async (agentId, name) => {
     try {

@@ -143,11 +143,13 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
     expect(rawSummary.className).not.toMatch(/-m[trblxy]?-?/)
   })
 
-  it('m4: mention 与 material 两个 role=menu 容器不挂 aria-activedescendant', () => {
+  it('m4: mention 与 material 子页 role=menu 容器不挂 aria-activedescendant', () => {
     render(<EchoTeamRoomMain />)
-    fireEvent.click(screen.getByTestId('echo-team-mention-btn'))
-    expect(screen.getByTestId('echo-team-mention-menu')).not.toHaveAttribute('aria-activedescendant')
     fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
+    expect(screen.getByTestId('echo-team-mention-menu')).not.toHaveAttribute('aria-activedescendant')
+    fireEvent.click(screen.getByTestId('echo-composer-plus-back'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     expect(screen.getByTestId('echo-team-material-menu')).not.toHaveAttribute('aria-activedescendant')
   })
 
@@ -181,26 +183,26 @@ describe('Echo r6 Reviewer 返工 A（M1/M5/M6/m4/m5/m6）', () => {
     expect(vi.mocked(ipc.echoTeamSend).mock.calls[0]?.[0]).toMatchObject({ text: '前文 @资料' })
 
     fireEvent.click(screen.getByTestId('echo-team-mount-material-btn'))
+    fireEvent.click(screen.getByTestId('echo-composer-plus-material-entry'))
     expect(screen.getByTestId('echo-team-material-menu')).toBeTruthy()
     fireEvent.change(input, { target: { value: '再发一条' } })
     fireEvent.click(screen.getByTestId('echo-team-send'))
-    await waitFor(() => expect(screen.queryByTestId('echo-team-material-menu')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull())
   })
 
-  it('m5-c: 素材菜单与 mention 菜单通过键盘 openFromClosed 切换不带旧过滤词', () => {
+  it('m5-c: 重新从关闭状态打开 + 回 root 清空旧过滤词，手动点名子页列出全部候选', () => {
     render(<EchoTeamRoomMain />)
     const input = screen.getByTestId('echo-team-composer-input') as HTMLTextAreaElement
     fireEvent.change(input, { target: { value: '@资料', selectionStart: 3 } })
     expect(within(screen.getByTestId('echo-team-mention-menu')).getAllByRole('menuitem')).toHaveLength(1)
 
     const materialBtn = screen.getByTestId('echo-team-mount-material-btn')
-    fireEvent.keyDown(materialBtn, { key: 'ArrowDown' })
+    fireEvent.click(materialBtn) // 已打开 -> 关闭并清 mentionQuery
+    expect(screen.queryByTestId('echo-team-plus-menu')).toBeNull()
+    fireEvent.keyDown(materialBtn, { key: 'ArrowDown' }) // 关闭态键盘打开 -> 回到 root
+    expect(screen.getByTestId('echo-team-plus-menu')).toBeTruthy()
     expect(screen.queryByTestId('echo-team-mention-menu')).toBeNull()
-    expect(screen.getByTestId('echo-team-material-menu')).toBeTruthy()
-
-    const mentionBtn = screen.getByTestId('echo-team-mention-btn')
-    fireEvent.keyDown(mentionBtn, { key: 'ArrowDown' })
-    expect(screen.queryByTestId('echo-team-material-menu')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-composer-plus-mention-entry'))
     const menu = screen.getByTestId('echo-team-mention-menu')
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(3)
   })
