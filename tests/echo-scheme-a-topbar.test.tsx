@@ -121,12 +121,10 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(plus.className.split(/\s+/)).not.toContain('ml-auto')
     expect(plus.nextElementSibling).toBeNull()
     const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
-    const slotWrap = collapseBtn.parentElement!
-    if (slotWrap.id !== 'app-titlebar-right-slot') {
-      expect(slotWrap.style.position).toBe('fixed')
-      expect(slotWrap.style.top).toBe('6px')
-      expect(slotWrap.style.right).toBe('152px')
-    }
+    expect(collapseBtn.parentElement).toBe(document.body)
+    expect(collapseBtn.style.position).toBe('fixed')
+    expect(collapseBtn.style.top).toBe('48px')
+    expect(collapseBtn.style.right).toBe('14px')
     expect(collapseBtn.className).toContain('border-none')
     expect(collapseBtn.className).toContain('bg-transparent')
     expect(collapseBtn.className).toContain('app-no-drag')
@@ -150,12 +148,10 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getByTestId('echo-side-panel')).toBeTruthy()
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
     const btn = screen.getByTestId('echo-side-panel-toggle')
-    const btnWrap = btn.parentElement!
-    if (btnWrap.id !== 'app-titlebar-right-slot') {
-      expect(btnWrap.style.position).toBe('fixed')
-      expect(btnWrap.style.top).toBe('6px')
-      expect(btnWrap.style.right).toBe('152px')
-    }
+    expect(btn.parentElement).toBe(document.body)
+    expect(btn.style.position).toBe('fixed')
+    expect(btn.style.top).toBe('48px')
+    expect(btn.style.right).toBe('14px')
     expect(btn.className).toContain('border-none')
     expect(btn.className).toContain('bg-transparent')
     expect(btn.getAttribute('aria-expanded')).toBe('true')

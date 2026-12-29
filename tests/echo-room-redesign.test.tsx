@@ -90,11 +90,10 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     const toggle = screen.getByTestId('echo-side-panel-toggle')
     const plus = screen.getByTestId('echo-side-panel-new-tab')
     expect(side.contains(toggle)).toBe(false)
-    const wrap = toggle.parentElement!
-    if (wrap.id !== 'app-titlebar-right-slot') {
-      expect(wrap.style.position).toBe('fixed')
-      expect(wrap.style.right).toBe('152px')
-    }
+    expect(toggle.parentElement).toBe(document.body)
+    expect(toggle.style.position).toBe('fixed')
+    expect(toggle.style.top).toBe('48px')
+    expect(toggle.style.right).toBe('14px')
     expect(toggle.className).toContain('border-none')
     expect(toggle.className).toContain('bg-transparent')
     expect(plus.className).toContain('ml-0')

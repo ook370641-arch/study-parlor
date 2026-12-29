@@ -120,10 +120,8 @@ export function Echo() {
     </button>
   )
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLElement | null>(null)
-  const [rightTitleBarSlot, setRightTitleBarSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     setTitleBarSlot(document.getElementById('app-titlebar-left-slot'))
-    setRightTitleBarSlot(document.getElementById('app-titlebar-right-slot'))
   }, [])
   const toggleSlot = (
     <div data-testid="echo-titlebar-toggle-slot" className="flex h-10 w-16 shrink-0 items-center justify-center">
@@ -138,6 +136,7 @@ export function Echo() {
       aria-expanded={sidePanelOpen}
       title={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
       onClick={() => setSidePanelOpen(!sidePanelOpen)}
+      style={{ position: 'fixed', top: 48, right: 14, zIndex: 70 }}
       className={`app-no-drag w-8 h-8 rounded-lg flex items-center justify-center border-none bg-transparent cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10' : 'text-[#5f5348] hover:text-[#2d261f] hover:bg-black/[0.06]'}`}
     >
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
@@ -158,7 +157,7 @@ export function Echo() {
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
-      {!isSettingsOpen && (rightTitleBarSlot ? createPortal(rightPanelToggleBtn, rightTitleBarSlot) : <div style={{ position: 'fixed', top: 6, right: 152, zIndex: 70 }} className="app-no-drag">{rightPanelToggleBtn}</div>)}
+      {!isSettingsOpen && typeof document !== 'undefined' ? createPortal(rightPanelToggleBtn, document.body) : null}
       <AgentEditorModal />
       <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
@@ -216,7 +215,7 @@ export function Echo() {
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                       <div
                         data-testid="echo-secondary-toolbar"
-                        className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
+                        className={`flex h-12 shrink-0 items-center justify-end border-b pl-4 pr-14 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
                       >
                         <EchoHoverControls />
                       </div>
