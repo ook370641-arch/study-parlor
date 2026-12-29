@@ -576,10 +576,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         <div
           ref={streamRef}
           onScroll={e => { const el = e.currentTarget; stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}
-          className="flex-1 min-h-0 overflow-y-auto px-6 pb-4 pt-[136px] bg-transparent"
+          className="flex-1 min-h-0 overflow-y-auto px-6 pb-4 pt-[140px] bg-transparent"
           style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 102px, rgba(0,0,0,0.38) 118px, rgba(0,0,0,1) 136px)',
-            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 102px, rgba(0,0,0,0.38) 108px, rgba(0,0,0,1) 126px)',
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 104px, rgba(0,0,0,0.38) 120px, rgba(0,0,0,1) 138px)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 104px, rgba(0,0,0,0.38) 120px, rgba(0,0,0,1) 138px)',
           }}
           data-testid={isRoom ? 'echo-team-stream' : undefined}
         >
