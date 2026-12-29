@@ -97,3 +97,19 @@ describe('用户文本 @ 提及解析边界', () => {
     expect(r).toEqual(['a1'])
   })
 })
+
+describe('deleteAgent 路径边界', () => {
+  let lib: string
+  beforeEach(() => { lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-del-agent-')) })
+  afterEach(() => { fs.rmSync(lib, { recursive: true, force: true }) })
+
+  it('非主 Agent 删除成功且目录移除，主助理仍拒绝删除', () => {
+    ensureTeamSeed(lib)
+    const child = upsertAgent(lib, { name: '临时助手', specialty: '测试' })
+    expect(fs.existsSync(getAgentPaths(lib, child.id).dir)).toBe(true)
+    expect(() => deleteAgent(lib, child.id)).not.toThrow()
+    expect(fs.existsSync(getAgentPaths(lib, child.id).dir)).toBe(false)
+    expect(listAgents(lib).some(a => a.id === child.id)).toBe(false)
+    expect(() => deleteAgent(lib, MAIN_AGENT_ID)).toThrow(/主助理/)
+  })
+})

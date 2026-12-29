@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/store'
+import { useEchoStore } from '@/store/echo'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ipc } from '@/lib/ipc'
 import { resetEchoClientStores } from '@/lib/echo-reset-client'
@@ -168,6 +169,9 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
     try {
       await ipc.echoResetData()
       await resetEchoClientStores()
+      useEchoStore.getState().setTab('chat')
+      useEchoStore.getState().setOnboardingOpen(true)
+      await useStore.getState().goto('echo')
       setResetNotice('已清零')
       setResetConfirmOpen(false)
     } catch (e) {
@@ -992,7 +996,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
             type="button"
             data-testid="notepad-echo-reset"
             disabled={resetting}
-            title="清零点亮灯火的会话数据与录音数据（保留模型/语音配置、Agent 人设与技能）"
+            title="重置点亮灯火，回到首次进入（清空全部子 Agent 与记忆，保留配置与登录）"
             onClick={() => { setResetNotice(''); setResetConfirmOpen(true) }}
             className="px-2 py-1 rounded border border-parchment/25 text-[11px] text-parchment/75 hover:border-ember/60 hover:text-ember disabled:opacity-40 bg-transparent cursor-pointer shrink-0"
           >重置灯火数据</button>
@@ -1039,16 +1043,17 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
       {resetConfirmOpen && createPortal(
         <ConfirmDialog
           open
-          title="重置点亮灯火测试数据"
+          title="重置点亮灯火，回到首次进入？"
           icon="warning"
-          confirmLabel={resetting ? '正在重置…' : '确认清零'}
+          confirmLabel={resetting ? '正在重置…' : '全部清空并重置'}
           confirmVariant="danger"
           onCancel={() => { if (!resetting) setResetConfirmOpen(false) }}
           onConfirm={() => { if (!resetting) void runResetEcho() }}
         >
-          <p className="mb-2">将永久清空当前学习库「点亮灯火」下的：</p>
-          <p className="mb-2">· 会话数据：主群聊与私聊消息、工作线程、历史录音会话及 Codex 会话记录<br />· 录音数据：录音原声、逐字稿、解析洞察、卡片与待办</p>
-          <p className="opacity-70">保留模型与语音配置、Agent 人设与记忆、技能与提示词、A 社轮询基线和 Codex 登录态。此操作不可撤销。</p>
+          <p className="mb-1 font-medium">会清空：</p>
+          <p className="mb-2">所有群聊/私聊、全部子 Agent 与主助理记忆、全部录音与卡片待办、Codex 会话记录</p>
+          <p className="mb-1 font-medium">会保留：</p>
+          <p className="opacity-70">模型/语音配置、Codex 登录、夜航简报与学习库数据、已安装技能与记事板。此操作不可撤销。</p>
         </ConfirmDialog>,
         document.body,
       )}

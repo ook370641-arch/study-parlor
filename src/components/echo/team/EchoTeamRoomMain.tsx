@@ -611,6 +611,14 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
                 <div className={`text-center py-20 px-4 ${isAcademic ? 'text-parchment/65' : 'text-[#7c7064]'}`} data-testid="echo-room-empty-hint">
                   <div className={`text-lg font-serif mb-2 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`}>今晚想聊点什么？</div>
                   <div className="text-xs">直接说话默认主助理答，或用输入框旁的 <code className="text-ember">@</code> 点名成员。</div>
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      data-testid="echo-open-onboarding"
+                      onClick={() => useEchoStore.getState().setOnboardingOpen(true)}
+                      className="text-xs text-ember bg-transparent border-none cursor-pointer hover:underline p-0"
+                    >新手三步</button>
+                  </div>
                 </div>
               )}
               {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import type { EchoAgentProfile } from '@shared/echo'
 import { assertInsideEchoDir, readJsonSafe, writeJsonAtomic } from '../storage'
 import { assertSafeAgentId, getAgentPaths, getAgentsRoot, MAIN_AGENT_ID } from './paths'
@@ -149,7 +150,10 @@ export function deleteAgent(libraryPath: string, agentId: string): void {
   const p = getAgentPaths(libraryPath, agentId)
   const root = getAgentsRoot(libraryPath)
   assertInsideEchoDir(libraryPath, p.dir)
-  if (!p.dir.startsWith(root + '/')) throw new Error('路径越界')
+  const rel = path.relative(path.resolve(root), path.resolve(p.dir))
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep) || rel.includes('/') || rel.includes('\\') || path.resolve(p.dir) === path.resolve(root)) {
+    throw new Error('路径越界')
+  }
   fs.rmSync(p.dir, { recursive: true, force: true })
 }
 

@@ -7,6 +7,8 @@ import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
 import { EchoHoverControls } from '@/components/echo/team/EchoHoverControls'
 import { BriefingThemeToggle } from '@/components/briefing/BriefingThemeToggle'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
+import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
+import { EchoOnboardingModal } from '@/components/echo/EchoOnboardingModal'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
@@ -120,6 +122,8 @@ export function Echo() {
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       {leftSidebarToggleBtn}
+      <AgentEditorModal />
+      <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
           <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
