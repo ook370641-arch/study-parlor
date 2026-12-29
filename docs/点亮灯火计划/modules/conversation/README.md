@@ -14,6 +14,7 @@ verified: 2026-12-26
 
 - D26 现行界面基线与第一期对话页原始规格已逐字搬入 [`prd-conversation.md`](./prd-conversation.md)：学术版与夜航简报共享 `AcademicStageBackdrop` 透画层、对话主区透明不叠黑罩；40px 三段延伸顶栏（D36）与成员头像簇；助手暖暗磨砂气泡、用户右对齐暖陶气泡；委派收成一行胶囊点开右侧工作记录；右侧标签页集合按聊天目标隔离；学术/报纸双版式结构一致。
 - 会话流生命周期、6 层 28 组件盘点与状态契约完整保留在 [`session-flow-design.md`](./session-flow-design.md)。
+- **消息时间显示**：群聊每条消息旁的 `echo-room-item-time` 小时间默认 `opacity-0`（保留占位不跳动），在消息行 `group` 内 hover 或 focus-within 时 `transition-opacity` 淡入；私聊 turn 原本无常驻小时间，不额外添加。相邻消息间隔 `>= 30min`（30m 整触发）或跨本地日历日时（非递减时间戳、列表第一项前不插），在两条消息之间插入居中的纯小灰字分割线 `data-testid="echo-time-divider"`（`text-[11px]`、无边框无胶囊底色，学术 `text-[#8e7f6d]` / 报纸 `text-[#8a7f73]`），群聊按 `createdAt` 与前一项比较、私聊按 `startedAt` 与前一 turn 比较（规则纯函数在 `src/lib/echo-time-divider.ts`）。文案：今天 `HH:mm`（补零）/ 昨天 `昨天 HH:mm` / 昨天以前且同年 `M月D日 HH:mm` / 跨年 `YYYY年M月D日 HH:mm`。
 
 ## 3. 主动 Agent 事件卡（本轮 D31 新增）
 

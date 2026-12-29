@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EchoTurn, TeamRoomItem } from '@shared/echo'
 import { useStore } from '@/store'
@@ -13,6 +13,7 @@ import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoSidePanel } from './EchoSidePanel'
 import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
+import { formatTimeDivider, shouldShowTimeDivider } from '@/lib/echo-time-divider'
 
 function textOfBlocks(turn: EchoTurn): string {
   return turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<typeof b, { kind: 'assistant_text' }>).text).join('')
@@ -372,9 +373,13 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
     return nodes
   }
 
+  const renderTimeDivider = (ts: number) => (
+    <div data-testid="echo-time-divider" className={`text-center text-[11px] my-3 select-none ${isAcademic ? 'text-[#8e7f6d]' : 'text-[#8a7f73]'}`}>{formatTimeDivider(ts)}</div>
+  )
+
   const renderUserItem = (item: TeamRoomItem) => (
-    <div key={item.id} className="flex flex-col items-end gap-1" data-testid={`echo-room-item-${item.id}`}>
-      <div data-testid="echo-room-item-time" className={`text-[11px] pr-1 ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</div>
+    <div key={item.id} className="group flex flex-col items-end gap-1" data-testid={`echo-room-item-${item.id}`}>
+      <div data-testid="echo-room-item-time" className={`text-[11px] pr-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</div>
       <div className="max-w-[68%] px-4 py-2.5 leading-relaxed" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}><MentionText text={item.text || ''} names={allNames} /></div>
     </div>
   )
@@ -389,14 +394,14 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
     </div>
   )
   const renderAgentItem = (item: TeamRoomItem) => (
-    <div key={item.id} className="flex gap-3 items-start" data-testid={`echo-room-item-${item.id}`}>
+    <div key={item.id} className="group flex gap-3 items-start" data-testid={`echo-room-item-${item.id}`}>
       <div className="pt-1 shrink-0">
         <EchoAvatar id={item.authorAvatarId || mainAgent?.avatarId} size={30} animated={item.status !== 'running'} state={item.status === 'running' ? activeDollState : 'idle'} />
       </div>
       <div className="flex-1 min-w-0 flex flex-col gap-2">
         <div className="flex items-center gap-2 px-1">
           <span className={`text-[12.5px] font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{item.authorName}</span>
-          <span data-testid="echo-room-item-time" className={`text-[11px] ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</span>
+          <span data-testid="echo-room-item-time" className={`text-[11px] opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</span>
           {item.status === 'running' && <span className="text-[11px] text-[#e07c58] animate-pulse">正在回复…</span>}
         </div>
         {renderTurnContent(item.childTurn, item.text || '', item.id)}
@@ -482,20 +487,23 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
         {turns.length === 0 && (
           <div className={`text-center py-14 text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#8b7b6b]'}`}>还没有和「{currentAgent?.name}」的私聊。在这里单独交代任务，不会刷进群聊。</div>
         )}
-        {turns.map(turn => (
-          <div key={turn.id} className="space-y-3" data-testid={`echo-private-turn-${turn.id}`}>
-            <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap" style={userBubbleStyle()}>{turn.userMessage}</div></div>
-            <div className="flex gap-3 items-start">
-              <div className="pt-1 shrink-0">
-                <EchoAvatar id={currentAgent?.avatarId} size={30} animated={turn.status === 'running'} state={turn.status === 'running' ? activeDollState : 'idle'} />
-              </div>
-              <div className="flex-1 min-w-0 flex flex-col gap-2">
-                <div className={`text-[12.5px] font-semibold px-1 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name}{turn.status === 'running' && <span className="ml-2 text-[11px] font-normal text-[#e07c58]">正在工作…</span>}</div>
-                {renderTurnContent(turn, textOfBlocks(turn), turn.id)}
-                {turn.errorMessage && <div className="text-xs text-[#e8917d]">{turn.errorMessage}</div>}
+        {turns.map((turn, idx) => (
+          <Fragment key={turn.id}>
+            {idx > 0 && shouldShowTimeDivider(turns[idx - 1].startedAt, turn.startedAt) && renderTimeDivider(turn.startedAt)}
+            <div className="space-y-3" data-testid={`echo-private-turn-${turn.id}`}>
+              <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap" style={userBubbleStyle()}>{turn.userMessage}</div></div>
+              <div className="flex gap-3 items-start">
+                <div className="pt-1 shrink-0">
+                  <EchoAvatar id={currentAgent?.avatarId} size={30} animated={turn.status === 'running'} state={turn.status === 'running' ? activeDollState : 'idle'} />
+                </div>
+                <div className="flex-1 min-w-0 flex flex-col gap-2">
+                  <div className={`text-[12.5px] font-semibold px-1 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name}{turn.status === 'running' && <span className="ml-2 text-[11px] font-normal text-[#e07c58]">正在工作…</span>}</div>
+                  {renderTurnContent(turn, textOfBlocks(turn), turn.id)}
+                  {turn.errorMessage && <div className="text-xs text-[#e8917d]">{turn.errorMessage}</div>}
+                </div>
               </div>
             </div>
-          </div>
+          </Fragment>
         ))}
       </div>
     )
@@ -621,8 +629,13 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
                   </div>
                 </div>
               )}
-              {roomItems.map(item => item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
-                <div key={item.id} className={`text-center text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{item.text}</div>
+              {roomItems.map((item, idx) => (
+                <Fragment key={item.id}>
+                  {idx > 0 && shouldShowTimeDivider(roomItems[idx - 1].createdAt, item.createdAt) && renderTimeDivider(item.createdAt)}
+                  {item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
+                    <div className={`text-center text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{item.text}</div>
+                  )}
+                </Fragment>
               ))}
             </div>
           ) : (
