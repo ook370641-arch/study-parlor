@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -108,7 +108,9 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     render(<Echo />)
     await screen.findByTestId('echo-room-member-cluster')
     // 主群聊里打开一个产物标签
-    fireEvent.click(screen.getByTestId('echo-side-artifact-对照笔记.md'))
+    act(() => {
+      useEchoTeamStore.getState().openSideTab('room', { key: 'artifact:main-assistant:对照笔记.md', kind: 'artifact', title: '对照笔记.md', refId: '对照笔记.md', meta: { agentId: 'main-assistant' } })
+    })
     expect(Object.keys(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs)).toHaveLength(2)
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
@@ -120,23 +122,23 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     const privateSet = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
     expect(privateSet.tabs).toHaveLength(2)
-    expect(privateSet.tabs[0].title).toBe('概览')
+    expect(privateSet.tabs[0].title).toBe('任务与事项')
   })
 
-  it('新标签页为竖排工具与文件选项列（无搜索框/宫格），点选后替换当前标签；成员编辑在侧栏标签保存且不切走当前聊天目标', async () => {
+  it('新标签页为三个独立工具列表（无搜索框/宫格），点选后替换当前标签；成员编辑在侧栏标签保存且不切走当前聊天目标', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-side-panel')
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-search')).toBeNull()
     expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(3)
-    expect(screen.getByTestId('echo-side-newtab-tool-workspace').textContent).toContain('文件')
-    expect(screen.getByTestId('echo-side-newtab-tool-browser').textContent).toContain('浏览器')
-    expect(screen.getByTestId('echo-side-newtab-tool-search').textContent).toContain('历史检索')
-    fireEvent.click(screen.getByTestId('echo-side-newtab-artifact-对照笔记.md'))
+    expect(screen.getByTestId('echo-side-newtab-tool-home').textContent).toContain('任务与事项')
+    expect(screen.getByTestId('echo-side-newtab-tool-events').textContent).toContain('录音与事件')
+    expect(screen.getByTestId('echo-side-newtab-tool-workspace').textContent).toContain('Agent 工作区')
+    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
     const afterPick = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的产物标签
-    expect(afterPick.tabs[1].kind).toBe('artifact')
+    expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的工作区工具标签
+    expect(afterPick.tabs[1].kind).toBe('workspace')
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     fireEvent.click(screen.getAllByRole('button', { name: '编辑 资料专家' }).find(el => el.textContent === '编辑')!)
@@ -149,7 +151,9 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
 
   it('本机历史检索与结果预览都在右侧标签完成，引用后 chip 出现在主输入框上方', async () => {
     render(<Echo />)
-    fireEvent.click(await screen.findByTestId('echo-side-tool-search'))
+    act(() => {
+      useEchoTeamStore.getState().openSideTab('room', { key: 'special:search', kind: 'search', title: '历史检索' })
+    })
     fireEvent.click(await screen.findByTestId('echo-local-search-result'))
     await screen.findByText(/这是注意力原话内容/)
     fireEvent.click(screen.getByTestId('echo-local-search-quote-side'))

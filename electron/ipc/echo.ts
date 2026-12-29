@@ -24,6 +24,7 @@ import {
   getEchoResetEpoch, ECHO_RESET_BUSY_MESSAGE,
 } from '../lib/echo/reset-state'
 import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
+import { listWorkspaceTree, resolveReadableFilePath } from '../lib/echo/team/workspace-tree'
 import { getAgentPaths } from '../lib/echo/team/paths'
 import { LocalSearchService } from '../lib/echo/local-search/service'
 import type { EchoLocalSearchSource } from '../../src/types/echo'
@@ -531,10 +532,15 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoTeamRetryEvent: (itemId: string) => team().retryAgentEvent(itemId),
     echoTeamRetryMaterialEvent: (materialId: string) => team().retryMaterialEvent(materialId),
     echoTeamListArtifacts: (a: { agentId: string }) => team().listArtifacts(a.agentId),
-    echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root'; name: string }) => ({ content: readAgentSpaceFile(cfg.libraryPath, a.agentId, a.subdir, a.name) }),
-    echoTeamOpenDir: async (a: { agentId: string; subdir: 'workspace' | 'artifacts' | 'memory' }) => {
+    echoTeamListWorkspace: (a: { agentId: string }) => listWorkspaceTree(getAgentPaths(cfg.libraryPath, a.agentId).dir),
+    echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root' | 'workspace'; name: string }) => {
+      if (a.subdir !== 'workspace') return { content: readAgentSpaceFile(cfg.libraryPath, a.agentId, a.subdir, a.name) }
+      getAgentPaths(cfg.libraryPath, a.agentId)
+      return resolveReadableFilePath(getEchoDir(cfg.libraryPath), a.name)
+    },
+    echoTeamOpenDir: async (a: { agentId: string; subdir: 'root' | 'workspace' | 'artifacts' | 'memory' }) => {
       const p = getAgentPaths(cfg.libraryPath, a.agentId)
-      const dir = a.subdir === 'workspace' ? p.workspaceDir : a.subdir === 'artifacts' ? p.artifactsDir : p.memoryDir
+      const dir = a.subdir === 'root' ? p.dir : a.subdir === 'workspace' ? p.workspaceDir : a.subdir === 'artifacts' ? p.artifactsDir : p.memoryDir
       fs.mkdirSync(dir, { recursive: true })
       await shell.openPath(dir)
     },

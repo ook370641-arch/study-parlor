@@ -73,14 +73,16 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
     expect(screen.getByText('资料专家')).toBeVisible()
   })
 
-  it('切到成员私聊后无旧子页签，产物/记忆收进右侧概览侧栏', async () => {
+  it('切到成员私聊后无旧子页签，右侧首页固定为与会话绑定的任务与事项', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-team-agent-item-agent-lib')
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
     await waitFor(() => expect(screen.getByTestId('echo-team-agent-main')).toBeVisible())
     expect(screen.queryByTestId('echo-team-subtab-artifacts')).not.toBeInTheDocument()
-    expect(screen.getByTestId('echo-side-group-artifacts')).toBeInTheDocument()
-    expect(screen.getByTestId('echo-side-group-memory')).toBeInTheDocument()
+    expect(screen.getByTestId('echo-side-tab-home').textContent).toContain('任务与事项')
+    expect(screen.getByTestId('echo-side-home')).toHaveTextContent('任务与事项')
+    expect(screen.queryByTestId('echo-side-group-artifacts')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('echo-side-group-memory')).not.toBeInTheDocument()
   })
 
   it('成员窗口可编辑头像并持久化（调用 upsertAgent）', async () => {
