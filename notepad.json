@@ -1665,6 +1665,32 @@
       ],
       "resolvedAt": "2026-12-28T16:11:06.270Z",
       "source": "agent"
+    },
+    {
+      "id": "nmy7jd1ygz1a8",
+      "title": "检查夜航简报里",
+      "text": "检查夜航简报里，这种截断都需要hover+tooltip",
+      "category": "improvement",
+      "createdAt": "2026-12-28T17:13:14.536Z",
+      "images": [
+        "notepad-images/302d25d163037d20.png"
+      ],
+      "resolvedAt": "2026-12-29T14:00:59.864Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy7jetkdban2",
+      "title": "你来感受一下当前配色有多混乱",
+      "text": "你来感受一下当前配色有多混乱，这个白色应该是后来导入的颜色，不符合应用颜色体系，像褐色、橙色是我们确定的色彩体系（新学习这个按钮是标准的应用色彩表）",
+      "category": "improvement",
+      "createdAt": "2026-12-28T17:14:36.973Z",
+      "images": [
+        "notepad-images/84ffa485987eb200.png",
+        "notepad-images/4271ce2bcb833bd0.png",
+        "notepad-images/a9474ac1ff48e151.png"
+      ],
+      "resolvedAt": "2026-12-29T14:00:59.864Z",
+      "source": "agent"
     }
   ]
 }
