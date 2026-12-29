@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-26
+verified: 2026-12-30
 ---
 
 # Settings 模块 · Echo 配置页、全局模型与产品兼容基准
@@ -25,6 +25,13 @@ verified: 2026-12-26
 - 模型与推理档沿用 Echo 独立设置，可「使用夜航简报的全局模型」，全局 `activeLlmConfigId` 不被 Echo 私自篡改。LLM 调用元数据 `listModelsWithCredentials` 与模型能力解析见 `electron/lib/echo/model-catalog.ts`。
 - ASR Key 用 `safeStorage` 加密存库外 `~/.studyparlor/asr-key.enc`，设置页只回显掩码/状态，完整 Key 不进 `settings.json`。
 
+### 设置中心现行双外壳结构（2026-12-30）
+
+- **纯内容组件 `src/pages/Settings.tsx`**：只渲染 `settings-page` 内容区（`settingsSection` 驱动 `GeneralSettings` / `ProfileSettings` / `ExtensionSettings` / `EchoSettings` 与 `settings-error-display`），不再自带侧导、列表列、画作背景、「设置 · 仪器调校」标题或顶部面包屑/字号工具条，也不提供重置按钮（重置灯火数据仅在记事板底部临时测试区一处）。
+- **共享目录 `src/components/settings/SettingsNav.tsx`**：导出 `SETTINGS_NAV_GROUPS` 与 `SettingsNav`（`variant="briefing" | "echo"`），全量分类两边一致：常规（`ai`/`appearance`/`library`）、卷宗（`profile`）、扩展（`terminology`/`paintings`/`agent`）、点亮灯火（`service`/`storage`）；选中态统一存于 `useStore.settingsSection`（`settingsTarget` 由 store 折算消费后清空）。
+- **夜航简报侧外壳**：`App` 在 `page === 'settings' && settingsReturnTo !== 'echo'` 时继续挂载 `<Briefing />`，64px `BriefingIconDock` 与顶栏「夜航简报」、◧ `(18,6)` 位置保持不变，设置按钮高亮；`briefing-dir-col`（256px↔0px 收起/预展均生效）通过 portal 注入 `SettingsNav variant="briefing"`，右侧 `briefing-content-shell` 渲染 `<Settings />`；点击图标坞来源图标切源并 `goto('briefing')`。
+- **Echo 侧外壳（侧导方案 A）**：`App` 继续挂载 `<Echo />`；左栏 `<aside>` 在 `isSettingsOpen` 时切换为顶部「‹ 返回灯火」（`settings-back-button` → `goto('echo')`）+ `SettingsNav variant="echo"`，底部 `echo-rail-controls` 保留高亮；右侧主区渲染 `<Settings />` 且不挂右侧资产区。
+
 ## 2. 产品原则、代码兼容与全局 IA（原 PRD 原样搬移）
 
 产品定位、五条原则、代码级兼容契约（画作/换画/版式/语录/卷宗/设置）、分期路线、参考截图借鉴表与全局信息架构完整保留在 [`prd-product-and-compat.md`](./prd-product-and-compat.md)（含原 PRD 的 H1 引言与 §1–§5 原文；其中提及的存储旧路径以 `architecture/README.md` 为准）。视觉 Token 与原存储类型草案原样在 [`../../architecture/storage-and-types.md`](../../architecture/storage-and-types.md)（历史快照）。
@@ -45,3 +52,4 @@ verified: 2026-12-26
 | D19 | 12-23 | **Codex 式精简模型列表 + 思考强度三档调节（覆盖 D18 初版全型号展开菜单）**：模型列表只放 Kimi 主力 `K3.2 Flash` / `K3.1 Pro`、其他服务默认模型与「跟随全局」，不展开全部型号/别名/下线型号；思考强度滑杆用官方 `low / high / max` 三档（K3 系默认 high，`kimi-for-coding` 默认 max，K3.1/K3.2 禁止关闭思考，K2.7 Highspeed 与非 Kimi 模型禁用调档） | 用户对照 Codex 截图要求；官方依据 https://www.kimi.com/code/docs/kimi-code/models.html （`reasoning_effort` 规则、`effort-mapping` 映射表）；模型 ID 用官方裸 ID 避免错误别名兜底到无思考模型 | `src/lib/echo-model.ts`、模型菜单、`echo-llm.ts` 请求体 |
 | D20 | 12-24 | **全量 API 可调用模型 + `/models` 元数据自动解析各模型思考档位（用户明确修正 D19 的精简列表与禁用非 Kimi 档位）**：用户填 Kimi API 后程序自动拉 `/models` 全量模型进列表，并直接解析 API 自带 `think_efforts` / `reasoning.effort` 与 DeepSeek `effort.supported_levels` 元数据得出每模型档位和默认档（映射规则预置 `medium→high`、`xhigh→max`、过滤 `off`；无元数据时用静态表兜底）；菜单删除「跟随全局模型」，设置页勾选文案改为「使用夜航简报的全局模型」 | 实测两个已配置 API 的 `/models` 均直接返回每模型档位元数据，无需 Agent；用户在 main 上直接改授权 | `src/lib/echo-model-capabilities.ts`、`electron/lib/echo/model-catalog.ts`、`EchoModelMenu.tsx`、`echo-llm.ts` |
 | D21 | 12-29 | **撤下「录音」顶 tab、左栏改 Codex 轻菜单（覆盖 D11 ③ 的素材标签入口，D16 入口不变）**：主人 12-29 拍板撤掉 Echo 侧导顶部「录音」色块 tab（`echo-tab-materials`），原 D11 的素材标签页入口暂由左栏主菜单「导入录音」（直接导入音频并在导入项下方临时进度区显示「去聊聊 ›」，不跳页）与菜单行「配置」（保留 `echo-tab-config` 测试标识）取代；D16 左下角模型/语音设置入口（`echo-bottom-settings-btn` → 服务设置）与内嵌设置外壳保持不变 | 主人 12-29 界面精简拍板；`EchoMaterialsPanel` 组件与存储保留未删，`materials` tab 值保留兼容兜底 | `src/pages/Echo.tsx`、`EchoTeamSidebar.tsx`、`src/store/echo.ts` |
+| D22 | 12-30 | **两侧设置共用全量内容 + 各自原生外壳（替代 D16 中 Echo 设置时保留普通侧导与阉割分类的做法；D16 左下「模型与语音」设置入口 `echo-bottom-settings-btn` 保留）**：① 主人拍板 Echo 设置侧导用方案 A——设置时左栏切为「‹ 返回灯火」（`settings-back-button`）+ 全量设置目录（顶部保留 `settings-back-button` 返回原 Echo 视图），底部设置入口继续高亮；② 夜航简报侧进设置不再由 `App` 用 `<Settings />` 整页替换 `<Briefing />`，而是保留 64px `BriefingIconDock` 与 ◧ `(18,6)` 顶栏外壳、设置按钮高亮，第二栏目录列（256px↔0px `◧` 开关与悬停预展继续生效）放共享 `SettingsNav`，右侧渲染 `<Settings />`；③ 两侧共用同一份全量 `Settings` 纯内容组件（去掉 `embedded` 旧壳、旧 `BriefingSourceSidebar`/`BriefingListColumn` 设置壳与「设置 · 仪器调校」标题）与同一个 `SettingsNav` 目录组件，选中项统一存 `useStore.settingsSection`，分类不再阉割（常规三项 + 卷宗 + 扩展三项 + 点亮灯火两项）；④ 设置主区不放面包屑与重复字号条，不放重置测试卡（重置灯火数据仍只在记事板底部临时区一处） | 主人 12-30 点选原型后明确拍板；修复 EchoSettings 在非 embedded 学术外壳下误出白卡（`isDark` 由 `Settings` 内容容器 `.echo-embedded-settings` 承载，外层宽度统一 `max-w-none` 交给 `Settings` 1040px 容器约束）；`BriefingSourceSidebar.tsx` 与 `BriefingListColumn.tsx` 文件保留供 Study/简报自身使用 | `src/App.tsx`、`src/pages/Briefing.tsx`、`src/pages/Echo.tsx`、`src/pages/Settings.tsx`、`src/components/BriefingIconDock.tsx`、`src/components/settings/SettingsNav.tsx`、`src/components/settings/EchoSettings.tsx`、`src/store/index.ts`、`src/store/echo.ts` |

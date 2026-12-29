@@ -199,7 +199,9 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
     useEchoTeamStore.setState({ sidePanelOpen: true, sideTabsByTarget: {} } as never)
     useStore.setState({ currentPage: 'settings' } as never)
     render(<Echo />)
-    // 内嵌设置时 aside 仍在左栏；另开 side panel 测 ＋ 在下方单测覆盖
+    // 设置态侧导切为设置目录，返回后恢复普通侧导（导入录音入口回到原位）
+    expect(screen.getByTestId('settings-back-button')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('settings-back-button'))
     expect(screen.getByTestId('echo-sidebar-import-audio')).toBeTruthy()
   })
 

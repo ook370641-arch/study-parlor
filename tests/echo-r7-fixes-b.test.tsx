@@ -132,7 +132,7 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
       mockAsrGet('local')
       render(<EchoSettings section="service" />)
       const summary = await screen.findByTestId('echo-asr-saved-summary')
-      expect(summary).toHaveTextContent('当前已保存通道：本地离线转写')
+      await waitFor(() => expect(summary).toHaveTextContent('当前已保存通道：本地离线转写'))
       expect(summary.className).toContain('text-xs')
       expect(screen.queryByTestId('echo-asr-unsaved-preview-hint')).toBeNull()
       fireEvent.click(screen.getByTestId('echo-asr-choice-dashscope'))
@@ -177,17 +177,19 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
     })
   })
 
-  describe('A11：设置容器宽屏居中', () => {
-    it('service 与 storage 容器保留 w-full max-w-[960px] 且加 mx-auto', async () => {
+  describe('A11：设置容器宽度跟随外层统一容器', () => {
+    it('service 与 storage 容器为 w-full max-w-none（不再各自窄限宽）', async () => {
       const { unmount } = render(<EchoSettings section="service" />)
-      for (const cls of ['w-full', 'max-w-[960px]', 'mx-auto']) {
+      for (const cls of ['w-full', 'max-w-none']) {
         expect(screen.getByTestId('settings-echo-service').className).toContain(cls)
       }
+      expect(screen.getByTestId('settings-echo-service').className).not.toContain('max-w-[960px]')
       unmount()
       render(<EchoSettings section="storage" />)
-      for (const cls of ['w-full', 'max-w-[960px]', 'mx-auto']) {
+      for (const cls of ['w-full', 'max-w-none']) {
         expect(screen.getByTestId('settings-echo-storage').className).toContain(cls)
       }
+      expect(screen.getByTestId('settings-echo-storage').className).not.toContain('max-w-[960px]')
     })
   })
 

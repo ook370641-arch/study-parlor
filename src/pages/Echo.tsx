@@ -14,6 +14,7 @@ import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
 import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-size'
 
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
@@ -162,7 +163,23 @@ export function Echo() {
               <span className={`text-[12px] font-medium tracking-wide ${isAcademic ? 'text-parchment/55' : 'text-[#6f6256]'}`}>点亮灯火</span>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar onNavigate={() => { if (isSettingsOpen) void goto('echo') }} /></div>
+            {isSettingsOpen ? (
+              <div data-testid="echo-settings-nav-panel" className="flex-1 min-h-0 flex flex-col overflow-y-auto">
+                <button
+                  type="button"
+                  data-testid="settings-back-button"
+                  onClick={() => void goto('echo')}
+                  style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
+                  className={`mx-1 mb-1 h-[30px] shrink-0 rounded-lg px-2 text-left border-none cursor-pointer transition-colors flex items-center gap-1.5 ${isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/[0.06] hover:text-parchment' : 'bg-transparent text-[#4b4036] hover:bg-black/[0.05]'}`}
+                >
+                  <span aria-hidden="true">‹</span>
+                  <span>返回灯火</span>
+                </button>
+                <SettingsNav variant="echo" />
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar /></div>
+            )}
 
             <div data-testid="echo-rail-controls" className={`mt-auto px-1 pt-2 pb-1 flex items-center justify-around gap-1 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
               <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
@@ -202,7 +219,7 @@ export function Echo() {
           </button>
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
-              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
+              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                 {tab !== 'config' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} leadingControl={collapsedImportBtn} />}

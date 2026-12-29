@@ -24,6 +24,8 @@ import { writingRootOf } from '@/lib/writing-tree-utils'
 import { StudySourcePanel } from '@/components/study/StudySourcePanel'
 import { StudyWall } from '@/components/study/StudyWall'
 import { StudyTopicBoard } from '@/components/study/StudyTopicBoard'
+import { Settings } from '@/pages/Settings'
+import { SettingsNav } from '@/components/settings/SettingsNav'
 
 export const BRIEFING_DIR_COLLAPSED_STORAGE_KEY = 'briefing-dir-collapsed'
 const PEEK_OPEN_DELAY_MS = 170
@@ -61,6 +63,8 @@ export function Briefing() {
   const immersive = useStore((s) => s.immersiveMode)
   const exitImmersiveMode = useStore((s) => s.exitImmersiveMode)
   const studySelectedDirName = useStore((s) => s.studySelectedDirName)
+  const currentPage = useStore((s) => s.currentPage)
+  const isBriefingSettings = currentPage === 'settings'
 
   const [dirCollapsed, setDirCollapsed] = useState(readInitialDirCollapsed)
   const [peekOpen, setPeekOpen] = useState(false)
@@ -307,7 +311,9 @@ export function Briefing() {
         data-testid="briefing-content-shell"
         className="relative z-[5] flex flex-1 min-w-0 min-h-0 flex-col"
       >
-        {source === 'study' ? (
+        {isBriefingSettings ? (
+          <div className="flex-1 min-w-0 min-h-0 flex"><Settings /></div>
+        ) : source === 'study' ? (
           <main data-testid="study-source-workspace" className="relative z-[5] flex-1 min-h-0 min-w-0 flex flex-col">
             <StudySourcePanel embeddedInDirColumn listContainer={activeListHost} onItemOpened={handleItemOpened} />
             <div data-testid="study-reader-toolbar" className={toolbarRowCls}>
@@ -357,11 +363,16 @@ export function Briefing() {
         ) : null}
       </div>
 
-      {source === 'writing' && activeListHost
+      {!isBriefingSettings && source === 'writing' && activeListHost
         ? createPortal(writingListNode, activeListHost)
         : null}
 
-      {source === 'writing' && (
+      {/* 设置态目录通过 activeListHost 注入：展开态进 dirHostEl（256px），收起悬停预展时进 peekHostEl */}
+      {isBriefingSettings && activeListHost
+        ? createPortal(<SettingsNav variant="briefing" />, activeListHost)
+        : null}
+
+      {!isBriefingSettings && source === 'writing' && (
         <WritingAssistantPanel />
       )}
 

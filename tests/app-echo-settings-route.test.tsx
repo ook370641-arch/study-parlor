@@ -31,7 +31,6 @@ vi.mock('@/components/PreStudyModal', () => ({ PreStudyModal: () => null }))
 vi.mock('@/pages/Cover', () => ({ Cover: () => <div data-testid="route-cover" /> }))
 vi.mock('@/pages/Study', () => ({ Study: () => <div data-testid="route-study" /> }))
 vi.mock('@/pages/Briefing', () => ({ Briefing: () => <div data-testid="route-briefing" /> }))
-vi.mock('@/pages/Settings', () => ({ Settings: () => <div data-testid="route-global-settings" /> }))
 vi.mock('@/pages/Echo', async () => {
   const { useEffect } = await import('react')
   return {
@@ -89,7 +88,7 @@ describe('App Echo 设置路由外壳', () => {
     expect(screen.getByTestId('app-titlebar')).toBeInTheDocument()
   })
 
-  it('Echo 进入设置时保持 Echo 挂载、不替换为全局 Settings；简报进入设置仍用全局 Settings', async () => {
+  it('Echo 进入设置保持 Echo 挂载；简报进入设置也保持 Briefing 外壳挂载且顶栏为「夜航简报」', async () => {
     render(<App />)
     await screen.findByTestId('route-echo')
     await waitFor(() => expect(mocks.echoMounts).toBe(1))
@@ -103,7 +102,9 @@ describe('App Echo 设置路由外壳', () => {
     await act(async () => { await useStore.getState().goto('briefing') })
     expect(screen.getByTestId('route-briefing')).toBeInTheDocument()
     await act(async () => { await useStore.getState().goto('settings') })
-    expect(screen.getByTestId('route-global-settings')).toBeInTheDocument()
+    expect(useStore.getState().currentPage).toBe('settings')
+    expect(screen.getByTestId('route-briefing')).toBeInTheDocument()
+    expect(screen.getByTestId('app-titlebar-title').textContent).toBe('夜航简报')
     expect(screen.queryByTestId('route-echo')).not.toBeInTheDocument()
   })
 })
