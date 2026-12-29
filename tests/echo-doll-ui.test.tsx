@@ -37,7 +37,7 @@ import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
 import { ECHO_AVATARS } from '@/components/echo/EchoAvatar'
-import { useEchoDollLiveState } from '@/components/echo/useEchoDollLiveState'
+import { useEchoDollLiveState, selectLastToolActivityAt } from '@/components/echo/useEchoDollLiveState'
 
 describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊', () => {
   beforeEach(() => {
@@ -144,5 +144,52 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     act(() => { vi.advanceTimersByTime(2000) })
     expect(result.current).toBe('resting')
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('Hook 在运行轮询定时器挂起时卸载，清理后定时器数为 0', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': true, room: true } })
+    const priv = renderHook(() => useEchoDollLiveState('private:agent-lib'))
+    const room = renderHook(() => useEchoDollLiveState('room'))
+    expect(priv.result.current).toBe('warming')
+    expect(room.result.current).toBe('warming')
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    priv.unmount()
+    room.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('群聊 room 键驱动 warming/thinking，selectLastToolActivityAt 只取 running 群聊项与目标私聊最后一轮工具时间', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    const now = 1_700_000_000_000
+    vi.setSystemTime(now)
+    useEchoTeamStore.setState({
+      runningByKey: { room: true },
+      roomItems: [
+        { id: 'old', status: 'done', childTurn: { blocks: [{ kind: 'tool_group', items: [{ startedAt: now - 100000 }] }] } },
+        { id: 'r1', status: 'running', childTurn: { blocks: [{ kind: 'tool_group', items: [{ startedAt: now - 50 }] }] } },
+      ],
+      privateThreads: {
+        'agent-lib': {
+          id: 'p1', agentId: 'agent-lib', scope: 'private', title: '私聊', updatedAt: '1',
+          turns: [
+            { id: 'pt1', userMessage: '旧', startedAt: 1, durationMs: 10, status: 'done', blocks: [{ kind: 'tool_group', items: [{ startedAt: now - 50000 }] }] },
+            { id: 'pt2', userMessage: '新', startedAt: 2, status: 'running', blocks: [{ kind: 'tool_group', items: [{ startedAt: now - 80 }] }] },
+          ],
+        },
+        'other-agent': {
+          id: 'p2', agentId: 'other-agent', scope: 'private', title: '别人', updatedAt: '1',
+          turns: [{ id: 'ot1', userMessage: '别', startedAt: 3, status: 'running', blocks: [{ kind: 'tool_group', items: [{ startedAt: now }] }] }],
+        },
+      },
+    } as never)
+    expect(selectLastToolActivityAt(useEchoTeamStore.getState() as never, 'room')).toBe(now - 50)
+    expect(selectLastToolActivityAt(useEchoTeamStore.getState() as never, 'private:agent-lib')).toBe(now - 80)
+
+    const { result } = renderHook(() => useEchoDollLiveState('room'))
+    expect(result.current).toBe('warming')
+    act(() => { vi.advanceTimersByTime(2600) })
+    expect(result.current).toBe('working')
   })
 })

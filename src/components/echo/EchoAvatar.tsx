@@ -12,7 +12,7 @@ export interface EchoAvatarOption {
 export const ECHO_AVATARS: EchoAvatarOption[] = [
   { id: 'yier', defaultName: '一二', label: '一二熊猫玩偶' },
   { id: 'bubu', defaultName: '布布', label: '布布小熊玩偶' },
-  { id: 'mochi', defaultName: '麻薯', label: '麻薯垂耳兔玩偶' },
+  { id: 'mochi', defaultName: '麻薯', label: '麻薯小兔玩偶' },
   { id: 'tuanzi', defaultName: '团子', label: '团子小海豹玩偶' },
   { id: 'dodo', defaultName: '嘟嘟', label: '嘟嘟小鸭玩偶' },
   { id: 'dengdeng', defaultName: '灯灯', label: '灯灯烛火精灵玩偶' },
