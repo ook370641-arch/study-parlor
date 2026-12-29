@@ -254,7 +254,7 @@ export function BrowserPanel({ theme = 'academic' }: { theme?: BriefingTheme }) 
       )}
       {viewState.error && (
         <div className="flex shrink-0 items-center gap-2 bg-ember/10 px-3 py-2 text-xs text-ember">
-          <span className="min-w-0 flex-1 truncate">{viewState.error}</span>
+          <span className="min-w-0 flex-1 truncate" title={viewState.error}>{viewState.error}</span>
           <button type="button" className="shrink-0 hover:underline" onClick={() => void navigate(viewState.url || address)}>重试</button>
         </div>
       )}

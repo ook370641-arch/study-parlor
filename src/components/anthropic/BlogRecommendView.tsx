@@ -88,7 +88,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
             style={{ fontSize: listStyles.meta }}
           >
             <span className="block">第 {item.batch} 批 · {new Date(item.generatedAt).toLocaleDateString('zh-CN')}</span>
-            <span className="mt-0.5 block truncate opacity-70">{item.focus ?? '推荐记录'}</span>
+            <span className="mt-0.5 block truncate opacity-70" title={item.focus ?? '推荐记录'}>{item.focus ?? '推荐记录'}</span>
           </button>
         ))}
       </div>
@@ -102,7 +102,7 @@ export function BlogRecommendView({ theme = 'academic' }: { theme?: BriefingThem
           </p>
           {b.note && (
             <div data-testid="blog-rec-batch-note" className={`mt-1.5 flex items-start gap-2 leading-relaxed ${muted}`} style={{ fontSize: listStyles.meta }}>
-              <span data-testid="blog-rec-note" className={noteExpanded ? '' : 'line-clamp-2'}>本批备注：{b.note}</span>
+              <span data-testid="blog-rec-note" className={noteExpanded ? '' : 'line-clamp-2'} title={`本批备注：${b.note}`}>本批备注：{b.note}</span>
               <button type="button" data-testid="blog-rec-note-toggle" aria-expanded={noteExpanded}
                 onClick={() => setNoteExpanded(current => !current)}
                 className={`shrink-0 underline ${isAcademic ? 'text-parchment/85' : 'text-[#4f443b]'}`}>{noteExpanded ? '收起' : '展开'}</button>

@@ -45,7 +45,7 @@ export function BlogRecommendationStatus({ theme = 'academic', area, onOpen }: {
         <ImportSpinner size={14} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs">正在推荐 · {current.label}</div>
+        <div className="truncate text-xs" title={`正在推荐 · ${current.label}`}>正在推荐 · {current.label}</div>
         <div className={`mt-0.5 text-[10px] ${muted}`}>第 {stageIndex + 1} 步，共 {STAGES.length} 步</div>
       </div>
       <div className={`h-0.5 w-20 overflow-hidden rounded ${isAcademic ? 'bg-parchment/10' : 'bg-[#1a1a1a]/10'}`}>

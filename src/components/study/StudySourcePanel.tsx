@@ -94,7 +94,7 @@ export function StudySourcePanel({ embeddedInDirColumn = false, listContainer, o
       <div key={topic.dirName}>
         <div className="group/topic flex items-center gap-1">
           <button data-testid={`study-topic-toggle-${topic.dirName}`} aria-label={`${topicExpanded ? '收起' : '展开'}${topic.title}会话`} aria-expanded={topicExpanded} onClick={() => useStore.getState().toggleStudyTopic(topic.dirName)} className={`inline-flex h-7 w-7 min-h-7 min-w-7 shrink-0 items-center justify-center text-sm ${isAcademic ? 'text-parchment/80' : 'text-[#5c5046]'}`}>{topicExpanded ? '▾' : '▸'}</button>
-          <button data-testid={`study-topic-row-${topic.dirName}`} onClick={() => { void openStudyTopicFromTree(topic.dirName); onItemOpened?.() }} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
+          <button title={topic.title} data-testid={`study-topic-row-${topic.dirName}`} onClick={() => { void openStudyTopicFromTree(topic.dirName); onItemOpened?.() }} className={`min-h-7 min-w-0 flex-1 truncate text-left text-[0.8em] ${selectedDirName === topic.dirName ? (isAcademic ? 'text-ember' : 'text-[#8a3a3a]') : isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#2a2420]'}`}>{topic.title}</button>
           {pinnedView && <span className={`shrink-0 rounded border px-1 py-0.5 text-[11px] ${isAcademic ? 'border-parchment/20 text-parchment/80' : 'border-[#1a1a1a]/20 text-[#5c5046]'}`}>{group.name}</span>}
           {(pendingReports[topic.dirName] ?? topic.pendingReport) && <button data-testid={`study-tree-pending-report-badge-${topic.dirName}`} onClick={() => setReportDirName(topic.dirName)} className={`min-h-7 shrink-0 text-[11px] ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>新报告</button>}
           <PinToggleButton
@@ -108,7 +108,7 @@ export function StudySourcePanel({ embeddedInDirColumn = false, listContainer, o
         {topicExpanded && <div className="ml-5 mt-0.5 space-y-0.5">
           {[...topic.sessions].sort((a, b) => b.sessionNumber - a.sessionNumber).map(session => {
             const pending = pendingArchives.some(item => item.dirName === topic.dirName && item.sessionNumber === session.sessionNumber)
-            return <button key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => { void openStudyTopicFromTree(topic.dirName, session.sessionNumber); onItemOpened?.() }} className={`block min-h-7 w-full truncate text-left text-xs ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
+            return <button title={`第 ${session.sessionNumber} 次 · ${pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}`} key={session.sessionNumber} data-testid={`study-session-row-${topic.dirName}-${session.sessionNumber}`} onClick={() => { void openStudyTopicFromTree(topic.dirName, session.sessionNumber); onItemOpened?.() }} className={`block min-h-7 w-full truncate text-left text-xs ${selectedDirName === topic.dirName && selectedSessionNumber === session.sessionNumber ? 'text-ember' : isAcademic ? 'text-parchment/80 hover:text-parchment' : 'text-[#5c5046] hover:text-[#2a2420]'}`}>第 {session.sessionNumber} 次 · {pending ? '整理中' : session.hasReview ? '已复习' : session.date.slice(0, 10)}</button>
           })}
         </div>}
       </div>
@@ -130,7 +130,7 @@ export function StudySourcePanel({ embeddedInDirColumn = false, listContainer, o
         {firstUnsaved && (
           <div className={`rounded-md border p-3 ${isAcademic ? 'border-ember/30 bg-ember/5' : 'border-[#d97757]/30 bg-[#d97757]/5'}`}>
             <div className={`text-xs ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>未完成的会话</div>
-            <div data-testid="unsaved-session-title" className="mt-1 truncate font-serif text-[0.9em]">{firstUnsaved.topic}</div>
+            <div data-testid="unsaved-session-title" title={firstUnsaved.topic} className="mt-1 truncate font-serif text-[0.9em]">{firstUnsaved.topic}</div>
             <div className="mt-2 flex gap-3 text-[0.8em]">
               <button data-testid="continue-unsaved-button" onClick={() => void withSessionReplaced(() => useStore.getState().restoreSession(firstUnsaved))} className={`min-h-7 ${isAcademic ? 'text-ember' : 'text-[#8a3a3a]'}`}>继续</button>
               <button data-testid="burn-unsaved-button" onClick={() => { useStore.getState().burnLiveSession(firstUnsaved.id); useStore.getState().removeUnsavedSession(firstUnsaved.id) }} className={`min-h-7 ${isAcademic ? 'text-red-300 hover:text-red-200' : 'text-[#9b2c2c]'}`}>焚毁</button>

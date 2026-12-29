@@ -236,7 +236,7 @@ export function BlogCollectionSection({
               className={`mt-1.5 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left ${isAcademic ? 'border-ember/25 bg-ember/5 text-parchment hover:bg-ember/10' : 'border-[#8a3a3a]/25 bg-[#8a3a3a]/5 text-[#1a1a1a] hover:bg-[#8a3a3a]/10'}`}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate" style={{ fontSize: listStyles.title }}>第 {collection.history[0].batch} 批 · {collection.history[0].focus ?? '推荐记录'}</span>
+                <span className="block truncate" title={`第 ${collection.history[0].batch} 批 · ${collection.history[0].focus ?? '推荐记录'}`} style={{ fontSize: listStyles.title }}>第 {collection.history[0].batch} 批 · {collection.history[0].focus ?? '推荐记录'}</span>
                 <span className={`mt-1 block ${muted}`} style={{ fontSize: listStyles.meta }}>
                   {collection.history[0].picks?.length ?? 0} 篇推荐 · {formatDate(collection.history[0].generatedAt)}
                 </span>
@@ -299,7 +299,7 @@ function ReadCard({ entry, article, inCollection, isAcademic, titleSize, imageUr
         <div className="min-w-0 flex-1">
           <button type="button" data-testid={`blog-read-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
-            style={{ fontSize: titleSize }}><span className="line-clamp-2">{entry.title}</span></button>
+            style={{ fontSize: titleSize }}><span className="line-clamp-2" title={entry.title}>{entry.title}</span></button>
           <div className="mt-1 flex min-w-0 items-center gap-1">
             {section && <span data-testid={`blog-read-source-${entry.sourceUrl}`}
               className="inline-block shrink-0 max-w-full truncate rounded-full border px-1 py-0.5 text-[11px] leading-tight"
@@ -339,7 +339,7 @@ function CollectionCard({ entry, article, isAcademic, titleSize, metaSize, image
         <div className="min-w-0 flex-1">
           <button type="button" data-testid={`blog-collection-open-${entry.sourceUrl}`} onClick={onOpen}
             className={`block w-full text-left ${isAcademic ? 'text-parchment hover:text-ember' : 'text-[#1a1a1a] hover:text-ember'}`}
-            style={{ fontSize: titleSize }}><span className="line-clamp-2">{entry.title}</span></button>
+            style={{ fontSize: titleSize }}><span className="line-clamp-2" title={entry.title}>{entry.title}</span></button>
           <div className="mt-1 flex min-w-0 items-center gap-1">
             {entry.origin === 'recommend' && <button type="button" data-testid={`blog-collection-reason-${entry.sourceUrl}`} onClick={onToggleReason}
               aria-label="推荐理由"

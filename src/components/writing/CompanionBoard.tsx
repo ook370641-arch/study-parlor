@@ -77,6 +77,7 @@ export function CompanionBoard() {
       <div className="flex items-center gap-2 px-3 h-9 border-b border-parchment/10 shrink-0">
         <span
           data-testid="companion-filename"
+          title={display}
           className="truncate text-[11px] min-w-0 font-serif"
           style={{ color: 'var(--writing-tone-color)' }}>
           {display}

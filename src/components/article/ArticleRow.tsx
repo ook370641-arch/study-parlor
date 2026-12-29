@@ -36,7 +36,7 @@ export const ArticleRow = memo(function ArticleRow({
         <span data-testid="article-row-new-badge" className="absolute top-2 right-2 min-w-[18px] px-1 py-0.5 rounded-full text-[10px] text-center bg-ember text-white">新</span>
       )}
       <p data-testid="article-row-title" className={`text-sm font-serif leading-snug pr-6 ${titleCls}`}>{title}</p>
-      {summary && <p className={`mt-1 text-xs line-clamp-2 ${muted}`}>{summary}</p>}
+      {summary && <p className={`mt-1 text-xs line-clamp-2 ${muted}`} title={summary}>{summary}</p>}
       <p className={`mt-1.5 text-[10px] ${muted}`}>{sourceName ? `${sourceName} · ` : ''}{dateText}</p>
       {onRequestDelete && (
         <button

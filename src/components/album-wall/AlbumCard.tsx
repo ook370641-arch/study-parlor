@@ -41,6 +41,7 @@ export function AlbumCard({
       <button
         type="button"
         aria-label={title}
+        title={title}
         onClick={event => { event.stopPropagation(); onOpen() }}
         className="absolute inset-0 z-[1] cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember"
       />
@@ -48,7 +49,7 @@ export function AlbumCard({
       {topLeft}
       {topRight}
       <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-[2] text-[#f0e2c8] ${footerClassName}`}>
-        <div className={`leading-snug ${titleClassName}`}>{title}</div>
+        <div title={title} className={`leading-snug ${titleClassName}`}>{title}</div>
         {meta}
         {hoverMeta && <div className="mt-1 text-[0.833em] text-parchment/70 opacity-0 transition-opacity group-hover:opacity-100">{hoverMeta}</div>}
       </div>

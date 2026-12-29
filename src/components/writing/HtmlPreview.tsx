@@ -148,6 +148,7 @@ export function HtmlPreview({ file, deletable }: { file: HtmlFile; deletable?: b
       <div className="flex items-center gap-3 px-4 py-2 border-b border-parchment/10 shrink-0">
         <span
           data-testid="writing-preview-filename"
+          title={basename(file.path)}
           className="truncate text-sm min-w-0"
           style={{ color: 'var(--writing-tone-color)' }}>
           {basename(file.path)}

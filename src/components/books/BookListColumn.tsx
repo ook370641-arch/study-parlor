@@ -2,7 +2,6 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
-import { Tooltip } from '@/components/Tooltip'
 import { noteChapter } from '@/lib/notes-list'
 import type { BookTocItem, BriefingTheme } from '@shared/index'
 import { PinnedSection } from '@/components/PinnedSection'
@@ -57,7 +56,6 @@ export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, viewin
   const importBook = useStore((s) => s.importBook)
   const reparseBook = useStore((s) => s.reparseBook)
   const isAcademic = theme !== 'newspaper'
-  const tipTheme = isAcademic ? 'academic' : 'newspaper'
   const recentChapterPath = booksLastChapter?.replace(/\\/g, '/')
   const orderIndexes = new Map(booksOrder.map((dir, index) => [dir, index]))
   const orderedBooks = books
@@ -245,18 +243,17 @@ export function BookListColumn({ theme, onRequestDelete, onViewBookGuide, viewin
                     />
                   )}
                   <div className="min-w-0 flex-1">
-                    <Tooltip content={b.title} theme={tipTheme}>
-                      <div
-                        data-testid={`book-card-title-${i}`}
-                        style={{ fontSize: 'max(14px, var(--briefing-list-title-size, 14px))' }}
-                        className={`min-h-10 leading-5 font-serif line-clamp-2 ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}
-                      >
-                        {b.title}
-                        {!b.hasToc && (
-                          <span className={`ml-1 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#5c5046]'}`}>无目录</span>
-                        )}
-                      </div>
-                    </Tooltip>
+                    <div
+                      data-testid={`book-card-title-${i}`}
+                      title={b.title}
+                      style={{ fontSize: 'max(14px, var(--briefing-list-title-size, 14px))' }}
+                      className={`min-h-10 leading-5 font-serif line-clamp-2 ${isAcademic ? 'text-parchment' : 'text-[#2a1f1a]'}`}
+                    >
+                      {b.title}
+                      {!b.hasToc && (
+                        <span className={`ml-1 text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#5c5046]'}`}>无目录</span>
+                      )}
+                    </div>
                     <div className={`text-xs mt-0.5 ${isAcademic ? 'text-parchment/75' : 'text-[#5c5046]'}`}>
                       {b.chapterCount} 章
                     </div>
