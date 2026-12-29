@@ -95,7 +95,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       const btn = screen.getByTestId('echo-bottom-settings-btn')
       expect(btn.className).toContain('bg-ember/20')
       expect(btn.className).toContain('text-[#f2a487]')
-      expect(btn.className).toContain('font-semibold')
+      expect(btn.className).toContain('font-normal')
       expect(btn.className).not.toContain('bg-transparent')
       expect(btn.getAttribute('title')).toBe('设置（模型与语音识别）')
       expect(btn.getAttribute('aria-label')).toBe('设置')
@@ -110,7 +110,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       const btn = screen.getByTestId('echo-bottom-settings-btn')
       expect(btn.className).toContain('bg-white')
       expect(btn.className).toContain('shadow-sm')
-      expect(btn.className).toContain('font-semibold')
+      expect(btn.className).toContain('font-normal')
       expect(btn.className).not.toContain('bg-transparent')
     })
 

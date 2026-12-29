@@ -1,5 +1,7 @@
 import { useStore, type SettingsSectionKey } from '@/store'
 
+const NAV_SANS_FONT = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
+
 export type SettingsNavItemDef = { key: SettingsSectionKey; label: string; testId: string }
 export type SettingsNavGroupDef = {
   id: string
@@ -55,7 +57,7 @@ export function SettingsNav({ variant = 'briefing' }: { variant?: 'briefing' | '
   const setSettingsSection = useStore(s => s.setSettingsSection)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
 
-  const groupLabelCls = `w-full text-left bg-transparent border-none cursor-pointer text-[11px] font-normal px-2 mt-3 mb-1 transition-colors ${
+  const groupLabelCls = `font-sans w-full text-left bg-transparent border-none cursor-pointer text-[11px] font-normal px-2 mt-3 mb-1 transition-colors ${
     isAcademic ? 'text-parchment/45 hover:text-parchment/75' : 'text-[#6f6a62] hover:text-[#2a1f1a]'
   }`
   const activeCls = variant === 'echo'
@@ -75,8 +77,8 @@ export function SettingsNav({ variant = 'briefing' }: { variant?: 'briefing' | '
         aria-current={selected ? 'page' : undefined}
         data-active={selected ? 'true' : undefined}
         onClick={() => setSettingsSection(item.key)}
-        style={{ fontSize: variant === 'echo' ? 'calc(13px * var(--echo-font-scale, 1))' : undefined }}
-        className={`w-full text-left px-2 rounded-lg flex items-center text-[13px] h-[30px] shrink-0 border-none cursor-pointer transition-colors ${standalone ? 'mt-1' : ''} ${selected ? activeCls : idleCls}`}
+        style={{ fontSize: '13px', fontFamily: NAV_SANS_FONT }}
+        className={`font-sans w-full text-left px-2 rounded-lg flex items-center text-[13px] h-[30px] shrink-0 border-none cursor-pointer transition-colors ${standalone ? 'mt-1' : ''} ${selected ? activeCls : idleCls}`}
       >
         <span className="truncate">{item.label}</span>
       </button>
@@ -84,13 +86,14 @@ export function SettingsNav({ variant = 'briefing' }: { variant?: 'briefing' | '
   }
 
   return (
-    <nav data-testid="settings-nav" aria-label="设置分类" className="flex flex-col w-full px-1 pb-2 overflow-y-auto">
+    <nav data-testid="settings-nav" aria-label="设置分类" style={{ fontFamily: NAV_SANS_FONT }} className="font-sans flex flex-col w-full px-1 pb-2 overflow-y-auto">
       {SETTINGS_NAV_GROUPS.map(group => (
         <div key={group.id} className="flex flex-col gap-0.5">
           {group.testId && group.firstKey ? (
             <button
               type="button"
               data-testid={group.testId}
+              style={{ fontFamily: NAV_SANS_FONT }}
               onClick={() => setSettingsSection(group.firstKey!)}
               className={groupLabelCls}
             >

@@ -230,7 +230,10 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()
     expect(screen.queryByTestId('echo-team-room-btn')).toBeNull()
     expect(screen.queryByTestId('echo-sidebar-import-audio')).toBeNull()
-    expect(screen.getByTestId('echo-bottom-settings-btn').className).toContain('font-semibold')
+    expect(screen.getByTestId('echo-bottom-settings-btn').className).toContain('font-normal')
+    expect(screen.getByTestId('settings-back-button').style.fontSize).toBe('13px')
+    expect(screen.getByTestId('settings-general-ai').style.fontSize).toBe('13px')
+    expect(screen.getByTestId('settings-general-ai').className).toContain('font-sans')
 
     // 右侧 EchoSettings 全量内容，无阉割/无仪器调校/无重置卡
     expect(await screen.findByTestId('settings-echo-service')).toBeVisible()

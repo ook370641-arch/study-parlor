@@ -84,15 +84,18 @@ export function Echo() {
     '--echo-font-scale': String(fontScale || 1),
     '--echo-body-scale': String(bodyScale || 1),
   } as React.CSSProperties
-  const sideStyle = isAcademic ? { backgroundColor: 'rgba(18,13,10,0.48)', backdropFilter: 'blur(16px)' } as React.CSSProperties : { backgroundColor: '#f2ede4' } as React.CSSProperties
+  const sidebarFontFamily = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
+  const sideStyle = isAcademic
+    ? { backgroundColor: 'rgba(18,13,10,0.48)', backdropFilter: 'blur(16px)', fontFamily: sidebarFontFamily } as React.CSSProperties
+    : { backgroundColor: '#f2ede4', fontFamily: sidebarFontFamily } as React.CSSProperties
 
-  const railBtn = 'flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
+  const railBtn = 'font-sans flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
     (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent')
-  const settingsRailBtn = 'flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
+  const settingsRailBtn = 'font-sans flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md border-none cursor-pointer transition-colors ' +
     (isSettingsOpen
-      ? (isAcademic ? 'bg-ember/20 text-[#f2a487] font-semibold' : 'bg-white text-[#262421] font-semibold shadow-sm')
+      ? (isAcademic ? 'bg-ember/20 text-[#f2a487] font-normal' : 'bg-white text-[#262421] font-normal shadow-sm')
       : (isAcademic ? 'text-parchment/80 hover:text-parchment hover:bg-white/10 bg-transparent' : 'text-[#2a1f1a]/80 hover:text-[#2a1f1a] hover:bg-black/5 bg-transparent'))
-  const railLabel = `text-[11px] leading-none ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`
+  const railLabel = `text-[11px] font-normal leading-none ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`
   const toggleLeftSidebar = (collapsed: boolean) => {
     try { globalThis.localStorage?.setItem(LEFT_SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0') } catch { /* ignore */ }
     setLeftSidebarCollapsed(collapsed)
@@ -158,19 +161,19 @@ export function Echo() {
       <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
-          <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col px-3 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
+          <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`font-sans w-60 shrink-0 flex flex-col px-3 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
             <div className="flex items-center px-2 pt-2 pb-3">
-              <span className={`text-[12px] font-medium tracking-wide ${isAcademic ? 'text-parchment/55' : 'text-[#6f6256]'}`}>点亮灯火</span>
+              <span className={`text-[12px] font-normal tracking-wide ${isAcademic ? 'text-parchment/55' : 'text-[#6f6256]'}`}>点亮灯火</span>
             </div>
 
             {isSettingsOpen ? (
-              <div data-testid="echo-settings-nav-panel" className="flex-1 min-h-0 flex flex-col overflow-y-auto">
+              <div data-testid="echo-settings-nav-panel" className="font-sans flex-1 min-h-0 flex flex-col overflow-y-auto">
                 <button
                   type="button"
                   data-testid="settings-back-button"
                   onClick={() => void goto('echo')}
-                  style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}
-                  className={`mx-1 mb-1 h-[30px] shrink-0 rounded-lg px-2 text-left border-none cursor-pointer transition-colors flex items-center gap-1.5 ${isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/[0.06] hover:text-parchment' : 'bg-transparent text-[#4b4036] hover:bg-black/[0.05]'}`}
+                  style={{ fontSize: '13px', fontFamily: sidebarFontFamily }}
+                  className={`font-sans font-normal mx-1 mb-1 h-[30px] shrink-0 rounded-lg px-2 text-left border-none cursor-pointer transition-colors flex items-center gap-1.5 ${isAcademic ? 'bg-transparent text-parchment/75 hover:bg-white/[0.06] hover:text-parchment' : 'bg-transparent text-[#4b4036] hover:bg-black/[0.05]'}`}
                 >
                   <span aria-hidden="true">‹</span>
                   <span>返回灯火</span>
@@ -181,11 +184,11 @@ export function Echo() {
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar /></div>
             )}
 
-            <div data-testid="echo-rail-controls" className={`mt-auto px-1 pt-2 pb-1 flex items-center justify-around gap-1 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
+            <div data-testid="echo-rail-controls" className={`font-sans mt-auto px-1 pt-2 pb-1 flex items-center justify-around gap-1 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
               <button type="button" data-testid="echo-bottom-settings-btn" aria-label="设置"
                 onClick={() => void gotoSettingsSection('service')} className={settingsRailBtn} title="设置（模型与语音识别）">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-3.5 h-3.5"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.57 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10 3V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.43 9 1.7 1.7 0 0 0 21 10h.08v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                <span className={isSettingsOpen ? `text-[11px] leading-none font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
+                <span className={isSettingsOpen ? `text-[11px] leading-none font-normal ${isAcademic ? 'text-[#f2a487]' : 'text-[#262421]'}` : railLabel}>设置</span>
               </button>
 
               <button type="button" data-testid="echo-rail-back-cover" aria-label="返回封面" onClick={() => void goto('cover')} className={railBtn} title="返回封面">

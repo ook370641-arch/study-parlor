@@ -15,7 +15,7 @@ export default {
       },
       fontFamily: {
         serif: ['"Source Han Serif SC"', 'Georgia', 'serif'],
-        sans:  ['"Source Han Sans SC"', 'system-ui', 'sans-serif']
+        sans:  ['"Source Han Sans SC"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif']
       },
       animation: {
         lightSweep: 'lightSweep 0.6s ease-out forwards',
