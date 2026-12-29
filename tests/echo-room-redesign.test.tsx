@@ -82,24 +82,26 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     expect(roomMain.querySelector('.echo-hover-tools')).not.toBeNull()
   })
 
-  it('侧栏展开时开关在标签栏最右且 + 紧跟标签；收起时唯一开关回到聊天顶栏', async () => {
+  it('右栏开关全页唯一固定在右端固定位（同一节点不随开合移动），+ 紧跟标签不右置', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-side-panel')
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
     const side = screen.getByTestId('echo-side-panel')
     const toggle = screen.getByTestId('echo-side-panel-toggle')
     const plus = screen.getByTestId('echo-side-panel-new-tab')
-    expect(side.contains(toggle)).toBe(true)
-    expect(toggle.compareDocumentPosition(plus) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
-    // + 位于标签滚动容器之后、最右开关之前，不在右侧边缘
-    expect(plus.nextElementSibling).toBe(toggle)
+    expect(side.contains(toggle)).toBe(false)
+    expect(toggle.style.position).toBe('absolute')
+    expect(toggle.style.right).toBe('14px')
+    expect(plus.className).toContain('ml-0')
+    expect(plus.nextElementSibling).toBeNull()
 
     fireEvent.click(toggle)
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-    const headerToggle = screen.getByTestId('echo-side-panel-toggle')
-    expect(screen.getByTestId('echo-team-room-main').contains(headerToggle)).toBe(true)
-    fireEvent.click(headerToggle)
+    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(toggle)
+    expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
+    fireEvent.click(toggle)
     expect(await screen.findByTestId('echo-side-panel')).toBeTruthy()
+    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(toggle)
   })
 
   it('头像簇打开成员浮层；进私聊后标签页集合按目标隔离', async () => {

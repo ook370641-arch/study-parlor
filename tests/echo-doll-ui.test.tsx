@@ -132,7 +132,7 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     expect(screen.queryByTestId('echo-doll-companion-badge')).toBeNull()
 
     const resident = screen.getByTestId('echo-doll-companion-resident')
-    expect(screen.getByTestId('echo-main-topbar').contains(resident)).toBe(true)
+    expect(screen.getByTestId('echo-main-topbar').contains(resident)).toBe(false)
     expect(resident.querySelector('img')!.getAttribute('width')).toBe('56')
     expect(within(resident).getByTestId('echo-doll-companion-label').textContent).toBe('热身中')
     expect(within(resident).getByTestId('echo-doll-companion-name').textContent).toBe('资料专家')

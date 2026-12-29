@@ -84,11 +84,11 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     const main = screen.getByTestId('echo-team-room-main')
     const header = main.querySelector('header') as HTMLElement
     expect(header).toBeTruthy()
-    expect(header.style.minHeight).toBe('108px')
+    expect(header.style.height).toBe('48px')
     expect(header.className).toContain('app-drag-region')
     expect(header.className).toContain('bg-transparent')
     expect(header.style.paddingLeft).toBe('16px')
-    expect(header.style.paddingRight).toBe('16px')
+    expect(header.style.paddingRight).toBe('56px')
     expect(header.style.textShadow.replace(/\s/g, '')).toContain('rgba(0,0,0,0.55)')
 
     expect(header.textContent).not.toContain('主对话')
@@ -102,7 +102,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
 
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起左栏
     expect((screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement).style.paddingLeft).toBe('16px')
-    expect(header.style.paddingRight).toBe('16px')
+    expect(header.style.paddingRight).toBe('56px')
   })
 
   it('右栏独立浮板 rounded-xl + 1px border + 深色 0.92 材质，tabsHeader 40px 且 + 紧跟标签、收起钮 ml-auto 靠右', () => {
@@ -114,15 +114,17 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(side.style.border).toContain('1px solid')
     expect(side.style.backdropFilter).toBe('blur(20px)')
 
-    const tabsHeader = screen.getByTestId('echo-side-panel-toggle').parentElement as HTMLElement
-    expect(tabsHeader.style.height).toBe('40px')
-    expect(parseInt(tabsHeader.style.paddingRight, 10)).toBe(12)
     const plus = screen.getByTestId('echo-side-panel-new-tab')
-    const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
-    expect(plus.nextElementSibling).toBe(collapseBtn)
+    const tabsHeader = plus.parentElement as HTMLElement
+    expect(tabsHeader.style.height).toBe('48px')
+    expect(parseInt(tabsHeader.style.paddingRight, 10)).toBe(56)
     expect(plus.className.split(/\s+/)).toContain('ml-0')
     expect(plus.className.split(/\s+/)).not.toContain('ml-auto')
-    expect(collapseBtn.className.split(/\s+/)).toContain('ml-auto')
+    expect(plus.nextElementSibling).toBeNull()
+    const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
+    expect(collapseBtn.style.position).toBe('absolute')
+    expect(collapseBtn.style.top).toBe('8px')
+    expect(collapseBtn.style.right).toBe('14px')
 
     expect(screen.getByTestId('echo-side-resize-handle')).toBeTruthy()
     expect(side.parentElement!.className).toBe('pl-2 pr-2 pb-2 shrink-0 flex min-h-0')
@@ -138,25 +140,29 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getByTestId('echo-side-panel').style.width).toBe('760px')
   })
 
-  it('右栏开关收起/展开真实生效且全页始终只有一个 echo-side-panel-toggle', () => {
+  it('右栏开关收起/展开真实生效、全页唯一且同一 DOM 节点与固定坐标不移动', () => {
     render(<Echo />)
     expect(screen.getByTestId('echo-side-panel')).toBeTruthy()
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
-    const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
-    expect(screen.getByTestId('echo-side-panel').contains(collapseBtn)).toBe(true)
-    expect(parseInt((collapseBtn.parentElement as HTMLElement).style.paddingRight, 10)).toBe(12)
+    const btn = screen.getByTestId('echo-side-panel-toggle')
+    expect(btn.style.position).toBe('absolute')
+    expect(btn.style.top).toBe('8px')
+    expect(btn.style.right).toBe('14px')
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
+    expect(btn.getAttribute('aria-label')).toBe('收起侧栏')
 
-    fireEvent.click(collapseBtn)
+    fireEvent.click(btn)
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(false)
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-    expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
-    const expandBtn = screen.getByTestId('echo-side-panel-toggle')
-    expect(expandBtn.closest('header')).not.toBeNull()
+    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(btn)
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(btn.getAttribute('aria-label')).toBe('展开侧栏')
 
-    fireEvent.click(expandBtn)
+    fireEvent.click(btn)
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(true)
     expect(screen.getByTestId('echo-side-panel')).toBeTruthy()
-    expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
+    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(btn)
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('内嵌设置页左开关已入顶栏槽位、设置区不再留 40px 顶部空槽，按钮仍挂在稳定槽位不卸载', () => {

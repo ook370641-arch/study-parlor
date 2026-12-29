@@ -58,7 +58,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const mentionsByTarget = useEchoTeamStore(s => s.mentionsByTarget)
   const error = useEchoTeamStore(s => s.error)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
-  const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
   const openSideTab = useEchoTeamStore(s => s.openSideTab)
   const materials = useEchoStore(s => s.materials)
   const currentTab = useEchoStore(s => s.tab)
@@ -514,30 +513,22 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     )
   }
 
-  const panelIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
-
   return (
     <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`} data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header
           data-testid="echo-main-topbar"
-          className="echo-hover-zone app-drag-region px-4 flex items-center justify-between gap-4 shrink-0 relative bg-transparent"
+          className="echo-hover-zone app-drag-region h-12 px-4 flex items-center justify-between gap-4 shrink-0 relative bg-transparent"
           style={{
-            minHeight: 108,
+            height: 48,
             paddingLeft: 16,
-            paddingRight: 16,
+            paddingRight: 56,
             paddingTop: 8,
             paddingBottom: 8,
             ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
           }}
         >
           <div className="flex items-center gap-2 min-w-0">{leadingControl}</div>
-
-          <div data-testid="echo-doll-companion-resident" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center select-none px-2" title="当前助理实时陪伴状态">
-            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
-            <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
-            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
-          </div>
 
           <div className="ml-auto flex items-center gap-2.5 shrink-0 whitespace-nowrap app-no-drag">
             <EchoHoverControls />
@@ -555,9 +546,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                 {overflowCount > 0 && <span className={`min-w-[28px] h-[28px] -ml-2 rounded-full text-xs flex items-center justify-center font-semibold z-10 ${isAcademic ? 'bg-[#3b2d22] text-[#f3e7d3]' : 'bg-[#e3d8c9] text-[#4a3b2e]'}`}>+{overflowCount}</span>}
                 <svg className={`ml-1.5 ${isAcademic ? 'text-parchment/55' : 'text-[#7c7064]'}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
               </button>
-            )}
-            {!sidePanelOpen && (
-              <button type="button" data-testid="echo-side-panel-toggle" aria-label="展开侧栏" title="展开侧栏" onClick={() => setSidePanelOpen(true)} className={`w-8 h-8 shrink-0 whitespace-nowrap rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}>{panelIcon}</button>
             )}
           </div>
 
@@ -582,6 +570,13 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             </div>
           )}
         </header>
+        <div className="flex justify-center pt-2 pb-1 shrink-0 relative z-10">
+<div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none" title="当前助理实时陪伴状态">
+            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
+            <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
+            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
+          </div>
+        </div>
 
         {codexMissing && (
           <div data-testid="echo-team-codex-warning" className={`mx-5 mt-1 mb-1 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f3c4ae]' : 'bg-[#fff6e8] text-[#8a6224]'}`}>

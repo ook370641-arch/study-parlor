@@ -202,7 +202,8 @@ describe('Round-4 Worker B · Q2/Q4/Q5/Q6/Q7/Q10', () => {
     expect(overflowBtn.className).toContain('w-7')
     expect(overflowBtn.className).toContain('min-w-7')
     expect(overflowBtn.textContent).not.toContain('标签列表')
-    expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBe(screen.getByTestId('echo-side-panel-toggle'))
+    expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBeNull()
+      expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
 
     const activeWrap = screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement
     const inactiveWrap = screen.getByTestId('echo-side-tab-w-b').parentElement as HTMLElement

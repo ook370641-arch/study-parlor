@@ -287,8 +287,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       })
       render(<EchoSidePanel />)
       const plus = screen.getByTestId('echo-side-panel-new-tab')
-      const toggle = screen.getByTestId('echo-side-panel-toggle')
-      expect(plus.nextElementSibling).toBe(toggle)
+      expect(plus.nextElementSibling).toBeNull()
+      expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
 
       const strip = document.querySelector('[data-testid="echo-side-panel"] .overflow-x-auto') as HTMLElement
       Object.defineProperty(strip, 'scrollWidth', { value: 1200, configurable: true })

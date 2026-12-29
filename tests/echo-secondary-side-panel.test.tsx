@@ -84,7 +84,7 @@ describe('录音/配置页右侧资产区展开与收起', () => {
       render(<Echo />)
 
       const toolbar = screen.getByTestId('echo-secondary-toolbar')
-      const expandBtn = within(toolbar).getByTestId('echo-side-panel-toggle')
+      const expandBtn = screen.getByTestId('echo-side-panel-toggle')
       expect(expandBtn.getAttribute('aria-label')).toBe('展开侧栏')
       expect(toolbar.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
       expect(screen.queryByTestId('echo-side-panel')).toBeNull()
@@ -102,14 +102,14 @@ describe('录音/配置页右侧资产区展开与收起', () => {
       expect(useEchoTeamStore.getState().sidePanelOpen).toBe(false)
       expect(localStorage.getItem('studyparlor.echo.sidePanelOpen')).toBe('0')
       expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-      expect(within(screen.getByTestId('echo-secondary-toolbar')).getByLabelText('展开侧栏')).toBeTruthy()
+      expect(screen.getByLabelText('展开侧栏')).toBeTruthy()
     })
   }
 
   it('录音页展开资产区后新标签页与浏览器/检索工具自包含渲染', async () => {
     useEchoStore.setState({ tab: 'materials' } as never)
     render(<Echo />)
-    fireEvent.click(within(screen.getByTestId('echo-secondary-toolbar')).getByLabelText('展开侧栏'))
+    fireEvent.click(screen.getByLabelText('展开侧栏'))
 
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
