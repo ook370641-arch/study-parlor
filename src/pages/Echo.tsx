@@ -187,6 +187,19 @@ export function Echo() {
         )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
+          {/* 唯一右栏开关：固定屏幕坐标，展开/收起同一 DOM 节点不移动 */}
+          <button
+            type="button"
+            data-testid="echo-side-panel-toggle"
+            aria-label={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
+            aria-expanded={sidePanelOpen}
+            title={sidePanelOpen ? '收起侧栏' : '展开侧栏'}
+            onClick={() => setSidePanelOpen(!sidePanelOpen)}
+            style={{ position: 'absolute', top: 8, right: 14, zIndex: 45 }}
+            className={`app-no-drag w-8 h-8 rounded-lg flex items-center justify-center border cursor-pointer shrink-0 ${isAcademic ? 'bg-[#241a13]/80 text-parchment/90 border-parchment/15 hover:bg-white/15' : 'bg-white/90 text-[#3f3932] border-[#1a1a1a]/15 hover:bg-white'}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+          </button>
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
               <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
@@ -198,15 +211,10 @@ export function Echo() {
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                       <div
                         data-testid="echo-secondary-toolbar"
-                        className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
+                        className={`flex h-12 shrink-0 items-center justify-end border-b pl-4 pr-14 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
                       >
                         {collapsedImportBtn && <div className="mr-auto">{collapsedImportBtn}</div>}
                         <EchoHoverControls />
-                        {!sidePanelOpen && (
-                          <button type="button" data-testid="echo-side-panel-toggle" aria-label="展开侧栏" title="展开侧栏" onClick={() => setSidePanelOpen(true)} className={`ml-2 w-8 h-8 shrink-0 whitespace-nowrap rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
-                          </button>
-                        )}
                       </div>
                       <EchoConfigPanel />
                     </div>

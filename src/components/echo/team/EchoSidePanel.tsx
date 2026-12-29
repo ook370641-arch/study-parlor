@@ -13,7 +13,6 @@ import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { BrowserPanel } from '../../article-assistant/BrowserPanel'
-import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -250,7 +249,6 @@ export function EchoSidePanel() {
   const newTab = useEchoTeamStore(s => s.openNewSideTab)
   const activateTab = useEchoTeamStore(s => s.activateSideTab)
   const closeTab = useEchoTeamStore(s => s.closeSideTab)
-  const setSideOpen = useEchoTeamStore(s => s.setSidePanelOpen)
   const materials = useEchoStore(s => s.materials)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
   const isRoom = target === 'room'
@@ -572,10 +570,10 @@ export function EchoSidePanel() {
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
         role="presentation"
         className={`group relative flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
-        style={{ flex: tab.pinned ? '0 0 56px' : '0 1 128px', minWidth: tab.pinned ? 56 : 104, maxWidth: tab.pinned ? 56 : 152 }}
+        style={{ flex: tab.pinned ? '0 0 auto' : '0 1 128px', minWidth: tab.pinned ? 78 : 104, maxWidth: tab.pinned ? 120 : 152 }}
       >
         <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.title} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${tab.pinned ? 'pr-2' : active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
-          <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className="truncate">{tab.title}</span>
+          <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className={`truncate ${tab.pinned ? 'whitespace-nowrap' : ''}`}>{tab.title}</span>
         </button>
         {!tab.pinned && (
           <button
@@ -616,7 +614,7 @@ export function EchoSidePanel() {
         }}
         className={`absolute left-0 top-0 bottom-0 w-1.5 z-30 cursor-col-resize focus:outline-none ${isAcademic ? 'hover:bg-[#d97757]/40 focus:bg-[#d97757]/50' : 'hover:bg-[#c96445]/30 focus:bg-[#c96445]/40'}`}
       />
-      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 pr-3 shrink-0 relative" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingRight: 12 }}>
+      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 pr-3 shrink-0 relative" style={{ height: 48, paddingRight: 56 }}>
         <div role="tablist" aria-label="固定标签" className="flex items-center gap-1 shrink-0">
           {pinned.map(renderTab)}
         </div>
@@ -679,7 +677,6 @@ export function EchoSidePanel() {
           </div>
         )}
         <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="plus" size={16} /></button>
-        <button type="button" data-testid="echo-side-panel-toggle" aria-label="收起侧栏" title="收起侧栏" onClick={() => setSideOpen(false)} className={`app-no-drag ml-auto w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="panel" size={16} /></button>
       </div>
       {body}
     </aside>
