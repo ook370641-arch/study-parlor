@@ -273,7 +273,7 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     expect(useEchoStore.getState().tab).toBe('chat')
   })
 
-  it('R14：提及胶囊统一使用深陶红 #a84627，头像 +N 为 11px', () => {
+  it('R14：提及胶囊统一使用深陶红 #a84627，头像 +N 徽标为 text-xs', () => {
     useEchoTeamStore.setState({ mentionsByTarget: { room: ['agent-1'] } } as never)
     render(<div><MentionText text="请 @资料专家 核对" names={['资料专家']} /><EchoTeamRoomMain /></div>)
     for (const chip of screen.getAllByTestId('echo-inline-mention')) {
@@ -283,7 +283,7 @@ describe('Round-3 Worker A：审批卡 / Composer / 引用 / 超时', () => {
     }
     expect(screen.getByTestId('echo-composer-mention-chip-agent-1').className).toContain('bg-[#a84627]')
     const overflow = screen.getByText('+1')
-    expect(overflow.className).toContain('text-[11px]')
+    expect(overflow.className).toContain('text-xs')
     expect(overflow.className).not.toContain('text-[10px]')
   })
 
