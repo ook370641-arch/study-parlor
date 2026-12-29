@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { AppTitleBar } from '@/components/AppTitleBar'
+import { useStore } from '@/store'
 
 describe('AppTitleBar', () => {
   afterEach(() => {
@@ -10,18 +11,31 @@ describe('AppTitleBar', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Windows 渲染 40px 透明拖拽顶段，无亮棕色带/Alt 菜单文字，右侧避让原生三键', () => {
+  it('Windows 渲染 40px 雾面暖底拖拽顶栏，带左槽与页面名，右侧避让原生三键', () => {
     render(<AppTitleBar platform="win32" />)
     const bar = screen.getByTestId('app-titlebar')
     expect(bar.className).toContain('app-drag-region')
     expect(bar.className).toContain('h-10')
-    expect(bar.className).toContain('bg-transparent')
+    expect(bar.className).toContain('bg-[#241a13]/90')
+    expect(bar.className).toContain('backdrop-blur')
     expect(bar.className).toContain('pr-[138px]')
     expect(bar.className).not.toContain('bg-ink')
     expect(bar.textContent).not.toContain('Alt 菜单')
     expect(bar.textContent?.trim()).toBe('')
     expect(bar.querySelector('.bg-ember')).toBeNull()
     expect(bar.getAttribute('title')).toBe('拖动移动窗口 · 按 Alt 键显示应用菜单')
+    expect(screen.getByTestId('app-titlebar-left-slot')).toBeInTheDocument()
+  })
+
+  it('传入页面名时显示在左槽后；报纸主题切换浅暖纸底深字', () => {
+    render(<AppTitleBar platform="win32" title="点亮灯火" />)
+    expect(screen.getByTestId('app-titlebar-title').textContent).toBe('点亮灯火')
+    cleanup()
+    useStore.setState({ briefingTheme: 'newspaper' } as never)
+    render(<AppTitleBar platform="win32" title="夜航简报" />)
+    const bar = screen.getByTestId('app-titlebar')
+    expect(bar.className).toContain('bg-[#efe9dd]/95')
+    expect(bar.className).toContain('border-[#c9c3b8]')
   })
 
   it('非 Windows 平台不渲染（保留系统原生标题栏）', () => {

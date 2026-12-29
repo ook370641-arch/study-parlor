@@ -143,7 +143,7 @@ export function BookPanel({ theme, dirListContainer, onItemOpened }: { theme: Br
       <div className="flex-1 min-w-0 flex flex-col">
         {guideBook?.bookGuide ? (
           <div data-testid="book-overview-guide" className={`relative flex h-full min-h-0 flex-col ${isAcademic ? 'text-parchment' : 'bg-[#faf8f4] text-[#2a2420]'}`}>
-            <div className={`flex shrink-0 items-center gap-3 border-b pl-8 pr-[148px] py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/10'}`}>
+            <div className={`flex shrink-0 items-center gap-3 border-b pl-8 pr-4 py-3 ${isAcademic ? 'border-parchment/15' : 'border-[#1a1a1a]/10'}`}>
               <button
                 type="button"
                 data-testid="book-overview-back"

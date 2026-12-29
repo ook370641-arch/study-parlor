@@ -246,7 +246,7 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col">
-      {page !== 'echo' && page !== 'briefing' && !echoSettingsPage && <AppTitleBar />}
+      <AppTitleBar title={page === 'briefing' ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
       <div className="relative min-h-0 flex-1">
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (

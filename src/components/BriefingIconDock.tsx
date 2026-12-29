@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { BriefingTheme } from '@shared/index'
 import { useStore } from '@/store'
 import { companionPickerTarget } from '@/lib/companion-picker'
@@ -30,7 +32,7 @@ function BookDockIcon() {
   )
 }
 
-/** 夜航简报方案一：64px 常驻纯图标坞（不随目录列收没，顶部 ◧ 钉死在 (18, 6)）。 */
+/** 夜航简报方案一：64px 常驻纯图标坞；◧ 开关共享 40px 顶栏左格（portal 进顶栏左槽，槽内 left:18 top:6 即全局 (18,6)）。 */
 export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden = false }: BriefingIconDockProps) {
   const source = useStore((s) => s.briefingSource)
   const setSource = useStore((s) => s.setBriefingSource)
@@ -41,6 +43,10 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
   const painting = useStore((s) => s.currentPaintings.briefing)
   const togglePlate = useStore((s) => s.togglePaintingPlate)
   const isAcademic = theme !== 'newspaper'
+  const [titleBarSlot, setTitleBarSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    setTitleBarSlot(document.getElementById('app-titlebar-left-slot'))
+  }, [])
 
   // 对照挑选器语境下的来源点击拦截（与 BriefingSourceSidebar 同一契约）：
   const handleNavClick = async (id: string) => {
@@ -80,22 +86,8 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
     ? 'border-parchment/20 text-parchment/85 hover:text-parchment hover:border-parchment/40'
     : 'border-[#2a1f1a]/20 text-[#4a3f37] hover:text-[#1a1a1a]'
 
-  return (
-    <aside
-      data-testid="briefing-icon-dock"
-      aria-label="简报图标坞"
-      style={{
-        display: hidden ? 'none' : 'flex',
-        width: 64,
-        flexShrink: 0,
-        ...(isAcademic
-          ? { backgroundColor: 'rgba(19,14,10,0.42)', backdropFilter: 'blur(18px)', borderRight: '1px solid rgba(232,213,183,0.08)' }
-          : { backgroundColor: '#e8e4de', borderRight: '1px solid #c9c3b8' }),
-      }}
-      className={`relative z-20 h-full flex-col items-center text-left ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}
-    >
-      {/* 固定开关槽位：跨来源切换、目录开合、沉浸切换不卸载不位移 */}
-      <div data-testid="briefing-dir-toggle-slot" className="app-drag-region relative h-10 w-full shrink-0">
+  const toggleSlot = (
+      <div data-testid="briefing-dir-toggle-slot" className="app-drag-region relative h-10 w-16 shrink-0">
         <button
           type="button"
           data-testid="briefing-dir-toggle"
@@ -113,6 +105,24 @@ export function BriefingIconDock({ theme, dirCollapsed, onDirToggleClick, hidden
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
         </button>
       </div>
+  )
+
+  return (
+    <aside
+      data-testid="briefing-icon-dock"
+      aria-label="简报图标坞"
+      style={{
+        display: hidden ? 'none' : 'flex',
+        width: 64,
+        flexShrink: 0,
+        ...(isAcademic
+          ? { backgroundColor: 'rgba(19,14,10,0.42)', backdropFilter: 'blur(18px)', borderRight: '1px solid rgba(232,213,183,0.08)' }
+          : { backgroundColor: '#e8e4de', borderRight: '1px solid #c9c3b8' }),
+      }}
+      className={`relative z-20 h-full flex-col items-center text-left ${isAcademic ? 'text-parchment' : 'text-[#1a1a1a]'}`}
+    >
+      {/* 固定开关槽位：AppTitleBar 存在时 portal 进顶栏左格共享同一 40px 高度带；独立渲染时原位回退 */}
+      {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : toggleSlot}
 
       <nav aria-label="简报来源图标" className="mt-3.5 flex flex-col items-center gap-3">
         {navItems.map((item) => {

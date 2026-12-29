@@ -292,18 +292,17 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
       expect(skills).toHaveAttribute('aria-selected', 'false')
     })
 
-    it('左主导航三标签 aria-current=page 随切换迁移', () => {
+    it('左主导航录音/配置图标标签 aria-current=page 随切换迁移（无独立「对话」tab 钮）', () => {
       render(<Echo />)
-      const chat = screen.getByTestId('echo-tab-chat')
+      expect(screen.queryByTestId('echo-tab-chat')).toBeNull()
       const materials = screen.getByTestId('echo-tab-materials')
       const config = screen.getByTestId('echo-tab-config')
-      expect(chat).toHaveAttribute('aria-current', 'page')
       expect(materials).not.toHaveAttribute('aria-current')
       expect(config).not.toHaveAttribute('aria-current')
 
       fireEvent.click(materials)
       expect(materials).toHaveAttribute('aria-current', 'page')
-      expect(chat).not.toHaveAttribute('aria-current')
+      expect(config).not.toHaveAttribute('aria-current')
 
       fireEvent.click(config)
       expect(config).toHaveAttribute('aria-current', 'page')

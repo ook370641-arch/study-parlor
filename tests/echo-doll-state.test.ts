@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   resolveEchoDollState,
   dollStateLabel,
+  companionDollLabel,
   createEchoDollTracker,
   transitionEchoDollTracker,
   readEchoDollState,
@@ -39,6 +40,16 @@ describe('Echo 玩偶状态机 resolveEchoDollState', () => {
     expect(dollStateLabel('thinking')).toBe('思考中…')
     expect(dollStateLabel('resting')).toBe('小憩中')
     expect(dollStateLabel('celebrating')).toBe('完成啦！')
+  })
+
+  it('companionDollLabel 陪伴徽章映射覆盖 6 态且不用「陪伴中」，不影响 dollStateLabel', () => {
+    expect(companionDollLabel('idle')).toBe('在呢')
+    expect(companionDollLabel('warming')).toBe('热身中')
+    expect(companionDollLabel('working')).toBe('干活中')
+    expect(companionDollLabel('thinking')).toBe('思考中')
+    expect(companionDollLabel('resting')).toBe('小憩中')
+    expect(companionDollLabel('celebrating')).toBe('完成啦！')
+    expect(dollStateLabel('warming')).toBe('热身中…')
   })
 })
 

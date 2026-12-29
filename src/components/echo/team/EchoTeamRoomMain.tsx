@@ -7,12 +7,41 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { ipc } from '@/lib/ipc'
 import { EchoAvatar } from '../EchoAvatar'
 import { useEchoDollLiveState } from '../useEchoDollLiveState'
-import { dollStateLabel } from '@/lib/echo-doll-state'
+import { companionDollLabel, type EchoDollState } from '@/lib/echo-doll-state'
 import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoSidePanel } from './EchoSidePanel'
-import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
+
+/**
+ * Muse 式陪伴徽章：贴在助理消息气泡左上角（与气泡上沿交叠 6px，底部落在气泡 14px 上内边距之上不挡正文）。
+ * 运行中消息显示完整三层（玩偶动态头像 + 状态字段 + 角色名）；历史非运行消息只显示静态玩偶 + 角色名（干净不吵）。
+ */
+function AssistantMuseBadge({ avatarId, name, state, running, isAcademic }: {
+  avatarId?: string | null
+  name: string
+  state: EchoDollState
+  running: boolean
+  isAcademic: boolean
+}) {
+  return (
+    <div
+      data-testid="echo-doll-companion-badge"
+      data-running={running ? 'true' : 'false'}
+      className={`pointer-events-none absolute left-0 bottom-[calc(100%-6px)] z-10 flex flex-col items-center rounded-2xl border px-2.5 py-1.5 shadow-md ${
+        isAcademic ? 'border-[#e2d3bd] bg-[#f7f0e5] text-[#2d261f]' : 'border-[#e0d4c3] bg-[#faf6ef] text-[#2d261f]'
+      }`}
+    >
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-inner">
+        <EchoAvatar id={avatarId} size={40} state={running ? state : 'idle'} animated={running} />
+      </span>
+      {running && (
+        <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[11px] font-semibold leading-4 text-[#a84627]">{companionDollLabel(state)}</span>
+      )}
+      <span data-testid="echo-doll-companion-name" className="text-[11.5px] font-medium leading-4">{name}</span>
+    </div>
+  )
+}
 
 function textOfBlocks(turn: EchoTurn): string {
   return turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<typeof b, { kind: 'assistant_text' }>).text).join('')
@@ -47,7 +76,7 @@ function fmtDurText(sec?: number): string {
     : ''
 }
 
-export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false }: { leadingControl?: ReactNode; leftSidebarCollapsed?: boolean } = {}) {
+export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNode; leftSidebarCollapsed?: boolean } = {}) {
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
   const roomItems = useEchoTeamStore(s => s.roomItems)
@@ -96,7 +125,6 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
   const mountedDurationText = fmtDurText(materials.find(m => m.id === mountedMaterialId)?.durationSec)
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
   const mainAgent = agents.find(a => a.isMain) || agents[0]
-  const nonMainCount = mainAgent ? agents.filter(a => a.id !== mainAgent.id).length : agents.length
   const clusterMembers = mainAgent ? [mainAgent, ...agents.filter(a => a.id !== mainAgent.id)].slice(0, 4) : agents.slice(0, 4)
   const overflowCount = Math.max(0, agents.length - clusterMembers.length)
 
@@ -340,7 +368,7 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
   } : { backgroundColor: '#ead9cb', border: '1px solid rgba(160,90,60,0.12)', color: '#2e241d', borderRadius: '18px 18px 5px 18px' }
 
   const renderBubble = (content: React.ReactNode, key: string) => (
-    <div key={key} data-testid="echo-agent-bubble" className="self-start w-fit max-w-[86%] min-w-0 px-4 py-3 leading-relaxed font-normal" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}>{content}</div>
+    <div key={key} data-testid="echo-agent-bubble" className="self-start w-fit max-w-[86%] min-w-0 px-4 py-3 leading-relaxed font-normal" style={{ ...bubbleStyle(), fontSize: 'calc(14px * var(--echo-body-scale, 1))' }}>{content}</div>
   )
   const renderTurnContent = (turn: EchoTurn | undefined, fallbackText: string, keyPrefix: string) => {
     if (!turn) return fallbackText ? renderBubble(<MentionMarkdown text={fallbackText} names={allNames} dark={isAcademic} className="!text-[length:inherit]" />, `${keyPrefix}-fb`) : null
@@ -375,7 +403,7 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
   const renderUserItem = (item: TeamRoomItem) => (
     <div key={item.id} className="flex flex-col items-end gap-1" data-testid={`echo-room-item-${item.id}`}>
       <div data-testid="echo-room-item-time" className={`text-[11px] pr-1 ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</div>
-      <div className="max-w-[68%] px-4 py-2.5 leading-relaxed" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-font-scale, 1))' }}><MentionText text={item.text || ''} names={allNames} /></div>
+      <div className="max-w-[68%] px-4 py-2.5 leading-relaxed" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-body-scale, 1))' }}><MentionText text={item.text || ''} names={allNames} /></div>
     </div>
   )
   const renderDelegationItem = (item: TeamRoomItem) => (
@@ -388,29 +416,38 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
       </button>
     </div>
   )
-  const renderAgentItem = (item: TeamRoomItem) => (
-    <div key={item.id} className="flex gap-3 items-start" data-testid={`echo-room-item-${item.id}`}>
-      <div className="pt-1 shrink-0">
-        <EchoAvatar id={item.authorAvatarId || mainAgent?.avatarId} size={30} animated={item.status !== 'running'} state={item.status === 'running' ? activeDollState : 'idle'} />
-      </div>
-      <div className="flex-1 min-w-0 flex flex-col gap-2">
-        <div className="flex items-center gap-2 px-1">
+  const renderAgentItem = (item: TeamRoomItem) => {
+    const isRunning = item.status === 'running'
+    return (
+      <div key={item.id} className="flex flex-col items-start" data-testid={`echo-room-item-${item.id}`}>
+        <div className="flex items-center gap-2 px-1 mb-1">
           <span className={`text-[12.5px] font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{item.authorName}</span>
           <span data-testid="echo-room-item-time" className={`text-[11px] ${isAcademic ? 'text-parchment/85' : 'text-[#6f6a62]'}`}>{formatTime(item.createdAt)}</span>
-          {item.status === 'running' && <span className="text-[11px] text-[#e07c58] animate-pulse">正在回复…</span>}
+          {isRunning && <span className="text-[11px] text-[#e07c58] animate-pulse">正在回复…</span>}
         </div>
-        {renderTurnContent(item.childTurn, item.text || '', item.id)}
-        {item.errorMessage && <div className="text-xs text-[#e8917d]">{item.errorMessage}</div>}
-        {item.artifactNames && item.artifactNames.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 px-1">
-            {item.artifactNames.map(n => (
-              <button key={n} type="button" onClick={() => openArtifactInSide(item.authorId || mainAgent?.id || '', n)} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f5c5ab]' : 'bg-[#c96445]/10 text-[#9e4226]'}`}>{FILE_ICON} {n}</button>
-            ))}
+        <div className={`relative ml-2 ${isRunning ? 'mt-[84px]' : 'mt-[66px]'} w-[calc(100%-0.5rem)]`}>
+          <AssistantMuseBadge
+            avatarId={item.authorAvatarId || mainAgent?.avatarId}
+            name={item.authorName || mainAgent?.name || '主助理'}
+            state={activeDollState}
+            running={isRunning}
+            isAcademic={isAcademic}
+          />
+          <div className="min-w-0 flex flex-col items-start gap-2">
+            {renderTurnContent(item.childTurn, item.text || '', item.id)}
+            {item.errorMessage && <div className="text-xs text-[#e8917d]">{item.errorMessage}</div>}
+            {item.artifactNames && item.artifactNames.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 px-1">
+                {item.artifactNames.map(n => (
+                  <button key={n} type="button" onClick={() => openArtifactInSide(item.authorId || mainAgent?.id || '', n)} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border-none cursor-pointer text-[11px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f5c5ab]' : 'bg-[#c96445]/10 text-[#9e4226]'}`}>{FILE_ICON} {n}</button>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
   const renderEventItem = (item: TeamRoomItem) => {
     const ev = item.event
     if (!ev) return null
@@ -484,15 +521,20 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
         )}
         {turns.map(turn => (
           <div key={turn.id} className="space-y-3" data-testid={`echo-private-turn-${turn.id}`}>
-            <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap" style={userBubbleStyle()}>{turn.userMessage}</div></div>
-            <div className="flex gap-3 items-start">
-              <div className="pt-1 shrink-0">
-                <EchoAvatar id={currentAgent?.avatarId} size={30} animated={turn.status === 'running'} state={turn.status === 'running' ? activeDollState : 'idle'} />
-              </div>
-              <div className="flex-1 min-w-0 flex flex-col gap-2">
-                <div className={`text-[12.5px] font-semibold px-1 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name}{turn.status === 'running' && <span className="ml-2 text-[11px] font-normal text-[#e07c58]">正在工作…</span>}</div>
+            <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 leading-relaxed whitespace-pre-wrap" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-body-scale, 1))' }}>{turn.userMessage}</div></div>
+            <div className="flex flex-col items-start">
+              <div className={`relative ml-2 ${turn.status === 'running' ? 'mt-[84px]' : 'mt-[66px]'} w-[calc(100%-0.5rem)]`}>
+                <AssistantMuseBadge
+                  avatarId={currentAgent?.avatarId}
+                  name={currentAgent?.name || '成员'}
+                  state={activeDollState}
+                  running={turn.status === 'running'}
+                  isAcademic={isAcademic}
+                />
+                <div className="min-w-0 flex flex-col items-start gap-2">
                 {renderTurnContent(turn, textOfBlocks(turn), turn.id)}
                 {turn.errorMessage && <div className="text-xs text-[#e8917d]">{turn.errorMessage}</div>}
+                </div>
               </div>
             </div>
           </div>
@@ -507,45 +549,19 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
     <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`} data-testid={isRoom ? 'echo-team-room-main' : 'echo-team-agent-main'}>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header
-          className="echo-hover-zone h-10 px-4 flex items-center justify-between gap-3 shrink-0 relative bg-transparent"
+          className="echo-hover-zone h-12 px-4 flex items-center justify-between gap-3 shrink-0 relative bg-transparent"
           style={{
-            height: ECHO_SCHEME_A_BAR_HEIGHT,
-            paddingLeft: leftSidebarCollapsed ? 56 : 16,
-            paddingRight: sidePanelOpen ? 16 : 140,
+            height: 48,
+            paddingLeft: 16,
+            paddingRight: 16,
             ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
           }}
         >
           <div className="flex items-center gap-2 min-w-0 overflow-hidden">
             {leadingControl}
-            {isRoom ? (
-              <div className="flex items-baseline gap-2.5 min-w-0 overflow-hidden">
-                <span className={`text-[15px] font-serif font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97757" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c.6 3-2.5 4.5-2.5 7.5a2.5 2.5 0 0 0 5 0c0-1.3.9-2.8 1.5-3.5 1 1.5 2 3 2 5a6 6 0 0 1-12 .8C5.6 9.8 9.5 7.6 12 3Z"/></svg>主群聊
-                </span>
-                <span data-testid="echo-room-member-count" className={`text-[11px] truncate ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>主助理 + {nonMainCount} 位成员</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 min-w-0 overflow-hidden text-xs">
-                <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`whitespace-nowrap shrink-0 bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
-                <span className={`whitespace-nowrap shrink-0 ${isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}`}>/</span>
-                <span className="shrink-0 inline-flex"><EchoAvatar id={currentAgent?.avatarId} size={22} state={activeDollState} /></span>
-                <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
-              </div>
-            )}
-            </div>
+          </div>
 
-          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-            {currentAgent && (
-              <div
-                data-testid="echo-doll-companion-capsule"
-                title={`${currentAgent.name} · ${dollStateLabel(activeDollState) || '陪伴中'}`}
-                className={`flex items-center gap-1.5 px-2 py-0 rounded-full text-[11px] leading-none ${isAcademic ? 'bg-white/[0.06] text-parchment/85' : 'bg-[#f3ece1] text-[#5f4b3b]'}`}
-              >
-                <EchoAvatar id={currentAgent.avatarId} size={36} state={activeDollState} />
-                <span className="max-w-[88px] truncate font-medium">{currentAgent.name}</span>
-                <span data-testid="echo-doll-companion-label" className={isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}>{dollStateLabel(activeDollState) || '陪伴中'}</span>
-              </div>
-            )}
+          <div className="ml-auto flex items-center gap-2 shrink-0 whitespace-nowrap">
             <EchoHoverControls />
             {isRoom && (
               <button
@@ -568,7 +584,7 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
           </div>
 
           {memberMenuOpen && (
-            <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`absolute right-14 top-12 w-[300px] rounded-2xl p-3 z-40 shadow-2xl ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
+            <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`absolute right-4 top-full mt-1 w-[300px] rounded-2xl p-3 z-40 shadow-2xl ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
               <div className="flex items-center justify-between px-1.5 pb-2">
                 <span className="text-xs font-semibold">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{agents.length} 位</span></span>
                 <button type="button" onClick={() => openAgentEditInSide(undefined, true)} className={`text-[11px] bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>

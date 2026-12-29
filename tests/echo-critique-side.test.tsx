@@ -158,15 +158,19 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(screen.getByRole('button', { name: '高级设置' }).className).toContain('text-parchment/80')
     })
 
-    it('F16 左栏副标题与分组小字对比度升级，保留 F21 人数口径', () => {
+    it('F16 主对话行精简为主助理头像+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
       seedStores({ main: { briefingTheme: 'newspaper' } })
       render(<EchoTeamSidebar />)
       const roomBtn = screen.getByTestId('echo-team-room-btn')
-      expect(roomBtn.textContent).toContain('主助理 掌管 · 2 位成员')
-      const metaSpan = within(roomBtn).getByText(/位成员/)
-      expect(metaSpan.className).toContain('text-[#6f6a62]')
-      expect(metaSpan.className).not.toContain('#a49e94')
-      expect(metaSpan.className).toContain('text-[11px]')
+      expect(roomBtn.textContent).toContain('主对话')
+      expect(roomBtn.textContent).not.toContain('位成员')
+      expect(roomBtn.textContent).not.toContain('掌管')
+      const avatar = roomBtn.querySelector('img[data-testid="echo-avatar"]') as HTMLImageElement
+      expect(avatar).toBeTruthy()
+      expect(avatar.getAttribute('width')).toBe('32')
+      const addBtn = screen.getByTestId('echo-team-add-agent')
+      expect(addBtn.className).toContain('opacity-0')
+      expect(addBtn.className).toContain('group-hover/side:opacity-100')
     })
   })
 

@@ -39,16 +39,15 @@ vi.mock('@/pages/Settings', () => ({ Settings: () => <div data-testid="mock-echo
 vi.mock('@/components/echo/EchoMaterialsPanel', () => ({ EchoMaterialsPanel: () => <div data-testid="mock-materials-panel" /> }))
 vi.mock('@/components/echo/EchoConfigPanel', () => ({ EchoConfigPanel: () => <div data-testid="mock-config-panel" /> }))
 
-function expectFixedTopLeft(btn: HTMLElement) {
-  expect(btn.style.position).toBe('absolute')
-  expect(btn.style.left).toBe('10px')
-  expect(btn.style.top).toBe('6px')
-  expect(Number(btn.style.zIndex)).toBeGreaterThanOrEqual(50)
+function expectTitlebarSlotButton(btn: HTMLElement) {
+  expect(btn.className).toContain('app-no-drag')
+  expect(btn.style.width).toBe('28px')
+  expect(btn.style.height).toBe('28px')
   expect(btn.closest('[data-testid="echo-left-sidebar"]')).toBeNull()
-  expect(btn.closest('header')).toBeNull()
+  expect(btn.parentElement).toHaveAttribute('data-testid', 'echo-titlebar-toggle-slot')
 }
 
-describe('Echo 左栏收起与展开（方案 A：全页唯一固定开关）', () => {
+describe('Echo 左栏收起与展开（全 A 顶栏：开关移入顶栏左槽且全页唯一）', () => {
   beforeEach(() => {
     cleanup()
     localStorage.clear()
@@ -63,8 +62,8 @@ describe('Echo 左栏收起与展开（方案 A：全页唯一固定开关）', 
     render(<Echo />)
     const firstBtn = screen.getByTestId('echo-left-sidebar-toggle')
     const parent = firstBtn.parentElement
-    expect(parent).toBe(screen.getByTestId('echo-page').parentElement)
-    expectFixedTopLeft(firstBtn)
+    expect(parent).toHaveAttribute('data-testid', 'echo-titlebar-toggle-slot')
+    expectTitlebarSlotButton(firstBtn)
     expect(screen.getAllByTestId('echo-left-sidebar-toggle')).toHaveLength(1)
     expect(screen.getByTestId('echo-left-sidebar')).toBeTruthy()
     expect(firstBtn.getAttribute('aria-label')).toBe('收起左栏')

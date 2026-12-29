@@ -53,10 +53,14 @@ describe('B3 补出的确定性小修回归测试', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('BookReader 标题行预留右上控件空间（pr-[310px]）防文字与标签叠印', () => {
+  it('BookReader 控件移入顶部文档流工具行，标题行不再需要 pr-[310px] 避让', () => {
     render(<BookReader theme="academic" />)
     const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1.parentElement?.className).toContain('pr-[310px]')
+    expect(h1.parentElement?.className).not.toContain('pr-[310px]')
+    const toolbar = screen.getByTestId('book-reader-toolbar')
+    expect(toolbar.className).not.toContain('absolute')
+    expect(toolbar.contains(h1)).toBe(false)
+    expect(toolbar.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('NotesWall 底部遮罩在 meta 区达到 ≥0.94 深色不透明度', () => {

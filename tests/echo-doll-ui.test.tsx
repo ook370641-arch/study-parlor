@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { render, renderHook, screen, fireEvent, cleanup, act } from '@testing-library/react'
+import { render, renderHook, screen, fireEvent, cleanup, act, within } from '@testing-library/react'
 import type { EchoAgentProfile, EchoTeamSnapshot } from '@shared/echo'
 
 const mainAgent: EchoAgentProfile = {
@@ -86,27 +86,34 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
     expect(previewImg.getAttribute('data-doll-state')).toBe('idle')
   })
 
-  it('侧栏在私聊 runningByKey 为 true 时展示状态动画与状态短语，回合结束进入庆祝短语', () => {
+  it('侧栏私聊状态只保留两态：非运行无状态文字，运行中仅运行图标无状态短语，头像仍随状态动画', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(1_700_000_000_000)
     render(<EchoTeamSidebar />)
     const idleRow = screen.getByTestId('echo-team-agent-item-agent-lib')
     expect(idleRow.textContent).not.toContain('热身中')
+    expect(screen.queryByTestId('echo-agent-running-dot-agent-lib')).toBeNull()
 
     act(() => { useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': true } }) })
-    expect(idleRow.textContent).toContain('热身中…')
+    const runIcon = screen.getByTestId('echo-agent-running-dot-agent-lib')
+    expect(runIcon.getAttribute('title')).toBe('运行中')
+    expect(idleRow.textContent).not.toContain('热身中')
+    expect(idleRow.textContent).not.toContain('思考中')
+    expect(screen.queryByTestId('echo-agent-doll-label-agent-lib')).toBeNull()
     const avatar = idleRow.querySelector('img[data-testid="echo-avatar"]')!
     expect(avatar.getAttribute('data-doll-state')).toBe('warming')
 
     act(() => { vi.advanceTimersByTime(2600) })
-    expect(idleRow.textContent).toContain('思考中…')
+    expect(avatar.getAttribute('data-doll-state')).toBe('thinking')
+    expect(idleRow.textContent).not.toContain('思考中')
 
     act(() => { useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': false } }) })
-    expect(idleRow.textContent).toContain('完成啦！')
-    expect(avatar.getAttribute('data-doll-state')).toBe('celebrating')
+    expect(screen.queryByTestId('echo-agent-running-dot-agent-lib')).toBeNull()
+    expect(idleRow.textContent).not.toContain('完成啦')
+    expect(idleRow.textContent).toBe('资料专家')
   })
 
-  it('主聊天私聊头部/陪伴胶囊实时动画，历史消息头像静态 anchor', () => {
+  it('Muse 陪伴徽章贴在私聊助理气泡左上：运行消息三层带状态文案，历史消息静态头像+名字，无陪伴横胶囊', () => {
     useEchoTeamStore.setState({
       activeTarget: 'agent-lib',
       privateThreads: {
@@ -121,13 +128,29 @@ describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊'
       runningByKey: { 'private:agent-lib': true },
     } as never)
     render(<EchoTeamRoomMain />)
-    const capsule = screen.getByTestId('echo-doll-companion-capsule')
-    expect(capsule).toBeTruthy()
-    expect(capsule.textContent).toContain('资料专家')
-    expect(capsule.textContent).toContain('热身中…')
+    expect(screen.queryByTestId('echo-doll-companion-capsule')).toBeNull()
 
     const t1 = screen.getByTestId('echo-private-turn-t1')
     const t2 = screen.getByTestId('echo-private-turn-t2')
+    const runBadge = within(t2).getByTestId('echo-doll-companion-badge')
+    expect(runBadge.getAttribute('data-running')).toBe('true')
+    expect(runBadge.className).toContain('absolute')
+    expect(runBadge.className).toContain('flex-col')
+    const runImg = runBadge.querySelector('img') as HTMLImageElement
+    expect(runImg.getAttribute('width')).toBe('40')
+    expect(runImg.src).not.toContain('_anchor.webp')
+    expect(runBadge.children[0].contains(runImg)).toBe(true)
+    expect(runBadge.children[1]).toHaveAttribute('data-testid', 'echo-doll-companion-label')
+    expect(runBadge.children[1].textContent).toBe('热身中')
+    expect(runBadge.children[2]).toHaveAttribute('data-testid', 'echo-doll-companion-name')
+    expect(runBadge.children[2].textContent).toBe('资料专家')
+    expect(runBadge.textContent).not.toContain('陪伴中')
+
+    const histBadge = within(t1).getByTestId('echo-doll-companion-badge')
+    expect(histBadge.getAttribute('data-running')).toBe('false')
+    expect(within(histBadge).queryByTestId('echo-doll-companion-label')).toBeNull()
+    expect(within(histBadge).getByTestId('echo-doll-companion-name').textContent).toBe('资料专家')
+    expect(histBadge.textContent).not.toContain('陪伴中')
     expect(t1.querySelector('img')!.src).toContain('_anchor.webp')
     expect(t2.querySelector('img')!.src).not.toContain('_anchor.webp')
   })

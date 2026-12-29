@@ -222,8 +222,8 @@ function SideRow({ icon, title, meta, onOpen, actionLabel, onAction, testId, isA
         className="flex-1 min-w-0 flex items-center gap-2 min-h-[33px] px-2 py-1.5 bg-transparent border-none cursor-pointer text-left text-inherit"
       >
         <span className={`shrink-0 flex ${isAcademic ? 'text-parchment/70 group-hover:text-ember' : 'text-[#6f6a62] group-hover:text-ember'}`}><Svg name={icon} size={15} /></span>
-        <span className="min-w-0 flex-1 text-xs truncate">{title}</span>
-        {meta && <span className={`text-[11px] shrink-0 max-w-[96px] truncate transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{meta}</span>}
+        <span className="min-w-0 flex-1 truncate" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{title}</span>
+        {meta && <span className={`shrink-0 max-w-[96px] truncate transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`} style={{ fontSize: 'calc(11px * var(--echo-font-scale, 1))' }}>{meta}</span>}
       </button>
       <span
         className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto pl-2 transition-opacity"
@@ -609,7 +609,7 @@ export function EchoSidePanel() {
         }}
         className={`absolute left-0 top-0 bottom-0 w-1.5 z-30 cursor-col-resize focus:outline-none ${isAcademic ? 'hover:bg-[#d97757]/40 focus:bg-[#d97757]/50' : 'hover:bg-[#c96445]/30 focus:bg-[#c96445]/40'}`}
       />
-      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 shrink-0 relative" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingRight: 140 }}>
+      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 pr-3 shrink-0 relative" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingRight: 12 }}>
         <div role="tablist" aria-label="固定标签" className="flex items-center gap-1 shrink-0">
           {pinned.map(renderTab)}
         </div>
@@ -671,8 +671,8 @@ export function EchoSidePanel() {
             )}
           </div>
         )}
-        <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="plus" size={16} /></button>
-        <button type="button" data-testid="echo-side-panel-toggle" aria-label="收起侧栏" title="收起侧栏" onClick={() => setSideOpen(false)} className={`ml-auto w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="panel" size={16} /></button>
+        <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="plus" size={16} /></button>
+        <button type="button" data-testid="echo-side-panel-toggle" aria-label="收起侧栏" title="收起侧栏" onClick={() => setSideOpen(false)} className={`app-no-drag ml-auto w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="panel" size={16} /></button>
       </div>
       {body}
     </aside>
@@ -994,8 +994,8 @@ function AgentInlineFormView({ tab, isAcademic }: { tab: EchoSideTab; isAcademic
         <input data-testid="echo-side-agent-name" value={name} disabled={isMain} onChange={e => setName(e.target.value)} className={`${inputCls} disabled:opacity-50`} />
       </label>
       <div className={`text-[11px] mb-1.5 ${isAcademic ? 'text-parchment/80' : 'text-[#5f5348]'}`}>头像</div>
-      <div className="flex gap-1.5 flex-wrap mb-2">
-        {ECHO_AVATARS.map(a => <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-label={`头像 ${a.label}`} aria-pressed={avatarId === a.id} title={a.label} className={`rounded-full p-0.5 border-2 bg-transparent cursor-pointer ${avatarId === a.id ? 'border-[#d97757]' : 'border-transparent'}`}><EchoAvatar id={a.id} size={26} /></button>)}
+      <div data-testid="echo-side-avatar-grid" className="grid grid-cols-4 gap-1.5 mb-2">
+        {ECHO_AVATARS.map(a => <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-label={`头像 ${a.label}`} aria-pressed={avatarId === a.id} title={a.label} className={`justify-self-center rounded-full p-0.5 border-2 bg-transparent cursor-pointer ${avatarId === a.id ? 'border-[#d97757]' : 'border-transparent'}`}><EchoAvatar id={a.id} size={38} /></button>)}
       </div>
       <label className={labelCls}>专长描述
         <input data-testid="echo-side-agent-specialty" value={specialty} onChange={e => setSpecialty(e.target.value)} className={inputCls} />

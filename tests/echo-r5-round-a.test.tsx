@@ -90,7 +90,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       useStore.setState({ briefingTheme: 'academic', currentPage: 'settings' } as never)
       render(<Echo />)
       expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
-      for (const id of ['echo-tab-chat', 'echo-tab-materials', 'echo-tab-config']) {
+      for (const id of ['echo-tab-materials', 'echo-tab-config']) {
         const cls = screen.getByTestId(id).className
         expect(cls).not.toContain('bg-ember/20')
         expect(cls).not.toContain('font-semibold')
@@ -108,7 +108,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       useEchoStore.setState({ tab: 'chat' } as never)
       useStore.setState({ briefingTheme: 'newspaper', currentPage: 'settings' } as never)
       render(<Echo />)
-      for (const id of ['echo-tab-chat', 'echo-tab-materials', 'echo-tab-config']) {
+      for (const id of ['echo-tab-materials', 'echo-tab-config']) {
         const cls = screen.getByTestId(id).className.split(/\s+/)
         expect(cls).not.toContain('bg-white')
         expect(cls).not.toContain('font-semibold')

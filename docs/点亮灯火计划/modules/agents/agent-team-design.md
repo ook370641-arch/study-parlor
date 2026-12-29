@@ -465,7 +465,7 @@ export type EchoChatThread = {
   - Codex（含 `.jsonl.zst`、过滤 `source.subagent`/`internal_*` 与 `<environment_context>` 伪用户消息）、Claude（过滤 `isMeta`、`tool_result` 伪 user、`<command-name>`）、DSH（`fzstd` **多帧连续解压**，实测本机 42 帧真实文件完整解出 94 行事件；过滤非 `user` 的 `source.kind` 与 `Current runtime context.`、版本 >4 与子代理、同目录最高版本选择）、Pi（`session_info` 标题与消息格式；未安装时正常空态）。
   - 本机搜索只做「预览原文 / 引用到当前输入框」（Q6B），不提供原生接管续聊；个人 Codex 搜索根目录不包含 Echo 专属 CODEX_HOME。
 - **方案 1 界面与「醒目 @」硬要求落地**（`src/store/echo-team.ts` + `src/components/echo/team/`）：
-  - 左栏常驻置顶 `🔥 主群聊` + 下方 `专属 Agent` 每个成员 1 个固定窗口（在素材/配置标签下也常驻，点它们自动切回对话标签）+ `＋ 新增` Agent 编辑弹窗（名字/头像/专长/人设/模型/思考强度/专有技能子集/权限档位/是否带卷宗；harness 下拉预留未来选项）+ `本机历史会话搜索` 弹窗入口。
+  - 左栏顶部「录音/配置」图标标识入口（点主对话行或成员行回对话）+ 常驻置顶精简主对话行（32px 主助理玩偶头像 +「主对话」，无成员数副标题）+ 下方 `专属 Agent`（分组行右侧 `＋ 新增` 按钮 hover/focus 才浮现，成员行状态仅运行圆环图标/无状态文字两态）每个成员 1 个固定窗口（在素材/配置标签下也常驻，点它们自动切回对话标签）+ `＋ 新增` Agent 编辑弹窗（名字/头像/专长/人设/模型/思考强度/专有技能子集/权限档位/是否带卷宗；harness 下拉预留未来选项）+ `本机历史会话搜索` 弹窗入口。
   - **主助理 @ 成员一眼可见（双重呈现）**：
     1. 主助理调 `invoke_agent` 时**立即**在群聊流生成醒目的委派气泡（`data-testid="echo-team-delegation-card"`）：顶部大字「主助理 艾特了」+ **实心橙色大胶囊 `@成员名`**（白字橙底 `BigMentionBadge`，`data-testid="echo-delegation-mention-*"`）+ 运行状态灯 + 任务块 + 成员回答流 + 产物文件卡片 + 默认折叠工具轨迹；成员完成或审批挂起实时原地更新。
     2. 主助理正文里的所有 `@成员名` 也会经 `MentionText` 自动渲染成同色实心高亮标签（`data-testid="echo-inline-mention"`）。

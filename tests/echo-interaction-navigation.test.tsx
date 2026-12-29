@@ -49,6 +49,7 @@ function snap(): EchoTeamSnapshot {
 describe('Agent Team 导航与窗口草稿隔离', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     vi.mocked(ipc.echoWorkspaceInfo).mockResolvedValue({ rootPath: '/lib/点亮灯火', counts: { materials: 0, transcripts: 0, cards: 0 }, sizeBytes: 0 })
     vi.mocked(ipc.echoListMaterials).mockResolvedValue([])
     vi.mocked(ipc.echoListSessions).mockResolvedValue([])
@@ -93,7 +94,7 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
 
     fireEvent.click(screen.getByTestId('echo-tab-materials'))
     expect(screen.queryByTestId('echo-team-composer-input')).toBeNull()
-    fireEvent.click(screen.getByTestId('echo-tab-chat'))
+    fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-a'))
     expect(useEchoTeamStore.getState().activeTarget).toBe('agent-a')
     expect((screen.getByTestId('echo-team-composer-input') as HTMLTextAreaElement).value).toBe('留在A窗口的草稿')
 

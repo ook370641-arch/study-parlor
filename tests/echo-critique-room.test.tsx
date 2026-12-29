@@ -373,9 +373,9 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(screen.getByTestId('echo-side-tab-work:dlg-full').textContent).toContain(fullTask)
   })
 
-  it('F21 / F23 房间顶栏人数与侧栏一致（不含主助理），成员浮层按钮为＋ 新增成员', () => {
+  it('F21 / F23 房间顶栏不再显示人数副标题，保留成员叠放头像与成员浮层＋ 新增成员', () => {
     render(<EchoTeamRoomMain />)
-    expect(screen.getByTestId('echo-room-member-count').textContent).toBe('主助理 + 4 位成员')
+    expect(screen.queryByTestId('echo-room-member-count')).toBeNull()
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     const pop = screen.getByTestId('echo-room-member-popover')
     expect(within(pop).queryByText('＋ 管理/新增')).toBeNull()
@@ -406,13 +406,13 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(artBtn.querySelector('svg')).toBeTruthy()
   })
 
-  it('F25 输入框与正文气泡按 --echo-font-scale 缩放，基准 14px', () => {
+  it('F25 正文气泡按 --echo-body-scale（字体/阅读字号）缩放，输入框按 --echo-font-scale（界面字号）缩放，基准 14px', () => {
     setRoomItems([agentItemWithBlocks('r-font', [{ kind: 'assistant_text', text: '气泡正文' }])])
     render(<EchoTeamRoomMain />)
     const input = screen.getByTestId('echo-team-composer-input')
     expect(input.style.fontSize).toBe('calc(14px * var(--echo-font-scale, 1))')
     const bubble = screen.getByTestId('echo-agent-bubble')
-    expect(bubble.style.fontSize).toBe('calc(14px * var(--echo-font-scale, 1))')
+    expect(bubble.style.fontSize).toBe('calc(14px * var(--echo-body-scale, 1))')
     const mdWrap = bubble.querySelector('.echo-markdown-dark')!
     expect(mdWrap.className).toMatch(/!text-\[length:inherit\]/)
   })

@@ -12,8 +12,7 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
 import { Settings } from '@/pages/Settings'
-import { WRITING_UI_STYLES } from '@/lib/briefing-font-size'
-import { ECHO_SCHEME_A_BAR_HEIGHT } from '@/lib/echo-topbar'
+import { ACADEMIC_BODY_STYLES, WRITING_UI_STYLES } from '@/lib/briefing-font-size'
 
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
 function readInitialLeftSidebarCollapsed(): boolean {
@@ -23,6 +22,7 @@ function readInitialLeftSidebarCollapsed(): boolean {
 export function Echo() {
   const briefingTheme = useStore(s => s.briefingTheme)
   const writingUIFontSize = useStore(s => s.writingUIFontSize) || 'base'
+  const briefingFontSize = useStore(s => s.briefingFontSize) || 'base'
   const goto = useStore(s => s.goto)
   const currentPage = useStore(s => s.currentPage)
   const isSettingsOpen = currentPage === 'settings'
@@ -72,7 +72,13 @@ export function Echo() {
   const isAcademic = briefingTheme !== 'newspaper'
   const baseUiSize = parseFloat(WRITING_UI_STYLES.base)
   const fontScale = Math.round((parseFloat(WRITING_UI_STYLES[writingUIFontSize] || WRITING_UI_STYLES.base) / baseUiSize) * 1000) / 1000
-  const panelStyle = { backgroundColor: isAcademic ? 'transparent' : '#f7f4ee', '--echo-font-scale': String(fontScale || 1) } as React.CSSProperties
+  const baseBodySize = parseFloat(ACADEMIC_BODY_STYLES.base.size)
+  const bodyScale = Math.round((parseFloat(ACADEMIC_BODY_STYLES[briefingFontSize]?.size || ACADEMIC_BODY_STYLES.base.size) / baseBodySize) * 1000) / 1000
+  const panelStyle = {
+    backgroundColor: isAcademic ? 'transparent' : '#f7f4ee',
+    '--echo-font-scale': String(fontScale || 1),
+    '--echo-body-scale': String(bodyScale || 1),
+  } as React.CSSProperties
   const sideStyle = isAcademic ? { backgroundColor: 'rgba(18,13,10,0.48)', backdropFilter: 'blur(16px)' } as React.CSSProperties : { backgroundColor: '#f2ede4' } as React.CSSProperties
 
   const railBtn = 'flex flex-col items-center justify-center gap-1 w-full py-1.5 rounded-xl border-none cursor-pointer transition-colors ' +
@@ -95,16 +101,38 @@ export function Echo() {
       title={leftSidebarCollapsed ? '展开左栏' : '收起左栏'}
       onClick={() => toggleLeftSidebar(!leftSidebarCollapsed)}
       style={{
-        position: 'absolute', left: 10, top: 6, zIndex: 50, width: 28, height: 28, borderRadius: 8,
+        width: 28, height: 28, borderRadius: 8,
         ...(isAcademic
           ? { background: 'rgba(24,18,13,0.46)', border: '1px solid rgba(232,213,183,0.10)' }
           : { background: 'rgba(255,255,255,0.78)', border: '1px solid rgba(42,31,26,0.10)' }),
       }}
-      className={`shrink-0 flex items-center justify-center cursor-pointer ${isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#5f5348]'}`}
+      className={`app-no-drag shrink-0 flex items-center justify-center cursor-pointer ${isAcademic ? 'text-parchment/85 hover:text-parchment' : 'text-[#5f5348]'}`}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
     </button>
   )
+  const [titleBarSlot, setTitleBarSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    setTitleBarSlot(document.getElementById('app-titlebar-left-slot'))
+  }, [])
+  const toggleSlot = (
+    <div data-testid="echo-titlebar-toggle-slot" className="flex h-10 w-16 shrink-0 items-center justify-center">
+      {leftSidebarToggleBtn}
+    </div>
+  )
+
+  const tabBadges = ([
+    {
+      key: 'materials',
+      label: '录音',
+      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></svg>,
+    },
+    {
+      key: 'config',
+      label: '配置',
+      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>,
+    },
+  ] as const)
 
   return (
     <div
@@ -119,31 +147,32 @@ export function Echo() {
       }}
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
-      {leftSidebarToggleBtn}
+      {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
           <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`w-60 shrink-0 flex flex-col ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
-            <div data-testid="echo-brand-row" className="flex items-center gap-2 shrink-0 text-[15px] font-semibold tracking-wide mb-4" style={{ height: ECHO_SCHEME_A_BAR_HEIGHT, paddingLeft: 50 }}>
-              <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#c96445]" />点亮灯火</span>
-            </div>
-
-            <div className="space-y-0.5 px-3">
-              {(['chat', 'materials', 'config'] as const).map(t => {
-                const label = t === 'chat' ? '对话' : t === 'materials' ? '录音' : '配置'
+            <div className="flex gap-2 px-3 pt-3">
+              {tabBadges.map(({ key: t, label, icon }) => {
+                const active = tab === t && !isSettingsOpen
                 return (
                   <button
                     key={t}
                     type="button"
                     data-testid={`echo-tab-${t}`}
-                    aria-current={tab === t && !isSettingsOpen ? 'page' : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    aria-label={label}
                     onClick={() => {
                       setTab(t)
                       if (isSettingsOpen) void goto('echo')
                     }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-[13.5px] border-none cursor-pointer transition-colors ${tab === t && !isSettingsOpen
-                      ? (isAcademic ? 'bg-ember/20 font-semibold text-[#f2a487]' : 'bg-white font-semibold text-[#262421] shadow-sm')
-                      : (isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/[0.08]' : 'bg-transparent text-[#5f5a52] hover:bg-white/50')}`}
-                  >{label}</button>
+                    style={{ fontSize: 'calc(11.5px * var(--echo-font-scale, 1))' }}
+                    className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 rounded-xl border border-solid cursor-pointer transition-colors ${active
+                      ? (isAcademic ? 'bg-ember/20 border-ember/30 font-semibold text-[#f2a487]' : 'bg-white border-black/10 font-semibold text-[#a84627] shadow-sm')
+                      : (isAcademic ? 'bg-white/[0.04] border-parchment/10 text-parchment/80 hover:bg-white/[0.08]' : 'bg-transparent border-black/10 text-[#5f5a52] hover:bg-black/5')}`}
+                  >
+                    {icon}
+                    <span className="leading-tight">{label}</span>
+                  </button>
                 )
               })}
             </div>
@@ -177,17 +206,20 @@ export function Echo() {
         )}
 
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
-          {(tab !== 'chat' && !isSettingsOpen) && (
-            <div className="echo-hover-zone absolute top-1 right-[146px] z-30 w-60 h-12 flex items-center justify-end pr-2">
-              <EchoHoverControls />
-            </div>
-          )}
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
-              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex" style={leftSidebarCollapsed ? { paddingTop: ECHO_SCHEME_A_BAR_HEIGHT } : undefined}><Settings embedded /></div>
+              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings embedded /></div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                 {tab === 'chat' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} />}
+                {tab !== 'chat' && (
+                  <div
+                    data-testid="echo-secondary-toolbar"
+                    className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
+                  >
+                    <EchoHoverControls />
+                  </div>
+                )}
                 {tab === 'materials' && <EchoMaterialsPanel />}
                 {tab === 'config' && <EchoConfigPanel />}
               </div>
@@ -204,7 +236,7 @@ export function Echo() {
       )}
 
       {sourceDrawer && createPortal(
-        <div className="fixed inset-0 z-[65] bg-black/35" onClick={closeSource}>
+        <div className="fixed inset-x-0 bottom-0 top-10 z-[65] bg-black/35" onClick={closeSource}>
           <div role="dialog" aria-modal="true" aria-label={sourceDrawer.title || '来源原文'} className={`absolute right-0 top-0 bottom-0 w-[380px] max-w-[92vw] shadow-2xl flex flex-col ${isAcademic ? 'bg-[#211913] text-[#f3e7d3]' : 'bg-white text-[#262421]'}`} onClick={e => e.stopPropagation()} data-testid="echo-source-drawer">
             <div className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${isAcademic ? 'border-white/10' : 'border-black/10'}`}>
               <div>
