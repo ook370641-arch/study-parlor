@@ -342,6 +342,7 @@ const api: IpcApi = {
   echoTeamRetryEvent: (...args: any[]) => ipcRenderer.invoke('echo:team-retry-event', ...args),
   echoTeamRetryMaterialEvent: (...args: any[]) => ipcRenderer.invoke('echo:team-retry-material-event', ...args),
   echoTeamListArtifacts: (...args: any[]) => ipcRenderer.invoke('echo:team-list-artifacts', ...args),
+  echoTeamListWorkspace: (...args: any[]) => ipcRenderer.invoke('echo:team-list-workspace', ...args),
   echoTeamReadFile: (...args: any[]) => ipcRenderer.invoke('echo:team-read-file', ...args),
   echoTeamOpenDir: (...args: any[]) => ipcRenderer.invoke('echo:team-open-dir', ...args),
   echoTeamCodexStatus: (...args: any[]) => ipcRenderer.invoke('echo:team-codex-status', ...args),

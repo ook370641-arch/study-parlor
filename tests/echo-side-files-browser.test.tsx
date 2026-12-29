@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { EchoAgentProfile } from '@shared/echo'
 
 const browserState = vi.hoisted(() => ({
@@ -9,6 +9,9 @@ const browserState = vi.hoisted(() => ({
 vi.mock('@/lib/ipc', () => ({
   ipc: {
     echoTeamReadFile: vi.fn().mockResolvedValue({ content: '# 文件正文内容' }),
+    echoTeamListWorkspace: vi.fn(async ({ agentId }: { agentId: string }) => agentId === 'agent-lib'
+      ? [{ name: '文献目录', relPath: '文献目录', type: 'dir', children: [{ name: '文献清单.md', relPath: '文献目录/文献清单.md', type: 'file' }] }]
+      : [{ name: '主理报告.md', relPath: '主理报告.md', type: 'file' }]),
     echoTeamOpenDir: vi.fn().mockResolvedValue(undefined),
     echoLocalSearch: vi.fn().mockResolvedValue({ indexedFiles: 0, items: [] }),
     echoTeamCodexStatus: vi.fn().mockResolvedValue({ installed: true, resolvedCommand: '/opt/homebrew/bin/codex', version: '0.155.1', codexHome: '/lib/codex-home', authPresent: true }),
@@ -74,47 +77,46 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('右侧栏两个工具：文件 + 浏览器', () => {
-  it('文件工具合并浏览产物与记忆，支持成员筛选、侧栏阅读与打开目录', async () => {
-    useEchoTeamStore.getState().openSideTab('room', { key: 'special:workspace', kind: 'workspace', title: '文件' })
+describe('右侧栏工具标签：Agent 工作区文件树 + 保留浏览器分支', () => {
+  it('Agent 工作区为单列文件树，支持成员切换、点击文件只读预览、返回目录与打开工作区目录', async () => {
+    useEchoTeamStore.getState().openSideTab('room', { key: 'special:workspace', kind: 'workspace', title: 'Agent 工作区' })
     render(<EchoSidePanel />)
 
-    // 默认全部成员产物
-    expect(await screen.findByTestId('echo-side-files-artifact-main-assistant-主理报告.md')).toBeTruthy()
-    expect(screen.getByTestId('echo-side-files-artifact-agent-lib-文献清单.md')).toBeTruthy()
+    // 默认主助理工作区
+    expect(await screen.findByTestId('echo-ws-node-主理报告.md')).toBeTruthy()
+    expect(screen.queryByTestId('echo-side-files-tab-artifacts')).toBeNull()
 
-    // 按成员筛选
-    fireEvent.change(screen.getByTestId('echo-side-files-artifact-owner'), { target: { value: 'agent-lib' } })
-    expect(screen.queryByTestId('echo-side-files-artifact-main-assistant-主理报告.md')).toBeNull()
-    expect(screen.getByTestId('echo-side-files-artifact-agent-lib-文献清单.md')).toBeTruthy()
+    // 切换成员 Agent
+    fireEvent.change(screen.getByTestId('echo-side-workspace-agent-select'), { target: { value: 'agent-lib' } })
+    expect(await screen.findByTestId('echo-ws-node-文献目录')).toBeTruthy()
+    expect(screen.queryByTestId('echo-ws-node-主理报告.md')).toBeNull()
 
-    // 点产物在侧栏打开 Markdown 阅读标签
-    fireEvent.click(screen.getByTestId('echo-side-files-artifact-agent-lib-文献清单.md'))
-    await screen.findByTestId('echo-side-file-content')
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.find(t => t.key === useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey)?.kind).toBe('artifact')
-
-    // 回到文件标签切到记忆分段
-    fireEvent.click(screen.getByTestId('echo-side-tab-special:workspace'))
-    fireEvent.click(screen.getByTestId('echo-side-files-tab-memory'))
-    expect(screen.getByTestId('echo-side-files-memory-index')).toBeTruthy()
-    fireEvent.change(screen.getByTestId('echo-side-files-memory-owner'), { target: { value: 'agent-lib' } })
-    expect(screen.getByTestId('echo-side-files-memory-领域术语.md')).toBeTruthy()
+    // 点击文件在工作区标签内只读预览
+    fireEvent.click(screen.getByTestId('echo-ws-node-文献目录/文献清单.md'))
+    await waitFor(() => expect(ipc.echoTeamReadFile).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'workspace', name: 'agents/agent-lib/文献目录/文献清单.md' }))
+    expect((await screen.findByTestId('echo-side-workspace-preview')).textContent).toContain('# 文件正文内容')
+    fireEvent.click(screen.getByRole('button', { name: /返回目录/ }))
 
     // 打开工作区目录
-    fireEvent.click(screen.getByTestId('echo-side-open-workspace-dir'))
-    expect(ipc.echoTeamOpenDir).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'workspace' })
+    fireEvent.click(await screen.findByTestId('echo-side-open-workspace-dir'))
+    expect(ipc.echoTeamOpenDir).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'root' })
   })
 
-  it('新标签页只列文件、浏览器与历史检索三个工具；浏览器工具挂载原生视图并在切走时隐藏', async () => {
+  it('新标签页只列三个新核心工具；保留的 browser 分支仍挂载原生视图并在切走时隐藏', async () => {
     useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
 
     const list = screen.getByTestId('echo-side-newtab-tool-list')
     expect(list.children).toHaveLength(3)
-    expect(screen.getByTestId('echo-side-newtab-tool-search')).toBeTruthy()
-    expect(screen.queryByTestId('echo-side-newtab-tool-service')).toBeNull()
+    expect(screen.getByTestId('echo-side-newtab-tool-home')).toBeTruthy()
+    expect(screen.getByTestId('echo-side-newtab-tool-events')).toBeTruthy()
+    expect(screen.getByTestId('echo-side-newtab-tool-workspace')).toBeTruthy()
+    expect(screen.queryByTestId('echo-side-newtab-tool-browser')).toBeNull()
+    expect(screen.queryByTestId('echo-side-newtab-tool-search')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-browser'))
+    act(() => {
+      useEchoTeamStore.getState().openSideTab('room', { key: 'special:browser', kind: 'browser', title: '浏览器' })
+    })
     expect(await screen.findByTestId('echo-side-browser-tab')).toBeTruthy()
     expect(await screen.findByTestId('browser-panel')).toBeTruthy()
     await waitFor(() => expect(ipc.browserShow).toHaveBeenCalledTimes(1))
@@ -129,7 +131,7 @@ describe('右侧栏两个工具：文件 + 浏览器', () => {
     fireEvent.submit(screen.getByTestId('browser-address').closest('form')!)
     await waitFor(() => expect(ipc.browserNavigate).toHaveBeenCalledWith('https://anthropic.com'))
 
-    // 切回概览后浏览器组件卸载，原生 WebContentsView 被隐藏
+    // 切回首页后浏览器组件卸载，原生 WebContentsView 被隐藏
     fireEvent.click(screen.getByTestId('echo-side-tab-home'))
     await waitFor(() => expect(ipc.browserHide).toHaveBeenCalled())
     expect(screen.queryByTestId('browser-panel')).toBeNull()

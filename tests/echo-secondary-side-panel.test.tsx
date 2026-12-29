@@ -106,22 +106,21 @@ describe('录音/配置页右侧资产区展开与收起', () => {
     })
   }
 
-  it('录音页展开资产区后新标签页与浏览器/检索工具自包含渲染', async () => {
+  it('录音页展开资产区后新标签页与 Agent 工作区/录音与事件工具自包含渲染', async () => {
     useEchoStore.setState({ tab: 'materials' } as never)
     render(<Echo />)
     fireEvent.click(screen.getByLabelText('展开侧栏'))
 
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-browser'))
-    expect(await screen.findByTestId('echo-side-browser-tab')).toBeTruthy()
-    expect(await screen.findByTestId('browser-panel')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
+    expect(await screen.findByTestId('echo-side-workspace-tab')).toBeTruthy()
     const setAfterBrowser = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(setAfterBrowser.tabs.map(t => t.kind)).toEqual(['home', 'browser'])
+    expect(setAfterBrowser.tabs.map(t => t.kind)).toEqual(['home', 'workspace'])
 
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-search'))
-    expect(await screen.findByTestId('echo-local-search-input')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-events'))
+    expect(await screen.findByTestId('echo-recordings-events-view')).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('echo-side-panel')).toBeTruthy())
   })
 

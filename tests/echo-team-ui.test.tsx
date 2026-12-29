@@ -126,7 +126,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     mockBriefingTheme = 'newspaper'
   })
 
-  it('store 事件流实时更新委派条目；私聊窗口无旧子页签，右侧概览标签读取真实产物与记忆', async () => {
+  it('store 事件流实时更新委派条目；私聊窗口无旧子页签，侧栏保留产物与记忆标签真实读取分支', async () => {
     openArtifactMock.mockResolvedValue({ content: '# 产物正文' } as never)
     render(<><EchoTeamSidebar /><EchoTeamRoomMain /></>)
     expect(screen.getByTestId('echo-team-room-btn')).toBeTruthy()
@@ -143,15 +143,23 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     fireEvent.click(screen.getByTestId('echo-team-agent-item-agent-lib'))
     expect(screen.getByTestId('echo-team-agent-main')).toBeTruthy()
     expect(screen.queryByTestId('echo-team-subtab-artifacts')).toBeNull()
-    expect(screen.getByTestId('echo-side-group-artifacts')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-side-artifact-主题报告.md'))
+    expect(screen.getByTestId('echo-side-tab-home').textContent).toContain('任务与事项')
+    expect(screen.queryByTestId('echo-side-group-artifacts')).toBeNull()
+    act(() => {
+      useEchoTeamStore.getState().openSideTab('agent-lib', {
+        key: 'artifact:agent-lib:主题报告.md', kind: 'artifact', title: '主题报告.md', refId: '主题报告.md', meta: { agentId: 'agent-lib' },
+      })
+    })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(openArtifactMock).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'artifacts', name: '主题报告.md' })
     expect(screen.getByTestId('echo-side-file-content').textContent).toContain('产物正文')
 
     fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    expect(screen.getByTestId('echo-side-group-memory')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('echo-side-memory-topic.md'))
+    act(() => {
+      useEchoTeamStore.getState().openSideTab('agent-lib', {
+        key: 'memory:agent-lib:topic.md', kind: 'memory', title: 'topic', refId: 'topic.md', meta: { agentId: 'agent-lib' },
+      })
+    })
     expect(openArtifactMock).toHaveBeenCalledWith({ agentId: 'agent-lib', subdir: 'memory', name: 'topic.md' })
   })
 

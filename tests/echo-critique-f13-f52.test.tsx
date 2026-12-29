@@ -97,7 +97,7 @@ describe('Echo critique F13 / F52 补齐', () => {
     } as never)
     useEchoStore.setState({ tab: 'chat' } as never)
     render(<Echo />)
-    fireEvent.click(await screen.findByTestId('echo-side-tool-search'))
+    useEchoTeamStore.getState().openSideTab('room', { key: 'special:search', kind: 'search', title: '历史检索' })
     fireEvent.change(await screen.findByTestId('echo-local-search-input'), { target: { value: '暗号' } })
     fireEvent.click(screen.getByTestId('echo-local-search-run'))
     const cards = await screen.findAllByTestId('echo-local-search-result')

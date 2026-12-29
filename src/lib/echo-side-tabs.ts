@@ -1,7 +1,7 @@
 export type EchoSideTabKind =
   | 'home' | 'newtab' | 'artifact' | 'memory' | 'work' | 'plan'
   | 'workspace' | 'agent-edit' | 'search' | 'search-result'
-  | 'material' | 'browser'
+  | 'material' | 'browser' | 'events'
 
 export type EchoSideTab = {
   key: string
@@ -16,7 +16,7 @@ export type EchoSideTabSet = { tabs: EchoSideTab[]; activeKey: string }
 export type EchoSideTabsByTarget = Record<string, EchoSideTabSet>
 
 export function createEchoSideTabSet(): EchoSideTabSet {
-  const home: EchoSideTab = { key: 'home', kind: 'home', title: '概览', pinned: true }
+  const home: EchoSideTab = { key: 'home', kind: 'home', title: '任务与事项', pinned: true }
   return { tabs: [home], activeKey: 'home' }
 }
 
