@@ -6,6 +6,8 @@ import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { ipc } from '@/lib/ipc'
 import { EchoAvatar } from '../EchoAvatar'
+import { useEchoDollLiveState } from '../useEchoDollLiveState'
+import { dollStateLabel } from '@/lib/echo-doll-state'
 import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
@@ -83,6 +85,7 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
 
   const isRoom = activeTarget === 'room'
   const currentAgent = isRoom ? (agents.find(a => a.isMain) || agents[0]) : agents.find(a => a.id === activeTarget)
+  const activeDollState = useEchoDollLiveState(isRoom ? 'room' : `private:${activeTarget}`)
   const running = isRoom ? Boolean(runningByKey.room) : Boolean(runningByKey[`private:${activeTarget}`])
   const draft = draftsByTarget[activeTarget] ?? ''
   const mentionIds = mentionsByTarget[activeTarget] ?? []
@@ -387,7 +390,9 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
   )
   const renderAgentItem = (item: TeamRoomItem) => (
     <div key={item.id} className="flex gap-3 items-start" data-testid={`echo-room-item-${item.id}`}>
-      <div className="pt-1 shrink-0"><EchoAvatar id={item.authorAvatarId || mainAgent?.avatarId} size={30} /></div>
+      <div className="pt-1 shrink-0">
+        <EchoAvatar id={item.authorAvatarId || mainAgent?.avatarId} size={30} animated={item.status !== 'running'} state={item.status === 'running' ? activeDollState : 'idle'} />
+      </div>
       <div className="flex-1 min-w-0 flex flex-col gap-2">
         <div className="flex items-center gap-2 px-1">
           <span className={`text-[12.5px] font-semibold ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{item.authorName}</span>
@@ -481,7 +486,9 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
           <div key={turn.id} className="space-y-3" data-testid={`echo-private-turn-${turn.id}`}>
             <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap" style={userBubbleStyle()}>{turn.userMessage}</div></div>
             <div className="flex gap-3 items-start">
-              <div className="pt-1 shrink-0"><EchoAvatar id={currentAgent?.avatarId} size={30} /></div>
+              <div className="pt-1 shrink-0">
+                <EchoAvatar id={currentAgent?.avatarId} size={30} animated={turn.status === 'running'} state={turn.status === 'running' ? activeDollState : 'idle'} />
+              </div>
               <div className="flex-1 min-w-0 flex flex-col gap-2">
                 <div className={`text-[12.5px] font-semibold px-1 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name}{turn.status === 'running' && <span className="ml-2 text-[11px] font-normal text-[#e07c58]">正在工作…</span>}</div>
                 {renderTurnContent(turn, textOfBlocks(turn), turn.id)}
@@ -521,13 +528,24 @@ export function EchoTeamRoomMain({ leadingControl, leftSidebarCollapsed = false 
               <div className="flex items-center gap-2 min-w-0 overflow-hidden text-xs">
                 <button type="button" onClick={() => useEchoTeamStore.getState().selectTarget('room')} className={`whitespace-nowrap shrink-0 bg-transparent border-none cursor-pointer px-1.5 py-1 rounded ${isAcademic ? 'text-parchment/55 hover:text-parchment' : 'text-[#7c7064]'}`}>主群聊</button>
                 <span className={`whitespace-nowrap shrink-0 ${isAcademic ? 'text-parchment/30' : 'text-[#b0a79c]'}`}>/</span>
-                <span className="shrink-0 inline-flex"><EchoAvatar id={currentAgent?.avatarId} size={22} /></span>
+                <span className="shrink-0 inline-flex"><EchoAvatar id={currentAgent?.avatarId} size={22} state={activeDollState} /></span>
                 <span className={`font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{currentAgent?.name || '成员'}</span>
               </div>
             )}
             </div>
 
           <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+            {currentAgent && (
+              <div
+                data-testid="echo-doll-companion-capsule"
+                title={`${currentAgent.name} · ${dollStateLabel(activeDollState) || '陪伴中'}`}
+                className={`flex items-center gap-1.5 px-2 py-0 rounded-full text-[11px] leading-none ${isAcademic ? 'bg-white/[0.06] text-parchment/85' : 'bg-[#f3ece1] text-[#5f4b3b]'}`}
+              >
+                <EchoAvatar id={currentAgent.avatarId} size={36} state={activeDollState} />
+                <span className="max-w-[88px] truncate font-medium">{currentAgent.name}</span>
+                <span data-testid="echo-doll-companion-label" className={isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}>{dollStateLabel(activeDollState) || '陪伴中'}</span>
+              </div>
+            )}
             <EchoHoverControls />
             {isRoom && (
               <button

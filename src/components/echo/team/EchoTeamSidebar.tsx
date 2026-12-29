@@ -2,8 +2,54 @@ import { useEffect } from 'react'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
+import type { EchoAgentProfile } from '@shared/echo'
 import { EchoAvatar } from '../EchoAvatar'
+import { useEchoDollLiveState } from '../useEchoDollLiveState'
+import { dollStateLabel } from '@/lib/echo-doll-state'
 import { AgentEditorModal } from './AgentEditorModal'
+
+function AgentSidebarRow({ a, isAcademic, isActive, activeCls, idleCls, onNavigate }: {
+  a: EchoAgentProfile
+  isAcademic: boolean
+  isActive: boolean
+  activeCls: string
+  idleCls: string
+  onNavigate?: () => void
+}) {
+  const running = useEchoTeamStore(s => Boolean(s.runningByKey[`private:${a.id}`]))
+  const selectTarget = useEchoTeamStore(s => s.selectTarget)
+  const openEditor = useEchoTeamStore(s => s.openEditor)
+  const dollState = useEchoDollLiveState(`private:${a.id}`)
+  const stateLabel = dollStateLabel(dollState)
+
+  return (
+    <div className="relative group flex items-center gap-1" data-testid={`echo-team-agent-wrap-${a.id}`}>
+      <button
+        type="button"
+        data-testid={`echo-team-agent-item-${a.id}`}
+        onClick={() => { selectTarget(a.id); useEchoStore.getState().setTab('chat'); onNavigate?.() }}
+        className={`flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] text-left border-none cursor-pointer ${isActive ? activeCls : idleCls}`}
+        title={`${a.name}：${a.specialty || '点击查看专属窗口'}`}
+      >
+        <span className="relative shrink-0">
+          <EchoAvatar id={a.avatarId} size={30} state={dollState} />
+          {running && <span data-testid={`echo-agent-running-dot-${a.id}`} title="正在回复" className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#7fa68c] ring-2 ring-white animate-pulse" />}
+        </span>
+        <span className="flex-1 min-w-0 truncate">{a.name}</span>
+        {stateLabel && (
+          <span data-testid={`echo-agent-doll-label-${a.id}`} className={`text-[11px] shrink-0 font-normal ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>{stateLabel}</span>
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label={`编辑 ${a.name}`}
+        data-testid={`echo-team-edit-agent-${a.id}`}
+        onClick={() => openEditor(a)}
+        className={`w-6 h-6 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
+      >⋯</button>
+    </div>
+  )
+}
 
 export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const agents = useEchoTeamStore(s => s.agents)
@@ -61,34 +107,17 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="space-y-0.5">
-        {members.map(a => {
-          const running = Boolean(runningByKey[`private:${a.id}`])
-          return (
-            <div key={a.id} className="relative group flex items-center gap-1" data-testid={`echo-team-agent-wrap-${a.id}`}>
-              <button
-                type="button"
-                data-testid={`echo-team-agent-item-${a.id}`}
-                onClick={() => { selectTarget(a.id); useEchoStore.getState().setTab('chat'); onNavigate?.() }}
-                className={`flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] text-left border-none cursor-pointer ${activeTarget === a.id ? activeCls : idleCls}`}
-                title={`${a.name}：${a.specialty || '点击查看专属窗口'}`}
-              >
-                <span className="relative shrink-0">
-                  <EchoAvatar id={a.avatarId} size={28} />
-                  {running && <span data-testid={`echo-agent-running-dot-${a.id}`} title="正在回复" className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#7fa68c] ring-2 ring-white animate-pulse" />}
-                </span>
-                <span className="flex-1 min-w-0 truncate">{a.name}</span>
-                {running && <span className={`text-[11px] shrink-0 font-normal ${isAcademic ? 'text-parchment/75' : 'text-[#2f6a44]'}`}>回复中</span>}
-              </button>
-              <button
-                type="button"
-                aria-label={`编辑 ${a.name}`}
-                data-testid={`echo-team-edit-agent-${a.id}`}
-                onClick={() => openEditor(a)}
-                className={`w-6 h-6 rounded-md text-xs bg-transparent border-none cursor-pointer shrink-0 ${isAcademic ? 'text-parchment/70 hover:text-parchment' : 'text-[#6f6a62] hover:text-[#262421]'}`}
-              >⋯</button>
-            </div>
-          )
-        })}
+        {members.map(a => (
+          <AgentSidebarRow
+            key={a.id}
+            a={a}
+            isAcademic={isAcademic}
+            isActive={activeTarget === a.id}
+            activeCls={activeCls}
+            idleCls={idleCls}
+            onNavigate={onNavigate}
+          />
+        ))}
       </div>
 
       <div className="mt-auto" />

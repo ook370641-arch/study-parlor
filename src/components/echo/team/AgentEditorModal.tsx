@@ -6,7 +6,17 @@ import { useStore } from '@/store'
 import { ipc } from '@/lib/ipc'
 import { getEchoSurface } from '@/lib/echo-surface'
 import { EchoAvatar, ECHO_AVATARS } from '../EchoAvatar'
+import type { EchoDollState } from '@/lib/echo-doll-state'
 import type { EchoAgentProfile, EchoPermissionPreset } from '@shared/echo'
+
+const AVATAR_PREVIEW_STATES: Array<{ state: EchoDollState; label: string }> = [
+  { state: 'idle', label: '陪伴' },
+  { state: 'warming', label: '热身' },
+  { state: 'working', label: '干活' },
+  { state: 'thinking', label: '思考' },
+  { state: 'resting', label: '小憩' },
+  { state: 'celebrating', label: '庆祝' },
+]
 
 const EFFORT_LABELS: Record<string, string> = { low: '低（low）', medium: '中（medium）', high: '高（high）', max: '极高（max）' }
 
@@ -46,6 +56,7 @@ export function AgentEditorModal() {
   const cur = editorOpen?.agent ?? null
   const [name, setName] = useState('')
   const [avatarId, setAvatarId] = useState('bubu')
+  const [previewState, setPreviewState] = useState<EchoDollState>('working')
   const [specialty, setSpecialty] = useState('')
   const [soul, setSoul] = useState('')
   const [model, setModel] = useState('')
@@ -93,6 +104,7 @@ export function AgentEditorModal() {
     initialFieldsRef.current = serializeFields(d ? base : f)
     setName(f.name)
     setAvatarId(f.avatarId)
+    setPreviewState('working')
     setSpecialty(f.specialty)
     setSoul(f.soul)
     setModel(f.model)
@@ -298,15 +310,44 @@ export function AgentEditorModal() {
             </label>
           </div>
 
-          <div>
-            <div className={`${surface.muted} mb-1.5`}>头像</div>
-            <div className="flex gap-2 flex-wrap">
+          <div data-testid="echo-avatar-wardrobe">
+            <div className={`${surface.muted} mb-1.5`}>玩偶衣柜（8 款，旧助理头像自动兼容）</div>
+            <div data-testid="echo-avatar-preview-stage" className={`mb-2.5 flex items-center gap-3 rounded-xl px-3 py-2 ${surface.innerClass}`}>
+              <EchoAvatar id={avatarId} size={64} state={previewState} />
+              <div className="flex-1 min-w-0">
+                <div className={`text-[11px] mb-1.5 ${surface.muted}`}>状态预览 · 点胶囊看它切换动作</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {AVATAR_PREVIEW_STATES.map(opt => (
+                    <button
+                      key={opt.state}
+                      type="button"
+                      data-testid={`echo-avatar-preview-state-${opt.state}`}
+                      aria-pressed={previewState === opt.state}
+                      onClick={() => setPreviewState(opt.state)}
+                      className={`px-2 py-1 rounded-full text-[11px] border cursor-pointer transition-colors ${
+                        previewState === opt.state
+                          ? 'border-[#d97757] bg-[#d97757]/20 font-medium'
+                          : `border-transparent ${surface.muted} hover:bg-[#d97757]/10`
+                      }`}
+                    >{opt.label}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
               {ECHO_AVATARS.map(a => (
                 <button
                   key={a.id} type="button" onClick={() => setAvatarId(a.id)} title={a.label}
                   aria-label={a.label} aria-pressed={avatarId === a.id}
-                  className={`rounded-full p-0.5 border-2 cursor-pointer ${isAcademic ? 'bg-white/5' : 'bg-transparent'} ${avatarId === a.id ? 'border-[#d97757]' : 'border-transparent'}`}
-                ><EchoAvatar id={a.id} size={32} /></button>
+                  className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 border cursor-pointer transition-colors ${
+                    avatarId === a.id
+                      ? 'border-[#d97757] bg-[#d97757]/15'
+                      : isAcademic ? 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]' : 'border-black/10 bg-white/60 hover:bg-white'
+                  }`}
+                >
+                  <EchoAvatar id={a.id} size={48} />
+                  <span className={`text-[11px] leading-tight ${isAcademic ? 'text-parchment/85' : 'text-[#4a3b2e]'}`}>{a.defaultName}</span>
+                </button>
               ))}
             </div>
           </div>

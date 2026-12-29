@@ -249,10 +249,10 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(modal.className).not.toContain('bg-[#fdfcf9]')
       expect(modal.style.backgroundColor || modal.style.getPropertyValue('background-color')).toBeTruthy()
       expect(screen.getByTestId('echo-agent-save').className).toContain('bg-[#a84627]')
-      const avatarBtn = screen.getByRole('button', { name: '一二熊猫' })
+      const avatarBtn = screen.getByRole('button', { name: '一二熊猫玩偶' })
       expect(avatarBtn.getAttribute('aria-pressed')).toBe('true')
-      expect(avatarBtn.querySelector('svg')).not.toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: '布布小熊' }))
+      expect(avatarBtn.querySelector('img')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '布布小熊玩偶' }))
       expect(avatarBtn.getAttribute('aria-pressed')).toBe('false')
       const effort = screen.getByTestId('echo-agent-effort-select') as HTMLSelectElement
       const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
@@ -292,7 +292,7 @@ describe('Round-3 Worker B · R 项修复', () => {
       const effort = screen.getByTestId('echo-side-agent-effort') as HTMLSelectElement
       const lowOpt = Array.from(effort.options).find(o => o.value === 'low')!
       expect(lowOpt.textContent).toBe('低（low）')
-      expect(screen.getByRole('button', { name: '头像 一二熊猫' }).getAttribute('aria-pressed')).toBe('true')
+      expect(screen.getByRole('button', { name: '头像 一二熊猫玩偶' }).getAttribute('aria-pressed')).toBe('true')
       expect(screen.getByTestId('echo-side-agent-save').className).toContain('bg-[#a84627]')
       useEchoTeamStore.getState().closeSideTab('room', 'agent-edit:r19-check')
     })

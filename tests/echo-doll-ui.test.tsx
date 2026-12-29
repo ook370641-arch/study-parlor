@@ -1,0 +1,148 @@
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
+import { render, renderHook, screen, fireEvent, cleanup, act } from '@testing-library/react'
+import type { EchoAgentProfile, EchoTeamSnapshot } from '@shared/echo'
+
+const mainAgent: EchoAgentProfile = {
+  id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹群聊', isMain: true,
+  harness: 'codex', model: null, reasoningEffort: null, soul: '', skillNames: ['parlor-notes'], permissionPreset: 'workspace',
+  createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z',
+}
+const libAgent: EchoAgentProfile = {
+  id: 'agent-lib', name: '资料专家', avatarId: 'yier', specialty: '查原话', harness: 'codex', model: null, reasoningEffort: null,
+  soul: '', skillNames: [], permissionPreset: 'workspace',
+  createdAt: '2026-12-24T00:00:01Z', updatedAt: '2026-12-24T00:00:01Z',
+}
+
+function snapshot(): EchoTeamSnapshot {
+  return {
+    agents: [mainAgent, libAgent],
+    roomItems: [], privateThreads: {}, runningByKey: {},
+    artifacts: {}, memoryFiles: {}, codexHome: '/tmp/echo-codex-home',
+  }
+}
+
+vi.mock('@/lib/ipc', () => ({
+  ipc: {
+    echoOnTeamEvent: vi.fn(() => () => {}),
+    echoTeamSnapshot: vi.fn(async () => snapshot()),
+    echoTeamCodexStatus: vi.fn(async () => ({ installed: true, codexHome: '/tmp', authPresent: true })),
+    echoTeamModels: vi.fn(async () => ({ models: [] })),
+    echoTeamUpsertAgent: vi.fn(async (a: Record<string, unknown>) => ({ ok: true, agent: { ...libAgent, ...a } })),
+  },
+}))
+
+import { useEchoTeamStore } from '@/store/echo-team'
+import { useStore } from '@/store'
+import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
+import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
+import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
+import { ECHO_AVATARS } from '@/components/echo/EchoAvatar'
+import { useEchoDollLiveState } from '@/components/echo/useEchoDollLiveState'
+
+describe('玩偶集成 UI：衣柜预览、侧栏状态、主聊天陪伴胶囊', () => {
+  beforeEach(() => {
+    cleanup()
+    useEchoTeamStore.setState({
+      initialized: true, agents: [mainAgent, libAgent], roomItems: [], privateThreads: {}, runningByKey: {},
+      activeTarget: 'room', editorOpen: null, sidePanelOpen: false,
+    } as never)
+    useStore.setState({ briefingTheme: 'academic' } as never)
+  })
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+
+  it('AgentEditorModal 渲染 8 个 aria-pressed 玩偶按钮，点击切换 avatarId', () => {
+    act(() => { useEchoTeamStore.getState().openEditor(libAgent) })
+    render(<AgentEditorModal />)
+    const modal = screen.getByTestId('echo-agent-editor-modal')
+    const buttons = modal.querySelectorAll('button[aria-pressed]')
+    const dollButtons = Array.from(buttons).filter(b => ECHO_AVATARS.some(a => a.label === b.getAttribute('aria-label')))
+    expect(dollButtons).toHaveLength(8)
+
+    const bubuBtn = screen.getByRole('button', { name: '布布小熊玩偶' })
+    expect(bubuBtn.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(bubuBtn)
+    expect(bubuBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '一二熊猫玩偶' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('状态预览小台 6 个胶囊点击切换预览玩偶 data-doll-state', () => {
+    act(() => { useEchoTeamStore.getState().openEditor(libAgent) })
+    render(<AgentEditorModal />)
+    const states: Array<[string, string]> = [
+      ['idle', '陪伴'], ['warming', '热身'], ['working', '干活'],
+      ['thinking', '思考'], ['resting', '小憩'], ['celebrating', '庆祝'],
+    ]
+    for (const [state, label] of states) {
+      const btn = screen.getByTestId(`echo-avatar-preview-state-${state}`)
+      expect(btn.textContent).toBe(label)
+    }
+    fireEvent.click(screen.getByTestId('echo-avatar-preview-state-celebrating'))
+    const stage = screen.getByTestId('echo-avatar-preview-stage')
+    const previewImg = stage.querySelector('img[data-testid="echo-avatar"]') as HTMLImageElement
+    expect(previewImg.getAttribute('data-doll-state')).toBe('celebrating')
+    expect(previewImg.src).toContain('celebrating.webp')
+
+    fireEvent.click(screen.getByTestId('echo-avatar-preview-state-idle'))
+    expect(previewImg.getAttribute('data-doll-state')).toBe('idle')
+  })
+
+  it('侧栏在私聊 runningByKey 为 true 时展示状态动画与状态短语，回合结束进入庆祝短语', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    render(<EchoTeamSidebar />)
+    const idleRow = screen.getByTestId('echo-team-agent-item-agent-lib')
+    expect(idleRow.textContent).not.toContain('热身中')
+
+    act(() => { useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': true } }) })
+    expect(idleRow.textContent).toContain('热身中…')
+    const avatar = idleRow.querySelector('img[data-testid="echo-avatar"]')!
+    expect(avatar.getAttribute('data-doll-state')).toBe('warming')
+
+    act(() => { vi.advanceTimersByTime(2600) })
+    expect(idleRow.textContent).toContain('思考中…')
+
+    act(() => { useEchoTeamStore.setState({ runningByKey: { 'private:agent-lib': false } }) })
+    expect(idleRow.textContent).toContain('完成啦！')
+    expect(avatar.getAttribute('data-doll-state')).toBe('celebrating')
+  })
+
+  it('主聊天私聊头部/陪伴胶囊实时动画，历史消息头像静态 anchor', () => {
+    useEchoTeamStore.setState({
+      activeTarget: 'agent-lib',
+      privateThreads: {
+        'agent-lib': {
+          id: 'th1', agentId: 'agent-lib', scope: 'private', title: '私聊', updatedAt: '1',
+          turns: [
+            { id: 't1', userMessage: '你好', startedAt: 1, durationMs: 100, status: 'done', blocks: [{ kind: 'assistant_text', text: '旧回复' }] },
+            { id: 't2', userMessage: '在吗', startedAt: 2, status: 'running', blocks: [{ kind: 'assistant_text', text: '正在写' }] },
+          ],
+        },
+      },
+      runningByKey: { 'private:agent-lib': true },
+    } as never)
+    render(<EchoTeamRoomMain />)
+    const capsule = screen.getByTestId('echo-doll-companion-capsule')
+    expect(capsule).toBeTruthy()
+    expect(capsule.textContent).toContain('资料专家')
+    expect(capsule.textContent).toContain('热身中…')
+
+    const t1 = screen.getByTestId('echo-private-turn-t1')
+    const t2 = screen.getByTestId('echo-private-turn-t2')
+    expect(t1.querySelector('img')!.src).toContain('_anchor.webp')
+    expect(t2.querySelector('img')!.src).not.toContain('_anchor.webp')
+  })
+
+  it('Hook 纯 idle 只排一次到 180s 的 timeout，进入 resting 后无任何定时器', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    const { result } = renderHook(() => useEchoDollLiveState('private:agent-lib'))
+    expect(result.current).toBe('idle')
+    expect(vi.getTimerCount()).toBe(1)
+
+    act(() => { vi.advanceTimersByTime(179000) })
+    expect(result.current).toBe('idle')
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(result.current).toBe('resting')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
