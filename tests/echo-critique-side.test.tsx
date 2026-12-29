@@ -369,13 +369,15 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F29 侧栏拖拽调宽', () => {
-    it('默认 312px，拖拽夹在 260–400 并持久化 localStorage，键盘方向键步进 24px', () => {
+    it('默认 312px，拖拽夹在 260–760 并持久化 localStorage，键盘方向键步进 24px', () => {
       render(<EchoSidePanel />)
       const aside = screen.getByTestId('echo-side-panel')
       expect(aside.style.width).toBe('312px')
       expect(aside.className).not.toContain('w-[312px]')
       expect(clampEchoSidePanelWidth(100)).toBe(260)
-      expect(clampEchoSidePanelWidth(900)).toBe(400)
+      expect(clampEchoSidePanelWidth(700)).toBe(700)
+      expect(clampEchoSidePanelWidth(900)).toBe(760)
+      expect(clampEchoSidePanelWidth(NaN)).toBe(312)
 
       const handle = screen.getByTestId('echo-side-resize-handle')
       expect(handle.getAttribute('role')).toBe('separator')
@@ -383,19 +385,19 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
 
       fireEvent.pointerDown(handle, { clientX: 400, pointerId: 1 })
       fireEvent.pointerMove(window, { clientX: 300, pointerId: 1 })
-      expect(aside.style.width).toBe('400px')
+      expect(aside.style.width).toBe('412px')
       fireEvent.pointerMove(window, { clientX: 900, pointerId: 1 })
       expect(aside.style.width).toBe('260px')
       fireEvent.pointerMove(window, { clientX: -300, pointerId: 1 })
-      expect(aside.style.width).toBe('400px')
+      expect(aside.style.width).toBe('760px')
       fireEvent.pointerUp(window, { pointerId: 1 })
-      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('400')
+      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('760')
 
       fireEvent.keyDown(handle, { key: 'ArrowLeft' })
-      expect(aside.style.width).toBe('400px')
+      expect(aside.style.width).toBe('760px')
       fireEvent.keyDown(handle, { key: 'ArrowRight' })
-      expect(aside.style.width).toBe('376px')
-      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(376)
+      expect(aside.style.width).toBe('736px')
+      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(736)
     })
   })
 
@@ -505,16 +507,43 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     })
   })
 
-  describe('F47 / F49 / F50 / F53 展品、徽章与工具行 meta', () => {
-    it('新标签页工具行只有文件/浏览器/历史检索三项 meta，无旧画框或服务跳转工具', () => {
+  describe('F47 / F49 / F50 / F53 展品、徽章与新标签页居中工具卡', () => {
+    it('新标签页为居中的 3 张纵向工具卡，无顶部提示块与右侧 meta，无旧画框或服务跳转工具', () => {
       render(<EchoSidePanel />)
       fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
       const nt = screen.getByTestId('echo-side-newtab-page')
       expect(within(nt).queryByText('工具页')).toBeNull()
-      expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(3)
-      expect(within(nt).getByText('目录')).toBeTruthy()
-      expect(within(nt).getByText('网页')).toBeTruthy()
-      expect(within(nt).getByText('检索')).toBeTruthy()
+      expect(within(nt).queryByText('工具与文件')).toBeNull()
+      expect(within(nt).queryByText('点选后在当前标签页打开')).toBeNull()
+      expect(within(nt).queryByText('侧栏工具')).toBeNull()
+      expect(within(nt).queryByText('目录')).toBeNull()
+      expect(within(nt).queryByText('网页')).toBeNull()
+      expect(within(nt).queryByText('检索')).toBeNull()
+      const list = screen.getByTestId('echo-side-newtab-tool-list')
+      expect(list.children.length).toBe(3)
+      expect(list.className).toContain('flex-col')
+      const cards = [
+        screen.getByTestId('echo-side-newtab-tool-workspace'),
+        screen.getByTestId('echo-side-newtab-tool-browser'),
+        screen.getByTestId('echo-side-newtab-tool-search'),
+      ]
+      const metas = ['目录', '网页', '检索']
+      cards.forEach((card, i) => {
+        expect(card.tagName).toBe('BUTTON')
+        expect(card.type).toBe('button')
+        expect(card.className).toContain('flex-col')
+        expect(card.className).toContain('items-center')
+        expect(card.className).toContain('text-center')
+        expect(within(card).queryByText(metas[i])).toBeNull()
+        expect(card.querySelectorAll('svg')).toHaveLength(1)
+        const svg = card.querySelector('svg')
+        expect(svg?.getAttribute('width')).toBe('22')
+        const desc = i === 0 ? '浏览产物与记忆文件，打开工作区目录' : i === 1 ? '内置网页浏览与收藏，与夜航简报同源' : '检索 Codex / Claude 等本机会话并引用'
+        const descEl = within(card).getByText(desc)
+        expect(descEl.className).not.toContain('truncate')
+      })
+      expect(within(nt).getByText('常用文件与记忆')).toBeTruthy()
+      expect(screen.getByTestId('echo-side-newtab-memory-index')).toBeTruthy()
       expect(screen.queryByTestId('echo-side-newtab-tool-exhibit')).toBeNull()
       expect(screen.queryByTestId('echo-side-newtab-tool-runtime')).toBeNull()
     })

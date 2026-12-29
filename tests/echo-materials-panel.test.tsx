@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 import type { RecordingMaterial } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
@@ -66,7 +66,7 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
     expect(screen.getByTestId('echo-materials-panel')).toBeVisible()
     expect(screen.getByTestId('echo-materials-dropzone')).toBeVisible()
     await waitFor(() => expect(screen.getByText('语音识别中')).toBeVisible())
-    expect(screen.getByText('周四体验会')).toBeVisible()
+    expect(within(screen.getByTestId('echo-materials-panel')).getByText('周四体验会')).toBeVisible()
     expect(ipc.echoSendTurn).not.toHaveBeenCalled()
   })
 

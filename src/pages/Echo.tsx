@@ -10,6 +10,7 @@ import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
 import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
 import { EchoOnboardingModal } from '@/components/echo/EchoOnboardingModal'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
+import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoMaterialsPanel } from '@/components/echo/EchoMaterialsPanel'
 import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
@@ -30,6 +31,8 @@ export function Echo() {
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
   const setTab = useEchoStore(s => s.setTab)
+  const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
+  const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
@@ -217,15 +220,25 @@ export function Echo() {
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                 {tab === 'chat' && <EchoTeamRoomMain leftSidebarCollapsed={leftSidebarCollapsed} />}
                 {tab !== 'chat' && (
-                  <div
-                    data-testid="echo-secondary-toolbar"
-                    className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
-                  >
-                    <EchoHoverControls />
+                  <div className="flex-1 min-w-0 min-h-0 flex">
+                    <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+                      <div
+                        data-testid="echo-secondary-toolbar"
+                        className={`flex h-12 shrink-0 items-center justify-end border-b px-4 ${isAcademic ? 'border-parchment/10 bg-[#1a1310]/35' : 'border-black/10 bg-[#efe9dd]/70'}`}
+                      >
+                        <EchoHoverControls />
+                        {!sidePanelOpen && (
+                          <button type="button" data-testid="echo-side-panel-toggle" aria-label="展开侧栏" title="展开侧栏" onClick={() => setSidePanelOpen(true)} className={`ml-2 w-8 h-8 shrink-0 whitespace-nowrap rounded-lg flex items-center justify-center border-none cursor-pointer ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+                          </button>
+                        )}
+                      </div>
+                      {tab === 'materials' && <EchoMaterialsPanel />}
+                      {tab === 'config' && <EchoConfigPanel />}
+                    </div>
+                    {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
                   </div>
                 )}
-                {tab === 'materials' && <EchoMaterialsPanel />}
-                {tab === 'config' && <EchoConfigPanel />}
               </div>
             )}
           </div>
