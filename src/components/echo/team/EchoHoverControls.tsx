@@ -18,10 +18,11 @@ export function EchoHoverControls({ className = '' }: { className?: string }) {
 
   const isAcademic = theme !== 'newspaper'
   return (
-    <div
-      data-testid="echo-hover-painting-controls"
-      className={`echo-hover-tools flex max-w-max flex-nowrap items-center gap-1.5 shrink-0 [&_.swap-btn]:!h-8 [&_.swap-btn]:!w-8 ${className}`}
-    >
+    <div className={`group/appear relative ${className}`}>
+      <div
+        data-testid="echo-hover-painting-controls"
+        className={`pointer-events-none opacity-0 group-hover/appear:pointer-events-auto group-hover/appear:opacity-100 group-focus-within/appear:pointer-events-auto group-focus-within/appear:opacity-100 transition-opacity duration-150 flex max-w-max flex-nowrap items-center gap-1.5 shrink-0 [&_.swap-btn]:!h-8 [&_.swap-btn]:!w-8`}
+      >
       {isAcademic && painting && (
         <SwapPaintingButton
           surface="briefing"
@@ -56,6 +57,7 @@ export function EchoHoverControls({ className = '' }: { className?: string }) {
         decreaseDisabled={writingUIFontSize === 'sm'}
         increaseDisabled={writingUIFontSize === '7xl'}
       />
+      </div>
     </div>
   )
 }

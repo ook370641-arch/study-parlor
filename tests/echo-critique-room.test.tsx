@@ -331,10 +331,13 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(css).toMatch(/\.echo-hover-zone:focus-within\s+\.echo-hover-tools/)
 
     render(<EchoTeamRoomMain />)
-    const tools = document.querySelector('.echo-hover-tools')!
-    const zone = document.querySelector('.echo-hover-zone')!
-    expect(zone.contains(tools)).toBe(true)
-    expect(zone.style.display).not.toBe('none')
+    const tools = screen.getByTestId('echo-hover-painting-controls') as HTMLElement
+    const header = screen.getByTestId('echo-main-topbar')
+    expect(header.contains(tools)).toBe(true)
+    expect(tools.className).not.toContain('echo-hover-tools')
+    expect(tools.className).toContain('opacity-0')
+    expect(tools.className).toContain('group-hover/appear:opacity-100')
+    expect(header.className).not.toContain('echo-hover-zone') // 悬停触发仅限菜单自身位置，不是整条顶栏
   })
 
   it('F34 引用 chip 显示正文摘要而非来源前缀，title 保留全文且可移除', () => {

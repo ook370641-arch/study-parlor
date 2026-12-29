@@ -88,7 +88,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(header.className).toContain('app-drag-region')
     expect(header.className).toContain('bg-transparent')
     expect(header.style.paddingLeft).toBe('16px')
-    expect(header.style.paddingRight).toBe('56px')
+    expect(header.style.paddingRight).toBe('16px')
     expect(header.style.textShadow.replace(/\s/g, '')).toContain('rgba(0,0,0,0.55)')
 
     expect(header.textContent).not.toContain('主对话')
@@ -102,7 +102,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
 
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起左栏
     expect((screen.getByTestId('echo-team-room-main').querySelector('header') as HTMLElement).style.paddingLeft).toBe('16px')
-    expect(header.style.paddingRight).toBe('56px')
+    expect(header.style.paddingRight).toBe('16px')
   })
 
   it('右栏独立浮板 rounded-xl + 1px border + 深色 0.92 材质，tabsHeader 40px 且 + 紧跟标签、收起钮 ml-auto 靠右', () => {
@@ -117,14 +117,17 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     const plus = screen.getByTestId('echo-side-panel-new-tab')
     const tabsHeader = plus.parentElement as HTMLElement
     expect(tabsHeader.style.height).toBe('48px')
-    expect(parseInt(tabsHeader.style.paddingRight, 10)).toBe(56)
     expect(plus.className.split(/\s+/)).toContain('ml-0')
     expect(plus.className.split(/\s+/)).not.toContain('ml-auto')
     expect(plus.nextElementSibling).toBeNull()
     const collapseBtn = screen.getByTestId('echo-side-panel-toggle')
-    expect(collapseBtn.style.position).toBe('absolute')
-    expect(collapseBtn.style.top).toBe('8px')
+    expect(collapseBtn.parentElement).toBe(document.body)
+    expect(collapseBtn.style.position).toBe('fixed')
+    expect(collapseBtn.style.top).toBe('48px')
     expect(collapseBtn.style.right).toBe('14px')
+    expect(collapseBtn.className).toContain('border-none')
+    expect(collapseBtn.className).toContain('bg-transparent')
+    expect(collapseBtn.className).toContain('app-no-drag')
 
     expect(screen.getByTestId('echo-side-resize-handle')).toBeTruthy()
     expect(side.parentElement!.className).toBe('pl-2 pr-2 pb-2 shrink-0 flex min-h-0')
@@ -145,9 +148,12 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(screen.getByTestId('echo-side-panel')).toBeTruthy()
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
     const btn = screen.getByTestId('echo-side-panel-toggle')
-    expect(btn.style.position).toBe('absolute')
-    expect(btn.style.top).toBe('8px')
+    expect(btn.parentElement).toBe(document.body)
+    expect(btn.style.position).toBe('fixed')
+    expect(btn.style.top).toBe('48px')
     expect(btn.style.right).toBe('14px')
+    expect(btn.className).toContain('border-none')
+    expect(btn.className).toContain('bg-transparent')
     expect(btn.getAttribute('aria-expanded')).toBe('true')
     expect(btn.getAttribute('aria-label')).toBe('收起侧栏')
 

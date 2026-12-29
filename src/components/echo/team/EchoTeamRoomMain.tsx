@@ -545,25 +545,23 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
         <header
           data-testid="echo-main-topbar"
-          className="echo-hover-zone app-drag-region h-12 px-4 flex items-center justify-between gap-4 shrink-0 relative bg-transparent"
+          className="app-drag-region px-4 flex items-center justify-between gap-4 absolute top-0 inset-x-0 z-30 bg-transparent"
           style={{
             height: 48,
             paddingLeft: 16,
-            paddingRight: 56,
-            paddingTop: 8,
-            paddingBottom: 8,
+            paddingRight: 16,
             ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
           }}
         >
           <div className="flex items-center gap-2 min-w-0">{leadingControl}</div>
 
-          <div className="ml-auto flex items-center gap-2.5 shrink-0 whitespace-nowrap app-no-drag">
+          <div className="ml-auto mr-10 flex items-center gap-2.5 shrink-0 whitespace-nowrap app-no-drag">
             <EchoHoverControls />
             {isRoom && (
               <button
                 type="button" data-testid="echo-room-member-cluster" aria-label="群聊成员" aria-expanded={memberMenuOpen}
                 onClick={() => setMemberMenuOpen(v => !v)}
-                className={`flex items-center rounded-full px-2 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
+                className={`relative z-20 flex items-center rounded-full px-2 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
               >
                 {clusterMembers.map((a, idx) => (
                   <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -6, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
@@ -601,26 +599,25 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             </div>
           )}
         </header>
-        <div className="flex justify-center pt-2 pb-1 shrink-0 relative z-10">
-          <button
-            type="button"
-            data-testid="echo-doll-open-config"
-            title={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
-            aria-label={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
-            onClick={() => {
-              const st = useEchoTeamStore.getState()
-              const targetAgentId = isRoom ? (mainAgent?.id || currentAgent?.id || 'main-assistant') : (currentAgent?.id || activeTarget)
-              st.openAgentConfigPage(targetAgentId, st.activeTarget)
-            }}
-            className={`app-no-drag p-1 -m-1 rounded-xl border-none cursor-pointer flex flex-col items-center transition-colors ${isAcademic ? 'bg-transparent hover:bg-white/[0.04]' : 'bg-transparent hover:bg-black/[0.04]'}`}
-          >
-            <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none" title="当前助理实时陪伴状态">
-              <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
-              <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
-              <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
-            </div>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="echo-doll-open-config"
+          title={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
+          aria-label={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
+          onClick={() => {
+            const st = useEchoTeamStore.getState()
+            const targetAgentId = isRoom ? (mainAgent?.id || currentAgent?.id || 'main-assistant') : (currentAgent?.id || activeTarget)
+            st.openAgentConfigPage(targetAgentId, st.activeTarget)
+          }}
+          className={`app-no-drag absolute left-1/2 -translate-x-1/2 z-40 flex flex-col items-center rounded-xl p-0 border-none cursor-pointer select-none bg-transparent transition-colors ${isAcademic ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.04]'}`}
+          style={{ top: 10, textShadow: isAcademic ? '0 1px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.75)' : '0 1px 8px rgba(255,250,240,0.95), 0 0 14px rgba(255,250,240,0.9)' }}
+        >
+          <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none z-20" title="当前助理实时陪伴状态">
+            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
+            <span data-testid="echo-doll-companion-label" className={`mt-0.5 text-[12px] font-semibold leading-4 ${isAcademic ? 'text-[#f2a487]' : 'text-[#c2522f]'}`}>{companionDollLabel(activeDollState)}</span>
+            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
+          </div>
+        </button>
 
         {codexMissing && (
           <div data-testid="echo-team-codex-warning" className={`mx-5 mt-1 mb-1 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f3c4ae]' : 'bg-[#fff6e8] text-[#8a6224]'}`}>
@@ -635,7 +632,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         <div
           ref={streamRef}
           onScroll={e => { const el = e.currentTarget; stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}
-          className="flex-1 min-h-0 overflow-y-auto px-6 py-4 bg-transparent"
+          className="flex-1 min-h-0 overflow-y-auto px-6 pb-4 pt-[140px] bg-transparent"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 104px, rgba(0,0,0,0.38) 120px, rgba(0,0,0,1) 138px)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 104px, rgba(0,0,0,0.38) 120px, rgba(0,0,0,1) 138px)',
+          }}
           data-testid={isRoom ? 'echo-team-stream' : undefined}
         >
           {isRoom ? (

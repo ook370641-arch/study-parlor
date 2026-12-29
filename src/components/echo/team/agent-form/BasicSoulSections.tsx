@@ -5,6 +5,8 @@ import { buildDefaultSoul } from '@/lib/echo-soul-template'
 import { AGENT_FORM_SANS_FONT, type AgentFormDraft } from './agentDraft'
 import { agentFormTheme, formFontStyle, FormSwitch, SectionHeader, SoulPreview } from './formUi'
 
+const SOUL_MONO_FONT = '"Cascadia Mono", Consolas, "Courier New", monospace'
+
 const PREVIEW_STATES: Array<{ state: EchoDollState; label: string }> = [
   { state: 'idle', label: '陪伴' },
   { state: 'working', label: '干活' },
@@ -173,8 +175,8 @@ export function AgentSoulSection({
               onChange={e => onChange({ soul: e.target.value })}
               rows={15}
               placeholder="留空则使用默认人设模板"
-              style={formFontStyle}
-              className={`w-full p-3.5 bg-transparent border-none outline-none resize-y text-[12px] leading-5 font-mono ${theme.text}`}
+              style={{ fontFamily: SOUL_MONO_FONT }}
+              className={`w-full p-3.5 bg-transparent border-none outline-none resize-y text-[12px] leading-5 ${theme.text}`}
             />
           </div>
           <div className={`rounded-xl overflow-hidden ${theme.card}`}>
@@ -212,8 +214,8 @@ export function AgentSoulSection({
               onChange={e => onChange({ soul: e.target.value })}
               rows={14}
               placeholder="留空则使用默认人设模板"
-              style={formFontStyle}
-              className={`w-full rounded-xl px-3 py-2.5 text-[12.5px] leading-5 outline-none resize-y font-sans ${theme.input}`}
+              style={{ fontFamily: SOUL_MONO_FONT }}
+              className={`w-full rounded-xl px-3 py-2.5 text-[12.5px] leading-5 outline-none resize-y font-mono ${theme.input}`}
             />
           ) : (
             <div className={`rounded-xl px-3.5 py-2 min-h-[300px] max-h-[360px] overflow-y-auto ${theme.card}`}>

@@ -150,6 +150,8 @@ describe('M1 Agent 设置弹窗、成员级 disabledTools 开关与整页配置�
     render(<AgentEditorModal />)
     fireEvent.click(await screen.findByTestId('echo-agent-modal-nav-soul'))
     const soulBox = screen.getByTestId('echo-agent-soul-input') as HTMLTextAreaElement
+    expect(soulBox.style.fontFamily).toContain('Cascadia Mono')
+    expect(soulBox.style.fontFamily).toContain('monospace')
     fireEvent.change(soulBox, { target: { value: '## 准则\n- 第一项\n<b>raw</b>' } })
     fireEvent.click(screen.getByTestId('echo-agent-soul-mode-preview'))
     const preview = screen.getByTestId('echo-agent-soul-preview')
@@ -241,6 +243,8 @@ describe('M1 Agent 设置弹窗、成员级 disabledTools 开关与整页配置�
     fireEvent.click(screen.getByTestId('echo-agent-config-tab-model'))
     fireEvent.click(await screen.findByTestId('echo-agent-effort-opt-low'))
     fireEvent.click(screen.getByTestId('echo-agent-config-tab-soul'))
+    expect((screen.getByTestId('echo-agent-soul-input') as HTMLTextAreaElement).style.fontFamily).toContain('monospace')
+    expect((screen.getByTestId('echo-agent-soul-input') as HTMLTextAreaElement).style.fontFamily).toContain('monospace')
     fireEvent.change(screen.getByTestId('echo-agent-soul-input'), { target: { value: '# 跨页保存的 SOUL' } })
     await act(async () => { fireEvent.click(screen.getByTestId('echo-agent-config-save')) })
     await waitFor(() => expect(upsertAgentMock).toHaveBeenCalledTimes(1))

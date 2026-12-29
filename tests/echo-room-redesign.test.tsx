@@ -79,7 +79,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     const roomMain = screen.getByTestId('echo-team-room-main')
     expect(roomMain.querySelector('header')!.textContent).not.toContain('主助理掌管')
     expect(roomMain.textContent).not.toContain('不 @ 默认主助理答')
-    expect(roomMain.querySelector('.echo-hover-tools')).not.toBeNull()
+    expect(roomMain.querySelector('.echo-hover-tools')).toBeNull() // 固定展示不再 hover 弹出
   })
 
   it('右栏开关全页唯一固定在右端固定位（同一节点不随开合移动），+ 紧跟标签不右置', async () => {
@@ -90,8 +90,12 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     const toggle = screen.getByTestId('echo-side-panel-toggle')
     const plus = screen.getByTestId('echo-side-panel-new-tab')
     expect(side.contains(toggle)).toBe(false)
-    expect(toggle.style.position).toBe('absolute')
+    expect(toggle.parentElement).toBe(document.body)
+    expect(toggle.style.position).toBe('fixed')
+    expect(toggle.style.top).toBe('48px')
     expect(toggle.style.right).toBe('14px')
+    expect(toggle.className).toContain('border-none')
+    expect(toggle.className).toContain('bg-transparent')
     expect(plus.className).toContain('ml-0')
     expect(plus.nextElementSibling).toBeNull()
 
