@@ -84,7 +84,7 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     const main = screen.getByTestId('echo-team-room-main')
     const header = main.querySelector('header') as HTMLElement
     expect(header).toBeTruthy()
-    expect(header.style.minHeight).toBe('116px')
+    expect(header.style.minHeight).toBe('108px')
     expect(header.className).toContain('app-drag-region')
     expect(header.className).toContain('bg-transparent')
     expect(header.style.paddingLeft).toBe('16px')

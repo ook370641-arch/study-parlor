@@ -523,7 +523,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           data-testid="echo-main-topbar"
           className="echo-hover-zone app-drag-region px-4 flex items-center justify-between gap-4 shrink-0 relative bg-transparent"
           style={{
-            minHeight: 116,
+            minHeight: 108,
             paddingLeft: 16,
             paddingRight: 16,
             paddingTop: 8,
@@ -531,13 +531,12 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             ...(isAcademic ? { textShadow: '0 1px 10px rgba(0,0,0,0.55)' } : {}),
           }}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            {leadingControl}
-            <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center shrink-0 select-none px-2 py-1" title="当前助理实时陪伴状态">
-              <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={62} state={activeDollState} />
-              <span data-testid="echo-doll-companion-label" className="mt-1 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
-              <span data-testid="echo-doll-companion-name" className={`text-[12.5px] font-semibold leading-5 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
-            </div>
+          <div className="flex items-center gap-2 min-w-0">{leadingControl}</div>
+
+          <div data-testid="echo-doll-companion-resident" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center select-none px-2" title="当前助理实时陪伴状态">
+            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
+            <span data-testid="echo-doll-companion-label" className="mt-0.5 text-[12px] font-semibold leading-4 text-[#f2a487]">{companionDollLabel(activeDollState)}</span>
+            <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
           </div>
 
           <div className="ml-auto flex items-center gap-2.5 shrink-0 whitespace-nowrap app-no-drag">
