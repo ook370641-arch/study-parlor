@@ -63,6 +63,7 @@
 
 **现状**：Agent Team（Codex `app-server`）已落地；自 2026-12-26 起文档按 runtime / conversation / agents / skills / materials / settings 六模块组织（D27–D31），原跨模块大文件已无损拆分/搬移并删除旧文件路径（不留双份），调研资料完整保留在 `research/`。
 - 模块地图与阅读顺序：根索引 [`README.md`](./点亮灯火计划/README.md)（`点亮灯火计划/README.md`）与 `项目总控.md`。
+- 玩偶助理方案（8 款 3D 毛绒玩偶衣柜 + 6 状态绑定）：[`我的点亮灯火需要一系列超可爱玩偶…`](<./点亮灯火计划/我的点亮灯火需要一系列超可爱玩偶，能真的让我感觉有个助理在陪伴我，而不是原型一样的奇奇怪怪头像哦！.md>)。
 - 模块与决策边界：各模块决策正文写在各自 `modules/*/README.md`（跨模块存储/文档治理在 `architecture/README.md`，交付验收决策在 `delivery/README.md`）；`项目总控.md` 只写进度。技能模块现行契约见 `modules/skills/summary-context-and-diff.md` 与 `triggers-and-agent-events.md`。
 - 所有点亮灯火文档路径（含全部 current/planned/historical 文件与 README 索引）：
   - `点亮灯火计划/README.md`

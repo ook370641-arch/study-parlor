@@ -68,6 +68,7 @@ npm run docs:check                  # 文档完整性检查（node scripts/docs-
 - **进度指针**：实时进度只看 `docs/点亮灯火计划/项目总控.md`，模块地图见 `docs/点亮灯火计划/README.md`，根文件不维护阶段目标。
 - **存储红线**：绝不回写学习库原笔记正文/元数据（notes、writing、Anthropic博客 等目录）；库内只写 `<学习库>/点亮灯火/`，以及用户授权共享的 `<学习库>/.catalog.json`、`<学习库>/.briefing-changes/`（详见 `docs/点亮灯火计划/architecture/README.md`）。ASR Key 加密存 `~/.studyparlor/asr-key.enc`；Agent 配置/记忆/会话、Team 原生 CODEX_HOME 与技能物化均在库内点亮灯火目录。
 - **代码入口**：`src/pages/Echo.tsx`，状态 `src/store/echo.ts`；主进程 `electron/lib/echo/` 与 `electron/ipc/echo.ts`，对话走 Codex app-server（`electron/lib/echo/team/`），技能按原生 SKILL.md 按需加载；ASR 仅本地 SenseVoice 与阿里云百炼。
+- **助理玩偶头像**：8 款角色玩偶与贴纸动图 WebP 衣柜（含 3D 玩偶与透明贴纸，部分圆框徽章）在 `src/assets/echo-dolls/`（8 款兼容旧 6 个 `avatarId` + `jolly`/`nailong`，显式静态 import 映射见 `src/lib/echo-doll-assets.ts`）；6 状态纯状态机（`src/lib/echo-doll-state.ts`）与 `useEchoDollLiveState` 绑定 `runningByKey` 及回合生命周期，历史消息用 `animated={false}` 静态定妆图、运行位与预览播放循环动画。
 - **锁定决策入口**：不在本文件复制决策表。改动前读归属模块 README 的「本模块已锁定决策」（模块清单见 `docs/点亮灯火计划/README.md` 第 4 节，如 `docs/点亮灯火计划/modules/skills/README.md`）；跨模块存储治理见 `docs/点亮灯火计划/architecture/README.md`。
 
 ## 迭代记事板（notepad）

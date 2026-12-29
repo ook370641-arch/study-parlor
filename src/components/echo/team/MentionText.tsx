@@ -7,7 +7,7 @@ function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/
 
 export function avatarEmojiFor(avatarId?: string): string {
   const idx = ECHO_AVATARS.findIndex(a => a.id === avatarId)
-  return ['🐼', '🧸', '🐰', '🦭', '🦆', '🕯️'][idx >= 0 ? idx : 0] || '🕯️'
+  return ['🐼', '🧸', '🐰', '🦭', '🦆', '🕯️', '🧁', '🐲'][idx >= 0 ? idx : 0] || '🕯️'
 }
 
 /** 文本中的 @成员名 渲染成醒目暖色胶囊，纯字符串切片不用 innerHTML。 */
