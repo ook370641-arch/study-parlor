@@ -82,7 +82,10 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
   it('1. 侧导为轻菜单结构，无录音 tab、无玩偶头像，保留主对话/配置/导入/新增/底栏入口', () => {
     render(<Echo />)
     expect(screen.queryByTestId('echo-tab-materials')).toBeNull()
-    expect(screen.getByText('点亮灯火')).toBeTruthy()
+    const aside = screen.getByTestId('echo-left-sidebar')
+    expect(within(aside).queryByText('点亮灯火')).toBeNull()
+    expect(aside.className).toContain('w-[264px]')
+    expect(aside.className).not.toContain('w-60 ')
     for (const id of ['echo-sidebar-import-audio', 'echo-team-room-btn', 'echo-tab-config', 'echo-team-add-agent', 'echo-bottom-settings-btn', 'echo-rail-back-cover']) {
       expect(screen.getByTestId(id)).toBeTruthy()
     }
@@ -90,12 +93,23 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
     const agentRow = screen.getByTestId('echo-team-agent-item-agent-lib')
     expect(roomBtn.querySelector('img')).toBeNull()
     expect(agentRow.querySelector('img')).toBeNull()
-    expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('16')
-    expect(agentRow.querySelector('svg')?.getAttribute('width')).toBe('16')
-    expect(roomBtn.style.fontSize).toBe('13px')
+    expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('18')
+    expect(roomBtn.querySelector('svg')?.getAttribute('height')).toBe('18')
+    expect(agentRow.querySelector('svg')?.getAttribute('width')).toBe('18')
+    expect(roomBtn.style.fontSize).toBe('15px')
+    expect(roomBtn.style.fontSize).not.toContain('var(--echo-font-scale')
     expect(roomBtn.className).toContain('font-sans')
-    expect(roomBtn.className).toContain('h-[30px]')
+    expect(roomBtn.className).toContain('h-9')
+    expect(roomBtn.style.fontFamily).toContain('sans-serif')
+    expect(roomBtn.style.fontFamily.toLowerCase()).not.toContain('serif,')
+    for (const id of ['echo-sidebar-import-audio', 'echo-tab-config', 'echo-team-agent-item-agent-lib']) {
+      const btn = screen.getByTestId(id)
+      expect(btn.style.fontSize).toBe('15px')
+      expect(btn.className).toContain('h-9')
+    }
+    expect(screen.getByTestId('echo-team-add-agent').className).toContain('text-[14px]')
     expect(screen.getByTestId('echo-rail-controls').className).toContain('border-t')
+    expect(screen.getByTestId('echo-rail-back-cover').querySelector('span')?.className).toContain('text-[11.5px]')
   })
 
   it('2. 左栏导入录音不切 tab，显示转写进度与「去聊聊」，dismiss 只隐藏提示不删素材；收起左栏有独立导入钮', async () => {

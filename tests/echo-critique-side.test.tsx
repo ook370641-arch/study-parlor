@@ -147,7 +147,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.some(t => (t.kind as string) === 'agent-edit')).toBe(false)
     })
 
-    it('F16 主对话行精简为 16px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
+    it('F16 主对话行精简为 18px 线性图标+主对话名称，无成员数与掌管副标题；新增钮 hover 浮现', () => {
       seedStores({ main: { briefingTheme: 'newspaper' } })
       render(<EchoTeamSidebar />)
       const roomBtn = screen.getByTestId('echo-team-room-btn')
@@ -155,7 +155,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(roomBtn.textContent).not.toContain('位成员')
       expect(roomBtn.textContent).not.toContain('掌管')
       expect(roomBtn.querySelector('img')).toBeNull()
-      expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('16')
+      expect(roomBtn.querySelector('svg')?.getAttribute('width')).toBe('18')
       const addBtn = screen.getByTestId('echo-team-add-agent')
       expect(addBtn.className).toContain('opacity-60')
       expect(addBtn.className).toContain('group-hover/side:opacity-100')
@@ -372,15 +372,15 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F40 与字体缩放契约（Echo.tsx）', () => {
-    it('底部图标与 11px 文字在同一 button 内，.echo-rail-theme button 单次点击切主题，根 div 带 --echo-font-scale', () => {
+    it('底部图标与 11.5px 文字在同一 button 内，.echo-rail-theme button 单次点击切主题，根 div 带 --echo-font-scale', () => {
       render(<Echo />)
       const settingsBtn = screen.getByTestId('echo-bottom-settings-btn')
       const coverBtn = screen.getByTestId('echo-rail-back-cover')
       expect(settingsBtn.textContent).toContain('设置')
       expect(settingsBtn.className).toContain('flex-col')
-      expect(within(settingsBtn).getByText('设置').className).toContain('text-[11px]')
+      expect(within(settingsBtn).getByText('设置').className).toContain('text-[11.5px]')
       expect(coverBtn.textContent).toContain('封面')
-      expect(within(coverBtn).getByText('封面').className).toContain('text-[11px]')
+      expect(within(coverBtn).getByText('封面').className).toContain('text-[11.5px]')
       expect(settingsBtn.querySelectorAll('span')).toHaveLength(1)
 
       const themeWrap = document.querySelector('.echo-rail-theme')!

@@ -1,26 +1,5 @@
 {
-  "notepadItems": [
-    {
-      "id": "nmy8sy2xg49ph",
-      "title": "重置的时候 子agent也要清…",
-      "text": "重置的时候 子agent也要清空！ 应该模拟用户第一次进入点亮灯火的效果",
-      "category": "feature",
-      "createdAt": "2026-12-29T14:29:18.292Z",
-      "images": [
-        "notepad-images/7a1d50a143176b24.png"
-      ]
-    },
-    {
-      "id": "nmy8tzyahcuul",
-      "title": "出一个时间显示策略",
-      "text": "出一个时间显示策略，两条消息气泡间超过30mins，就显示时间分割线，如果日期是昨天以及以前，就需要再显示下日期，可以看看现在是怎么实现的",
-      "category": "feature",
-      "createdAt": "2026-12-29T14:58:45.209Z",
-      "images": [
-        "notepad-images/6a036bee01923617.png"
-      ]
-    }
-  ],
+  "notepadItems": [],
   "notepadLog": [
     {
       "id": "nmws2t17rls8b",
@@ -1748,6 +1727,55 @@
         "notepad-images/eae9e49d5169aaac.png"
       ],
       "resolvedAt": "2026-12-29T15:15:33.162Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8sy2xg49ph",
+      "title": "重置的时候 子agent也要清…",
+      "text": "重置的时候 子agent也要清空！ 应该模拟用户第一次进入点亮灯火的效果",
+      "category": "feature",
+      "createdAt": "2026-12-29T14:29:18.292Z",
+      "images": [
+        "notepad-images/7a1d50a143176b24.png"
+      ],
+      "resolvedAt": "2026-12-29T16:59:11.909Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8tzyahcuul",
+      "title": "出一个时间显示策略",
+      "text": "出一个时间显示策略，两条消息气泡间超过30mins，就显示时间分割线，如果日期是昨天以及以前，就需要再显示下日期，可以看看现在是怎么实现的",
+      "category": "feature",
+      "createdAt": "2026-12-29T14:58:45.209Z",
+      "images": [
+        "notepad-images/6a036bee01923617.png"
+      ],
+      "resolvedAt": "2026-12-29T16:59:11.909Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8uud57s7k5",
+      "title": "图片需求",
+      "text": "",
+      "category": "improvement",
+      "createdAt": "2026-12-29T15:22:24.139Z",
+      "images": [
+        "notepad-images/687893661b2afc22.png",
+        "notepad-images/d01137267faf4478.png"
+      ],
+      "resolvedAt": "2026-12-29T16:59:11.909Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmy8uy9y6gtfa",
+      "title": "录音配置页里也需要有展开/折叠…",
+      "text": "",
+      "category": "improvement",
+      "createdAt": "2026-12-29T15:25:26.622Z",
+      "images": [
+        "notepad-images/eb0a294e9be9a29c.png"
+      ],
+      "resolvedAt": "2026-12-29T16:59:11.909Z",
       "source": "agent"
     }
   ]
