@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, Suspense } from 'react'
 import { useStore } from '@/store'
-import { WritingEditor } from './WritingEditor'
-import { WritingToolbar } from './WritingToolbar'
+import { LazyWritingEditor, LazyWritingToolbar, WritingEditorFallback, WritingToolbarFallback } from './LazyWritingEditor'
 import { ReadonlyPreview } from './ReadonlyPreview'
 import { HtmlPreview } from './HtmlPreview'
 import { ACADEMIC_BODY_STYLES, NEWSPAPER_BODY_STYLES, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
@@ -127,7 +126,9 @@ export function WritingBoard() {
       }}>
       {backToWall}
       {documentTitle}
-      <WritingToolbar />
+      <Suspense fallback={<WritingToolbarFallback />}>
+        <LazyWritingToolbar />
+      </Suspense>
       {/* Save status indicator */}
       <div data-testid="writing-save-status" role="status" aria-live="polite" className="flex items-center justify-end gap-2 px-3 py-0.5 shrink-0 text-[10px]">
         <CopyFullTextButton content={file.body} theme={briefingTheme} testId="writing-copy-full-text" />
@@ -153,13 +154,15 @@ export function WritingBoard() {
         <div className="flex justify-center mb-4">
           <Quote surface="writing" />
         </div>
-        <WritingEditor
-          key={file.path}
-          initial={file.body}
-          onChange={(md) => updateWritingBody(md)}
-          theme={briefingTheme}
-          filePath={file.path}
-        />
+        <Suspense fallback={<WritingEditorFallback />}>
+          <LazyWritingEditor
+            key={file.path}
+            initial={file.body}
+            onChange={(md) => updateWritingBody(md)}
+            theme={briefingTheme}
+            filePath={file.path}
+          />
+        </Suspense>
       </div>
     </div>
   )

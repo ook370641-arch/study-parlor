@@ -359,47 +359,55 @@ export const useEchoStore = create<EchoState & {
     unsubs.forEach(u => { try { u() } catch { /* ignore */ } })
     unsubs = [ipc.echoOnStream(onStream), ipc.echoOnMaterials(m => applyMaterials(m))]
     try {
-      const [ws, metas, materials, skills, tools, settings] = await Promise.all([
-        ipc.echoWorkspaceInfo(), ipc.echoListSessions(), ipc.echoListMaterials(),
-        ipc.echoSkillsList(), ipc.echoToolsList(), ipc.echoSettingsGet(),
+      // 全部互不依赖的 IPC 同一波并发发起；会话正文只依赖 echoListSessions，
+      // 不再被慢速 echoListMaterials（首次含 IngestEngine 初始化/恢复扫描）阻塞。
+      // promptBundle / llmConfigList / 整理卡片同样并行，避免串行 4 波 IPC 瀑布。
+      const wsP = Promise.resolve(ipc.echoWorkspaceInfo())
+      const metasP = Promise.resolve(ipc.echoListSessions())
+      const materialsP = Promise.resolve(ipc.echoListMaterials())
+      const skillsP = Promise.resolve(ipc.echoSkillsList())
+      const toolsP = Promise.resolve(ipc.echoToolsList())
+      const settingsP = Promise.resolve(ipc.echoSettingsGet())
+      const promptP = Promise.resolve(ipc.echoPromptGet())
+      const llmP = Promise.resolve(ipc.llmConfigList()).catch(() => null)
+      void get().refreshOrganized()
+      const sessionP = metasP.then(metas => {
+        const curId = get().session?.id
+        const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
+        if (!target) return null
+        const fetchEventSeq = turnEventSeq[target.id] ?? 0
+        return Promise.resolve(ipc.echoGetSession(target.id)).then(s => ({ s, fetchEventSeq }))
+      })
+      const [ws, metas, materials, skills, tools, settings, promptBundle, llm, sessionResult] = await Promise.all([
+        wsP, metasP, materialsP, skillsP, toolsP, settingsP, promptP, llmP, sessionP,
       ])
       void ws
       if (mySeq !== initSeq) return
-      set({ sessionsMeta: metas, skills, tools, settings })
+      set({ sessionsMeta: metas, skills, tools, settings, promptBundle })
       applyMaterials(materials)
-      void get().refreshOrganized()
-      const curId = get().session?.id
-      const target = metas.find(m => m.id === curId) ?? metas.find(m => m.isMain) ?? metas[0]
-      if (target) {
-        const fetchEventSeq = turnEventSeq[target.id] ?? 0
-        const s = await ipc.echoGetSession(target.id)
-        if (mySeq === initSeq && s) {
-          const st = get()
-          const active = { ...st.activeTurnBySession }
-          const mid = s.materialIds?.[0] ?? null
-          const activeT = useEchoTeamStore.getState().activeTarget || 'room'
-          const nextMap = mid && st.mountedByTarget[activeT] === undefined
-            ? { ...st.mountedByTarget, [activeT]: mid }
-            : st.mountedByTarget
-          const mountPatch = { mountedByTarget: nextMap, ...mountFlatPatch({ mountedByTarget: nextMap, materials: st.materials }, activeT) }
-          if ((turnEventSeq[s.id] ?? 0) === fetchEventSeq) {
-            delete active[s.id]
-            for (const t of s.turns) if (t.status === 'running') active[s.id] = t.id
-            set({ session: s, sessionCache: putCache(st.sessionCache, s), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
-          } else {
-            const merged = mergeWithCache(s, st.sessionCache, active)
-            set({ session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
-          }
+      if (mySeq === initSeq && sessionResult?.s) {
+        const { s, fetchEventSeq } = sessionResult
+        const st = get()
+        const active = { ...st.activeTurnBySession }
+        const mid = s.materialIds?.[0] ?? null
+        const activeT = useEchoTeamStore.getState().activeTarget || 'room'
+        const nextMap = mid && st.mountedByTarget[activeT] === undefined
+          ? { ...st.mountedByTarget, [activeT]: mid }
+          : st.mountedByTarget
+        const mountPatch = { mountedByTarget: nextMap, ...mountFlatPatch({ mountedByTarget: nextMap, materials: st.materials }, activeT) }
+        if ((turnEventSeq[s.id] ?? 0) === fetchEventSeq) {
+          delete active[s.id]
+          for (const t of s.turns) if (t.status === 'running') active[s.id] = t.id
+          set({ session: s, sessionCache: putCache(st.sessionCache, s), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
+        } else {
+          const merged = mergeWithCache(s, st.sessionCache, active)
+          set({ session: merged, sessionCache: putCache(st.sessionCache, merged), activeTurnBySession: active, streaming: Boolean(active[s.id]), tab: st.tab, ...mountPatch })
         }
       }
-      const promptBundle = await ipc.echoPromptGet()
-      if (mySeq !== initSeq) return
-      set({ promptBundle })
-      try {
-        const llm = await ipc.llmConfigList()
+      if (llm) {
         const active = llm.configs.find(c => c.id === llm.activeId) ?? llm.configs[0]
         if (active) set({ modelLabel: settings.followGlobalModel ? active.model : (settings.model || active.model) })
-      } catch { /* 模型标签缺失不影响对话 */ }
+      }
     } catch (e) {
       set({ error: (e as Error)?.message || '初始化失败' })
     }

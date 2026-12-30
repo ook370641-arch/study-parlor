@@ -7,6 +7,7 @@ import { SwapPaintingButton } from '@/components/SwapPaintingButton'
 import { DeletePaintingButton } from '@/components/DeletePaintingButton'
 import { PaintingCropButton } from '@/components/PaintingCropButton'
 import { Quote } from '@/components/Quote'
+import { preloadBriefingPage, preloadEchoPage } from '@/lib/page-preload'
 
 export function Cover() {
   const profile = useStore(s => s.profile)
@@ -46,9 +47,16 @@ export function Cover() {
         {profile.name ? (
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
-            <Button data-testid="cover-light-button" onClick={() => void goto('echo')}>点亮灯火</Button>
+            <Button
+              data-testid="cover-light-button"
+              onMouseEnter={() => { void preloadEchoPage() }}
+              onFocus={() => { void preloadEchoPage() }}
+              onClick={() => void goto('echo')}
+            >点亮灯火</Button>
             <Button
               data-testid="cover-briefing-button"
+              onMouseEnter={() => { void preloadBriefingPage() }}
+              onFocus={() => { void preloadBriefingPage() }}
               onClick={() => goto('briefing')}
               className={briefingButtonClass}
             >
@@ -65,6 +73,8 @@ export function Cover() {
             <Button data-testid="cover-enter-button" onClick={onEnter} disabled={!name.trim()}>进入夜话</Button>
             <Button
               data-testid="cover-briefing-button"
+              onMouseEnter={() => { void preloadBriefingPage() }}
+              onFocus={() => { void preloadBriefingPage() }}
               onClick={() => goto('briefing')}
               disabled={!name.trim()}
               className={briefingButtonClass}

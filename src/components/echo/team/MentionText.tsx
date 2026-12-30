@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { EchoMarkdown, echoMarkdownComponents } from '../EchoMarkdown'
 import type { Components } from 'react-markdown'
 import { ECHO_AVATARS } from '../EchoAvatar'
@@ -11,7 +11,7 @@ export function avatarEmojiFor(avatarId?: string): string {
 }
 
 /** 文本中的 @成员名 渲染成醒目暖色胶囊，纯字符串切片不用 innerHTML。 */
-export function MentionText({ text, names, className = '' }: { text: string; names: string[]; className?: string }) {
+export const MentionText = memo(function MentionText({ text, names, className = '' }: { text: string; names: string[]; className?: string }) {
   const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
   if (!text) return null
   if (!cleanNames.length) return <span className={`whitespace-pre-wrap ${className}`}>{text}</span>
@@ -34,7 +34,7 @@ export function MentionText({ text, names, className = '' }: { text: string; nam
   }
   if (last < text.length) out.push(text.slice(last))
   return <span className={`whitespace-pre-wrap ${className}`}>{out}</span>
-}
+})
 
 export function BigMentionBadge({ name, testId }: { name: string; testId?: string }) {
   return (
@@ -72,7 +72,7 @@ function highlightMentions(children: ReactNode, names: string[], keyPrefix: stri
   return children
 }
 
-export function MentionMarkdown({ text, names, className = '', dark = false }: { text: string; names: string[]; className?: string; dark?: boolean }) {
+export const MentionMarkdown = memo(function MentionMarkdown({ text, names, className = '', dark = false }: { text: string; names: string[]; className?: string; dark?: boolean }) {
   const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
   const wrapInline = (Tag: 'p' | 'li' | 'blockquote') =>
     function InlineWrap({ children }: { children?: ReactNode }) {
@@ -96,4 +96,4 @@ export function MentionMarkdown({ text, names, className = '', dark = false }: {
       <EchoMarkdown content={text} components={components} />
     </div>
   )
-}
+})

@@ -1,13 +1,13 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { useStore } from '@/store'
 import { Toast } from '@/components/Toast'
-import { PreStudyModal } from '@/components/PreStudyModal'
 import { LoadingScreen } from '@/components/LoadingScreen'
-import { SetupWizard } from '@/components/SetupWizard'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NotepadFab } from '@/components/NotepadFab'
 import { AppTitleBar } from '@/components/AppTitleBar'
+import { BriefingLoadSkeleton, EchoLoadSkeleton } from '@/components/PageLoadSkeleton'
 import { ipc } from '@/lib/ipc'
+import { preloadBriefingPage, preloadEchoPage, preloadStudyPage } from '@/lib/page-preload'
 import { attachAssistantSessionListeners } from '@/lib/assistant-session-runtime'
 import { attachWritingAssistantListeners } from '@/lib/writing-assistant-runtime'
 import { initAnthropicRuntime } from '@/lib/anthropic-runtime'
@@ -22,6 +22,8 @@ const Cover    = lazy(() => import('@/pages/Cover').then(m => ({ default: m.Cove
 const Study    = lazy(() => import('@/pages/Study').then(m => ({ default: m.Study })))
 const Briefing = lazy(() => import('@/pages/Briefing').then(m => ({ default: m.Briefing })))
 const Echo      = lazy(() => import('@/pages/Echo').then(m => ({ default: m.Echo })))
+const PreStudyModal = lazy(() => import('@/components/PreStudyModal').then(m => ({ default: m.PreStudyModal })))
+const SetupWizard = lazy(() => import('@/components/SetupWizard').then(m => ({ default: m.SetupWizard })))
 
 export function App() {
   const page = useStore(s => s.currentPage)
@@ -61,13 +63,10 @@ export function App() {
   useEffect(() => { initAnthropicRuntime() }, [])
   useEffect(() => { window.api?.syncTitleBarTheme?.(briefingTheme !== 'newspaper') }, [briefingTheme])
 
-  // boot:complete 一到即并行启动「Cover 预加载 + store 初始化」，与 LoadingScreen
-  // 的 700ms 淡出重叠 —— 淡出结束时 Cover 已就绪，handleBootComplete 无需再等
-  // chunk 加载，消除淡出后的棕色空窗。
-  // （原实现把 import/init 放在淡出之后的 handleBootComplete 里，Task 10 的
-  //   "boot 期间预加载 Cover" 时机假设未兑现，chunk 加载被放到了关键路径上。）
-  // 幂等：boot:complete 事件与 reload 场景的 alreadyCompleted 都会命中，靠
-  // bootWorkRef 保证同一 boot 只执行一次。
+  // boot:complete 一到即并行启动「Cover 预加载 + store 初始化」，store.init 与
+  // Cover chunk 就绪后直接同帧切走 LoadingScreen、挂载 Cover，不再额外等待
+  // LoadingScreen 内部 700ms 淡出计时回调（避免 LoadingScreen 与目标页双空窗）。
+  // 幂等：boot:complete 事件与 LoadingScreen onComplete 双路径共用 revealWorkRef。
   const bootWorkRef = useRef<Promise<void> | null>(null)
   const startBootWork = useCallback((): Promise<void> => {
     if (bootWorkRef.current) return bootWorkRef.current
@@ -86,22 +85,46 @@ export function App() {
     return bootWorkRef.current
   }, [init])
 
-  // boot:complete 事件触发即开始预加载（与 LoadingScreen 的淡出并行）
-  useEffect(() => {
-    return window.api?.onBootComplete(() => { startBootWork() })
+  const revealWorkRef = useRef<Promise<void> | null>(null)
+  const revealedRef = useRef(false)
+  const revealApp = useCallback(() => {
+    if (revealedRef.current) return revealWorkRef.current ?? Promise.resolve()
+    if (!revealWorkRef.current) {
+      revealWorkRef.current = startBootWork().then(() => {
+        if (revealedRef.current) return
+        revealedRef.current = true
+        window.api?.logTiming('App Cover chunk ready', performance.now())
+        // 探活模型只做一次、放首屏揭示关键路径之后
+        ipc.llmProbe().then(r => {
+          if (!r.ok) {
+            const reason = r.reason ?? '未知'
+            const msg = reason.includes('401')
+              ? 'API Key 无效，请检查 .env 中的 KIMI_API_KEY'
+              : '模型不可用:' + reason
+            useStore.setState({ modelInvalid: true, modelInvalidReason: reason })
+            useStore.getState().showToast(msg)
+          }
+        }).catch(() => { /* 网络失败,推迟到首次调用 */ })
+        setIsBooting(false)
+      })
+    }
+    return revealWorkRef.current
   }, [startBootWork])
 
+  useEffect(() => {
+    return window.api?.onBootComplete(() => { void revealApp() })
+  }, [revealApp])
+
   // After boot, prefetch the common page chunks during idle. Pages are
-  // React.lazy (see below) wrapped in <Suspense fallback={null}>, so the first
-  // navigation into a not-yet-loaded page renders nothing while its chunk is
-  // fetched/transformed — showing the brown app background for a beat (very
-  // noticeable in dev on Windows). Warming the chunks means Suspense never
-  // trips on first open.
+  // React.lazy; idle prefetch (Echo included) warms chunks before the user
+  // clicks so Suspense rarely trips. If it still trips, structured skeletons
+  // replace null so no plain brown blank area is exposed.
   useEffect(() => {
     if (isBooting) return
     const prefetch = () => {
-      import('@/pages/Study')
-      import('@/pages/Briefing')
+      void preloadStudyPage()
+      void preloadBriefingPage()
+      void preloadEchoPage()
     }
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void) => number
@@ -120,29 +143,11 @@ export function App() {
     setIsBooting(true)
   }
 
-  const handleBootComplete = async () => {
+  const handleBootComplete = useCallback(() => {
     const tBoot = performance.now()
     window.api?.logTiming('App boot:complete received', tBoot)
-
-    // Cover 预加载 + store.init 已在 boot:complete 时启动（startBootWork），
-    // 淡出期间已就绪；这里只需等待后切出 LoadingScreen，不再有 chunk 加载空窗。
-    await startBootWork()
-    window.api?.logTiming('App Cover chunk ready', performance.now())
-
-    // 探活模型结果（非关键路径）
-    ipc.llmProbe().then(r => {
-      if (!r.ok) {
-        const reason = r.reason ?? '未知'
-        const msg = reason.includes('401')
-          ? 'API Key 无效，请检查 .env 中的 KIMI_API_KEY'
-          : '模型不可用:' + reason
-        useStore.setState({ modelInvalid: true, modelInvalidReason: reason })
-        useStore.getState().showToast(msg)
-      }
-    }).catch(() => { /* 网络失败,推迟到首次调用 */ })
-
-    setIsBooting(false)
-  }
+    void revealApp()
+  }, [revealApp])
 
   if (fatal) {
     const isKeyError = fatal.includes('KIMI_API_KEY')
@@ -237,11 +242,19 @@ export function App() {
       <div className="h-full flex flex-col bg-ink">
         <AppTitleBar />
         <div className="min-h-0 flex-1">
-          <SetupWizard onDone={handleSetupDone} />
+          <Suspense fallback={<div className="h-full w-full flex items-center justify-center text-sm opacity-70">正在载入设置…</div>}>
+            <SetupWizard onDone={handleSetupDone} />
+          </Suspense>
         </div>
       </div>
     )
   }
+
+  const routeFallback = (page === 'echo' || echoSettingsPage)
+    ? <EchoLoadSkeleton />
+    : (page === 'briefing' || (page === 'settings' && !echoSettingsPage))
+      ? <BriefingLoadSkeleton />
+      : <div className="h-full w-full" />
 
   return (
     <div className="h-full flex flex-col">
@@ -250,7 +263,7 @@ export function App() {
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (
           <ErrorBoundary>
-            <Suspense fallback={null}>
+            <Suspense fallback={routeFallback}>
               {page === 'cover' && <Cover />}
               {page === 'study' && <Study />}
               {(page === 'briefing' || (page === 'settings' && !echoSettingsPage)) && <Briefing />}
@@ -259,7 +272,11 @@ export function App() {
           </ErrorBoundary>
         )}
       </div>
-      {modal === 'preStudy' && <PreStudyModal />}
+      {modal === 'preStudy' && (
+        <Suspense fallback={null}>
+          <PreStudyModal />
+        </Suspense>
+      )}
       {!isBooting && <NotepadFab />}
       <Toast />
     </div>

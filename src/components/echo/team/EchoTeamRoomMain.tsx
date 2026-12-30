@@ -72,11 +72,13 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
   const roomItems = useEchoTeamStore(s => s.roomItems)
-  const privateThreads = useEchoTeamStore(s => s.privateThreads)
-  const runningByKey = useEchoTeamStore(s => s.runningByKey)
-  const draftsByTarget = useEchoTeamStore(s => s.draftsByTarget)
-  const quotedRefsByTarget = useEchoTeamStore(s => s.quotedRefsByTarget)
-  const mentionsByTarget = useEchoTeamStore(s => s.mentionsByTarget)
+  const teamInitialized = useEchoTeamStore(s => s.initialized)
+  // 精确订阅当前目标切片：其他私聊 thread / running / draft 更新不触发群聊主区重渲染。
+  const activePrivateThread = useEchoTeamStore(s => s.privateThreads[s.activeTarget])
+  const running = useEchoTeamStore(s => Boolean(s.runningByKey[activeTarget === 'room' ? 'room' : `private:${activeTarget}`]))
+  const draft = useEchoTeamStore(s => s.draftsByTarget[s.activeTarget] ?? '')
+  const mentionIdsSlice = useEchoTeamStore(s => s.mentionsByTarget[s.activeTarget])
+  const quotedRefsSlice = useEchoTeamStore(s => s.quotedRefsByTarget[s.activeTarget])
   const error = useEchoTeamStore(s => s.error)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const openSideTab = useEchoTeamStore(s => s.openSideTab)
@@ -91,7 +93,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const [mentionQuery, setMentionQuery] = useState<{ start: number; query: string } | null>(null)
   const [sendBusyHint, setSendBusyHint] = useState<string | null>(null)
   const [expandedQuotes, setExpandedQuotes] = useState<Record<string, boolean>>({})
-  const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(null)
+  const [codexInfo, setCodexInfo] = useState<{ installed: boolean; authPresent?: boolean; error?: string } | null>(
+    () => useEchoTeamStore.getState().codexStatusCache?.value ?? null,
+  )
   const [eventDiffs, setEventDiffs] = useState<Record<string, string>>({})
   const codexMissing = codexInfo ? !codexInfo.installed : false
   const streamRef = useRef<HTMLDivElement | null>(null)
@@ -113,10 +117,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     hasActiveIngest,
     hasActiveRecordingEvent,
   })
-  const running = isRoom ? Boolean(runningByKey.room) : Boolean(runningByKey[`private:${activeTarget}`])
-  const draft = draftsByTarget[activeTarget] ?? ''
-  const mentionIds = mentionsByTarget[activeTarget] ?? []
-  const quotedRefs = quotedRefsByTarget[activeTarget] ?? []
+  const mentionIds = mentionIdsSlice ?? []
+  const quotedRefs = quotedRefsSlice ?? []
   const hasSendableContent = Boolean(draft.trim() || mentionIds.length || quotedRefs.length)
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
@@ -126,11 +128,19 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const clusterMembers = mainAgent ? [mainAgent, ...agents.filter(a => a.id !== mainAgent.id)].slice(0, 4) : agents.slice(0, 4)
   const overflowCount = Math.max(0, agents.length - clusterMembers.length)
 
-  const refreshCodexStatus = () => {
-    if (typeof ipc.echoTeamCodexStatus !== 'function') return
-    void ipc.echoTeamCodexStatus().then(r => setCodexInfo(r)).catch(e => setCodexInfo({ installed: false, error: (e as Error)?.message || String(e) }))
+  const refreshCodexStatus = (force = false) => {
+    void useEchoTeamStore.getState().refreshCodexStatus(force).then(r => { if (r) setCodexInfo(r) })
   }
-  useEffect(() => { if (currentTab === 'chat') refreshCodexStatus() }, [currentTab])
+  useEffect(() => {
+    if (currentTab !== 'chat') return
+    let alive = true
+    // 首次自动检测推迟到首帧与首轮数据挂载之后，避免 Codex app-server spawn 抢占切页关键路径；
+    // 结果按 TTL 在 store 缓存，重进 Echo 不重复拉起临时 app-server；手动「重新检测」立即 force。
+    const timer = window.setTimeout(() => {
+      void useEchoTeamStore.getState().refreshCodexStatus(false).then(r => { if (alive && r) setCodexInfo(r) })
+    }, 200)
+    return () => { alive = false; window.clearTimeout(timer) }
+  }, [currentTab])
 
   useEffect(() => {
     setPlusOpen(false)
@@ -186,7 +196,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       el.scrollTop = el.scrollHeight
       stickToBottomRef.current = true
     }
-  }, [roomItems, privateThreads, activeTarget, quotedRefs.length, mountedMaterialId, sendBusyHint])
+  }, [roomItems, activePrivateThread, activeTarget, quotedRefs.length, mountedMaterialId, sendBusyHint])
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
@@ -536,10 +546,17 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     )
   }
   const renderPrivateChat = () => {
-    const turns = currentAgent ? (privateThreads[currentAgent.id]?.turns || []) : []
+    const turns = currentAgent ? (activePrivateThread?.turns || []) : []
     return (
       <div className="space-y-5" data-testid="echo-private-chat-stream">
-        {turns.length === 0 && (
+        {turns.length === 0 && !teamInitialized && (
+          <div data-testid="echo-room-loading-skeleton" aria-busy="true" className="space-y-5 pt-4">
+            {[0, 1].map(i => (
+              <div key={i} className={`rounded-2xl h-20 ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/[0.04]'}`} />
+            ))}
+          </div>
+        )}
+        {turns.length === 0 && teamInitialized && (
           <div className={`text-center py-14 text-xs ${isAcademic ? 'text-parchment/50' : 'text-[#8b7b6b]'}`}>还没有和「{currentAgent?.name}」的私聊。在这里单独交代任务，不会刷进群聊。</div>
         )}
         {turns.map((turn, idx) => (
@@ -591,7 +608,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               >
                 {clusterMembers.map((a, idx) => (
                   <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -6, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
-                    <EchoAvatar id={a.avatarId} size={36} />
+                    <EchoAvatar id={a.avatarId} size={36} animated={false} state="idle" />
                   </span>
                 ))}
                 {overflowCount > 0 && <span className={`min-w-[28px] h-[28px] -ml-2 rounded-full text-xs flex items-center justify-center font-semibold z-10 ${isAcademic ? 'bg-[#3b2d22] text-[#f3e7d3]' : 'bg-[#e3d8c9] text-[#4a3b2e]'}`}>+{overflowCount}</span>}
@@ -649,7 +666,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           <div data-testid="echo-team-codex-warning" className={`mx-5 mt-1 mb-1 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] ${isAcademic ? 'bg-[#d97757]/15 text-[#f3c4ae]' : 'bg-[#fff6e8] text-[#8a6224]'}`}>
             <span>未检测到可用的 Codex CLI，请检查命令路径或登录状态。</span>
             <div className="flex items-center gap-2 shrink-0">
-              <button type="button" data-testid="echo-team-recheck-codex" onClick={refreshCodexStatus} className="px-2 py-1 rounded-md border-none bg-white/10 text-inherit cursor-pointer">重新检测</button>
+              <button type="button" data-testid="echo-team-recheck-codex" onClick={() => { void refreshCodexStatus(true) }} className="px-2 py-1 rounded-md border-none bg-white/10 text-inherit cursor-pointer">重新检测</button>
               <button type="button" onClick={() => openSpecialRuntime()} className="bg-transparent border-none text-ember cursor-pointer">详情</button>
             </div>
           </div>
@@ -667,7 +684,16 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         >
           {isRoom ? (
             <div className="max-w-[860px] mx-auto space-y-6">
-              {roomItems.length === 0 && (
+              {roomItems.length === 0 && !teamInitialized && (
+                <div data-testid="echo-room-loading-skeleton" aria-busy="true" className="space-y-5 pt-2">
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className={`flex ${i === 1 ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`rounded-2xl ${isAcademic ? 'bg-white/[0.06] border border-parchment/[0.06]' : 'bg-[#fffdf9] border border-black/[0.05]'}`} style={{ width: i === 1 ? '58%' : '46%', height: i === 2 ? 84 : 64 }} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {roomItems.length === 0 && teamInitialized && (
                 <div className={`text-center py-20 px-4 ${isAcademic ? 'text-parchment/65' : 'text-[#7c7064]'}`} data-testid="echo-room-empty-hint">
                   <div className={`text-lg font-serif mb-2 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`}>今晚想聊点什么？</div>
                   <div className="text-xs">直接说话默认主助理答，或用输入框旁的 <code className="text-ember">@</code> 点名成员。</div>

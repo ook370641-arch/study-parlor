@@ -126,7 +126,11 @@ function rewriteReportTopicName(filePath: string, kind: 'progress' | 'review' | 
   fs.writeFileSync(filePath, matter.stringify(parsed.content, data), 'utf8')
 }
 
-export function getTopicMeta(topicDir: string, libraryPath?: string): TopicMeta | null {
+export function getTopicMeta(
+  topicDir: string,
+  libraryPath?: string,
+  preloadedGroupData?: { version: number; groups: Group[]; mapping: GroupMapping },
+): TopicMeta | null {
   const dirName = path.basename(topicDir)
 
   const sessionDirs = getSortedSessionDirs(topicDir)
@@ -187,7 +191,7 @@ export function getTopicMeta(topicDir: string, libraryPath?: string): TopicMeta 
 
   // Load group mapping
   const groupFile = path.join(libraryPath ?? path.dirname(topicDir), '.study-groups.json')
-  const groupData = loadGroupFile(groupFile)
+  const groupData = preloadedGroupData ?? loadGroupFile(groupFile)
   const groupId = groupData.mapping[dirName] || 'default'
 
   return {
@@ -305,12 +309,14 @@ export function registerFilesIpc(cfg: AppConfig) {
 
     const entries = fs.readdirSync(socraticRoot, { withFileTypes: true })
     const topicDirs = entries.filter(d => d.isDirectory()).map(d => d.name)
+    // 分组映射整次扫描只读一次，避免每个主题重复同步读盘/parse 同一个 JSON。
+    const groupData = loadGroupFile(path.join(root, '.study-groups.json'))
 
     const results: TopicMeta[] = []
     for (const td of topicDirs) {
       const topicPath = path.join(socraticRoot, td)
       try {
-        const meta = getTopicMeta(topicPath, cfg.libraryPath)
+        const meta = getTopicMeta(topicPath, cfg.libraryPath, groupData)
         if (meta) {
           results.push(meta)
         }
