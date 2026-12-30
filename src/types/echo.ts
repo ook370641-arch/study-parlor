@@ -55,6 +55,9 @@ export type RecordingMaterial = {
   parseRuns?: RecordingParseRun[]
   agentEventStatus?: 'queued' | 'running' | 'done' | 'error'
   agentEventError?: string
+  ownerAgentId?: string
+  ownerAgentName?: string
+  collaboratorIds?: string[]
 }
 
 export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
@@ -163,7 +166,22 @@ export type EchoSession = EchoSessionMeta & {
   compactions?: EchoCompactionRecord[]
 }
 
-export type EchoTopic = { title: string; conclusions?: string[]; pending?: string[]; insights?: string[] }
+export type EchoTopicStatus = 'needs_user' | 'in_progress' | 'done' | 'daily_echo'
+
+export type EchoTopic = {
+  title: string
+  conclusions?: string[]
+  pending?: string[]
+  insights?: string[]
+  startSec?: number
+  endSec?: number
+  status?: EchoTopicStatus
+  ownerAgentId?: string
+  ownerName?: string
+  collaboratorIds?: string[]
+  collaboratorNames?: string[]
+  todos?: { text: string; due?: string; owner?: string }[]
+}
 
 export type EchoEventCard = {
   id: string
@@ -361,6 +379,32 @@ export type TeamRoomItem = {
   errorMessage?: string
   event?: EchoAgentEventInput
   eventStatus?: 'queued' | 'running' | 'done' | 'error'
+  agentProposal?: {
+    proposalId: string
+    status: 'pending' | 'approved' | 'rejected'
+    name: string
+    specialty: string
+    avatarId?: string
+    reason: string
+    sourceMaterialId?: string
+    createdAgentId?: string
+  }
+}
+
+export type EchoAgentProposal = {
+  id: string
+  name: string
+  specialty: string
+  reason: string
+  soul?: string
+  skillNames?: string[]
+  avatarId?: string
+  sourceMaterialId?: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  decidedAt?: string
+  createdAgentId?: string
+  roomItemId?: string
 }
 
 export type EchoAgentEventType = 'recording.ready' | 'briefing.poll.changed'
@@ -510,4 +554,6 @@ export interface EchoIpcMethods {
   echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => Promise<EchoLocalSearchResponse>
   echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource; query?: string }) => Promise<{ messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean; hitIndex?: number }>
   echoLocalSearchReindex: () => Promise<{ ok: boolean }>
+  echoTeamApproveAgentProposal: (proposalId: string) => Promise<{ ok: boolean; agentId?: string; error?: string }>
+  echoTeamRejectAgentProposal: (proposalId: string) => Promise<{ ok: boolean; error?: string }>
 }

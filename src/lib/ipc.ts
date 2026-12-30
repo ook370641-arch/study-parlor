@@ -251,4 +251,6 @@ export const ipc = {
   get echoLocalSearch() { return ensure().echoLocalSearch },
   get echoLocalSearchPreview() { return ensure().echoLocalSearchPreview },
   get echoLocalSearchReindex() { return ensure().echoLocalSearchReindex },
+  get echoTeamApproveAgentProposal() { return ensure().echoTeamApproveAgentProposal },
+  get echoTeamRejectAgentProposal() { return ensure().echoTeamRejectAgentProposal },
 }

@@ -11,7 +11,9 @@ import { getSearchApiKey, getAsrApiKey } from '../credentials'
 import { searchWeb } from '../search'
 import { readAudioInsights, runListenOnMaterial } from './audio-service'
 import { patchMaterialRecord, readRecordingTranscript } from './recording-store'
+import { listAgents } from './team/agent-store'
 import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
+import { TOPIC_STATUS_MD_LABELS, formatTopicRange, isEchoTopicStatus } from '../../../src/lib/echo-topic-labels'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
 export type ToolExecContext = { libraryPath: string; signal?: AbortSignal; disabledDomains?: string[]; disabledTools?: string[] }
@@ -104,25 +106,55 @@ export async function executeEchoTool(
         let segs = data.segments
         const hint = String(args.query_hint ?? '').trim()
         if (hint) {
-          const kws = hint.split(/[\s/、,，]+/).filter(Boolean)
+          const kws = hint.split(/[\s/、,，]+/).filter(Boolean).map(k => k.toLowerCase())
           const keep = new Set<number>()
           segs.forEach((s, i) => {
-            if (kws.some(k => s.text.includes(k))) { for (let j = Math.max(0, i - 2); j <= Math.min(segs.length - 1, i + 2); j++) keep.add(j) }
+            const lower = s.text.toLowerCase()
+            if (kws.some(k => lower.includes(k))) { for (let j = Math.max(0, i - 2); j <= Math.min(segs.length - 1, i + 2); j++) keep.add(j) }
           })
           segs = segs.filter((_, i) => keep.has(i))
         }
-        if (typeof args.start_sec === 'number') segs = segs.filter(s => s.endSec >= Number(args.start_sec))
-        if (typeof args.end_sec === 'number') segs = segs.filter(s => s.startSec <= Number(args.end_sec))
+        if (typeof args.start_sec === 'number' && Number.isFinite(args.start_sec)) segs = segs.filter(s => s.endSec >= Number(args.start_sec))
+        if (typeof args.end_sec === 'number' && Number.isFinite(args.end_sec)) segs = segs.filter(s => s.startSec <= Number(args.end_sec))
         const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
-        const text = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`).join('\n')
-        const limit = Number(args.max_chars) || 8000
-        if (!text.trim()) return { modelText: `录音《${data.title}》在该筛选条件下没有命中片段。`, humanSummary: '未命中相关片段', isError: false }
-        const first = segs[0]
+        if (!segs.length) return { modelText: `录音《${data.title}》在该筛选条件下没有命中片段。`, humanSummary: '未命中相关片段', isError: false }
+        const rawMax = args.max_chars === undefined || args.max_chars === null ? NaN : Number(args.max_chars)
+        const limit = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : Infinity
+        const totalMatched = segs.length
+        const allText = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`).join('\n')
+        const lines = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`)
+        const returnedSegs: typeof segs = []
+        const returnedLines: string[] = []
+        let used = 0
+        for (let i = 0; i < lines.length; i++) {
+          const nextLen = used + lines[i].length + (returnedLines.length ? 1 : 0)
+          if (returnedLines.length > 0 && nextLen > limit) break
+          returnedSegs.push(segs[i])
+          returnedLines.push(lines[i])
+          used = nextLen
+        }
+        const lastEndSec = returnedSegs[returnedSegs.length - 1]?.endSec ?? 0
+        const truncated = returnedSegs.length < totalMatched
+        const nextStartSec = segs[returnedSegs.length]?.startSec ?? lastEndSec
+        const body = returnedLines.join('\n')
+        const tail = truncated
+          ? `\n\n[已按 max_chars=${limit} 截断：本次返回 ${returnedSegs.length}/${totalMatched} 段，原文总字数 ${allText.length} 字，本次最后一段 endSec=${lastEndSec}（${fmt(lastEndSec)}）。续读请传 start_sec=${lastEndSec}（下一句起点 next_start_sec=${nextStartSec}）继续读取剩余部分。]`
+          : ''
+        const modelText = `《${data.title}》命中片段（时间范围 ${fmt(segs[0].startSec)} 起，共 ${totalMatched} 句）：\n${body}${tail}`
         return {
-          modelText: cap(`《${data.title}》命中片段（时间范围 ${fmt(first.startSec)} 起）：\n` + text, limit),
-          humanSummary: `在录音里找到 ${segs.length} 句相关原话`,
+          modelText,
+          humanSummary: `在录音里找到 ${totalMatched} 句相关原话${truncated ? `（本次返回 ${returnedSegs.length} 句）` : ''}`,
           isError: false,
-          structured: { segments: segs.slice(0, 50), recordingId: rid },
+          structured: {
+            segments: segs,
+            recordingId: rid,
+            coverage: {
+              returnedCount: returnedSegs.length,
+              totalMatched,
+              lastEndSec,
+              recordingDurationSec: typeof data.durationSec === 'number' ? data.durationSec : lastEndSec,
+            },
+          },
         }
       }
       case 'get_audio_insights': {
@@ -377,7 +409,25 @@ export async function executeEchoTool(
           `- 类型：${category === 'event' ? '事件卡' : '灵感卡'}`, `- 创建时间：${card.createdAt}`, '',
           card.summary, '',
           ...(card.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}`),
-          ...(card.topics ?? []).flatMap(t => [`## ${t.title}`, ...(t.conclusions ?? []).map(x => `- 已定结论：${x}`), ...(t.pending ?? []).map(x => `- 待确认：${x}`), '']),
+          ...(card.todos?.length ? [''] : []),
+          ...(card.topics ?? []).flatMap(t => {
+            const range = formatTopicRange(t.startSec, t.endSec)
+            const status = isEchoTopicStatus(t.status) ? TOPIC_STATUS_MD_LABELS[t.status] : ''
+            const meta = [
+              range ? `时间段：${range}` : '',
+              status ? `状态：${status}` : '',
+              t.ownerName ? `负责人：@${t.ownerName}` : '',
+              t.collaboratorNames?.length ? `协作：${t.collaboratorNames.map(n => `@${n}`).join('、')}` : '',
+            ].filter(Boolean)
+            return [
+              `## ${t.title}`,
+              ...(meta.length ? [meta.join('｜')] : []),
+              ...(t.conclusions ?? []).map(x => `- 已定结论：${x}`),
+              ...(t.pending ?? []).map(x => `- 待确认：${x}`),
+              ...(t.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}${x.owner ? `（负责人：${x.owner}）` : ''}`),
+              '',
+            ]
+          }),
           ...(quoteRefs.length ? [`## 原话引用`, ...quoteRefs.map(q => `> ${q.quote}`), ''] : []),
           ...(card.ignoredSummary ? [`## 忽略说明\n${card.ignoredSummary}`] : []),
         ].join('\n')
@@ -433,20 +483,66 @@ export async function executeEchoTool(
       }
       case 'tag_recording_areas': {
         const mid = String(args.material_id || '').trim()
-        const allowed = ['工作', '学习', '写作', '生活']
-        const primary = String(args.primary_area || '').trim()
         if (!safeId(mid) || !findRecordingMaterial(lib, mid)) return { modelText: `素材 ${mid || '(空)'} 不存在。`, humanSummary: '录音不存在', isError: true }
-        if (!allowed.includes(primary)) return { modelText: 'primary_area 只能是 工作 / 学习 / 写作 / 生活。', humanSummary: '分区参数无效', isError: true }
+        const primary = String(args.primary_area ?? '').trim().slice(0, 20)
         const secondary = Array.isArray(args.secondary_areas)
-          ? Array.from(new Set(args.secondary_areas.map(x => String(x).trim()).filter(x => allowed.includes(x) && x !== primary))).slice(0, 2)
+          ? Array.from(new Set(args.secondary_areas.map(x => String(x).trim().slice(0, 20)).filter(x => x && x !== primary))).slice(0, 2)
           : []
         const reason = String(args.reason || '').trim().slice(0, 200)
-        const updated = patchMaterialRecord(lib, mid, { primaryArea: primary, areas: [primary, ...secondary], ...(reason ? { areaReason: reason } : {}) })
+
+        const agents = listAgents(lib)
+        const findMember = (raw: string) => {
+          const key = raw.trim().toLowerCase()
+          if (!key) return undefined
+          return agents.find(a => a.id === raw.trim()) || agents.find(a => a.name.trim().toLowerCase() === key)
+        }
+        const rosterText = agents.map(a => `${a.id}（${a.name}）`).join('、') || '（暂无成员）'
+
+        const ownerRaw = args.owner_agent_id !== undefined && args.owner_agent_id !== null ? String(args.owner_agent_id).trim() : ''
+        let owner: ReturnType<typeof findMember>
+        if (ownerRaw) {
+          owner = findMember(ownerRaw)
+          if (!owner) {
+            return { modelText: `找不到 owner_agent_id 指定的成员「${ownerRaw}」。当前可选成员清单：${rosterText}。请改用成员 id 或精确名字重试。`, humanSummary: '负责人成员不存在', isError: true }
+          }
+        }
+
+        let collabs: NonNullable<typeof owner>[] = []
+        if (Array.isArray(args.collaborator_ids)) {
+          const seen = new Set<string>(owner ? [owner.id] : [])
+          for (const raw of args.collaborator_ids.map(String)) {
+            const key = raw.trim()
+            if (!key) continue
+            const member = findMember(key)
+            if (!member) {
+              return { modelText: `找不到 collaborator_ids 指定的协作成员「${key}」。当前可选成员清单：${rosterText}。请改用成员 id 或精确名字重试。`, humanSummary: '协作成员不存在', isError: true }
+            }
+            if (!seen.has(member.id)) { seen.add(member.id); collabs.push(member) }
+            if (collabs.length >= 4) break
+          }
+        }
+
+        const patch: Partial<RecordingMaterial> = {
+          ...(primary ? { primaryArea: primary, areas: [primary, ...secondary], ...(reason ? { areaReason: reason } : {}) } : {}),
+          ...(owner ? { ownerAgentId: owner.id, ownerAgentName: owner.name } : {}),
+          ...(Array.isArray(args.collaborator_ids) ? { collaboratorIds: collabs.map(c => c.id) } : {}),
+        }
+        const updated = patchMaterialRecord(lib, mid, patch)
+        const parts: string[] = []
+        if (primary) parts.push(`标签=${[primary, ...secondary].join(' / ')}`)
+        if (owner) parts.push(`负责人=${owner.name}（${owner.id}）`)
+        if (collabs.length) parts.push(`协作成员=${collabs.map(c => c.name).join('、')}`)
         return {
-          modelText: `已为《${updated?.title || mid}》标记分区：主分区=${primary}${secondary.length ? `，次分区=${secondary.join('、')}` : ''}。`,
-          humanSummary: `分区：${[primary, ...secondary].join(' / ')}`,
+          modelText: parts.length ? `已为《${updated?.title || mid}》更新记录路由：${parts.join('，')}。` : `未提供需要更新的标签或负责人参数（material_id=${mid}），素材未变更。`,
+          humanSummary: parts.length ? parts.join('；') : '未变更素材标签',
           isError: false,
-          structured: { materialId: mid, primaryArea: primary, areas: [primary, ...secondary] },
+          structured: {
+            materialId: mid,
+            ...(primary ? { primaryArea: primary, areas: [primary, ...secondary] } : {}),
+            ...(owner ? { ownerAgentId: owner.id, ownerAgentName: owner.name } : {}),
+            collaboratorIds: collabs.map(c => c.id),
+            collaboratorNames: collabs.map(c => c.name),
+          },
         }
       }
       case 'get_briefing_diff': {

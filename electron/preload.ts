@@ -355,6 +355,8 @@ const api: IpcApi = {
   echoLocalSearch: (...args: any[]) => ipcRenderer.invoke('echo:local-search', ...args),
   echoLocalSearchPreview: (...args: any[]) => ipcRenderer.invoke('echo:local-search-preview', ...args),
   echoLocalSearchReindex: (...args: any[]) => ipcRenderer.invoke('echo:local-search-reindex', ...args),
+  echoTeamApproveAgentProposal: (...args: any[]) => ipcRenderer.invoke('echo:team-approve-agent-proposal', ...args),
+  echoTeamRejectAgentProposal: (...args: any[]) => ipcRenderer.invoke('echo:team-reject-agent-proposal', ...args),
 }
 
 contextBridge.exposeInMainWorld('api', api)

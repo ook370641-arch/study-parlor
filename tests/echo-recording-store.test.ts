@@ -81,7 +81,8 @@ it('原始录音与解析产物写入独立 recordings/<id>/ 目录并保存技�
   const tag = await executeEchoTool({ id: 't1', name: 'tag_recording_areas', args: { material_id: m.id, primary_area: '生活', secondary_areas: ['工作'], reason: '方案与爬山都提到' } }, { libraryPath: lib })
   expect(tag.isError).toBe(false)
   expect(restarted.listMaterials()[0]).toMatchObject({ primaryArea: '生活', areas: ['生活', '工作'] })
-  const badTag = await executeEchoTool({ id: 't2', name: 'tag_recording_areas', args: { material_id: m.id, primary_area: '八卦' } }, { libraryPath: lib })
+  // 契约变更（Worker B）：tag_recording_areas 不再限定四分区枚举（primary_area 改为可选自由标签），改为校验 owner_agent_id 必须属于现有成员
+  const badTag = await executeEchoTool({ id: 't2', name: 'tag_recording_areas', args: { material_id: m.id, owner_agent_id: 'no-such-agent-999' } }, { libraryPath: lib })
   expect(badTag.isError).toBe(true)
 
   expect(engine.deleteMaterial(m.id).ok).toBe(true)

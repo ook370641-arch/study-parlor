@@ -573,6 +573,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       items.push({ key: 'llm', label: '本机 Codex harness 连接', ok: st.installed, detail: st.installed ? `Codex app-server 正常（${st.resolvedCommand}），Echo 独立环境就绪` : `未检测到可用的 Codex CLI（检查 Codex 命令路径配置或终端安装 codex）` })
       return items
     },
+    echoTeamApproveAgentProposal: (proposalId: string) => team().approveAgentProposal(String(proposalId || '')),
+    echoTeamRejectAgentProposal: (proposalId: string) => team().rejectAgentProposal(String(proposalId || '')),
   }
 
   const toChannel = (methodName: string) => 'echo:' + methodName.slice(4).replace(/[A-Z]/g, m => '-' + m.toLowerCase()).replace(/^-/, '')

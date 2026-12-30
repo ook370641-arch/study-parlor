@@ -17,15 +17,15 @@ const RAW_TOOLS: RawTool[] = [
   },
   {
     name: 'get_transcript', label: '读取录音转写', risk: 'read',
-    description: '按需读取某段已转写录音的逐句原文（带时间戳）。支持按关键词定位片段或按秒数区间截取，避免整篇塞入上下文。回答录音事实前必须先读原文核对。',
+    description: '读取某段已转写录音的逐句原文（带时间戳）。max_chars 可选，默认完整返回所选范围原文、不截断；长录音建议用 start_sec/end_sec 分窗并读完全部相关窗口。回答录音事实前必须先读原文核对。',
     parameters: {
       type: 'object',
       properties: {
         recording_id: { type: 'string', description: '素材（录音）ID' },
-        query_hint: { type: 'string', description: '可选关键词，返回命中句及前后各2句' },
-        start_sec: { type: 'number', description: '可选起始秒' },
-        end_sec: { type: 'number', description: '可选结束秒' },
-        max_chars: { type: 'number', description: '返回字符上限，默认8000' },
+        query_hint: { type: 'string', description: '可选关键词（大小写不敏感），返回命中句及前后各2句' },
+        start_sec: { type: 'number', description: '可选起始秒（时间窗过滤）' },
+        end_sec: { type: 'number', description: '可选结束秒（时间窗过滤）' },
+        max_chars: { type: 'number', description: '可选返回字符上限；默认或不传/<=0 时不截断完整返回，显式传正数截断时会给出可续读的 start_sec' },
       },
       required: ['recording_id'],
     },
@@ -74,9 +74,28 @@ const RAW_TOOLS: RawTool[] = [
         title: { type: 'string' },
         summary: { type: 'string' },
         category: { type: 'string', enum: ['event', 'inspiration'] },
-        topics: { type: 'array', items: { type: 'object' } },
-        todos: { type: 'array', items: { type: 'object' } },
-        quote_refs: { type: 'array', items: { type: 'object' } },
+        topics: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              startSec: { type: 'number' },
+              endSec: { type: 'number' },
+              status: { type: 'string', enum: ['needs_user', 'in_progress', 'done', 'daily_echo'] },
+              ownerAgentId: { type: 'string' },
+              ownerName: { type: 'string' },
+              collaboratorIds: { type: 'array', items: { type: 'string' } },
+              collaboratorNames: { type: 'array', items: { type: 'string' } },
+              conclusions: { type: 'array', items: { type: 'string' } },
+              pending: { type: 'array', items: { type: 'string' } },
+              todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+            },
+            required: ['title'],
+          },
+        },
+        todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+        quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, startSec: { type: 'number' } }, required: ['quote'] } },
         ignoredSummary: { type: 'string', description: '一句话说明忽略了哪些闲聊噪音' },
         draftMarkdown: { type: 'string', description: '可选：长文/灵感扩写草稿，会另存到 drafts/' },
       },
@@ -153,16 +172,18 @@ const RAW_TOOLS: RawTool[] = [
   },
   {
     name: 'tag_recording_areas', label: '标记录音内容分区', risk: 'write-own',
-    description: '把一段已解析录音按内容归入生活/写作/工作/学习等大分区（一个主分区 + 可选次要分区），结果写回点亮灯火素材元数据并在录音页展示。只写素材标签，不修改原笔记。',
+    description: '可选：标记录音负责成员（按当前团队名单）与补充标签；不再限定工作/学习/写作/生活。只写素材标签与负责人字段，不修改原笔记。',
     parameters: {
       type: 'object',
       properties: {
         material_id: { type: 'string', description: '录音素材 ID' },
-        primary_area: { type: 'string', enum: ['工作', '学习', '写作', '生活'], description: '最主要的内容分区' },
-        secondary_areas: { type: 'array', items: { type: 'string', enum: ['工作', '学习', '写作', '生活'] }, description: '可选次要分区（0–2 个）' },
-        reason: { type: 'string', description: '一句话说明分区依据' },
+        primary_area: { type: 'string', description: '可选补充标签（自由文本，不再限定四分区）' },
+        secondary_areas: { type: 'array', items: { type: 'string' }, description: '可选补充标签（0–2 个自由文本）' },
+        owner_agent_id: { type: 'string', description: '可选：负责成员 id 或精确名字（按当前团队成员名单匹配）' },
+        collaborator_ids: { type: 'array', items: { type: 'string' }, description: '可选：协作成员 id 或名字列表（最多 4 位）' },
+        reason: { type: 'string', description: '一句话说明标签依据' },
       },
-      required: ['material_id', 'primary_area'],
+      required: ['material_id'],
     },
   },
   {
@@ -190,7 +211,7 @@ const RAW_TOOLS: RawTool[] = [
 
 export const ECHO_TOOL_NAMES = RAW_TOOLS.map(t => t.name)
 /** Skill frontmatter 可声明的工具集合：兼容旧执行工具 + Team MCP 自包含的记忆/产物/委派工具。 */
-export const SKILL_TOOL_NAMES = Array.from(new Set([...ECHO_TOOL_NAMES, 'save_memory_note', 'save_artifact', 'invoke_agent', 'create_agent']))
+export const SKILL_TOOL_NAMES = Array.from(new Set([...ECHO_TOOL_NAMES, 'save_memory_note', 'save_artifact', 'invoke_agent', 'create_agent', 'propose_agent']))
 
 export function getEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
   return RAW_TOOLS.map(t => ({ ...t, enabled: !disabledTools.includes(t.name) }))

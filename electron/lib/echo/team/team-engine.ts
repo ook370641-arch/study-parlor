@@ -3,9 +3,9 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import type {
   EchoAgentProfile, EchoTeamSnapshot, EchoTeamStreamEvent, EchoTeamArtifactMeta,
-  TeamRoomItem, EchoTurn, TraceBlock, AgentMessage, EchoAgentEventInput,
+  TeamRoomItem, EchoTurn, TraceBlock, AgentMessage, EchoAgentEventInput, EchoAgentProposal,
 } from '@shared/echo'
-import { readEchoSettings, readJsonSafe, assertInsideEchoDir, getEchoDir } from '../storage'
+import { readEchoSettings, readJsonSafe, writeJsonAtomic, assertInsideEchoDir, getEchoDir } from '../storage'
 import { executeEchoTool } from '../tools'
 import { patchMaterialRecord, readMaterialRecords } from '../recording-store'
 import { listSkills } from '../skills'
@@ -31,6 +31,21 @@ import {
 
 void _privFor
 const MCP_SERVER_KEY = 'echo_team'
+const ALLOWED_AVATAR_IDS = new Set(['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng', 'jolly', 'nailong'])
+type AgentProposalStore = { proposals: EchoAgentProposal[]; dismissedKeys: string[] }
+
+function readProposalStore(lib: string): AgentProposalStore {
+  const p = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'agent-proposals.json'))
+  const raw = readJsonSafe<Partial<AgentProposalStore>>(p, {})
+  return {
+    proposals: Array.isArray(raw.proposals) ? raw.proposals : [],
+    dismissedKeys: Array.isArray(raw.dismissedKeys) ? raw.dismissedKeys.map(String) : [],
+  }
+}
+
+function writeProposalStore(lib: string, data: AgentProposalStore): void {
+  writeJsonAtomic(assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'agent-proposals.json')), data)
+}
 
 type ClientHolder = {
   client: CodexAppServerClient
@@ -448,7 +463,7 @@ export class EchoTeamEngine {
       devInstructions += '\n\n# 专有技能\n当前未勾选额外专有技能，使用 Echo 检索与 Codex 原生能力即可。'
     }
     if (skills.names.includes(TEAM_CREATE_AGENT_SKILL)) {
-      devInstructions += '\n\n# 新成员创建硬约束（create-agent 技能）\n- 发现值得独立负责的领域或用户想建 Agent 时：未获用户明确授权，先调用原生 `request_user_input` 弹 GUI 确认卡（question 写清名字/专长/职责，options 固定为「确认创建」「暂不创建」），仅当用户选「确认创建」后才调用 MCP `create_agent`；用户当前消息直接要求创建时可直接调用。\n- 主动事件或 `invoke_agent` 委派子任务等非交互轮严禁创建 Agent；创建成功后用 `@成员名字` 告知用户已进左侧列表并可点进私聊。'
+      devInstructions += '\n\n# 新成员创建硬约束（create-agent 技能）\n- 与用户的直接对话轮：发现值得独立负责的领域或用户想建 Agent 时，未获用户明确授权先调用原生 `request_user_input` 弹 GUI 确认卡（question 写清名字/专长/职责，options 固定为「确认创建」「暂不创建」），仅当用户选「确认创建」后才调用 MCP `create_agent`；用户当前消息直接要求创建时可直接调用。\n- 主动事件或 `invoke_agent` 委派子任务等非交互轮严禁直接 `create_agent`（会被服务端拒绝）或阻塞提问（`request_user_input` 会被跳过）；仅当现有成员都不覆盖、值得长期跟进时才调 `propose_agent` 非阻塞提一张提案卡（每段录音最多 1 次，调完继续完成当前主回复）。建人工具说明：未传 `skillNames` 默认挂载 `parlor-notes`。创建成功后用 `@成员名字` 告知用户已进左侧列表并可点进私聊。'
     }
 
     try {
@@ -770,11 +785,11 @@ export class EchoTeamEngine {
       if (!agentName) return textRes('name 不能为空（请提供新成员名字）', true)
       if (!specialty) return textRes('specialty 不能为空（请写清该成员负责的独立领域/专长）', true)
       const enabledSkillNames = new Set(listSkills(lib).filter(s => s.enabled).map(s => s.name))
+      const rawSkillNames: unknown[] = Array.isArray(args.skillNames) ? args.skillNames : ['parlor-notes']
       const skillNames = Array.from(new Set(
-        (Array.isArray(args.skillNames) ? args.skillNames : []).map(String).filter(n => enabledSkillNames.has(n) && n !== TEAM_CREATE_AGENT_SKILL),
+        rawSkillNames.map(String).filter(n => enabledSkillNames.has(n) && n !== TEAM_CREATE_AGENT_SKILL),
       ))
-      const allowedAvatars = new Set(['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng'])
-      const avatarId = allowedAvatars.has(String(args.avatarId)) ? String(args.avatarId) : undefined
+      const avatarId = ALLOWED_AVATAR_IDS.has(String(args.avatarId)) ? String(args.avatarId) : undefined
       const permissionPreset = args.permissionPreset === 'readonly' || args.permissionPreset === 'trusted-workspace' ? args.permissionPreset : 'workspace'
       const soul = typeof args.soul === 'string' && args.soul.trim() ? args.soul : undefined
 
@@ -789,18 +804,86 @@ export class EchoTeamEngine {
       if (!r.ok || !r.agent) return textRes(`创建成员失败：${r.error || '未知错误'}`, true)
 
       const agent = r.agent
-      // upsertAgent 已广播最新 agents 列表；补齐私聊线程文件与私聊/右栏初始化事件，保证私聊入口立即可点
-      const privateThread = getTeamThread(lib, privateThreadIdFor(agent.id), { agentId: agent.id, scope: 'private', title: `${agent.name} 私聊` })
-      this.saveTeamThread(lib, privateThread)
-      this.emitEvent({ type: 'thread_update', agentId: agent.id, thread: toThreadView(privateThread) })
-      this.emitArtifacts(agent.id)
-      this.emitMemoryFiles(agent.id)
+      this.ensurePrivateThreadReady(lib, agent)
       return textRes({
         ok: true,
         agentId: agent.id,
         name: agent.name,
         specialty: agent.specialty,
         message: `已创建成员「${agent.name}」（agentId=${agent.id}），已实时出现在左侧成员列表并开通一对一私聊入口。请在回复正文中明确写出 @${agent.name} 告知用户已就位。`,
+      })
+    }
+
+    if (name === 'propose_agent') {
+      if (ctx.role !== 'main') return textRes('权限拒绝：只有主助理可以发起新成员提案。', true)
+      if (ctx.disabledTools?.includes('propose_agent')) return textRes('propose_agent 工具当前已被停用', true)
+      const agentName = String(args.name || '').trim().replace(/\s+/g, ' ')
+      const specialty = String(args.specialty || '').trim()
+      const reason = String(args.reason || '').trim()
+      if (!agentName || agentName.length > 20) return textRes('name 需为 1–20 字的新成员名字', true)
+      if (!specialty) return textRes('specialty 不能为空（请写清该成员负责的独立领域/专长）', true)
+      if (!reason) return textRes('reason 不能为空（请说明为什么现有成员覆盖不了、为什么值得长期跟进）', true)
+      const sourceMaterialId = typeof args.sourceMaterialId === 'string' && args.sourceMaterialId.trim() ? args.sourceMaterialId.trim() : undefined
+      const normKey = agentName.toLowerCase()
+
+      const store = readProposalStore(lib)
+      if (store.dismissedKeys.includes(normKey)) {
+        return textRes({ ok: false, skipped: true, message: '用户此前已忽略过同名成员方向，不再重复提议' })
+      }
+      const existingAgent = listAgents(lib).find(a => a.name.trim().toLowerCase() === normKey)
+      if (existingAgent) {
+        return textRes({ ok: false, skipped: true, message: `现有团队中已有同名成员「${existingAgent.name}」（id=${existingAgent.id}），请换方向或用 invoke_agent 直接委派现有成员，无需重复提议。` })
+      }
+      const pendingDup = store.proposals.find(p => p.status === 'pending' && (
+        p.name.trim().toLowerCase() === normKey || (sourceMaterialId && p.sourceMaterialId === sourceMaterialId)
+      ))
+      if (pendingDup) {
+        return textRes({ ok: true, deduplicated: true, proposalId: pendingDup.id, message: '已有一张针对同名方向或同一录音的待审批提案卡，已复用原提案，未重复发新卡。请继续完成当前主回复。' })
+      }
+
+      const avatarId = ALLOWED_AVATAR_IDS.has(String(args.avatarId)) ? String(args.avatarId) : 'bubu'
+      const soul = typeof args.soul === 'string' && args.soul.trim() ? args.soul.trim() : undefined
+      const skillNames = Array.isArray(args.skillNames) ? args.skillNames.map(String).filter(Boolean) : undefined
+      const proposal: EchoAgentProposal = {
+        id: crypto.randomUUID(),
+        name: agentName,
+        specialty,
+        reason,
+        ...(soul ? { soul } : {}),
+        ...(skillNames ? { skillNames } : {}),
+        avatarId,
+        ...(sourceMaterialId ? { sourceMaterialId } : {}),
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      }
+
+      // 仅广播可见卡片，绝不 push 到 eventQueue / 触发 scheduleEventDrain（避免主助理为自己的提案再跑一轮模型）
+      const roomItem = this.appendRoomItem(lib, {
+        id: crypto.randomUUID(),
+        createdAt: Date.now(),
+        kind: 'agent',
+        authorId: 'echo-proposal',
+        authorName: '团队提案',
+        text: `建议新增成员 @${agentName}：${specialty}`,
+        agentProposal: {
+          proposalId: proposal.id,
+          status: 'pending',
+          name: agentName,
+          specialty,
+          avatarId,
+          reason,
+          ...(sourceMaterialId ? { sourceMaterialId } : {}),
+        },
+      })
+      this.emitRoom(roomItem, true)
+      proposal.roomItemId = roomItem.id
+      store.proposals.push(proposal)
+      writeProposalStore(lib, store)
+
+      return textRes({
+        ok: true,
+        proposalId: proposal.id,
+        message: '已发出成员提案卡等待用户批准（非阻塞，请继续完成当前主回复）',
       })
     }
 
@@ -857,6 +940,137 @@ export class EchoTeamEngine {
     const signal = this.activeTurns.get(`thread:${ctx.threadKey}`)?.controller.signal
     const r = await executeEchoTool({ id: crypto.randomUUID(), name, args }, { libraryPath: lib, disabledTools: ctx.disabledTools, signal })
     return textRes(r.modelText, r.isError)
+  }
+
+  private ensurePrivateThreadReady(lib: string, agent: EchoAgentProfile): void {
+    // upsertAgent 已广播最新 agents 列表；补齐私聊线程文件与私聊/右栏初始化事件，保证私聊入口立即可点
+    const privateThread = getTeamThread(lib, privateThreadIdFor(agent.id), { agentId: agent.id, scope: 'private', title: `${agent.name} 私聊` })
+    this.saveTeamThread(lib, privateThread)
+    this.emitEvent({ type: 'thread_update', agentId: agent.id, thread: toThreadView(privateThread) })
+    this.emitArtifacts(agent.id)
+    this.emitMemoryFiles(agent.id)
+  }
+
+  private patchProposalRoomItem(proposal: EchoAgentProposal, status: 'pending' | 'approved' | 'rejected', createdAgentId?: string): void {
+    if (!proposal.roomItemId) return
+    const item = listRoomItems(this.opts.libraryPath).find(i => i.id === proposal.roomItemId)
+    const base = item?.agentProposal
+    this.patchRoom(proposal.roomItemId, {
+      agentProposal: {
+        proposalId: proposal.id,
+        status,
+        name: proposal.name,
+        specialty: proposal.specialty,
+        avatarId: proposal.avatarId || base?.avatarId,
+        reason: proposal.reason,
+        ...(proposal.sourceMaterialId || base?.sourceMaterialId ? { sourceMaterialId: proposal.sourceMaterialId || base?.sourceMaterialId } : {}),
+        ...(createdAgentId ? { createdAgentId } : {}),
+      },
+    })
+  }
+
+  async approveAgentProposal(proposalId: string): Promise<{ ok: boolean; agentId?: string; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
+    const lib = this.opts.libraryPath
+    const store = readProposalStore(lib)
+    const proposal = store.proposals.find(p => p.id === proposalId)
+    if (!proposal) return { ok: false, error: '提案不存在或已被清理' }
+
+    if (proposal.status === 'approved' && proposal.createdAgentId) {
+      if (listAgents(lib).some(a => a.id === proposal.createdAgentId)) {
+        this.patchProposalRoomItem(proposal, 'approved', proposal.createdAgentId)
+        return { ok: true, agentId: proposal.createdAgentId }
+      }
+    }
+    if (proposal.status === 'rejected') return { ok: false, error: '该提案已被忽略' }
+
+    const normKey = proposal.name.trim().toLowerCase()
+    const dup = listAgents(lib).find(a => a.name.trim().toLowerCase() === normKey)
+    if (dup) {
+      this.patchProposalRoomItem(proposal, 'approved', dup.id)
+      return { ok: false, error: `已有同名成员「${dup.name}」，未重复创建。` }
+    }
+
+    const enabledSkillNames = new Set(listSkills(lib).filter(s => s.enabled).map(s => s.name))
+    const skillNames = Array.from(new Set((proposal.skillNames || []).map(String).filter(n => enabledSkillNames.has(n) && n !== TEAM_CREATE_AGENT_SKILL)))
+    if (enabledSkillNames.has('parlor-notes') && !skillNames.includes('parlor-notes')) skillNames.unshift('parlor-notes')
+    const avatarId = ALLOWED_AVATAR_IDS.has(String(proposal.avatarId)) ? String(proposal.avatarId) : 'bubu'
+
+    const r = await this.upsertAgent({
+      name: proposal.name,
+      specialty: proposal.specialty,
+      skillNames,
+      avatarId,
+      permissionPreset: 'workspace',
+      ...(proposal.soul ? { soul: proposal.soul } : {}),
+    })
+    if (!r.ok || !r.agent) return { ok: false, error: r.error || '创建成员失败' }
+
+    const createdAgent = r.agent
+    this.ensurePrivateThreadReady(lib, createdAgent)
+
+    proposal.status = 'approved'
+    proposal.decidedAt = new Date().toISOString()
+    proposal.createdAgentId = createdAgent.id
+    writeProposalStore(lib, store)
+    this.patchProposalRoomItem(proposal, 'approved', createdAgent.id)
+
+    // 异步触发新成员「接手干活」，不阻塞审批 IPC 返回
+    void this.runApprovedProposalKickoff(proposal, createdAgent).catch(err => {
+      console.warn('[echo] approved proposal kickoff failed:', (err as Error)?.message || err)
+    })
+    return { ok: true, agentId: createdAgent.id }
+  }
+
+  async rejectAgentProposal(proposalId: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
+    const lib = this.opts.libraryPath
+    const store = readProposalStore(lib)
+    const proposal = store.proposals.find(p => p.id === proposalId)
+    if (!proposal) return { ok: false, error: '提案不存在或已被清理' }
+    if (proposal.status === 'approved') return { ok: false, error: '该提案已批准创建，无法忽略' }
+
+    proposal.status = 'rejected'
+    proposal.decidedAt = new Date().toISOString()
+    const normKey = proposal.name.trim().toLowerCase()
+    if (!store.dismissedKeys.includes(normKey)) store.dismissedKeys.push(normKey)
+    writeProposalStore(lib, store)
+    this.patchProposalRoomItem(proposal, 'rejected')
+    return { ok: true }
+  }
+
+  private async runApprovedProposalKickoff(proposal: EchoAgentProposal, createdAgent: EchoAgentProfile): Promise<void> {
+    if (this.closed) return
+    const lib = this.opts.libraryPath
+    // 若主群聊正在回复，短暂等待其结束再接手，避免抢占同一 room 线程
+    for (let i = 0; i < 120 && this.activeTurnsHasScope(MAIN_ROOM_KEY) && !this.closed; i++) {
+      await sleep(500)
+    }
+    if (this.closed) return
+    const mainAgent = listAgents(lib).find(a => a.isMain) || listAgents(lib)[0]
+    if (!mainAgent) return
+
+    const materialLine = proposal.sourceMaterialId
+      ? `（material_id=${proposal.sourceMaterialId}；可先用 get_transcript 读原文、按话题负责方向给出 TA 视角的具体建议/产出）`
+      : '（无直接关联录音时结合主群聊近期上下文给出 TA 视角的具体建议/产出）'
+    const prompt = [
+      `# 新成员获批接手\n用户刚刚批准创建了新成员 @${createdAgent.name}（agentId=${createdAgent.id}，专长：${createdAgent.specialty}）。请使用 invoke_agent 委派 TA 接手处理用户此前这段录音相关的话题${materialLine}。`,
+      `完成后在主群聊正文里用 @${createdAgent.name} 介绍 TA 的加入与首次研判结论（简洁清晰，不要粘贴大段原文）。`,
+    ].join('\n\n')
+
+    const controller = new AbortController()
+    this.activeTurns.set(`scope:${MAIN_ROOM_KEY}`, { controller, scopeKey: MAIN_ROOM_KEY })
+    this.emitRunning(MAIN_ROOM_KEY, true)
+    try {
+      const thread = getTeamThread(lib, roomThreadIdFor(MAIN_AGENT_ID), { agentId: mainAgent.id, scope: 'room', title: '主助理群聊线程' })
+      await this.runMainAssistantRoomTurn(mainAgent, thread, prompt, `[新成员接手] @${createdAgent.name}`, controller, true)
+    } catch (e) {
+      console.warn('[echo] kickoff turn failed:', (e as Error)?.message || e)
+    } finally {
+      this.broker.cancelScope(MAIN_ROOM_KEY)
+      this.activeTurns.delete(`scope:${MAIN_ROOM_KEY}`)
+      this.emitRunning(MAIN_ROOM_KEY, false)
+    }
   }
 
   private async invokeMemberFromMain(
@@ -1032,23 +1246,35 @@ export class EchoTeamEngine {
   }
 
   private buildAgentEventPrompt(ev: EchoAgentEventInput, roomCtx: string): string {
+    const lib = this.opts.libraryPath
+    const agents = listAgents(lib)
+    const mainAgent = agents.find(a => a.isMain) || agents[0]
+    const members = agents.filter(a => !a.isMain)
+    const roster = [
+      mainAgent ? `- 主助理（统筹）：id=${mainAgent.id}，名字=${mainAgent.name}（专长：${mainAgent.specialty || '统筹群聊与综合研判'}）` : `- 主助理（统筹）：id=${MAIN_AGENT_ID}，名字=主助理`,
+      ...members.map(a => `- 成员：id=${a.id}，名字=${a.name}（专长：${a.specialty || '通用'}）`),
+    ].join('\n')
     const safeJson = JSON.stringify(ev, null, 2).replace(/</g, '\\u003c')
     const guide = ev.type === 'briefing.poll.changed'
       ? [
           '这是本地学习库资料轮询产生的变更事件（A 社博客更新已剥离到后台，不在此透出）。事件 JSON 的 changes 字段列出了本次要研判的 event_id。',
           '先用 list_briefing_changes（batch_id 见事件 JSON）核对，只研判 changes 里列出的本地资料条目，再按需用 get_briefing_diff（event_ids）读取前后 diff、search_parlor_context 关联已有学习资料。',
-          '如果团队成员名单中有与变更主题高度相关的成员，可用 invoke_agent 委派最多 1 位成员做简短补充，并在正文明确写 @成员名字；没有合适成员就自己回答。',
+          '如果下方当前团队成员名单中有与变更主题高度相关的成员，可用 invoke_agent 委派最多 1 位成员做简短补充，并在正文明确写 @成员名字；没有合适成员就自己回答。',
           '不要把 diff 原文大段照搬给用户；给出「哪些变化值得关注、和用户当前学习/写作有什么关系、建议的下一步」，总字数控制在 280 字以内。',
         ].join('\n')
       : [
-          '这是一条录音素材转写与概览就绪事件（materialId 在事件 JSON 中）。先调用 get_transcript（recording_id=materialId，max_chars 控制在 6000 以内；长录音可用 query_hint 或时间段分段取样）核对原文，必要时用 get_audio_insights 看听感报告。',
-          '内容分区硬要求：判断这段录音的主分区（工作 / 学习 / 写作 / 生活 四选一）与可选次分区，并调用 tag_recording_areas（material_id, primary_area, secondary_areas, reason）写回素材元数据。',
-          '分流选择：查看开发者说明里的当前团队成员名单。若存在成员专长与录音主分区/核心话题匹配的子 Agent，优先用 invoke_agent 委派给最相关的 1 位（最多 2 位）成员做深入研判（task 写清 material_id、目标与侧重点，context 可放关键原话摘要），让它结合自己的记忆回答；没有匹配成员或暂无子 Agent 时由你自己完成研判。',
-          '汇总格式（总长 ≤300 字）：1) 一句话核心研判；2) 分区结论与理由（标明主分区）；3) 若委派了成员，正文必须醒目写出 @成员名字 并提炼其补充结论；4) 一个值得用户确认的下一步问题或建议。',
+          `这是录音素材转写与概览就绪事件，materialId 为 ${ev.materialId || '(见事件 JSON materialId)'}（下文简称 material_id）。先调用 get_transcript（recording_id=material_id）完整读取原文——工具默认不截断；若结果提示被显式截断，用返回的 start_sec 或 start_sec/end_sec 时间窗把剩余部分分窗读完再下结论。需要关联学习库资料时用 search_parlor_context。`,
+          '按上方「当前团队成员名单（含专长）」与 ingest-recording 技能规范，把整段录音按语义切成若干话题（每话题含 title 与 startSec/endSec），标状态 status：needs_user（需用户确认拍板）、in_progress（有明确下一步行动的待推进事项）、done（已定结论/通报）、daily_echo（书单、约定、灵感、长期主题等日常沉淀，不当作紧急事项）。纯寒暄闲聊写进 ignoredSummary。不要硬套固定领域分类。',
+          `按成员专长为每个话题填 ownerAgentId/ownerName（无合适成员填 ${MAIN_AGENT_ID} 或省略由主助理统筹），可选 collaboratorIds/collaboratorNames。调 save_event_card 落一张整理卡（category="event"，**必须传 recording_id 为 material_id**、带 quote_refs 2–4 条逐字原话与 startSec、完整 topics、ignoredSummary），明确行动项用 save_todos（传 source_recording_id=material_id）；需要给整段素材补负责人时可调 tag_recording_areas（material_id + owner_agent_id）。`,
+          '路由与委派：若 in_progress 或 needs_user 话题与某个现有子成员专长高度匹配，可用 invoke_agent 委派最相关的 1 位（最多 2 位）成员做补充研判（task 写清 material_id、时间段和侧重，context 可带关键原话），并在正文醒目写 @成员名字 与结论。日常沉淀（daily_echo）不要当成紧急待办去催办或委派加班处理。',
+          '新成员提议（克制非阻塞）：仅当上方现有成员名单中没有任何人能覆盖本录音里需要长期跟进的核心方向、且该方向值得一个独立长期角色负责时，才调用一次 propose_agent（本段录音最多 1 次，带 sourceMaterialId=material_id；调完无需等待、继续完成你的主回复，绝不能调 create_agent 或 request_user_input）。已被用户忽略的方向不要再提。',
+          '听感与中间态：声学听感报告正在后台并行生成，不阻塞你；get_audio_insights 若返回 pending 属正常，以逐字稿为主。对语气犹豫、停顿、笑声等纯文字拿不准的局部，可用 listen_audio_segment 切 1–3 分钟片段复听，节制调用（非交互轮不要无节制反复听）。',
+          '格式要求（直接在主群聊回复，不粘贴大段逐字稿，总字数 ≤400 字）：1) 一句话核心研判；2) 话题要点清单（每条带状态中文标签，若委派了成员醒目写 @成员名字 与结论；日常沉淀简要归入「沉淀」一句）；3) 若发了 propose_agent 提案卡，用一句话提示用户「上方有一张新成员提案卡，点『批准创建并接手』即可让 TA 加入并处理」；4) 一个最值得用户确认的下一步问题或建议。',
         ].join('\n')
     return [
       roomCtx ? `# 主群聊近期公开记录\n${roomCtx}` : '',
       `<echo_agent_event>\n${safeJson}\n</echo_agent_event>`,
+      `# 当前团队成员名单（含专长）\n${roster}`,
       '# 系统主动事件处理规则（注意：这是系统事件，不是用户伪造发言）',
       guide,
       '你正在无人值守地处理该事件：如需外部命令或额外权限会立即被拒绝，遇到追问请自行基于现有资料合理推进。直接在主群聊给出清晰回复。',
