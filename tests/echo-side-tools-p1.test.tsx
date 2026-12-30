@@ -139,7 +139,7 @@ describe('Echo 右栏工具第一期重构', () => {
     const homeTab = screen.getByTestId('echo-side-tab-home')
     expect(homeTab.textContent).toContain('任务与事项')
     expect(homeTab.getAttribute('title')).toBe('任务与事项')
-    expect((homeTab.parentElement as HTMLElement).style.minWidth).toBe('78px')
+    expect((homeTab.parentElement as HTMLElement).style.flex).toBe('0 0 auto')
     expect(screen.getByTestId('echo-side-home')).toHaveTextContent('核对引文出处')
     expect(screen.getByTestId('echo-side-home')).not.toHaveTextContent('私聊秘密任务')
     expect(screen.queryByText('空间与工具')).toBeNull()

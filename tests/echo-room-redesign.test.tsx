@@ -82,30 +82,30 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     expect(roomMain.querySelector('.echo-hover-tools')).toBeNull() // 固定展示不再 hover 弹出
   })
 
-  it('右栏开关全页唯一固定在右端固定位（同一节点不随开合移动），+ 紧跟标签不右置', async () => {
+  it('D42 右栏开关任意时刻全页唯一（打开在面板顶栏最右、收起在右端固定位），+ 紧跟标签不右置', async () => {
     render(<Echo />)
     await screen.findByTestId('echo-side-panel')
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
     const side = screen.getByTestId('echo-side-panel')
     const toggle = screen.getByTestId('echo-side-panel-toggle')
     const plus = screen.getByTestId('echo-side-panel-new-tab')
-    expect(side.contains(toggle)).toBe(false)
-    expect(toggle.parentElement).toBe(document.body)
-    expect(toggle.style.position).toBe('fixed')
-    expect(toggle.style.top).toBe('48px')
-    expect(toggle.style.right).toBe('14px')
-    expect(toggle.className).toContain('border-none')
-    expect(toggle.className).toContain('bg-transparent')
-    expect(plus.className).toContain('ml-0')
-    expect(plus.nextElementSibling).toBeNull()
+    expect(side.contains(toggle)).toBe(true)
+    expect(toggle.getAttribute('aria-label')).toBe('收起侧栏')
+    expect(plus.className).not.toContain('ml-auto')
+    expect(plus.previousElementSibling?.getAttribute('aria-label')).toBe('聊天标签')
 
     fireEvent.click(toggle)
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(toggle)
+    const expandBtn = screen.getByTestId('echo-side-panel-toggle')
+    expect(expandBtn.parentElement).toBe(document.body)
+    expect(expandBtn.style.position).toBe('fixed')
+    expect(expandBtn.style.top).toBe('48px')
+    expect(expandBtn.style.right).toBe('14px')
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
-    fireEvent.click(toggle)
+    fireEvent.click(expandBtn)
     expect(await screen.findByTestId('echo-side-panel')).toBeTruthy()
-    expect(screen.getByTestId('echo-side-panel-toggle')).toBe(toggle)
+    expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
+    expect(screen.getByTestId('echo-side-panel').contains(screen.getByTestId('echo-side-panel-toggle'))).toBe(true)
   })
 
   it('头像簇打开成员浮层；进私聊后标签页集合按目标隔离', async () => {

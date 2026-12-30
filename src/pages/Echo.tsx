@@ -159,7 +159,7 @@ export function Echo() {
     >
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
-      {!isSettingsOpen && typeof document !== 'undefined' ? createPortal(rightPanelToggleBtn, document.body) : null}
+      {!isSettingsOpen && !sidePanelOpen && typeof document !== 'undefined' ? createPortal(rightPanelToggleBtn, document.body) : null}
       <AgentEditorModal />
       <EchoOnboardingModal />
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
