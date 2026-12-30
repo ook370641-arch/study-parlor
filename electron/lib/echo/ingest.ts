@@ -1,11 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import type { EchoAsrProvider, RecordingMaterial, RecordingParseRun, TranscriptData, TranscriptSegment } from '@shared/echo'
+import type { EchoAsrProvider, MaterialStatus, RecordingMaterial, RecordingParseRun, TranscriptData, TranscriptSegment } from '@shared/echo'
 import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readJsonSafe, writeJsonAtomic } from './storage'
-import { buildSegmentsFromText, cleanSegments, transcriptToMarkdown, type RawAsrResult } from './asr'
+import { buildSegmentsFromText, cleanSegments, type RawAsrResult } from './asr'
 import { getFixtureData } from './fixtures'
-import { classifyIngestFailure } from './ingest-error'
+import { classifyIngestFailure, isRetryableIngestError } from './ingest-error'
 import { getEchoResetEpoch } from './reset-state'
 import {
   deleteRecordingFiles, ensureRecordingDir, findOriginalAudioPath, getRecordingTranscodePath,
@@ -21,24 +21,72 @@ export type IngestDeps = {
   transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void, asrProvider?: EchoAsrProvider) => Promise<RawAsrResult>
   convert: (inputPath: string, outputPath: string, signal: AbortSignal, asrProvider?: EchoAsrProvider) => Promise<string>
   resolveAsrProvider?: () => EchoAsrProvider
+  resolveScanDir?: () => string
   summarize: (text: string) => Promise<SummaryOut>
   emit?: (materials: RecordingMaterial[]) => void
   sizeThresholdBytes?: number
   splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
-  audioLimits?: (asrProvider?: EchoAsrProvider) => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number }
+  audioLimits?: (asrProvider?: EchoAsrProvider) => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number; convertTimeoutMs?: number }
   summaryTimeoutMs?: number
+  retryDelaysMs?: number[]
+  insightsTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
   onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | boolean | Promise<void | boolean>
 }
 
-const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
+export const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
 const FINGERPRINT_TTL_MS = 10 * 60_000
 const ACTIVE_MATERIAL_STATUSES = new Set<RecordingMaterial['status']>(['queued', 'transcoding', 'transcribing', 'summarizing'])
+const SUMMARY_FULL_LIMIT = 80_000
+const SUMMARY_CHUNK_LIMIT = 60_000
 
 export function firstSentencesSummary(text: string): string {
   const parts = text.split(/(?<=[。！？!?])/).map(s => s.trim()).filter(Boolean)
   const joined = parts.slice(0, 2).join('') || text.slice(0, 100)
   return joined.length > 100 ? joined.slice(0, 100) : joined
+}
+
+export function isPathInsideDir(dir: string, target: string): boolean {
+  if (!dir || !target) return false
+  const root = path.resolve(dir)
+  const full = path.resolve(target)
+  const rel = path.relative(root, full)
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(Object.assign(new Error('已取消'), { name: 'AbortError' })); return }
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, Math.max(0, ms))
+    const onAbort = () => { clearTimeout(timer); reject(Object.assign(new Error('已取消'), { name: 'AbortError' })) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  if (!(ms > 0)) return p
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('概览摘要超时')), ms)
+  })
+  return Promise.race([p, timeout]).finally(() => { if (timer) clearTimeout(timer) })
+}
+
+export function splitTextBySentence(text: string, maxChars: number): string[] {
+  const units = text.split(/(?<=[。！？!?\n])/).filter(Boolean)
+  const chunks: string[] = []
+  let cur = ''
+  for (const u of units) {
+    if (u.length > maxChars) {
+      if (cur) { chunks.push(cur); cur = '' }
+      for (let i = 0; i < u.length; i += maxChars) chunks.push(u.slice(i, i + maxChars))
+      continue
+    }
+    if (cur.length + u.length > maxChars && cur) { chunks.push(cur); cur = '' }
+    cur += u
+  }
+  if (cur) chunks.push(cur)
+  return chunks.length ? chunks : [text.slice(0, maxChars)]
 }
 
 export class IngestEngine {
@@ -49,6 +97,7 @@ export class IngestEngine {
   private working = false
   private waiters: (() => void)[] = []
   private recentFingerprints = new Map<string, { materialId: string; at: number }>()
+  private insightsJobs = new Map<string, { ctl: AbortController; timer: ReturnType<typeof setTimeout> }>()
 
   constructor(private deps: IngestDeps) {
     ensureEchoWorkspace(deps.libraryPath)
@@ -105,12 +154,14 @@ export class IngestEngine {
     return report.added
   }
 
-  enqueuePathsWithReport(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick'): {
+  enqueuePathsWithReport(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick', opts?: { scanDir?: string }): {
     added: RecordingMaterial[]
     failed: { path: string; reason: string }[]
+    warnings?: string[]
   } {
     const out: RecordingMaterial[] = []
     const failed: { path: string; reason: string }[] = []
+    const warnings: string[] = []
     const asrProvider = this.currentAsrProvider()
     const maxBytes = this.deps.audioLimits?.(asrProvider).maxInputBytes ?? 60 * 1024 * 1024
     const now = Date.now()
@@ -120,6 +171,7 @@ export class IngestEngine {
     const existingMaterials = this.listMaterials()
     const seenPaths = new Set<string>()
     const candidates: { src: string; ext: string; size: number; fileName: string; fingerprint: string }[] = []
+    const scanDir = opts?.scanDir ?? this.deps.resolveScanDir?.() ?? ''
 
     for (const src of paths) {
       const label = typeof src === 'string' ? src : String(src)
@@ -146,11 +198,14 @@ export class IngestEngine {
       const dst = path.join(ensureRecordingDir(this.deps.libraryPath, id), `original${c.ext}`)
       try {
         fs.copyFileSync(c.src, dst)
+        if (fs.statSync(dst).size !== c.size) throw new Error('音频复制校验失败：目标文件大小与源文件不一致')
         const m: RecordingMaterial = {
           id, title: c.fileName.replace(/\.[^.]+$/, ''), fileName: c.fileName, format: c.ext.replace('.', ''),
-          sizeBytes: c.size, durationSec: 0, sourceType: sourceType === 'drop' || sourceType === 'pick' ? sourceType : 'pick',
+          sizeBytes: c.size, durationSec: 0,
+          sourceType: sourceType === 'drop' || sourceType === 'pick' || sourceType === 'scan' ? sourceType : 'pick',
           status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
           asrProvider, audioPath: dst,
+          ingestJob: { kind: 'audio', sourcePath: dst, asrProvider },
         }
         this.upsert(m)
         const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst, asrProvider }
@@ -158,13 +213,22 @@ export class IngestEngine {
         this.queue.push(job)
         this.recentFingerprints.set(c.fingerprint, { materialId: id, at: Date.now() })
         out.push(m)
+        // 统一规则：源路径在扫描目录内则复制校验成功后移走，扫描目录外只复制不删原文件
+        if (scanDir && isPathInsideDir(scanDir, c.src)) {
+          try {
+            if (fs.realpathSync(dst) !== fs.realpathSync(c.src)) fs.unlinkSync(c.src)
+          } catch (err) {
+            const w = `${path.basename(c.src)} 已入库，但源文件移出失败，请手动删除：${(err as Error)?.message || '文件被占用'}`
+            warnings.push(w)
+          }
+        }
       } catch (err) {
         try { fs.rmSync(path.dirname(dst), { recursive: true, force: true }) } catch { /* ignore partial copy cleanup */ }
         failed.push({ path: c.src, reason: (err as Error)?.message || '音频复制失败' })
       }
     }
     if (candidates.length) this.pump()
-    return { added: out, failed }
+    return { added: out, failed, ...(warnings.length ? { warnings } : {}) }
   }
 
   enqueueBytes(bytes: Uint8Array, ext: string, title?: string): RecordingMaterial {
@@ -180,6 +244,7 @@ export class IngestEngine {
       fileName, format: normExt.slice(1), sizeBytes: bytes.length, durationSec: 0, sourceType: 'mic',
       status: 'queued', progressText: '已加入转写队列', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
       asrProvider, audioPath: dst,
+      ingestJob: { kind: 'audio', sourcePath: dst, asrProvider },
     }
     this.upsert(m)
     const job: QueueJob = { materialId: id, kind: 'audio', sourcePath: dst, asrProvider }
@@ -196,6 +261,7 @@ export class IngestEngine {
       id, title: data.title, fileName: `${data.title}.txt`, format: 'txt', sizeBytes: JSON.stringify(data).length,
       durationSec: data.durationSec, sourceType: 'fixture', status: 'queued', progressText: '准备载入示例转写',
       provider: 'fixture', model: 'builtin-fixture', tags: [], cardIds: [], createdAt: new Date().toISOString(),
+      ingestJob: { kind: 'fixture', fixtureKind: kind },
     }
     this.upsert(m)
     const job: QueueJob = { materialId: id, kind: 'fixture', fixtureKind: kind }
@@ -213,6 +279,7 @@ export class IngestEngine {
       id, title: name, fileName: `${name}.md`, format: 'txt', sizeBytes: Buffer.byteLength(text, 'utf8'),
       durationSec: 0, sourceType: 'text', status: 'queued', progressText: '准备导入文本',
       provider: 'text', model: '', tags: [], cardIds: [], createdAt: new Date().toISOString(),
+      ingestJob: { kind: 'text', presetText: text },
     }
     this.upsert(m)
     const job: QueueJob = { materialId: id, kind: 'text', presetText: text }
@@ -220,6 +287,55 @@ export class IngestEngine {
     this.queue.push(job)
     this.pump()
     return m
+  }
+
+  /**
+   * 应用重启后恢复 materials.json 中停留在活跃状态的记录。
+   * 以「进程内当前无运行/排队任务」为准，不重复复制 original 文件。
+   */
+  recoverInterruptedJobs(): number {
+    const inMemory = new Set<string>(this.queue.map(j => j.materialId))
+    if (this.activeId) inMemory.add(this.activeId)
+    const stale = this.listMaterials()
+      .filter(m => ACTIVE_MATERIAL_STATUSES.has(m.status) && !inMemory.has(m.id))
+      .sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0))
+
+    let recovered = 0
+    for (const m of stale) {
+      const ij = m.ingestJob
+      if (ij?.kind === 'text' || (!ij && (m.sourceType === 'text' || m.provider === 'text'))) {
+        if (ij?.presetText?.trim()) {
+          this.enqueueRecoveredJob(m.id, { materialId: m.id, kind: 'text', presetText: ij.presetText })
+          recovered++
+        } else {
+          this.patch(m.id, { status: 'failed', progressText: '重启后缺少原始导入文本，请重新导入', errorMessage: '重启后缺少原始导入文本，请重新导入' })
+        }
+        continue
+      }
+      if (ij?.kind === 'fixture' || (!ij && (m.sourceType === 'fixture' || m.provider === 'fixture'))) {
+        const fixtureKind = ij?.fixtureKind ?? 'meeting'
+        this.enqueueRecoveredJob(m.id, { materialId: m.id, kind: 'fixture', fixtureKind })
+        recovered++
+        continue
+      }
+      const internalOriginal = findOriginalAudioPath(this.deps.libraryPath, m)
+      const externalCandidate = ij?.sourcePath && fs.existsSync(ij.sourcePath) ? ij.sourcePath : null
+      const audioPath = internalOriginal || externalCandidate
+      if (!audioPath) {
+        this.patch(m.id, { status: 'failed', progressText: '原音频文件已不存在，请重新导入', errorMessage: '原音频文件已不存在，请重新导入' })
+        continue
+      }
+      this.enqueueRecoveredJob(m.id, { materialId: m.id, kind: 'audio', sourcePath: audioPath, asrProvider: ij?.asrProvider ?? m.asrProvider })
+      recovered++
+    }
+    if (recovered > 0 || stale.length > 0) this.pump()
+    return recovered
+  }
+
+  private enqueueRecoveredJob(id: string, job: QueueJob): void {
+    this.meta.set(id, job)
+    this.queue.push(job)
+    this.patch(id, { status: 'queued', progressText: '重启后自动恢复排队', errorMessage: undefined, errorDetail: undefined })
   }
 
   cancel(id: string): void {
@@ -238,9 +354,18 @@ export class IngestEngine {
     this.queue = []
     this.meta.clear()
     this.recentFingerprints.clear()
+    for (const id of Array.from(this.insightsJobs.keys())) this.stopInsights(id)
     if (this.activeCtl) this.activeCtl.abort()
     this.saveMaterials([])
     this.checkIdle()
+  }
+
+  private stopInsights(id: string): void {
+    const entry = this.insightsJobs.get(id)
+    if (!entry) return
+    this.insightsJobs.delete(id)
+    clearTimeout(entry.timer)
+    entry.ctl.abort()
   }
 
   deleteMaterial(id: string): { ok: boolean; error?: string } {
@@ -248,6 +373,7 @@ export class IngestEngine {
     const list = this.listMaterials()
     if (!list.some(m => m.id === id)) return { ok: false, error: '素材不存在或已删除' }
 
+    this.stopInsights(id)
     this.queue = this.queue.filter(j => j.materialId !== id)
     this.meta.delete(id)
     if (this.activeId === id && this.activeCtl) this.activeCtl.abort()
@@ -264,6 +390,17 @@ export class IngestEngine {
   retry(id: string, asrProvider?: EchoAsrProvider): void {
     const m = this.listMaterials().find(x => x.id === id)
     let job = this.meta.get(id)
+    if (!job && m?.ingestJob) {
+      const ij = m.ingestJob
+      if (ij.kind === 'text') {
+        if (ij.presetText?.trim()) job = { materialId: id, kind: 'text', presetText: ij.presetText }
+      } else if (ij.kind === 'fixture') {
+        job = { materialId: id, kind: 'fixture', fixtureKind: ij.fixtureKind ?? 'meeting' }
+      } else {
+        const original = findOriginalAudioPath(this.deps.libraryPath, m) || (ij.sourcePath && fs.existsSync(ij.sourcePath) ? ij.sourcePath : null)
+        if (original) job = { materialId: id, kind: 'audio', sourcePath: original, asrProvider: asrProvider ?? ij.asrProvider ?? m.asrProvider }
+      }
+    }
     if (!job && m && m.sourceType !== 'text' && m.sourceType !== 'fixture') {
       const original = findOriginalAudioPath(this.deps.libraryPath, m)
       if (original) {
@@ -271,12 +408,16 @@ export class IngestEngine {
         this.meta.set(id, job)
       }
     }
-    if (!m || !job) throw new Error('找不到可重试的任务记录（重启后的音频任务请重新拖入原文件）')
+    if (!m || !job) throw new Error('找不到可重试的任务记录（缺少原始文件或任务数据，请重新导入）')
     if (this.queue.some(j => j.materialId === id) || this.activeId === id) return
+    let sourcePath = job.sourcePath
+    if (sourcePath && !fs.existsSync(sourcePath)) sourcePath = undefined
+    if (job.kind === 'audio' && !sourcePath) sourcePath = findOriginalAudioPath(this.deps.libraryPath, m) || undefined
+    if (job.kind === 'audio' && !sourcePath) throw new Error('原音频文件已不存在，请重新导入')
     const nextProvider = asrProvider ?? job.asrProvider ?? m.asrProvider ?? this.currentAsrProvider()
-    job = { ...job, sourcePath: job.sourcePath || findOriginalAudioPath(this.deps.libraryPath, m) || undefined, asrProvider: nextProvider }
+    job = { ...job, sourcePath: job.kind === 'audio' ? sourcePath : undefined, asrProvider: nextProvider }
     this.meta.set(id, job)
-    this.patch(id, { status: 'queued', asrProvider: nextProvider, agentEventAt: undefined, agentEventStatus: undefined, agentEventError: undefined, errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
+    this.patch(id, { status: 'queued', asrProvider: job.kind === 'audio' ? nextProvider : m.asrProvider, agentEventAt: undefined, agentEventStatus: undefined, agentEventError: undefined, errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
     this.queue.push(job)
     this.pump()
   }
@@ -292,6 +433,7 @@ export class IngestEngine {
     const jobEpoch = getEchoResetEpoch()
     const epochStale = () => jobEpoch !== getEchoResetEpoch()
     let activeRunId = ''
+    let stage = 'transcoding'
     try {
       const m = this.listMaterials().find(x => x.id === job.materialId)
       if (!m) throw new Error('素材记录不存在')
@@ -312,11 +454,17 @@ export class IngestEngine {
           asrProvider: chosenAsr, parseRuns: [...(m.parseRuns || []), run], errorMessage: undefined, errorDetail: undefined,
         })
         mp3Path = getRecordingTranscodePath(this.deps.libraryPath, m.id)
-        const converted = await this.deps.convert(job.sourcePath!, mp3Path, ctl.signal, chosenAsr)
+        const convertBaseProgress = chosenAsr === 'local' ? '本地音频解码准备中' : '音频转码中（16kHz 单声道）'
+        stage = 'transcoding'
+        const converted = await this.runStageWithRetry(
+          m.id, 'transcoding', convertBaseProgress, 'transcoding',
+          sig => this.deps.convert(job.sourcePath!, mp3Path, sig, chosenAsr), ctl, limits.convertTimeoutMs ?? 120_000,
+        )
         if (epochStale()) return
         const mp3Final = converted || mp3Path
         const threshold = this.deps.sizeThresholdBytes ?? 16 * 1024 * 1024
         const fsize = fs.existsSync(mp3Final) ? fs.statSync(mp3Final).size : 0
+        stage = 'transcribing'
         if ((limits.splitLongAudio ?? true) && fsize > threshold) {
           this.patch(m.id, { status: 'transcribing', progressText: '正在切分长音频为多个片段…' })
           const chunks = this.deps.splitAsr ? await this.deps.splitAsr(mp3Final, ctl.signal) : [{ path: mp3Final }]
@@ -328,8 +476,12 @@ export class IngestEngine {
           let mergedProvider = ''
           let mergedModel = ''
           for (let ci = 0; ci < chunks.length; ci++) {
-            this.patch(m.id, { status: 'transcribing', progressText: `语音识别中（第 ${ci + 1}/${chunks.length} 段）` })
-            const r = await this.deps.transcribe(chunks[ci].path, ctl.signal, undefined, chosenAsr)
+            const baseProgress = `语音识别中（第 ${ci + 1}/${chunks.length} 段）`
+            const r = await this.runStageWithRetry(
+              m.id, 'transcribing', baseProgress, 'transcribing',
+              sig => this.deps.transcribe(chunks[ci].path, sig, undefined, chosenAsr), ctl, limits.stepTimeoutMs,
+            )
+            if (ctl.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
             if (!mergedProvider && r.provider) mergedProvider = r.provider
             if (!mergedModel && r.model) mergedModel = r.model
             const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
@@ -343,7 +495,11 @@ export class IngestEngine {
           }
           raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
         } else {
-          raw = await this.step(m.id, 'transcribing', '语音识别中（可离开本页）', () => this.deps.transcribe(mp3Final, ctl.signal, text => this.patch(m.id, { progressText: text }), chosenAsr), ctl, limits.stepTimeoutMs)
+          raw = await this.runStageWithRetry(
+            m.id, 'transcribing', '语音识别中（可离开本页）', 'transcribing',
+            sig => this.deps.transcribe(mp3Final, sig, text => this.patch(m.id, { progressText: text }), chosenAsr),
+            ctl, limits.stepTimeoutMs,
+          )
         }
         provider = raw.provider || provider
         model = raw.model || model
@@ -371,28 +527,16 @@ export class IngestEngine {
       if (epochStale()) return
       this.writeTranscript(transcript)
 
+      stage = 'summarizing'
       this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec })
-      let summaryOut: SummaryOut = { title: '', summary: firstSentencesSummary(plainText), tags: [] }
-      try {
-        const s = await Promise.race([
-          this.deps.summarize(plainText.slice(0, 6000)),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('概览摘要超时')), this.deps.summaryTimeoutMs ?? 30_000)),
-        ])
-        if (s && s.summary) summaryOut = { title: s.title || m.title, summary: String(s.summary).slice(0, 160), tags: Array.isArray(s.tags) ? s.tags.map(String).slice(0, 4) : [] }
-      } catch {
-        // 降级保留默认概览，不阻塞 ready
-      }
+      const summaryOut = await this.buildSummary(m.title, plainText, epochStale)
       if (epochStale()) return
       this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined, errorDetail: undefined })
-      if (job.kind === 'audio' && this.deps.afterTranscript) {
-        const current = this.listMaterials().find(x => x.id === m.id)
-        if (current && !ctl.signal.aborted) {
-          try { await this.deps.afterTranscript(current, transcript, ctl.signal) } catch { /* 声学洞察失败不影响已完成的转写 */ }
-        }
-      }
+
+      // 先立即执行主助理通知，听感报告独立后台生成不阻塞队列
       if (job.kind === 'audio' && this.deps.onMaterialReady) {
         const current = this.listMaterials().find(x => x.id === m.id)
-        if (current && current.status === 'ready' && !current.agentEventAt) {
+        if (current && current.status === 'ready' && !current.agentEventAt && !ctl.signal.aborted) {
           const marked = this.patch(current.id, { agentEventAt: new Date().toISOString(), agentEventStatus: 'queued', agentEventError: undefined }) || current
           try {
             const dispatched = await this.deps.onMaterialReady(marked, transcript)
@@ -400,6 +544,12 @@ export class IngestEngine {
           } catch {
             this.patch(current.id, { agentEventAt: undefined, agentEventStatus: 'error', agentEventError: '主动事件投递失败，可稍后重试' })
           }
+        }
+      }
+      if (job.kind === 'audio' && this.deps.afterTranscript) {
+        const current = this.listMaterials().find(x => x.id === m.id)
+        if (current && current.status === 'ready' && !epochStale() && !ctl.signal.aborted) {
+          this.startBackgroundInsights(current, transcript, jobEpoch)
         }
       }
       if (job.kind === 'audio' && activeRunId) {
@@ -415,12 +565,14 @@ export class IngestEngine {
       }
     } catch (err) {
       if (epochStale()) return
-      const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError'
+      // 只有父级控制器取消（用户取消/删除/重置）才算 canceled，阶段子超时算 failed
+      const aborted = ctl.signal.aborted
       if (aborted) {
         this.patch(job.materialId, { status: 'canceled', progressText: '已取消', errorMessage: undefined, errorDetail: undefined })
         if (activeRunId) this.patchRun(job.materialId, activeRunId, { finishedAt: new Date().toISOString(), status: 'canceled' })
       } else {
-        const f = classifyIngestFailure(err)
+        const isTimeout = Boolean((err as { isIngestTimeout?: boolean } | null)?.isIngestTimeout)
+        const f = classifyIngestFailure(err, { stage, ...(isTimeout ? { timeout: true } : {}) })
         this.patch(job.materialId, { status: 'failed', progressText: f.message, errorMessage: f.message, errorDetail: f.detail })
         if (activeRunId) this.patchRun(job.materialId, activeRunId, { finishedAt: new Date().toISOString(), status: 'failed', errorMessage: f.message })
       }
@@ -432,11 +584,127 @@ export class IngestEngine {
     }
   }
 
-  private async step<T>(_id: string, status: RecordingMaterial['status'], progressText: string, fn: () => Promise<T>, ctl: AbortController, timeoutMs?: number): Promise<T> {
+  private async buildSummary(fallbackTitle: string, plainText: string, epochStale: () => boolean): Promise<SummaryOut> {
+    const summaryTimeout = this.deps.summaryTimeoutMs ?? 30_000
+    const fallback: SummaryOut = { title: '', summary: firstSentencesSummary(plainText), tags: [] }
+    const normalize = (s: SummaryOut | undefined | null): SummaryOut | null => {
+      if (!s || !s.summary) return null
+      return {
+        title: s.title || fallbackTitle,
+        summary: String(s.summary).slice(0, 160),
+        tags: Array.isArray(s.tags) ? s.tags.map(String).slice(0, 4) : [],
+      }
+    }
+    try {
+      if (plainText.length <= SUMMARY_FULL_LIMIT) {
+        const out = normalize(await withTimeout(this.deps.summarize(plainText), summaryTimeout))
+        return out ?? fallback
+      }
+      const chunks = splitTextBySentence(plainText, SUMMARY_CHUNK_LIMIT)
+      const partials: string[] = []
+      for (const chunk of chunks) {
+        if (epochStale()) return fallback
+        let part = ''
+        try {
+          const cs = await withTimeout(this.deps.summarize(chunk), summaryTimeout)
+          part = cs?.summary ? String(cs.summary) : firstSentencesSummary(chunk)
+        } catch {
+          part = firstSentencesSummary(chunk)
+        }
+        partials.push(part)
+      }
+      try {
+        const merged = normalize(await withTimeout(this.deps.summarize(partials.join('\n')), summaryTimeout))
+        if (merged) return merged
+      } catch { /* 合并失败取第一块摘要兜底 */ }
+      return { title: '', summary: partials[0] || fallback.summary, tags: [] }
+    } catch {
+      return fallback
+    }
+  }
+
+  private async runStageWithRetry<T>(
+    id: string, status: MaterialStatus, baseProgress: string, stage: string,
+    fn: (signal: AbortSignal) => Promise<T>, parentCtl: AbortController, timeoutMs: number | undefined,
+  ): Promise<T> {
+    const delays = this.deps.retryDelaysMs ?? [3000, 10_000]
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = await this.step(id, status, baseProgress, fn, parentCtl, timeoutMs)
+        if (attempt > 0) this.patch(id, { status, progressText: baseProgress })
+        return result
+      } catch (err) {
+        if (parentCtl.signal.aborted) throw err
+        const isTimeout = Boolean((err as { isIngestTimeout?: boolean } | null)?.isIngestTimeout)
+        if (isTimeout || attempt >= delays.length || !isRetryableIngestError(err, { stage })) throw err
+        this.patch(id, { status, progressText: `网络或服务波动，正在进行第 ${attempt + 1} 次自动重试…` })
+        await sleepAbortable(delays[attempt], parentCtl.signal)
+      }
+    }
+  }
+
+  private step<T>(_id: string, status: RecordingMaterial['status'], progressText: string, fn: (signal: AbortSignal) => Promise<T>, parentCtl: AbortController, timeoutMs?: number): Promise<T> {
     this.patch(_id, { status, progressText })
     const ms = timeoutMs ?? 180_000
-    const timer = ms > 0 ? setTimeout(() => ctl.abort(), ms) : null
-    try { return await fn() } finally { if (timer) clearTimeout(timer) }
+    const child = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let onParentAbort: (() => void) | null = null
+    const abortPromise = new Promise<never>((_, reject) => {
+      onParentAbort = () => {
+        child.abort()
+        reject(Object.assign(new Error('已取消'), { name: 'AbortError' }))
+      }
+      if (parentCtl.signal.aborted) onParentAbort()
+      else parentCtl.signal.addEventListener('abort', onParentAbort, { once: true })
+    })
+    const timeoutPromise = ms > 0
+      ? new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            child.abort()
+            reject(Object.assign(new Error('处理超时，可点击重试'), { name: 'TimeoutError', isIngestTimeout: true }))
+          }, ms)
+        })
+      : new Promise<never>(() => {})
+    return Promise.race([Promise.resolve().then(() => fn(child.signal)), timeoutPromise, abortPromise]).finally(() => {
+      if (timer) clearTimeout(timer)
+      if (onParentAbort) parentCtl.signal.removeEventListener('abort', onParentAbort)
+    })
+  }
+
+  private startBackgroundInsights(m: RecordingMaterial, transcript: TranscriptData, epoch: number): void {
+    this.stopInsights(m.id)
+    const ctl = new AbortController()
+    const timeoutMs = this.deps.insightsTimeoutMs ?? 600_000
+    const timer = setTimeout(() => {
+      if (this.insightsJobs.get(m.id)?.ctl !== ctl) return
+      this.insightsJobs.delete(m.id)
+      this.markInsightsFailedIfCurrent(m.id, ctl, epoch, '听感报告生成超时（超过 10 分钟未完成）', true)
+      ctl.abort()
+    }, timeoutMs)
+    if (typeof timer === 'object' && 'unref' in timer) timer.unref()
+    this.insightsJobs.set(m.id, { ctl, timer })
+
+    Promise.resolve()
+      .then(() => this.deps.afterTranscript!(m, transcript, ctl.signal))
+      .catch(err => {
+        if (ctl.signal.aborted) return
+        this.markInsightsFailedIfCurrent(m.id, ctl, epoch, (err as Error)?.message || '听感报告生成失败', false)
+      })
+      .finally(() => {
+        const cur = this.insightsJobs.get(m.id)
+        if (cur?.ctl === ctl) {
+          clearTimeout(cur.timer)
+          this.insightsJobs.delete(m.id)
+        }
+      })
+  }
+
+  private markInsightsFailedIfCurrent(id: string, ctl: AbortController, epoch: number, message: string, fromTimer: boolean): void {
+    if (!fromTimer && this.insightsJobs.get(id)?.ctl !== ctl) return
+    if (epoch !== getEchoResetEpoch()) return
+    const cur = this.listMaterials().find(x => x.id === id)
+    if (!cur || cur.audioInsightsStatus === 'ready') return
+    this.patch(id, { audioInsightsStatus: 'failed', audioInsightsError: message.slice(0, 300) })
   }
 
   private writeTranscript(t: TranscriptData): void {

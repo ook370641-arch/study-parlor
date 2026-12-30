@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ipc } from '@/lib/ipc'
 import { Button } from '@/components/Button'
 import { useStore } from '@/store'
+import { useEchoStore } from '@/store/echo'
 import { getEchoSurface } from '@/lib/echo-surface'
 import type { EchoSettings, EchoAsrPublicSettings, EchoLocalAsrStatus, EchoIpcMethods } from '@shared/echo'
 import { DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL, SENSEVOICE_LICENSE_URL } from '@shared/echo'
@@ -61,6 +62,12 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [asrSaving, setAsrSaving] = useState(false)
   const asrTestSeqRef = useRef(0)
   const [ws, setWs] = useState<{ rootPath: string; counts: { materials: number; transcripts: number; cards: number }; sizeBytes: number } | null>(null)
+  const [scanDir, setScanDir] = useState('')
+  const [scanAuto, setScanAuto] = useState(false)
+  const [scanBusy, setScanBusy] = useState(false)
+  const [scanSummary, setScanSummary] = useState('')
+  const [speakerCountText, setSpeakerCountText] = useState('')
+  const [speakerCountMsg, setSpeakerCountMsg] = useState('')
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -68,6 +75,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
     void Promise.all([ipc.echoSettingsGet(), ipc.echoLlmOptions(), ipc.echoAsrSettingsGet(), ipc.echoWorkspaceInfo()]).then(([s, l, a, w]) => {
       if (!alive) return
       setSt(s); setLlmOpts(l)
+      setScanDir(s.recordingScanDir || '')
+      setScanAuto(s.recordingScanAutoEnabled === true)
+      setSpeakerCountText(s.asrSpeakerCount ? String(s.asrSpeakerCount) : '')
       setFollow(s.followGlobalModel !== false)
       setCfgId(s.llmConfigId || l.activeId || '')
       setModelName(s.model || '')
@@ -89,6 +99,66 @@ export function EchoSettings({ section, embedded = false }: Props) {
   }, [])
 
   const refreshWs = async () => { try { setWs(await ipc.echoWorkspaceInfo()) } catch { /* ignore */ } }
+
+  const saveScanPatch = async (patch: Partial<EchoSettings>) => {
+    try {
+      setErr('')
+      const next = await ipc.echoSettingsSave(patch)
+      setSt(next)
+      setScanDir(next.recordingScanDir ?? '')
+      setScanAuto(next.recordingScanAutoEnabled === true)
+      useEchoStore.setState({ settings: next })
+      return next
+    } catch (e) {
+      setErr((e as Error)?.message || '保存失败')
+      return null
+    }
+  }
+
+  const chooseScanDir = async () => {
+    if (typeof ipc.setupSelectDirectory !== 'function') { setErr('当前环境不支持选择目录'); return }
+    try {
+      const r = await ipc.setupSelectDirectory()
+      if (!r.canceled && r.path) await saveScanPatch({ recordingScanDir: r.path })
+    } catch (e) { setErr((e as Error)?.message || '选择目录失败') }
+  }
+
+  const scanNow = async () => {
+    if (scanBusy) return
+    if (typeof ipc.echoScanRecordingsNow !== 'function') { setScanSummary('当前环境不支持立即扫描，请重启应用'); return }
+    setScanBusy(true)
+    setScanSummary('正在扫描…')
+    try {
+      const r = await ipc.echoScanRecordingsNow()
+      if (!r.ok && r.error && r.found === 0 && r.ingested === 0) {
+        setScanSummary(`扫描未完成：${r.error}`)
+      } else {
+        const head = `上次扫描：发现 ${r.found} 个，新入库 ${r.ingested} 段（已移出目录），跳过 ${r.skipped} 个，失败 ${r.failed.length} 个`
+        const tail = r.failed[0]?.reason ? `；${r.failed[0].reason}` : (r.warnings?.[0] ? `；${r.warnings[0]}` : (r.error ? `；${r.error}` : ''))
+        setScanSummary(head + tail)
+      }
+      await useEchoStore.getState().refreshMaterials().catch(() => {})
+    } catch (e) {
+      setScanSummary(`扫描失败：${(e as Error)?.message || '未知错误'}`)
+    } finally {
+      setScanBusy(false)
+    }
+  }
+
+  const saveSpeakerCount = async () => {
+    const t = speakerCountText.trim()
+    const n = t ? Number(t) : undefined
+    if (t && (!Number.isInteger(n) || n! < 2 || n! > 20)) {
+      setSpeakerCountMsg('请填写 2–20 之间的整数，或留空自动识别')
+      return
+    }
+    try {
+      const next = await ipc.echoSettingsSave({ asrSpeakerCount: n ?? undefined })
+      setSt(next)
+      useEchoStore.setState({ settings: next })
+      setSpeakerCountMsg(n ? `已保存说话人数：${n}` : '已恢复自动识别说话人数')
+    } catch (e) { setSpeakerCountMsg((e as Error)?.message || '保存失败') }
+  }
 
   const saveModel = async () => {
     try {
@@ -371,6 +441,53 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 </div>
                 {localSaveBlocked && <span data-testid="echo-asr-test-hint" className={`text-[11px] ${sub}`}>本地模型就绪后才能自检</span>}
                 <span className={`text-[11px] ${localSaveBlocked ? sub : muted}`}>{localSaveBlocked ? '本地模型就绪后才能保存本地转写' : '保存语音识别设置（不影响模型选择）'}</span>
+              </div>
+            </div>
+
+            <div className={`pt-3 border-t space-y-2.5 ${isDark ? 'border-white/10' : 'border-black/10'}`} data-testid="echo-scan-settings">
+              <div className="flex items-center justify-between gap-3">
+                <div className={`text-xs ${txt}`}>说话人数 <span className={`text-[11px] ${muted}`}>（百炼说话人分离 2–20 人，留空自动）</span></div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number" min={2} max={20} step={1}
+                    data-testid="echo-asr-speaker-count" aria-label="说话人数"
+                    value={speakerCountText} placeholder="自动识别"
+                    onChange={e => { setSpeakerCountText(e.target.value); setSpeakerCountMsg('') }}
+                    onBlur={() => { void saveSpeakerCount() }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() } }}
+                    className={`w-28 text-xs rounded-md px-2 py-1.5 ${surf.inputClass}`}
+                  />
+                </div>
+              </div>
+              {speakerCountMsg && <div className={`text-[11px] text-right ${speakerCountMsg.startsWith('请填写') ? errCls : muted}`}>{speakerCountMsg}</div>}
+
+              <div className={`${subBoxCls} rounded-lg p-3 space-y-2.5`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className={`text-xs font-medium ${txt}`}>录音自动收集（扫描目录）</div>
+                  <button
+                    type="button" role="switch" aria-checked={scanAuto} aria-label="自动扫描录音目录"
+                    data-testid="echo-scan-auto-switch"
+                    onClick={() => { void saveScanPatch({ recordingScanAutoEnabled: !scanAuto }) }}
+                    className={`w-8 h-5 rounded-full relative transition-colors border-none cursor-pointer shrink-0 ${scanAuto ? 'bg-[#86b397]' : (isDark ? 'bg-white/20' : 'bg-[#d8d4cc]')}`}
+                  >
+                    <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${scanAuto ? 'left-3.5' : 'left-0.5'}`} />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className={`flex-1 min-w-0 font-mono text-[11px] rounded-md px-2.5 py-1.5 truncate ${isDark ? 'bg-black/30 text-[#f3e7d3]' : 'bg-white text-[#4f463b] border border-black/10'}`} title={scanDir || undefined} data-testid="echo-scan-dir-path">
+                    {scanDir || '未设置（选择录音保存文件夹）'}
+                  </div>
+                  <button type="button" data-testid="echo-scan-dir-pick" onClick={() => { void chooseScanDir() }} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer shrink-0 ${isDark ? 'bg-white/10 text-[#f3e7d3]' : 'bg-[#f0ede7] text-[#262421]'}`}>选择目录</button>
+                  {scanDir && (
+                    <button type="button" data-testid="echo-scan-dir-clear" onClick={() => { void saveScanPatch({ recordingScanDir: '', recordingScanAutoEnabled: false }) }} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer shrink-0 ${isDark ? 'bg-white/[0.06] text-[#d8c9b2]' : 'bg-transparent text-[#6f6a62]'}`}>清除</button>
+                  )}
+                  <button type="button" data-testid="echo-scan-now-btn" disabled={scanBusy || !scanDir} onClick={() => { void scanNow() }} className={`text-xs px-3 py-1.5 rounded-full border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 ${surf.primaryBtn}`}>{scanBusy ? '扫描中…' : '立即扫描'}</button>
+                </div>
+                {scanSummary && <div className={`text-[11px] leading-relaxed ${muted}`} role="status" data-testid="echo-scan-result">{scanSummary}</div>}
+                <div className={`text-[11px] leading-relaxed space-y-0.5 ${sub}`}>
+                  <div>开启后会把扫描目录里已写完的新录音移入「点亮灯火/recordings」保存，扫描目录不再留录音文件；仍在写入的文件会等稳定后再搬。</div>
+                  <div>从其他位置手动导入的文件只复制、不动原文件。手动选中扫描目录内的文件也会在复制校验后移走；关闭自动扫描时仍可点「立即扫描」。</div>
+                </div>
               </div>
             </div>
           </div>

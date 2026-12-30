@@ -234,6 +234,7 @@ export const useEchoStore = create<EchoState & {
   useFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial | undefined>
   cancelMaterial: (id: string) => Promise<void>
   retryMaterial: (id: string, asrProvider?: import('@shared/echo').EchoAsrProvider) => Promise<void>
+  deleteMaterial: (id: string) => Promise<{ ok: boolean; error?: string }>
   refreshMaterials: () => Promise<void>
   openMaterialChat: (materialId: string) => Promise<void>
   mountMaterial: (materialId: string) => void
@@ -635,6 +636,11 @@ export const useEchoStore = create<EchoState & {
 
   cancelMaterial: async id => { await ipc.echoCancelIngest(id); applyMaterials(await ipc.echoListMaterials()) },
   retryMaterial: async (id, asrProvider) => { await ipc.echoRetryIngest(id, asrProvider); applyMaterials(await ipc.echoListMaterials()) },
+  deleteMaterial: async id => {
+    const res = await ipc.echoDeleteMaterial(id)
+    applyMaterials(await ipc.echoListMaterials())
+    return res
+  },
   refreshMaterials: async () => { applyMaterials(await ipc.echoListMaterials()) },
 
   openMaterialChat: async materialId => {

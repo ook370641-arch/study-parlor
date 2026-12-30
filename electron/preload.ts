@@ -355,6 +355,8 @@ const api: IpcApi = {
   echoLocalSearch: (...args: any[]) => ipcRenderer.invoke('echo:local-search', ...args),
   echoLocalSearchPreview: (...args: any[]) => ipcRenderer.invoke('echo:local-search-preview', ...args),
   echoLocalSearchReindex: (...args: any[]) => ipcRenderer.invoke('echo:local-search-reindex', ...args),
+  echoScanRecordingsNow: (...args: any[]) => ipcRenderer.invoke('echo:scan-recordings-now', ...args),
+  echoOpenScanDir: (...args: any[]) => ipcRenderer.invoke('echo:open-scan-dir', ...args),
 }
 
 contextBridge.exposeInMainWorld('api', api)

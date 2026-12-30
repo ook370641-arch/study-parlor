@@ -29,6 +29,8 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   briefingDailySyncCatchUp: true,
   briefingDailyTriggerEnabled: true,
   recordingEventTriggerEnabled: true,
+  recordingScanDir: '',
+  recordingScanAutoEnabled: false,
 }
 
 export function getEchoDir(libraryPath: string): string {
@@ -135,12 +137,20 @@ export function readEchoSettings(libraryPath: string): EchoSettings {
     disabledTools: Array.isArray(raw.disabledTools) ? raw.disabledTools : [],
     disabledDomains: Array.isArray(raw.disabledDomains) ? raw.disabledDomains : [],
     disabledSkills: Array.isArray(raw.disabledSkills) ? raw.disabledSkills : [],
+    recordingScanDir: typeof raw.recordingScanDir === 'string' ? raw.recordingScanDir : '',
+    recordingScanAutoEnabled: raw.recordingScanAutoEnabled === true,
+    ...(typeof raw.asrSpeakerCount === 'number' && raw.asrSpeakerCount >= 2 && raw.asrSpeakerCount <= 20
+      ? { asrSpeakerCount: Math.floor(raw.asrSpeakerCount) }
+      : { asrSpeakerCount: undefined }),
   }
 }
 
 export function saveEchoSettings(libraryPath: string, partial: Partial<EchoSettings>): EchoSettings {
   ensureEchoWorkspace(libraryPath)
   const next = { ...readEchoSettings(libraryPath), ...partial, asrProvider: normalizeEchoAsrProvider(partial.asrProvider ?? readEchoSettings(libraryPath).asrProvider) }
+  if (next.asrSpeakerCount !== undefined && !(typeof next.asrSpeakerCount === 'number' && next.asrSpeakerCount >= 2 && next.asrSpeakerCount <= 20)) {
+    next.asrSpeakerCount = undefined
+  }
   writeJsonAtomic(path.join(getEchoDir(libraryPath), 'settings.json'), next)
   return next
 }
