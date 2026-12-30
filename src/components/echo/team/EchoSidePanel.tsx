@@ -13,6 +13,7 @@ import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { BrowserPanel } from '../../article-assistant/BrowserPanel'
+import { MaterialTopicSection } from './TopicCardsView'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -722,7 +723,7 @@ function MaterialDetailView({ tab, isAcademic, openSpecial }: {
                 await useEchoStore.getState().retryMaterial(m.id, retryAsr || undefined)
                 setActionMsg({ text: '已重新加入转写队列' })
               }) }}
-              className="px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs"
+              className={m.status === 'ready' ? secondaryBtn : 'px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs'}
             >重试解析</button>
             <select aria-label="重试通道" data-testid="echo-material-retry-asr" value={retryAsr} onChange={e => setRetryAsr(e.target.value as '' | 'dashscope' | 'local')} className={selectCls}>
               <option value="">默认通道</option>
@@ -767,7 +768,7 @@ function MaterialDetailView({ tab, isAcademic, openSpecial }: {
               setActionMsg({ text: '已挂载到主对话输入框上方，发送消息时主助理即可读取' })
             }
           }}
-          className="px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs"
+          className={mountable ? 'px-3 py-1.5 rounded-lg border-none cursor-pointer bg-[#a84627] text-white text-xs hover:brightness-105' : secondaryBtn + ' opacity-50 cursor-not-allowed'}
         >挂载到当前对话</button>
         {m && (
           confirmDelete ? (
@@ -806,7 +807,7 @@ function MaterialDetailView({ tab, isAcademic, openSpecial }: {
         >{actionMsg.text}</div>
       )}
 
-      {/* 协调者合并锚点：包 B <MaterialTopicSection materialId={tab.refId} isAcademic={isAcademic} /> 插入此处（操作栏下方、逐字稿上方） */}
+      {tab.refId && <MaterialTopicSection materialId={tab.refId} isAcademic={isAcademic} />}
 
       {tr && <div className={`mt-4 text-[11px] ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>共 {(tr.segments || []).length} 句</div>}
       <div className="mt-4 space-y-2">

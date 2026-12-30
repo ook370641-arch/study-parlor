@@ -6,7 +6,7 @@ import http from 'node:http'
 import { upsertAgent, listAgents } from '@electron/lib/echo/team/agent-store'
 import { saveEchoSettings } from '@electron/lib/echo/storage'
 import { getAgentPaths } from '@electron/lib/echo/team/paths'
-import { resolveEffectiveDisabledTools, toolsForRole, ECHO_TOOL_GROUPS, ECHO_MCP_BASE_TOOLS, INVOKE_AGENT_TOOL } from '@electron/lib/echo/team/mcp/tools-defs'
+import { resolveEffectiveDisabledTools, toolsForRole, ECHO_TOOL_GROUPS, ECHO_MCP_BASE_TOOLS, INVOKE_AGENT_TOOL, PROPOSE_AGENT_TOOL } from '@electron/lib/echo/team/mcp/tools-defs'
 import { EchoTeamEngine } from '@electron/lib/echo/team/team-engine'
 
 const dirs: string[] = []
@@ -90,7 +90,7 @@ describe('成员级 disabledTools（E：落盘与并集生效）', () => {
 
   it('tools 分组元数据覆盖全部真实 Echo 工具且不遗漏', () => {
     const grouped = ECHO_TOOL_GROUPS.flatMap(g => g.tools)
-    const all = [...ECHO_MCP_BASE_TOOLS.map(t => t.name), INVOKE_AGENT_TOOL.name]
+    const all = [...ECHO_MCP_BASE_TOOLS.map(t => t.name), INVOKE_AGENT_TOOL.name, PROPOSE_AGENT_TOOL.name]
     expect(new Set(grouped).size).toBe(grouped.length)
     expect([...grouped].sort()).toEqual([...all].sort())
   })

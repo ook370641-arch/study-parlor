@@ -62,6 +62,9 @@ export type RecordingMaterial = {
     fixtureKind?: 'meeting' | 'cafe'
     asrProvider?: EchoAsrProvider
   }
+  ownerAgentId?: string
+  ownerAgentName?: string
+  collaboratorIds?: string[]
 }
 
 export type RecordingScanReport = {
@@ -181,7 +184,22 @@ export type EchoSession = EchoSessionMeta & {
   compactions?: EchoCompactionRecord[]
 }
 
-export type EchoTopic = { title: string; conclusions?: string[]; pending?: string[]; insights?: string[] }
+export type EchoTopicStatus = 'needs_user' | 'in_progress' | 'done' | 'daily_echo'
+
+export type EchoTopic = {
+  title: string
+  conclusions?: string[]
+  pending?: string[]
+  insights?: string[]
+  startSec?: number
+  endSec?: number
+  status?: EchoTopicStatus
+  ownerAgentId?: string
+  ownerName?: string
+  collaboratorIds?: string[]
+  collaboratorNames?: string[]
+  todos?: { text: string; due?: string; owner?: string }[]
+}
 
 export type EchoEventCard = {
   id: string
@@ -382,6 +400,32 @@ export type TeamRoomItem = {
   errorMessage?: string
   event?: EchoAgentEventInput
   eventStatus?: 'queued' | 'running' | 'done' | 'error'
+  agentProposal?: {
+    proposalId: string
+    status: 'pending' | 'approved' | 'rejected'
+    name: string
+    specialty: string
+    avatarId?: string
+    reason: string
+    sourceMaterialId?: string
+    createdAgentId?: string
+  }
+}
+
+export type EchoAgentProposal = {
+  id: string
+  name: string
+  specialty: string
+  reason: string
+  soul?: string
+  skillNames?: string[]
+  avatarId?: string
+  sourceMaterialId?: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  decidedAt?: string
+  createdAgentId?: string
+  roomItemId?: string
 }
 
 export type EchoAgentEventType = 'recording.ready' | 'briefing.poll.changed'
@@ -533,4 +577,6 @@ export interface EchoIpcMethods {
   echoLocalSearchReindex: () => Promise<{ ok: boolean }>
   echoScanRecordingsNow: () => Promise<RecordingScanReport>
   echoOpenScanDir: () => Promise<{ ok: boolean; error?: string }>
+  echoTeamApproveAgentProposal: (proposalId: string) => Promise<{ ok: boolean; agentId?: string; error?: string }>
+  echoTeamRejectAgentProposal: (proposalId: string) => Promise<{ ok: boolean; error?: string }>
 }

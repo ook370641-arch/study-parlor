@@ -253,4 +253,6 @@ export const ipc = {
   get echoLocalSearchReindex() { return ensure().echoLocalSearchReindex },
   get echoScanRecordingsNow() { return ensure().echoScanRecordingsNow },
   get echoOpenScanDir() { return ensure().echoOpenScanDir },
+  get echoTeamApproveAgentProposal() { return ensure().echoTeamApproveAgentProposal },
+  get echoTeamRejectAgentProposal() { return ensure().echoTeamRejectAgentProposal },
 }

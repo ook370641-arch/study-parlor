@@ -8,6 +8,8 @@ import { ipc } from '@/lib/ipc'
 import { EchoAvatar } from '../EchoAvatar'
 import { useEchoDollLiveState } from '../useEchoDollLiveState'
 import { companionDollLabel } from '@/lib/echo-doll-state'
+import { resolveCompanionStage } from '@/lib/echo-companion-stage'
+import { AgentProposalCard } from './AgentProposalCard'
 import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
@@ -103,6 +105,14 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const isRoom = activeTarget === 'room'
   const currentAgent = isRoom ? (agents.find(a => a.isMain) || agents[0]) : agents.find(a => a.id === activeTarget)
   const activeDollState = useEchoDollLiveState(isRoom ? 'room' : `private:${activeTarget}`)
+  const hasActiveIngest = materials.some(m => ['queued', 'transcoding', 'transcribing', 'summarizing'].includes(m.status))
+  const hasActiveRecordingEvent = roomItems.some(i => i.kind === 'event' && i.event?.type === 'recording.ready' && (i.eventStatus === 'queued' || i.eventStatus === 'running'))
+  const companionStage = resolveCompanionStage({
+    baseLabel: companionDollLabel(activeDollState),
+    baseState: activeDollState,
+    hasActiveIngest,
+    hasActiveRecordingEvent,
+  })
   const running = isRoom ? Boolean(runningByKey.room) : Boolean(runningByKey[`private:${activeTarget}`])
   const draft = draftsByTarget[activeTarget] ?? ''
   const mentionIds = mentionsByTarget[activeTarget] ?? []
@@ -451,9 +461,19 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     const isBriefing = ev.type === 'briefing.poll.changed'
     const statusLabel = item.eventStatus === 'running' ? '主助理处理中…' : item.eventStatus === 'error' ? '处理出错' : item.eventStatus === 'queued' ? '排队待处理' : '已回应'
     const inlineSummary = ev.summary && ev.summary !== ev.title ? ev.summary : ''
+    const recMaterial = ev.type === 'recording.ready' && ev.materialId ? materials.find(m => m.id === ev.materialId) : undefined
+    const stageText = ev.type !== 'recording.ready' ? ''
+      : recMaterial && recMaterial.status !== 'ready'
+        ? `解析中 · ${recMaterial.progressText || recMaterial.status}`
+        : item.eventStatus === 'running'
+          ? '主助理正在阅读原文与整理话题…'
+          : item.eventStatus === 'queued'
+            ? '排队等待主助理接手（当前对话结束后自动开始）'
+            : ''
+    const insightsPending = ev.type === 'recording.ready' && recMaterial?.audioInsightsStatus === 'pending'
     return (
       <details key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`group w-full border-b ${isAcademic ? 'border-white/10' : 'border-black/[0.08]'}`}>
-        <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-2.5 px-2 py-2 rounded-lg text-xs select-none ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.03]'}`}>
+        <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-2 rounded-lg text-xs select-none ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.03]'}`}>
           <span className={`shrink-0 text-[11.5px] font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 学习库轮询事件' : '◉ 录音文件事件'}</span>
           <span className={`font-medium truncate min-w-0 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} title={ev.title}>{ev.title}</span>
           {inlineSummary && <span className={`truncate hidden md:inline min-w-0 ${isAcademic ? 'text-parchment/55' : 'text-[#7c746a]'}`}>{inlineSummary}</span>}
@@ -461,6 +481,12 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? (isAcademic ? 'text-[#e8917d]' : 'text-[#b04a3a]') : isAcademic ? 'text-[#91c49f]' : 'text-[#356346]'}`}>{statusLabel}</span>
             <span className={`text-[12px] group-open:rotate-90 transition-transform inline-block ${isAcademic ? 'text-parchment/60' : 'text-[#8b857c]'}`}>›</span>
           </span>
+          {(stageText || insightsPending) && (
+            <span data-testid={`echo-recording-event-stage-${item.id}`} className={`basis-full w-full mt-1 pl-1 text-[11px] leading-4 font-normal ${isAcademic ? 'text-parchment/65' : 'text-[#6f6256]'}`}>
+              {stageText && <span className="block">{stageText}</span>}
+              {insightsPending && <span className={`block ${isAcademic ? 'text-parchment/50' : 'text-[#8a8178]'}`}>听感报告后台生成中，不影响研判</span>}
+            </span>
+          )}
         </summary>
         <div className="px-3 pb-3 pt-1 space-y-2">
           <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>
@@ -613,8 +639,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           style={{ top: 10, textShadow: isAcademic ? '0 1px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.75)' : '0 1px 8px rgba(255,250,240,0.95), 0 0 14px rgba(255,250,240,0.9)' }}
         >
           <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none z-20" title="当前助理实时陪伴状态">
-            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={activeDollState} />
-            <span data-testid="echo-doll-companion-label" className={`mt-0.5 text-[12px] font-semibold leading-4 ${isAcademic ? 'text-[#f2a487]' : 'text-[#c2522f]'}`}>{companionDollLabel(activeDollState)}</span>
+            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={companionStage.dollState} />
+            <span data-testid="echo-doll-companion-label" className={`mt-0.5 text-[12px] font-semibold leading-4 ${isAcademic ? 'text-[#f2a487]' : 'text-[#c2522f]'}`}>{companionStage.label}</span>
             <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
           </div>
         </button>
@@ -658,7 +684,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               {roomItems.map((item, idx) => (
                 <Fragment key={item.id}>
                   {idx > 0 && shouldShowTimeDivider(roomItems[idx - 1].createdAt, item.createdAt) && renderTimeDivider(item.createdAt)}
-                  {item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
+                  {item.agentProposal ? <AgentProposalCard item={item} isAcademic={isAcademic} /> : item.kind === 'user' ? renderUserItem(item) : item.kind === 'delegation' ? renderDelegationItem(item) : item.kind === 'agent' ? renderAgentItem(item) : item.kind === 'event' ? renderEventItem(item) : (
                     <div className={`text-center text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{item.text}</div>
                   )}
                 </Fragment>

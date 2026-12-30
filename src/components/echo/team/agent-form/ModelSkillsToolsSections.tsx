@@ -332,7 +332,7 @@ export function AgentToolsSection({
                 {group.tools.map(name => {
                   const desc = descMap.get(name)
                   if (!desc) return null
-                  const roleLocked = name === 'invoke_agent' && !isMain
+                  const roleLocked = (name === 'invoke_agent' || name === 'propose_agent') && !isMain
                   const teamDisabled = (globalDisabled || []).includes(name)
                   const memberDisabled = Boolean(draft.disabledTools?.includes(name))
                   const effectiveOn = !(roleLocked || teamDisabled || memberDisabled)
