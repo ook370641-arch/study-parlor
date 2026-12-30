@@ -14,7 +14,9 @@ export default {
         wildcard: '#8b7fb8'   // 紫罗兰 意外之径
       },
       fontFamily: {
-        serif: ['"Source Han Serif SC"', 'Georgia', 'serif'],
+        // 本机常只装 Source Han Serif SC Heavy 单体字库，Chromium 会把 Source Han Serif SC 400 映射成 Heavy；
+        // 优先走可变字重完整的 Noto Serif SC，缺装 Noto 的环境再回退 Source Han Serif SC / Georgia。
+        serif: ['"Noto Serif SC"', '"Source Han Serif SC"', 'Georgia', 'serif'],
         sans:  ['"Source Han Sans SC"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif']
       },
       animation: {

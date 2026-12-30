@@ -43,12 +43,15 @@ export function Echo() {
   const sourcePrevFocusRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
+    const alreadyInit = useEchoStore.getState().initialized
     void useEchoStore.getState().init()
     void useEchoTeamStore.getState().init()
+    // 订阅与数据常驻 store（离开页面不再 dispose 退订流），重进直接复用已就绪数据；
+    // 仅在重进时后台轻刷整理卡/待办，不阻塞首帧也不清空运行态。
+    if (alreadyInit) void useEchoStore.getState().refreshOrganized()
     if (typeof ipc.echoBriefingEntrySync === 'function') {
       void ipc.echoBriefingEntrySync().catch(() => {})
     }
-    return () => { useEchoStore.getState().dispose(); useEchoTeamStore.getState().dispose() }
   }, [])
 
   useEffect(() => {

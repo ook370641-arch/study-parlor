@@ -1,11 +1,10 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, Suspense } from 'react'
 import { useStore } from '@/store'
-import { WritingEditor } from './WritingEditor'
+import { LazyWritingEditor, WritingEditorFallback } from './LazyWritingEditor'
 import { ReadonlyPreview } from './ReadonlyPreview'
 import { HtmlPreview } from './HtmlPreview'
 import { displayWritingName } from '@/lib/writing-tree-utils'
 import { WRITING_BODY_FROM_UI, WRITING_UI_QUOTE_SIZES } from '@/lib/briefing-font-size'
-import { insertHrBelow } from '@/lib/milkdown-insert-hr'
 import { HrIcon } from '@/lib/writing-toolbar-icons'
 import { useScrollMemory } from '@/lib/use-scroll-memory'
 
@@ -93,7 +92,7 @@ export function CompanionBoard() {
             type="button"
             data-testid="companion-insert-hr"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => hrAction?.((ctx: any) => { const ok = insertHrBelow(ctx); if (ok === false) useStore.getState().showToast('当前位置不支持该操作') })}
+            onClick={() => hrAction?.((ctx: any) => { void import('@/lib/milkdown-insert-hr').then(({ insertHrBelow }) => { const ok = insertHrBelow(ctx); if (ok === false) useStore.getState().showToast('当前位置不支持该操作') }) })}
             className="shrink-0 px-1 text-parchment/60 hover:text-parchment rounded hover:bg-parchment/10"
             title="分割线"
           >
@@ -117,15 +116,17 @@ export function CompanionBoard() {
           onScroll={onEditorScroll}
           className="flex-1 min-h-0 overflow-y-auto px-4 py-4"
           style={{ fontSize: 'var(--writing-body-size)', fontWeight: 'var(--writing-body-weight)', color: 'var(--writing-tone-color)' }}>
-          <WritingEditor
-            key={file.path}
-            initial={file.body}
-            onChange={(md) => updateCompanionBody(md)}
-            registerToolbarAction={false}
-            registerLocalAction={registerHrAction}
-            theme="academic"
-            filePath={file.path}
-          />
+          <Suspense fallback={<WritingEditorFallback />}>
+            <LazyWritingEditor
+              key={file.path}
+              initial={file.body}
+              onChange={(md) => updateCompanionBody(md)}
+              registerToolbarAction={false}
+              registerLocalAction={registerHrAction}
+              theme="academic"
+              filePath={file.path}
+            />
+          </Suspense>
         </div>
       ) : file.kind === 'html' ? (
         <div className="flex-1 min-h-0">

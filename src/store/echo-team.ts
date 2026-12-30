@@ -12,6 +12,8 @@ import {
 
 export type TeamPrivateTab = 'chat' | 'work' | 'artifacts' | 'memory'
 
+type CodexStatusInfo = { installed: boolean; authPresent?: boolean; error?: string; codexHome?: string; resolvedCommand?: string }
+
 type EchoTeamState = {
   initialized: boolean
   agents: EchoAgentProfile[]
@@ -32,9 +34,11 @@ type EchoTeamState = {
   agentConfigPage: { agentId: string; returnTarget: string; draftOverride?: Partial<EchoAgentProfile> } | null
   sidePanelOpen: boolean
   sideTabsByTarget: EchoSideTabsByTarget
+  codexStatusCache: { at: number; value: CodexStatusInfo } | null
 
   init: () => Promise<void>
   refreshSnapshot: () => Promise<void>
+  refreshCodexStatus: (force?: boolean) => Promise<CodexStatusInfo | null>
   dispose: () => void
   selectTarget: (target: string) => void
   setPrivateTab: (t: TeamPrivateTab) => void
@@ -70,6 +74,10 @@ let unsubscribe: (() => void) | null = null
 let initPromise: Promise<void> | null = null
 let snapshotSeq = 0
 let configPageLeaveGuard: ((action: () => void) => void) | null = null
+let codexStatusInflight: Promise<CodexStatusInfo> | null = null
+let codexCacheSeq = 0
+const CODEX_STATUS_TTL_MS = 60_000
+const CODEX_NEGATIVE_TTL_MS = 15_000
 
 const SIDE_PANEL_STORAGE_KEY = 'studyparlor.echo.sidePanelOpen'
 function readInitialSidePanelOpen(): boolean {
@@ -100,6 +108,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   agentConfigPage: null,
   sidePanelOpen: readInitialSidePanelOpen(),
   sideTabsByTarget: {},
+  codexStatusCache: null,
 
   init: async () => {
     if (!unsubscribe && typeof ipc.echoOnTeamEvent === 'function') {
@@ -180,10 +189,41 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     }
   },
 
+  refreshCodexStatus: (force = false) => {
+    const cached = get().codexStatusCache
+    if (!force && cached) {
+      const ttl = cached.value.installed ? CODEX_STATUS_TTL_MS : CODEX_NEGATIVE_TTL_MS
+      if (Date.now() - cached.at < ttl) return Promise.resolve(cached.value)
+    }
+    if (!force && codexStatusInflight) return codexStatusInflight
+    if (typeof ipc.echoTeamCodexStatus !== 'function') return Promise.resolve(null)
+    const mySeq = codexCacheSeq
+    let rawPromise: Promise<unknown>
+    try { rawPromise = Promise.resolve(ipc.echoTeamCodexStatus()) } catch (e) { rawPromise = Promise.reject(e) }
+    const p = rawPromise.then(
+      r => {
+        const value = (r && typeof r === 'object' ? r : { installed: false }) as CodexStatusInfo
+        if (mySeq === codexCacheSeq) set({ codexStatusCache: { at: Date.now(), value } })
+        return value
+      },
+      err => {
+        const value: CodexStatusInfo = { installed: false, error: (err as Error)?.message || String(err) }
+        if (mySeq === codexCacheSeq) set({ codexStatusCache: { at: Date.now(), value } })
+        return value
+      },
+    )
+    codexStatusInflight = p
+    const clearInflight = () => { if (codexStatusInflight === p) codexStatusInflight = null }
+    void p.then(clearInflight, clearInflight)
+    return p
+  },
+
   dispose: () => {
     if (unsubscribe) { try { unsubscribe() } catch { /* ignore */ } unsubscribe = null }
     snapshotSeq++
-    set({ initialized: false })
+    codexCacheSeq++
+    codexStatusInflight = null
+    set({ initialized: false, codexStatusCache: null })
   },
 
   selectTarget: (target) => {

@@ -43,3 +43,10 @@ verified: 2026-12-30
 | D16 | 12-23 | **会话流按 Codex 完整组件攻坚，不止修单点气泡 bug**：先盘点 Codex/Claude Code/Hermes/OpenClaw 组件并写 docs，再实现乐观消息同 turnId 对账、按会话后台运行缓存、排队消息、`update_plan` 悬挂 Todo、手动/自动压缩、结论出现自动折叠过程为 `已工作` 行；过程压缩只影响模型上下文，不删用户可见 turns；Echo 白名单只读/自有目录写工具不引入逐次审批弹窗 | 详见 `session-flow-design.md`（6 层 28 件清单与交互契约） | 对话页 store / loop / compaction / composer / trace / E2E |
 | D6 | 12-22 | **会话形态**：同意推荐多会话方案 | 多会话外壳 + 全局共享画像/事件/待办数据 + 默认钉住主会话「Echo 伙伴」 | 会话存储与左栏 |
 | D18 | 12-23 | **记事板 A 交互跳转修正（覆盖旧 PRD 模型标签只读跳设置）**：输入框模型名改为 Echo 内模型切换菜单；「整理一段今天的录音」原地弹素材选择浮层，不直接跳素材页；`+` 从素材库选只挂载到当前输入框、上传音频留在当前页；草稿保留（合并 C 后采用 C 的按会话草稿 `draftsBySession`）；素材专题会话复用 | 用户记事板 A 明确要求并授权 computer use 全按钮检查；设置专属页改造归 D 分支，对话流式状态归 C 分支 | Echo 对话页 composer、素材选择与导航 |
+
+### 会话性能与加载态边界补充（2026-12-31，不改上表已锁定视觉/布局/数据契约）
+
+- **关键路径与订阅常驻**：主进程 `boot:complete` 不等模型网络探活；首屏揭示后单次后台 `llmProbe`。`useEchoStore`/`useEchoTeamStore` 订阅与已加载数据跨路由常驻（`Echo.tsx` unmount 不再 `dispose`），重进首帧直接呈现已有群聊/私聊，重进仍触发 `echoBriefingEntrySync`（24h 轮询锁定语义不变）并后台轻刷卡片/待办。
+- **半成品帧治理**：路由懒加载 `Suspense` 用 `PageLoadSkeleton` 的 Briefing/Echo 同构几何骨架替代 `fallback={null}`；团队 snapshot 未就绪时流区显示 `echo-room-loading-skeleton`，`initialized` 后才允许显示 `echo-room-empty-hint`（真空白）。右栏宽度/默认开合读取同一 localStorage 口径，不改变 D42 默认 380 等参数。
+- **IPC 与主线程非阻塞**：Codex 命令/MSIX AppxPackage/注册表 PATH 解析走 `resolveCodexCommandAsync` / `getHydratedPathEnvAsync` 异步子进程与缓存，回合 spawn、`listModels`、`codexStatus` 不再用 `execFileSync` 卡主进程；UI `codexStatus` 自动检测延后 200ms、TTL 缓存（正 60s/负 15s），手动重检 force 立即重测。`useEchoStore.init` 的会话正文只依赖会话元数据，prompt/模型标签/整理卡/素材并行发起，去掉串行多波瀑布。
+- **渲染隔离与非目标**：`MentionMarkdown`/`MentionText` memo 化、`EchoTeamRoomMain` 精确订阅当前目标切片，打字与其他成员后台 running/thread 更新不再重解析群聊历史 Markdown。非目标：不改 D26–D42 配色、0.72 暗纱、侧导字号/菜单、气泡样式、消息内容可见性（不做历史分页截断）、存储 schema、IPC channel 名与 D35 检索契约；`echo-room-empty-hint` 真空白文案与「新手三步」保留。

@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, Suspense } from 'react'
 import { useStore } from '@/store'
-import { WritingEditor } from '@/components/writing/WritingEditor'
+import { LazyWritingEditor, WritingEditorFallback } from '@/components/writing/LazyWritingEditor'
 import { HtmlPreview } from '@/components/writing/HtmlPreview'
 import { MarkdownRenderer } from '@/components/md/MarkdownRenderer'
 import { ACADEMIC_BODY_STYLES, NEWSPAPER_BODY_STYLES } from '@/lib/briefing-font-size'
 import { useScrollMemory } from '@/lib/use-scroll-memory'
-import { insertHrBelow } from '@/lib/milkdown-insert-hr'
 import { HrIcon } from '@/lib/writing-toolbar-icons'
 import { AiNoteGenerationProgress, AiNoteGenerator } from '@/components/notes/AiNoteGenerator'
 import { canGenerateCompanionAiNote, type AiNoteSourceTarget } from '@/lib/note-ai'
@@ -103,7 +102,7 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
               type="button"
               data-testid="article-companion-insert-hr"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => hrAction?.((ctx: any) => { const ok = insertHrBelow(ctx); if (ok === false) useStore.getState().showToast('当前位置不支持该操作') })}
+            onClick={() => hrAction?.((ctx: any) => { void import('@/lib/milkdown-insert-hr').then(({ insertHrBelow }) => { const ok = insertHrBelow(ctx); if (ok === false) useStore.getState().showToast('当前位置不支持该操作') }) })}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded ${isAcademic ? 'text-parchment/60 hover:text-parchment hover:bg-parchment/10' : 'text-[#6b5d52] hover:text-[#1a1a1a] hover:bg-[#1a1a1a]/10'}`}
               title="分割线"
             >
@@ -126,7 +125,9 @@ export function ArticleCompanionBoard({ theme = 'academic' }: { theme?: Briefing
           // 不设 fontFamily——继承全局默认（Source Han Sans SC），与写作页原生编辑器同一条
           // 继承路径；字号字重仍跟随主区正文（2026-09-16 用户定锚：字体跟写作页，字号跟正文）
           style={{ fontSize: bodyStyle.size, fontWeight: bodyStyle.weight }}>
-          <WritingEditor key={`${file.filePath}:${noteEntry?.meta.ai_generated_at ?? 'original'}`} initial={file.body} onChange={(md) => updateBody(md)} registerToolbarAction={false} registerLocalAction={registerHrAction} theme={theme} filePath={file.filePath} gutterRequireFocus />
+          <Suspense fallback={<WritingEditorFallback />}>
+            <LazyWritingEditor key={`${file.filePath}:${noteEntry?.meta.ai_generated_at ?? 'original'}`} initial={file.body} onChange={(md) => updateBody(md)} registerToolbarAction={false} registerLocalAction={registerHrAction} theme={theme} filePath={file.filePath} gutterRequireFocus />
+          </Suspense>
         </div>
       ) : file.kind === 'html' ? (
         <div className="flex-1 min-h-0"><HtmlPreview file={{ path: file.filePath, body: file.body }} /></div>

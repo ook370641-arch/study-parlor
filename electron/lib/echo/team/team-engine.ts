@@ -9,7 +9,7 @@ import { readEchoSettings, readJsonSafe, writeJsonAtomic, assertInsideEchoDir, g
 import { executeEchoTool } from '../tools'
 import { patchMaterialRecord, readMaterialRecords } from '../recording-store'
 import { listSkills } from '../skills'
-import { resolveCodexCommand, getHydratedPathEnv } from './codex-command'
+import { resolveCodexCommandAsync, getHydratedPathEnvAsync } from './codex-command'
 import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
 import { prepareEchoCodexHome, getEchoCodexHomeStatus } from './codex-home'
 import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
@@ -333,7 +333,8 @@ export class EchoTeamEngine {
       const lib = this.opts.libraryPath
       const settings = readEchoSettings(lib)
       const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
-      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const resolved = await resolveCodexCommandAsync(settings.teamCodexCommand || undefined)
+      const pathEnv = await getHydratedPathEnvAsync()
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
         command: resolved.program,
@@ -342,7 +343,7 @@ export class EchoTeamEngine {
         cwd,
         env: {
           CODEX_HOME: home.codexHome,
-          PATH: getHydratedPathEnv(),
+          PATH: pathEnv,
           ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
         },
       })
@@ -1333,13 +1334,14 @@ export class EchoTeamEngine {
     try {
       const home = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
       const settings = readEchoSettings(this.opts.libraryPath)
-      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const resolved = await resolveCodexCommandAsync(settings.teamCodexCommand || undefined)
+      const pathEnv = await getHydratedPathEnvAsync()
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
         command: resolved.program,
         prefixArgs: resolved.prefixArgs,
         args: ['app-server', '--listen', 'stdio://'],
-        env: { CODEX_HOME: home.codexHome, ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
+        env: { CODEX_HOME: home.codexHome, PATH: pathEnv, ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
       })
       try {
         const res = await client.request('model/list', { includeHidden: false }, 15_000) as any
@@ -1365,7 +1367,8 @@ export class EchoTeamEngine {
       const prepared = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
       homePath = prepared.codexHome
       const settings = readEchoSettings(lib)
-      const resolved = resolveCodexCommand(settings.teamCodexCommand || undefined)
+      const resolved = await resolveCodexCommandAsync(settings.teamCodexCommand || undefined)
+      const pathEnv = await getHydratedPathEnvAsync()
       const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
       const client = await spawnCodexAppServer({
         command: resolved.program,
@@ -1373,7 +1376,7 @@ export class EchoTeamEngine {
         args: ['app-server', '--listen', 'stdio://'],
         env: {
           CODEX_HOME: prepared.codexHome,
-          PATH: getHydratedPathEnv(),
+          PATH: pathEnv,
           ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
         },
       })

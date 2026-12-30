@@ -9,7 +9,8 @@ import dotenv from 'dotenv'
 import { HTML_DELETE_SCRIPT } from '../src/lib/html-delete-script'
 import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath } from './env'
 import { registerAllIpc } from './ipc'
-import { probeModel, probeModelWithCredentials } from './lib/kimi'
+import { probeModelWithCredentials } from './lib/kimi'
+import { runBootSequenceCore } from './lib/boot-sequence'
 import { patchState, getCurrentState } from './ipc/state'
 import { resolveAppPaths } from './lib/app-paths'
 import { createStartupWatchdog } from './lib/startup-watchdog'
@@ -349,108 +350,51 @@ async function bootstrap() {
 }
 
 async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWindow) {
-  // LLM 多配置：state.json 无配置时从 .env 播种首条；把激活配置套用到共享 cfg 持有者。
-  // 必须先于 registerAllIpc/probeModel，保证探活与所有 IPC 用的是激活配置。
-  const planned = planLlmConfigs(getCurrentState(), { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
-  if (planned.changed) {
-    patchState({ llmConfigs: planned.configs, activeLlmConfigId: planned.activeId })
-  }
-  const activeLlm = planned.configs.find(c => c.id === planned.activeId)!
-  Object.assign(cfg, { apiKey: activeLlm.apiKey, baseUrl: activeLlm.baseUrl, model: activeLlm.model })
-
   // 等待 renderer 页面加载完成，确保 IPC 监听器已注册
   if (win.webContents.isLoading()) {
     await new Promise<void>(resolve => {
       win.webContents.once('did-finish-load', resolve)
     })
   }
-
-  const send = (stage: string, progress: number) => {
-    if (!win.isDestroyed()) {
-      win.webContents.send('boot:progress', stage, progress)
-    }
-  }
-
-  const sendComplete = () => {
-    if (!win.isDestroyed()) {
-      win.webContents.send('boot:complete')
-    }
-  }
-
-  // 平滑动画推送进度：在 [duration] 毫秒内从 [from] 推进到 [to]
-  const animate = async (stage: string, from: number, to: number, duration: number) => {
-    const start = Date.now()
-    while (true) {
-      const elapsed = Date.now() - start
-      const t = Math.min(1, elapsed / duration)
-      // ease-out cubic
-      const ease = 1 - Math.pow(1 - t, 3)
-      send(stage, Math.round(from + (to - from) * ease))
-      if (t >= 1) break
-      await new Promise(r => setTimeout(r, 50)) // 每 50ms 更新一次
-    }
-  }
-
   const bootSeqStart = Date.now()
 
-  // 宪法可视化报告 → 学习库同步（index.html + source/；失败不阻断启动）
-  try {
-    const bundledDir = resolveBundledReportDir(app.getAppPath(), __dirname)
-    const sync = syncConstitutionReportToLibrary(cfg.libraryPath, bundledDir)
-    if (sync.reportWritten || sync.sourceFilesSynced > 0) {
-      console.log(
-        '[bootstrap] constitution report synced to library:',
-        sync.reportPath,
-        `(html:${sync.reportWritten} source:${sync.sourceFilesSynced})`,
-        bootTs()
-      )
-    }
-  } catch (err) {
-    console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
-  }
-
-  // ===== 阶段 1: 注册 IPC =====
-  console.time('[bootstrap] stage: register IPC')
-  console.log('[bootstrap] stage: register IPC', bootTs())
-  registerAllIpc(cfg, () => mainWindow)
-  await animate('注册服务', 0, 15, 150)  // 从 300 改为 150
-  console.timeEnd('[bootstrap] stage: register IPC')
-
-  // ===== 阶段 2: 探活模型（网络请求，最耗时）=====
-  console.time('[bootstrap] stage: probe model')
-  console.log('[bootstrap] stage: probe model', bootTs())
-  const probeStart = Date.now()
-  try {
-    const probeResult = await probeModel(cfg)
-    if (!probeResult.ok) {
-      console.warn('[bootstrap] model probe failed:', probeResult.reason, bootTs())
-    }
-  } catch (err) {
-    console.warn('[bootstrap] model probe error:', err, bootTs())
-  }
-  const probeElapsed = Date.now() - probeStart
-  // 探活期间进度从 15% 平滑推进到 50%
-  await animate('探活模型', 15, 50, Math.max(400, probeElapsed))
-  console.timeEnd('[bootstrap] stage: probe model')
-
-  // ===== 阶段 3: 扫描学习库 =====
-  console.time('[bootstrap] stage: scan library')
-  console.log('[bootstrap] stage: scan library', bootTs())
-  await animate('扫描学习库', 50, 75, 250)  // 从 500 改为 250
-  console.timeEnd('[bootstrap] stage: scan library')
-
-  // ===== 阶段 4: 初始化状态 =====
-  console.time('[bootstrap] stage: init state')
-  console.log('[bootstrap] stage: init state', bootTs())
-  await animate('初始化状态', 75, 95, 200)  // 从 400 改为 200
-  console.timeEnd('[bootstrap] stage: init state')
-
-  // ===== 阶段 5: 就绪 =====
-  console.time('[bootstrap] stage: ready')
-  console.log('[bootstrap] stage: ready', bootTs())
-  await animate('就绪', 95, 100, 150)  // 从 300 改为 150
-  sendComplete()
-  console.timeEnd('[bootstrap] stage: ready')
+  // 关键路径只做「LLM 配置归一 + IPC 注册 → boot:complete」，不再阻塞等待模型网络探活，
+  // 也不再跑固定 50ms 步进的假进度动画；模型可用性由首屏揭示后单次后台 llmProbe 检查。
+  await runBootSequenceCore({
+    prepareAndRegisterIpc: () => {
+      // LLM 多配置：state.json 无配置时从 .env 播种首条；先于 registerAllIpc 生效。
+      const planned = planLlmConfigs(getCurrentState(), { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
+      if (planned.changed) {
+        patchState({ llmConfigs: planned.configs, activeLlmConfigId: planned.activeId })
+      }
+      const activeLlm = planned.configs.find(c => c.id === planned.activeId)!
+      Object.assign(cfg, { apiKey: activeLlm.apiKey, baseUrl: activeLlm.baseUrl, model: activeLlm.model })
+      registerAllIpc(cfg, () => mainWindow)
+      console.log('[bootstrap] stage: register IPC done', bootTs())
+    },
+    sendProgress: (stage, progress) => {
+      if (!win.isDestroyed()) win.webContents.send('boot:progress', stage, progress)
+    },
+    sendComplete: () => {
+      if (!win.isDestroyed()) win.webContents.send('boot:complete')
+    },
+    // 宪法可视化报告 → 学习库同步移出 boot:complete 之前，失败不影响启动。
+    syncNonCriticalReport: () => {
+      const bundledDir = resolveBundledReportDir(app.getAppPath(), __dirname)
+      const sync = syncConstitutionReportToLibrary(cfg.libraryPath, bundledDir)
+      if (sync.reportWritten || sync.sourceFilesSynced > 0) {
+        console.log(
+          '[bootstrap] constitution report synced to library:',
+          sync.reportPath,
+          `(html:${sync.reportWritten} source:${sync.sourceFilesSynced})`,
+          bootTs()
+        )
+      }
+    },
+    onReportError: (err) => {
+      console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
+    },
+  })
   console.log('[bootstrap] boot sequence total:', Date.now() - bootSeqStart, 'ms', bootTs())
 }
 

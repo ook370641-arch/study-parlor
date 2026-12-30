@@ -84,11 +84,11 @@ describe('companion pane', () => {
     expect(screen.getByTestId('writing-panel-tab-assistant')).not.toBeDisabled()
   })
 
-  it('对照模式有 md companionFile → 渲染编辑器宿主', () => {
+  it('对照模式有 md companionFile → 渲染编辑器宿主', async () => {
     useStore.setState({ writingPanelMode: 'companion', companionFile: mdCompanion() })
     render(<WritingAssistantPanel />)
     expect(screen.getByTestId('companion-board')).toBeInTheDocument()
-    expect(screen.getByTestId('milkdown-root')).toBeInTheDocument()
+    expect(await screen.findByTestId('milkdown-root')).toBeInTheDocument()
     // 头部信息行：文件名去 .md 后缀
     expect(screen.getByTestId('companion-filename')).toHaveTextContent('companion')
   })
@@ -112,7 +112,7 @@ describe('companion pane', () => {
     expect(useStore.getState().companionFile).toBeNull()
   })
 
-  it('对照编辑器挂载/卸载不触碰全局 toolbar action（registerToolbarAction=false）', () => {
+  it('对照编辑器挂载/卸载不触碰全局 toolbar action（registerToolbarAction=false）', async () => {
     // 对照组：主编辑器（默认 prop）挂载即注册、卸载即清理
     const main = render(<WritingEditor initial="a" onChange={() => {}} />)
     const mainAction = useStore.getState().writingEditorAction
@@ -122,7 +122,7 @@ describe('companion pane', () => {
     useStore.setState({ writingPanelMode: 'companion', companionFile: mdCompanion('/lib/writing/c.md') })
     const pane = render(<WritingAssistantPanel />)
     // within(container)：render 返回的查询默认绑 baseElement=document.body，会误中主编辑器
-    expect(within(pane.container).getByTestId('milkdown-root')).toBeInTheDocument()
+    expect(await within(pane.container).findByTestId('milkdown-root')).toBeInTheDocument()
     expect(useStore.getState().writingEditorAction).toBe(mainAction)
 
     // 对照编辑器卸载：不得清掉主编辑器注册

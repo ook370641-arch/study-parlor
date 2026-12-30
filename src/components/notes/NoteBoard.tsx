@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, Suspense } from 'react'
 import { useStore } from '@/store'
-import { WritingEditor } from '@/components/writing/WritingEditor'
+import { LazyWritingEditor, WritingEditorFallback } from '@/components/writing/LazyWritingEditor'
 import { NoteMetaHeader } from './NoteMetaHeader'
 import { PaintingPlate } from '@/components/briefing/PaintingPlate'
 import { Quote } from '@/components/Quote'
@@ -91,13 +91,15 @@ export function NoteBoard() {
             正在写入 AI 笔记…
           </div>
         ) : (
-          <WritingEditor
-            key={`${file.path}:${entry.meta.ai_generated_at ?? 'original'}`}
-            initial={file.body}
-            onChange={md => updateWritingBody(md)}
-            theme="academic"
-            filePath={file.path}
-          />
+          <Suspense fallback={<WritingEditorFallback />}>
+            <LazyWritingEditor
+              key={`${file.path}:${entry.meta.ai_generated_at ?? 'original'}`}
+              initial={file.body}
+              onChange={md => updateWritingBody(md)}
+              theme="academic"
+              filePath={file.path}
+            />
+          </Suspense>
         )}
       </div>
     </div>
