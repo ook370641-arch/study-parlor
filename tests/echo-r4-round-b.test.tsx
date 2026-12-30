@@ -203,13 +203,13 @@ describe('Round-4 Worker B · Q2/Q4/Q5/Q6/Q7/Q10', () => {
     expect(overflowBtn.className).toContain('w-7')
     expect(overflowBtn.className).toContain('min-w-7')
     expect(overflowBtn.textContent).not.toContain('标签列表')
-    expect(screen.getByTestId('echo-side-panel-new-tab').nextElementSibling).toBeNull()
-      expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
+    expect(screen.getByTestId('echo-side-panel-new-tab').previousElementSibling?.getAttribute('aria-label')).toBe('聊天标签')
+      expect(screen.getByTestId('echo-side-panel').contains(screen.getByTestId('echo-side-panel-toggle'))).toBe(true)
 
     const activeWrap = screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement
     const inactiveWrap = screen.getByTestId('echo-side-tab-w-b').parentElement as HTMLElement
-    expect(activeWrap.style.minWidth).toBe('104px')
-    expect(inactiveWrap.style.minWidth).toBe('104px')
+    expect(activeWrap.style.flex).toBe('0 0 auto')
+    expect(inactiveWrap.style.flex).toBe('0 0 auto')
     const closeBtn = screen.getByRole('button', { name: '关闭标签 非激活标签乙' })
     expect(closeBtn.className).toContain('opacity-0')
     expect(closeBtn.className).toContain('group-hover:opacity-100')

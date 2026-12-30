@@ -268,8 +268,9 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       })
       render(<EchoSidePanel />)
       const plus = screen.getByTestId('echo-side-panel-new-tab')
-      expect(plus.nextElementSibling).toBeNull()
-      expect(screen.queryByTestId('echo-side-panel-toggle')).toBeNull()
+      expect(plus.previousElementSibling?.getAttribute('aria-label')).toBe('聊天标签')
+      expect(plus.nextElementSibling?.className).toContain('flex-1')
+      expect(screen.getByTestId('echo-side-panel').contains(screen.getByTestId('echo-side-panel-toggle'))).toBe(true)
 
       const strip = document.querySelector('[data-testid="echo-side-panel"] .overflow-x-auto') as HTMLElement
       Object.defineProperty(strip, 'scrollWidth', { value: 1200, configurable: true })
@@ -295,8 +296,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(nonActiveClose.className).toContain('group-hover:opacity-100')
       expect(nonActiveClose.className).toContain('group-focus-within:opacity-100')
       expect(nonActiveClose.className).toContain('focus-visible:opacity-100')
-      expect(nonActiveClose.className).toContain('min-w-6')
-      expect(nonActiveClose.className).toContain('min-h-6')
+      expect(nonActiveClose.className).toContain('w-[18px]')
+      expect(nonActiveClose.className).toContain('h-[18px]')
 
       fireEvent.click(nonActiveClose)
       const afterClose = useEchoTeamStore.getState().sideTabsByTarget.room!
@@ -339,15 +340,15 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
   })
 
   describe('F29 侧栏拖拽调宽', () => {
-    it('默认 312px，拖拽夹在 260–760 并持久化 localStorage，键盘方向键步进 24px', () => {
+    it('D42 默认 380px，拖拽夹在 300–880 并持久化 localStorage，键盘方向键步进 24px', () => {
       render(<EchoSidePanel />)
       const aside = screen.getByTestId('echo-side-panel')
-      expect(aside.style.width).toBe('312px')
+      expect(aside.style.width).toBe('380px')
       expect(aside.className).not.toContain('w-[312px]')
-      expect(clampEchoSidePanelWidth(100)).toBe(260)
+      expect(clampEchoSidePanelWidth(100)).toBe(300)
       expect(clampEchoSidePanelWidth(700)).toBe(700)
-      expect(clampEchoSidePanelWidth(900)).toBe(760)
-      expect(clampEchoSidePanelWidth(NaN)).toBe(312)
+      expect(clampEchoSidePanelWidth(900)).toBe(880)
+      expect(clampEchoSidePanelWidth(NaN)).toBe(380)
 
       const handle = screen.getByTestId('echo-side-resize-handle')
       expect(handle.getAttribute('role')).toBe('separator')
@@ -355,19 +356,19 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
 
       fireEvent.pointerDown(handle, { clientX: 400, pointerId: 1 })
       fireEvent.pointerMove(window, { clientX: 300, pointerId: 1 })
-      expect(aside.style.width).toBe('412px')
+      expect(aside.style.width).toBe('480px')
       fireEvent.pointerMove(window, { clientX: 900, pointerId: 1 })
-      expect(aside.style.width).toBe('260px')
+      expect(aside.style.width).toBe('300px')
       fireEvent.pointerMove(window, { clientX: -300, pointerId: 1 })
-      expect(aside.style.width).toBe('760px')
+      expect(aside.style.width).toBe('880px')
       fireEvent.pointerUp(window, { pointerId: 1 })
-      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('760')
+      expect(localStorage.getItem('studyparlor.echo.sidePanelWidth')).toBe('880')
 
       fireEvent.keyDown(handle, { key: 'ArrowLeft' })
-      expect(aside.style.width).toBe('760px')
+      expect(aside.style.width).toBe('880px')
       fireEvent.keyDown(handle, { key: 'ArrowRight' })
-      expect(aside.style.width).toBe('736px')
-      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(736)
+      expect(aside.style.width).toBe('856px')
+      expect(Number(localStorage.getItem('studyparlor.echo.sidePanelWidth'))).toBe(856)
     })
   })
 

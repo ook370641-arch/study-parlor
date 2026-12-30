@@ -235,7 +235,7 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
       },
     }
 
-    it('标签容器 role=tablist、标签 role=tab，× 脱离 flex 宽度且 minWidth 104、strip flex 0 1 auto', () => {
+    it('标签容器 role=tablist、标签 role=tab，× 脱离 flex 宽度且标签 flex 0 0 auto 不压缩、strip flex 0 1 auto', () => {
       seedStores({ sideTabsByTarget: roomTabs })
       render(<EchoSidePanel />)
       expect(screen.getByRole('tablist', { name: '固定标签' })).toBeTruthy()
@@ -252,8 +252,8 @@ describe('Round-7 Worker B：设置摘要/可访问名/居中、丢弃模态、�
       expect(closeB.className).toContain('opacity-0')
       const closeA = screen.getByRole('button', { name: '关闭标签 标签甲' })
       expect(closeA.className).toContain('absolute')
-      expect((screen.getByTestId('echo-side-tab-w-b').parentElement as HTMLElement).style.minWidth).toBe('104px')
-      expect((screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement).style.minWidth).toBe('104px')
+      expect((screen.getByTestId('echo-side-tab-w-b').parentElement as HTMLElement).style.flex).toBe('0 0 auto')
+      expect((screen.getByTestId('echo-side-tab-w-a').parentElement as HTMLElement).style.flex).toBe('0 0 auto')
     })
 
     it('关闭激活标签后立即聚焦新激活标签；回退到 pinned home 也能聚焦', async () => {

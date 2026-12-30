@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   EchoAgentProfile, EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource,
   EchoPlanItem, EchoSettings, EchoTeamThreadView, EchoWorkspaceTreeNode, MaterialStatus, TeamRoomItem, TranscriptData,
@@ -57,22 +57,22 @@ function ToolOptionList({ options, onOpen, isAcademic, testId }: {
   options: ToolOption[]; onOpen: (opt: ToolOption) => void; isAcademic: boolean; testId?: string
 }) {
   return (
-    <div data-testid={testId} className="flex flex-col gap-1.5">
+    <div data-testid={testId} className="flex flex-col gap-2.5">
       {options.map(opt => (
         <button
           key={opt.kind}
           type="button"
           data-testid={opt.testId}
           onClick={() => onOpen(opt)}
-          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border-none cursor-pointer text-left transition-colors ${isAcademic ? 'bg-white/[0.04] text-parchment hover:bg-white/[0.09]' : 'bg-white/80 text-[#2d261f] hover:bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'}`}
+          className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-[13px] border cursor-pointer text-left transition-colors ${isAcademic ? 'bg-[#271e17] border-parchment/[0.08] text-[#f1e7d7] hover:bg-[#2f241b]' : 'bg-[#f5f0e7] border-black/[0.06] text-[#2d261f] hover:bg-[#efe8dc]'}`}
         >
-          <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isAcademic ? 'bg-white/[0.06] text-[#e8a68c]' : 'bg-[#f0e9de] text-[#9c3f1e]'}`}><Svg name={opt.icon} size={15} /></span>
-          <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-            <span className="text-xs font-medium leading-tight truncate">{opt.label}</span>
-            <span className={`text-[11px] leading-tight truncate ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>{opt.desc}</span>
+          <span className={`w-10 h-10 rounded-[11px] flex items-center justify-center shrink-0 ${isAcademic ? 'bg-[#e07c58]/[0.14] text-[#e07c58] border border-[#e07c58]/20' : 'bg-[#c96445]/[0.10] text-[#c96445] border border-[#c96445]/15'}`}><Svg name={opt.icon} size={18} /></span>
+          <span className="min-w-0 flex-1 flex flex-col">
+            <span className="text-[13.5px] font-medium leading-[1.4]">{opt.label}</span>
+            <span className={`text-[11.5px] leading-[1.5] mt-1 ${isAcademic ? 'text-[#9c8c77]' : 'text-[#7a6d5e]'}`}>{opt.desc}</span>
           </span>
-          <span className={`text-[11px] shrink-0 ${isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'}`}>{opt.meta}</span>
-          <span className={`shrink-0 ${isAcademic ? 'text-parchment/45' : 'text-[#9a8f84]'}`}><Svg name="chevron" size={11} /></span>
+          {opt.meta && <span className={`text-[11.5px] shrink-0 ${isAcademic ? 'text-[#9c8c77]' : 'text-[#7a6d5e]'}`}>{opt.meta}</span>}
+          <span className={`shrink-0 ${isAcademic ? 'text-parchment/45' : 'text-[#9a8f84]'}`}><Svg name="chevron" size={14} /></span>
         </button>
       ))}
     </div>
@@ -152,17 +152,19 @@ export function buildEchoSearchQuote(
 }
 
 const SIDE_WIDTH_KEY = 'studyparlor.echo.sidePanelWidth'
+const SIDE_WIDTH_DEFAULT = 380
+const SIDE_PANEL_FONT_FAMILY = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
 const EMPTY_QUOTED_REFS: string[] = []
 export function clampEchoSidePanelWidth(w: number): number {
-  if (!Number.isFinite(w)) return 312
-  return Math.min(760, Math.max(260, Math.round(w)))
+  if (!Number.isFinite(w)) return SIDE_WIDTH_DEFAULT
+  return Math.min(880, Math.max(300, Math.round(w)))
 }
 function initSidePanelWidth(): number {
   try {
     const raw = localStorage.getItem(SIDE_WIDTH_KEY)
     if (raw !== null) return clampEchoSidePanelWidth(Number(raw))
   } catch { /* ignore storage errors */ }
-  return 312
+  return SIDE_WIDTH_DEFAULT
 }
 
 export function collectTeamPlanItems(isRoom: boolean, target: string, threads: ReturnType<typeof useEchoTeamStore.getState>['privateThreads']): EchoPlanItem[] {
@@ -224,6 +226,7 @@ export function EchoSidePanel() {
   const [panelWidth, setPanelWidth] = useState(initSidePanelWidth)
   const [overflowOpen, setOverflowOpen] = useState(false)
   const [tabsOverflow, setTabsOverflow] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const overflowRef = useRef<HTMLDivElement | null>(null)
   const overflowBtnRef = useRef<HTMLButtonElement | null>(null)
   const overflowMenuRef = useRef<HTMLDivElement | null>(null)
@@ -255,11 +258,13 @@ export function EchoSidePanel() {
     e.preventDefault()
     const startX = e.clientX
     const startWidth = widthRef.current
+    setIsDragging(true)
     const onMove = (ev: PointerEvent) => updatePanelWidth(startWidth + (startX - ev.clientX))
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       persistPanelWidth()
+      setIsDragging(false)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -409,13 +414,13 @@ export function EchoSidePanel() {
     if (activeTab.kind === 'home') {
       return (
         <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-home">
-          <SessionTasksView target={target} isAcademic={isAcademic} />
+          <SessionTasksView target={target} isAcademic={isAcademic} openSpecial={openSpecial} />
         </div>
       )
     }
     if (activeTab.kind === 'newtab') {
       return (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5" data-testid="echo-side-newtab-page">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4" data-testid="echo-side-newtab-page">
           <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
         </div>
       )
@@ -425,6 +430,8 @@ export function EchoSidePanel() {
 
   const pinned = tabSet.tabs.filter(t => t.pinned)
   const normalTabs = tabSet.tabs.filter(t => !t.pinned)
+  const panelBg = isAcademic ? '#1e1712' : '#fbf8f2'
+  const hairlineColor = isAcademic ? 'rgba(232,213,183,0.10)' : 'rgba(42,31,26,0.10)'
   const renderTab = (tab: EchoSideTab) => {
     const active = tab.key === activeTab.key
     const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'workspace' ? '工作区' : tab.title
@@ -432,11 +439,15 @@ export function EchoSidePanel() {
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
         role="presentation"
-        className={`group relative flex items-center h-8 rounded-lg ${tab.pinned ? 'shrink-0' : 'shrink'} ${active ? (isAcademic ? 'bg-white/[0.1] text-parchment' : 'bg-black/[0.08] text-[#2d261f]') : (isAcademic ? 'text-parchment/80 hover:bg-white/[0.05]' : 'text-[#5f5348] hover:bg-black/[0.04]')}`}
-        style={{ flex: tab.pinned ? '0 0 auto' : '0 1 128px', minWidth: tab.pinned ? 78 : 104, maxWidth: tab.pinned ? 120 : 152 }}
+        className={`group relative flex items-center h-[38px] rounded-t-[10px] border border-b-0 shrink-0 -mb-px z-[1] ${active ? (isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]') : (isAcademic ? 'text-[#a89882] hover:text-[#e8dcc8] hover:bg-white/[0.035]' : 'text-[#857768] hover:text-[#3d3329] hover:bg-black/[0.03]')}`}
+        style={{
+          flex: '0 0 auto',
+          background: active ? panelBg : undefined,
+          borderColor: active ? hairlineColor : 'transparent',
+        }}
       >
-        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={label} onClick={() => activateTab(target, tab.key)} className={`flex-1 min-w-0 h-full bg-transparent border-none cursor-pointer flex items-center gap-1.5 pl-2 ${tab.pinned ? 'pr-2' : active ? 'pr-6' : 'pr-1 group-hover:pr-6 group-focus-within:pr-6'} text-left text-[11px] text-inherit`}>
-          <Svg name={KIND_ICONS[tab.kind]} size={12} /><span className={`truncate ${tab.pinned ? 'whitespace-nowrap' : ''}`}>{label}</span>
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={label} onClick={() => activateTab(target, tab.key)} className={`h-full bg-transparent border-none cursor-pointer flex items-center gap-1 pl-2 ${tab.pinned ? 'pr-2' : 'pr-4'} text-left text-[12.5px] leading-none font-medium text-inherit shrink-0`}>
+          <span className={`inline-flex shrink-0 ${active ? 'text-[#e07c58]' : 'opacity-85'}`}><Svg name={KIND_ICONS[tab.kind]} size={14} /></span><span className="truncate whitespace-nowrap">{label}</span>
         </button>
         {!tab.pinned && (
           <button
@@ -448,7 +459,7 @@ export function EchoSidePanel() {
               focusStripTab(nextActiveKey)
               scheduleFocusFallback(() => focusStripTab(nextActiveKey))
             }}
-            className={`absolute right-0.5 top-1/2 -translate-y-1/2 flex w-6 h-6 min-w-6 min-h-6 items-center justify-center rounded border-none bg-transparent cursor-pointer text-inherit ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}>×</button>
+            className={`absolute right-0 top-1/2 -translate-y-1/2 flex w-[18px] h-[18px] items-center justify-center rounded-md border-none bg-transparent cursor-pointer text-inherit hover:bg-black/10 ${active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100'}`}><Svg name="close" size={11} /></button>
         )}
       </div>
     )
@@ -457,89 +468,108 @@ export function EchoSidePanel() {
   return (
     <aside
       data-testid="echo-side-panel"
-      className={`echo-side-panel-root shrink-0 relative rounded-xl flex flex-col overflow-hidden ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}
-      style={{
-        width: panelWidth, flexBasis: panelWidth,
-        background: isAcademic ? 'rgba(20,14,11,0.92)' : '#ffffff',
-        backdropFilter: isAcademic ? 'blur(20px)' : undefined,
-        border: isAcademic ? '1px solid rgba(232,213,183,0.10)' : '1px solid rgba(42,31,26,0.10)',
-        boxShadow: isAcademic ? '0 10px 30px rgba(0,0,0,0.28)' : '0 10px 28px rgba(64,45,25,0.10)',
-      }}
+      className={`echo-side-panel-root shrink-0 relative flex font-sans rounded-xl ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}
+      style={{ width: panelWidth, flexBasis: panelWidth, fontFamily: SIDE_PANEL_FONT_FAMILY, '--echo-font-scale': '1' } as CSSProperties}
     >
+      <div
+        data-testid="echo-side-panel-surface"
+        className="flex-1 min-w-0 flex flex-col rounded-xl overflow-hidden"
+        style={{
+          background: panelBg,
+          backdropFilter: isAcademic ? 'blur(20px)' : undefined,
+          border: `1px solid ${hairlineColor}`,
+          boxShadow: isAcademic ? '0 18px 44px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.25)' : '0 18px 40px rgba(64,45,25,0.12), 0 2px 6px rgba(64,45,25,0.06)',
+        }}
+      >
+        <div
+          ref={tabsHeaderRef}
+          className={`flex items-end gap-[2px] pl-2 pr-2.5 shrink-0 relative ${isAcademic ? 'bg-black/[0.12]' : 'bg-[#2a1f1a]/[0.025]'}`}
+          style={{ height: 48, paddingTop: 6, borderBottom: `1px solid ${isAcademic ? 'rgba(232,213,183,0.085)' : 'rgba(42,31,26,0.085)'}` }}
+        >
+          <div role="tablist" aria-label="固定标签" className="flex items-end gap-[2px] shrink-0">
+            {pinned.map(renderTab)}
+          </div>
+          <div ref={tabsRef} role="tablist" aria-label="聊天标签" className="flex items-end gap-[2px] overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '0 1 auto', scrollbarWidth: 'none' }}>
+            {normalTabs.map(renderTab)}
+          </div>
+          <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 mb-1 w-[30px] h-[30px] rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}><Svg name="plus" size={16} /></button>
+          <div className="flex-1 min-w-0 self-stretch" aria-hidden="true" />
+          {tabsOverflow && normalTabs.length > 0 && (
+            <div ref={overflowRef} className="relative shrink-0 mb-1 mr-[2px]" onKeyDown={onOverflowKeyDown}>
+              <button
+                ref={overflowBtnRef}
+                type="button" data-testid="echo-side-tab-overflow" aria-label="全部标签列表" title="全部标签列表"
+                aria-expanded={overflowOpen && tabsOverflow} onClick={() => setOverflowOpen(v => !v)}
+                className={`w-7 h-7 min-w-7 shrink-0 flex items-center justify-center rounded-md border-none cursor-pointer text-xs ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
+              ><span aria-hidden="true">▾</span></button>
+              {overflowOpen && tabsOverflow && (
+                <div
+                  ref={overflowMenuRef}
+                  role="menu" data-testid="echo-side-tab-overflow-menu"
+                  className={`absolute right-0 top-9 z-50 w-64 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-xl ${isAcademic ? 'bg-[#211811] border-parchment/15 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`}
+                >
+                  {normalTabs.map(tab => (
+                    <div key={tab.key} data-overflow-row="1" className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
+                      <button
+                        type="button" role="menuitem" data-testid={`echo-side-tab-overflow-item-${tab.key}`}
+                        title={tab.title} onClick={() => {
+                          activateTab(target, tab.key)
+                          setOverflowOpen(false)
+                          focusStripTab(tab.key)
+                          scheduleFocusFallback(() => focusStripTab(tab.key))
+                        }}
+                        className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${tab.key === activeTab.key ? 'font-semibold' : ''}`}
+                      >{tab.title}</button>
+                      <button
+                        type="button" aria-label={`关闭标签 ${tab.title}`} title={`关闭标签 ${tab.title}`}
+                        data-overflow-close="1" tabIndex={-1}
+                        onClick={e => {
+                          e.stopPropagation()
+                          const rowEl = (e.currentTarget as HTMLElement).closest('[data-overflow-row]')
+                          const allRows = Array.from(overflowMenuRef.current?.querySelectorAll('[data-overflow-row]') || [])
+                          const rowIdx = Math.max(0, rowEl ? allRows.indexOf(rowEl) : -1)
+                          closeTab(target, tab.key)
+                          const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
+                          if (overflowBtnRef.current) overflowBtnRef.current.focus()
+                          else activeBtn?.focus()
+                          window.setTimeout(() => {
+                            const items = Array.from(overflowMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])
+                            if (items.length) items[Math.min(rowIdx, items.length - 1)]?.focus()
+                          }, 0)
+                          scheduleFocusFallback(() => {
+                            const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
+                            ;(overflowBtnRef.current || activeBtn)?.focus()
+                          })
+                        }}
+                        className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-transparent border-none cursor-pointer text-inherit hover:bg-black/10"
+                      >×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <button
+            type="button" data-testid="echo-side-panel-toggle" aria-label="收起侧栏" aria-expanded={true} title="收起侧栏"
+            onClick={() => useEchoTeamStore.getState().setSidePanelOpen(false)}
+            className={`app-no-drag mb-1 w-[30px] h-[30px] rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}
+          ><Svg name="panel" size={17} /></button>
+        </div>
+        <div className="flex-1 min-h-0 flex flex-col">{body}</div>
+      </div>
       <div
         data-testid="echo-side-resize-handle" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabIndex={0}
         onPointerDown={onHandlePointerDown}
+        onDoubleClick={() => { updatePanelWidth(SIDE_WIDTH_DEFAULT); persistPanelWidth() }}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft') { e.preventDefault(); updatePanelWidth(widthRef.current + 24); persistPanelWidth() }
           else if (e.key === 'ArrowRight') { e.preventDefault(); updatePanelWidth(widthRef.current - 24); persistPanelWidth() }
         }}
-        className={`absolute left-0 top-0 bottom-0 w-1.5 z-30 cursor-col-resize focus:outline-none ${isAcademic ? 'hover:bg-[#d97757]/40 focus:bg-[#d97757]/50' : 'hover:bg-[#c96445]/30 focus:bg-[#c96445]/40'}`}
-      />
-      <div ref={tabsHeaderRef} className="flex items-center gap-1 pl-2.5 pr-3 shrink-0 relative" style={{ height: 48, paddingRight: 56 }}>
-        <div role="tablist" aria-label="固定标签" className="flex items-center gap-1 shrink-0">
-          {pinned.map(renderTab)}
-        </div>
-        <div ref={tabsRef} role="tablist" aria-label="聊天标签" className="flex items-center gap-1 overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '0 1 auto', scrollbarWidth: 'none' }}>
-          {normalTabs.map(renderTab)}
-        </div>
-        {tabsOverflow && normalTabs.length > 0 && (
-          <div ref={overflowRef} className="relative shrink-0" onKeyDown={onOverflowKeyDown}>
-            <button
-              ref={overflowBtnRef}
-              type="button" data-testid="echo-side-tab-overflow" aria-label="全部标签列表" title="全部标签列表"
-              aria-expanded={overflowOpen && tabsOverflow} onClick={() => setOverflowOpen(v => !v)}
-              className={`w-7 h-7 min-w-7 shrink-0 flex items-center justify-center rounded-md border-none cursor-pointer text-xs ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}
-            ><span aria-hidden="true">▾</span></button>
-            {overflowOpen && tabsOverflow && (
-              <div
-                ref={overflowMenuRef}
-                role="menu" data-testid="echo-side-tab-overflow-menu"
-                className={`absolute right-0 top-9 z-50 w-64 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-xl ${isAcademic ? 'bg-[#211811] border-parchment/15 text-parchment' : 'bg-white border-black/10 text-[#2d261f]'}`}
-              >
-                {normalTabs.map(tab => (
-                  <div key={tab.key} data-overflow-row="1" className={`flex items-center gap-0.5 rounded-lg pr-1 ${isAcademic ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}>
-                    <button
-                      type="button" role="menuitem" data-testid={`echo-side-tab-overflow-item-${tab.key}`}
-                      title={tab.title} onClick={() => {
-                        activateTab(target, tab.key)
-                        setOverflowOpen(false)
-                        focusStripTab(tab.key)
-                        scheduleFocusFallback(() => focusStripTab(tab.key))
-                      }}
-                      className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs bg-transparent border-none cursor-pointer truncate ${tab.key === activeTab.key ? 'font-semibold' : ''}`}
-                    >{tab.title}</button>
-                    <button
-                      type="button" aria-label={`关闭标签 ${tab.title}`} title={`关闭标签 ${tab.title}`}
-                      data-overflow-close="1" tabIndex={-1}
-                      onClick={e => {
-                        e.stopPropagation()
-                        const rowEl = (e.currentTarget as HTMLElement).closest('[data-overflow-row]')
-                        const allRows = Array.from(overflowMenuRef.current?.querySelectorAll('[data-overflow-row]') || [])
-                        const rowIdx = Math.max(0, rowEl ? allRows.indexOf(rowEl) : -1)
-                        closeTab(target, tab.key)
-                        const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
-                        if (overflowBtnRef.current) overflowBtnRef.current.focus()
-                        else activeBtn?.focus()
-                        window.setTimeout(() => {
-                          const items = Array.from(overflowMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])
-                          if (items.length) items[Math.min(rowIdx, items.length - 1)]?.focus()
-                        }, 0)
-                        scheduleFocusFallback(() => {
-                          const activeBtn = tabsRef.current?.querySelector('[data-active-tab="1"] button') as HTMLButtonElement | null
-                          ;(overflowBtnRef.current || activeBtn)?.focus()
-                        })
-                      }}
-                      className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-transparent border-none cursor-pointer text-inherit hover:bg-black/10"
-                    >×</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-parchment/80 hover:bg-white/10 hover:text-parchment' : 'bg-transparent text-[#5f5348] hover:bg-black/5'}`}><Svg name="plus" size={16} /></button>
+        className="group/resize absolute -left-2.5 top-0 bottom-0 w-5 z-40 cursor-col-resize flex items-center justify-center focus:outline-none touch-none"
+      >
+        <span className={`absolute top-2 bottom-2 left-1/2 -translate-x-1/2 w-[2px] rounded-full transition-colors ${isDragging ? 'bg-[#e07c58]' : 'bg-transparent group-hover/resize:bg-[#e07c58] group-focus/resize:bg-[#e07c58]'}`} />
+        <span className={`relative z-10 w-1 rounded-full transition-all ${isDragging ? 'h-14 bg-[#e07c58]' : (isAcademic ? 'h-8 bg-[#e8d5b7]/25 group-hover/resize:h-14 group-hover/resize:bg-[#e07c58]' : 'h-8 bg-[#2d261f]/20 group-hover/resize:h-14 group-hover/resize:bg-[#e07c58]')}`} />
       </div>
-      {body}
     </aside>
   )
 }
@@ -755,36 +785,118 @@ export function collectSessionTasks(
   return [...delegations, ...out]
 }
 
-function SessionTasksView({ target, isAcademic }: { target: string; isAcademic: boolean }) {
+function TaskStatusGlyph({ status, isAcademic }: { status: EchoPlanItem['status']; isAcademic: boolean }) {
+  const sage = isAcademic ? '#8ec29c' : '#3f7d54'
+  const accent = isAcademic ? '#e07c58' : '#c96445'
+  const muted = isAcademic ? '#9c8c77' : '#857768'
+  if (status === 'completed') {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={sage} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" />
+      </svg>
+    )
+  }
+  if (status === 'in_progress') {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke={accent} strokeWidth="1.8" opacity="0.38" />
+        <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="3" fill={accent} />
+      </svg>
+    )
+  }
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke={muted} strokeWidth="1.6" />
+    </svg>
+  )
+}
+
+function SessionTasksView({ target, isAcademic, openSpecial }: {
+  target: string
+  isAcademic: boolean
+  openSpecial: (kind: EchoSideTabKind) => void
+}) {
   const threads = useEchoTeamStore(s => s.privateThreads)
   const roomItems = useEchoTeamStore(s => s.roomItems)
   const agents = useEchoTeamStore(s => s.agents)
   const tasks = useMemo(() => collectSessionTasks(threads, roomItems, target, agents), [threads, roomItems, target, agents])
-  const sessionName = target === 'room' ? '主会话' : (agents.find(a => a.id === target)?.name || target)
+  const sessionName = target === 'room' ? '主群聊' : (agents.find(a => a.id === target)?.name || target)
   const doneCount = tasks.filter(t => t.status === 'completed').length
-  const mutedText = isAcademic ? 'text-parchment/60' : 'text-[#6f6a62]'
+  const ownerCount = new Set(tasks.map(t => t.agentId)).size
+  const empty = tasks.length === 0
+  const trackBg = isAcademic ? 'bg-[#fff5e6]/[0.05]' : 'bg-[#2a1f1a]/[0.045]'
+  const subText = isAcademic ? 'text-[#9c8c77]' : 'text-[#857768]'
+  const ghostBtn = `inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${isAcademic ? 'bg-[#fff5e6]/[0.05] border-parchment/[0.10] text-[#cbbba4] hover:bg-white/[0.08] hover:text-[#f1e7d7]' : 'bg-[#2a1f1a]/[0.04] border-black/[0.10] text-[#5d5145] hover:bg-black/[0.07] hover:text-[#2d261f]'}`
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-4" data-testid="echo-side-session-tasks">
-      <div className="flex items-center justify-between px-2 pt-1.5 pb-2.5 gap-2">
-        <div className="min-w-0 flex items-baseline gap-2">
-          <span className="text-xs font-semibold shrink-0">任务与事项</span>
-          <span className={`text-[11px] truncate ${mutedText}`}>{sessionName}</span>
+    <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-session-tasks">
+      <div className="h-[54px] shrink-0 flex items-center justify-between px-[18px] gap-2.5">
+        <div className="min-w-0 flex items-center gap-2">
+          <span className={`text-[15px] font-semibold shrink-0 ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>任务与事项</span>
+          <span className={`text-[11.5px] px-2 py-0.5 rounded-md whitespace-nowrap truncate ${trackBg} ${subText}`}>{sessionName}</span>
         </div>
-        <span className={`text-[11px] shrink-0 ${mutedText}`} data-testid="echo-side-task-count">{doneCount}/{tasks.length}</span>
+        <span className={`inline-flex items-center gap-[7px] text-[12px] shrink-0 px-2.5 py-1 rounded-full font-normal tabular-nums ${trackBg} ${isAcademic ? 'text-[#cbbba4]' : 'text-[#5d5145]'}`} data-testid="echo-side-task-count">
+          {tasks.length > 0 && (
+            <span className={`w-8 h-1 rounded-sm overflow-hidden block ${isAcademic ? 'bg-[#e8d5b7]/15' : 'bg-black/10'}`} aria-hidden="true">
+              <span className="block h-full rounded-sm bg-[#8ec29c]" style={{ width: `${Math.round((doneCount / tasks.length) * 100)}%` }} />
+            </span>
+          )}
+          <span>{doneCount}/{tasks.length}</span>
+        </span>
       </div>
-      {tasks.length === 0 ? (
-        <div className={`text-xs px-2 py-6 text-center ${mutedText}`} style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>当前会话暂无任务与事项</div>
-      ) : tasks.map(task => (
-        <div key={`${task.agentId}-${task.id}-${task.status}`} data-testid={`echo-side-task-item-${task.id}`} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`}>
-          <span className={`shrink-0 w-3.5 text-center ${task.status === 'completed' ? (isAcademic ? 'text-[#8ec29c]' : 'text-[#2f6a44]') : task.status === 'in_progress' ? 'text-[#e07c58]' : mutedText}`}>
-            {task.status === 'completed' ? '✓' : task.status === 'in_progress' ? '●' : '○'}
-          </span>
-          <span className="min-w-0 flex-1 leading-snug break-words" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{task.text}</span>
-          <span data-testid={`echo-side-task-owner-${task.id}`} title={task.agentName} className="shrink-0 flex items-center">
-            <EchoAvatar id={task.avatarId} size={22} animated={false} />
-          </span>
+      {empty ? (
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-6 pb-12 text-center">
+          <div
+            className={`w-[88px] h-[88px] rounded-[26px] mb-5 flex items-center justify-center border ${isAcademic ? 'border-[#e07c58]/15' : 'border-[#c96445]/15'}`}
+            style={{ background: isAcademic ? 'radial-gradient(circle at 50% 38%, rgba(224,124,88,0.15), rgba(224,124,88,0.03) 70%)' : 'radial-gradient(circle at 50% 38%, rgba(201,100,69,0.12), rgba(201,100,69,0.03) 70%)', color: isAcademic ? '#cbbba4' : '#7a6d5e' }}
+            aria-hidden="true"
+          >
+            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="10" y="9" width="28" height="32" rx="6" fill={isAcademic ? 'rgba(224,124,88,0.06)' : 'rgba(201,100,69,0.05)'} />
+              <rect x="18" y="5.5" width="12" height="6" rx="2.5" fill={isAcademic ? '#2a2018' : '#fbf8f2'} stroke="currentColor" />
+              <path d="m17 24 3.5 3.5 6.5-6.5" stroke={isAcademic ? '#e07c58' : '#c96445'} strokeWidth="2" />
+              <path d="M17 34h14" strokeOpacity="0.55" />
+              <path d="M36 12l.9 2.4 2.4.9-2.4.9L36 18.6l-.9-2.4-2.4-.9 2.4-.9z" stroke={isAcademic ? '#e07c58' : '#c96445'} strokeWidth="1.2" />
+            </svg>
+          </div>
+          <div className={`text-[14.5px] font-medium leading-normal mb-2 ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>当前会话暂无任务与事项</div>
+          <div className={`text-[12.5px] leading-[1.7] font-normal max-w-[264px] ${subText}`}>在对话中让成员拆解计划或委派任务后，会自动汇总到这里。</div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+            <button type="button" data-testid="echo-side-empty-open-events" onClick={() => openSpecial('events')} className={ghostBtn}><Svg name="mic" size={14} />录音与事件</button>
+            <button type="button" data-testid="echo-side-empty-open-workspace" onClick={() => openSpecial('workspace')} className={ghostBtn}><Svg name="folder" size={14} />工作区</button>
+          </div>
         </div>
-      ))}
+      ) : (
+        <div className="flex-1 min-h-0 overflow-y-auto px-2 pt-1 pb-3">
+          {tasks.map(task => {
+            const isDone = task.status === 'completed'
+            const isDelegation = task.id.startsWith('dlg-')
+            return (
+              <div key={`${task.agentId}-${task.id}-${task.status}`} data-testid={`echo-side-task-item-${task.id}`} className={`flex items-start gap-[11px] px-3 py-2.5 mb-0.5 rounded-[11px] ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.035]'}`}>
+                <span className="mt-[1px] shrink-0 w-[18px] h-[18px] inline-flex items-center justify-center">
+                  <TaskStatusGlyph status={task.status} isAcademic={isAcademic} />
+                  <span className="sr-only">{isDone ? '已完成' : task.status === 'in_progress' ? '进行中' : '待处理'}</span>
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div data-task-title="1" style={{ fontSize: '13.5px', lineHeight: 1.5, fontWeight: isDone ? 400 : 450 }} className={isDone ? subText : (isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]')}>{task.text}</div>
+                  <div className={`mt-1.5 flex items-center gap-1.5 text-[11.5px] ${subText}`}>
+                    <span data-testid={`echo-side-task-owner-${task.id}`} title={task.agentName} className="inline-flex items-center gap-1.5 min-w-0">
+                      <EchoAvatar id={task.avatarId} size={18} animated={false} />
+                      <span className="truncate">{task.agentName}</span>
+                    </span>
+                    <span className="opacity-45 shrink-0" aria-hidden="true">·</span>
+                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10.5px] leading-tight ${isDelegation ? (isAcademic ? 'bg-[#e07c58]/[0.14] text-[#e07c58]' : 'bg-[#c96445]/[0.11] text-[#b14e2f]') : trackBg}`}>{isDelegation ? '委派' : '计划'}</span>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className={`shrink-0 px-[18px] py-2.5 border-t flex items-center justify-between text-[11.5px] ${isAcademic ? 'border-parchment/[0.08] text-[#9c8c77]' : 'border-black/[0.08] text-[#857768]'}`}>
+        <span>{empty ? '统计范围：当前会话' : `${sessionName} · 会话任务`}</span>
+        {!empty && <span>{ownerCount} 位成员参与</span>}
+      </div>
     </div>
   )
 }
@@ -814,55 +926,66 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
   const renderSwitch = (checked: boolean, testId: string, label: string, onToggle: () => void) => (
     <button
       type="button" role="switch" aria-checked={checked} aria-label={label} data-testid={testId} onClick={onToggle}
-      className={`w-8 h-5 rounded-full relative transition-colors border-none cursor-pointer shrink-0 ${checked ? 'bg-[#86b397]' : (isAcademic ? 'bg-white/20' : 'bg-[#d8d4cc]')}`}
+      className={`w-9 h-[21px] rounded-full relative transition-colors border-none cursor-pointer shrink-0 p-0 ${checked ? (isAcademic ? 'bg-[#7fb38e]' : 'bg-[#5c9a70]') : (isAcademic ? 'bg-[#e8d5b7]/[0.18]' : 'bg-black/15')}`}
     >
-      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${checked ? 'left-3.5' : 'left-0.5'}`} />
+      <span className={`absolute top-[2.5px] left-[2.5px] w-4 h-4 rounded-full bg-[#f7f1e6] shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform ${checked ? 'translate-x-[15px]' : 'translate-x-0'}`} />
     </button>
   )
   const formatDuration = (sec?: number) => {
     const n = Math.max(0, Math.floor(sec || 0))
     return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
   }
+  const pillTone = (status: MaterialStatus) => {
+    if (MATERIAL_ACTIVE_STATUSES.includes(status)) return isAcademic ? 'text-[#e07c58] bg-[#e07c58]/[0.14]' : 'text-[#b14e2f] bg-[#c96445]/[0.12]'
+    if (status === 'ready') return isAcademic ? 'text-[#8ec29c] bg-[#8ec29c]/[0.11]' : 'text-[#2f6a44] bg-[#3f7d54]/[0.11]'
+    if (status === 'failed') return 'text-[#e07c58] bg-[#e07c58]/10'
+    return `${mutedText} ${isAcademic ? 'bg-[#fff5e6]/[0.06]' : 'bg-black/[0.05]'}`
+  }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-6 space-y-4" data-testid="echo-recordings-events-view">
-      <section className="pt-2">
-        <div className="px-1 pb-1.5 font-semibold" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>录音导入与解析记录</div>
+    <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 space-y-5" data-testid="echo-recordings-events-view">
+      <section className="pt-3">
+        <div className="flex items-center justify-between px-0.5 pb-2.5 text-[11.5px] font-medium tracking-[0.03em]">
+          <span className={mutedText}>录音导入与解析记录</span>
+          <span className={`font-normal tabular-nums ${mutedText}`}>{sorted.length} 条</span>
+        </div>
         {sorted.length === 0 ? (
-          <div className={`text-[11px] px-1 py-3 ${mutedText}`}>暂无录音导入与解析记录</div>
+          <div className={`text-[12px] px-1 py-4 ${mutedText}`}>暂无录音导入与解析记录</div>
         ) : sorted.map(m => (
           <button
             key={m.id} type="button" data-testid={`echo-events-material-${m.id}`}
             onClick={() => openSpecial('material', m.title || m.fileName, m.id)}
             title={m.status === 'failed' ? m.errorMessage : undefined}
-            className={`w-full flex items-center gap-2 px-1.5 py-1.5 rounded-lg border-none cursor-pointer text-left bg-transparent ${isAcademic ? 'text-parchment/90 hover:bg-white/[0.06]' : 'text-[#2d261f] hover:bg-black/[0.04]'}`}
+            className={`w-full flex items-center gap-3 px-2.5 py-2.5 mb-0.5 rounded-xl border-none cursor-pointer text-left bg-transparent transition-colors ${isAcademic ? 'text-[#f1e7d7] hover:bg-white/[0.05]' : 'text-[#2d261f] hover:bg-black/[0.035]'}`}
           >
-            <span className="shrink-0 text-[#d97757]"><Svg name="mic" size={14} /></span>
+            <span className={`w-9 h-9 rounded-[10px] shrink-0 flex items-center justify-center border ${isAcademic ? 'bg-[#e07c58]/[0.13] text-[#e07c58] border-[#e07c58]/15' : 'bg-[#c96445]/[0.11] text-[#c96445] border-[#c96445]/15'}`}><Svg name="mic" size={17} /></span>
             <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-              <span className="truncate" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{m.title || m.fileName}</span>
-              <span className={`text-[11px] truncate ${mutedText}`}>{formatDuration(m.durationSec)}{(m.createdAt || '').slice(0, 10) ? ` · ${(m.createdAt || '').slice(0, 10)}` : ''}</span>
+              <span className="text-[13px] font-medium leading-[1.4] truncate">{m.title || m.fileName}</span>
+              <span className={`text-[11.5px] tabular-nums truncate ${mutedText}`}>{formatDuration(m.durationSec)}{(m.createdAt || '').slice(0, 10) ? ` · ${(m.createdAt || '').slice(0, 10)}` : ''}</span>
             </span>
-            <span className={`shrink-0 text-[11px] ${m.status === 'failed' ? 'text-[#e07c58]' : mutedText}`}>
+            <span className={`shrink-0 text-[11px] font-medium px-2 py-[3px] rounded-full leading-tight ${pillTone(m.status)}`}>
               {MATERIAL_STATUS_LABEL[m.status] || m.status}{MATERIAL_ACTIVE_STATUSES.includes(m.status) && m.progressText ? ` · ${m.progressText}` : ''}
             </span>
           </button>
         ))}
       </section>
-      <section className={`pt-2 border-t ${isAcademic ? 'border-parchment/10' : 'border-black/10'}`}>
-        <div className="px-1 pb-2 font-semibold" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>主动触发事件源</div>
-        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-          <div className="min-w-0">
-            <div className="text-xs" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>简报轮询有变更 → 主群聊</div>
-            <div className={`text-[11px] ${mutedText}`}>简报轮询发现新内容时自动通知主群聊</div>
+      <section className="pt-0.5">
+        <div className={`px-0.5 pb-2.5 text-[11.5px] font-medium tracking-[0.03em] ${mutedText}`}>主动触发事件源</div>
+        <div className={`rounded-[14px] border px-3.5 ${isAcademic ? 'bg-[#271e17] border-parchment/[0.08]' : 'bg-[#f5f0e7] border-black/[0.07]'}`}>
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>简报轮询有变更 → 主群聊</div>
+              <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>简报轮询发现新内容时自动通知主群聊</div>
+            </div>
+            {renderSwitch(briefingChecked, 'echo-event-source-briefing-switch', '简报轮询事件开关', () => { void saveTrigger({ briefingDailyTriggerEnabled: !briefingChecked }) })}
           </div>
-          {renderSwitch(briefingChecked, 'echo-event-source-briefing-switch', '简报轮询事件开关', () => { void saveTrigger({ briefingDailyTriggerEnabled: !briefingChecked }) })}
-        </div>
-        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-          <div className="min-w-0">
-            <div className="text-xs" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>录音解析就绪 → 主群聊</div>
-            <div className={`text-[11px] ${mutedText}`}>录音解析完成就绪后自动通知主群聊</div>
+          <div className={`flex items-center justify-between gap-3 py-3 border-t ${isAcademic ? 'border-parchment/[0.07]' : 'border-black/[0.06]'}`}>
+            <div className="min-w-0">
+              <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>录音解析就绪 → 主群聊</div>
+              <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>录音解析完成就绪后自动通知主群聊</div>
+            </div>
+            {renderSwitch(recordingChecked, 'echo-event-source-recording-switch', '录音事件开关', () => { void saveTrigger({ recordingEventTriggerEnabled: !recordingChecked }) })}
           </div>
-          {renderSwitch(recordingChecked, 'echo-event-source-recording-switch', '录音事件开关', () => { void saveTrigger({ recordingEventTriggerEnabled: !recordingChecked }) })}
         </div>
       </section>
     </div>
@@ -878,7 +1001,7 @@ function WorkspaceDirNode({ node, depth, isAcademic, onOpenFile }: {
       <button
         type="button" data-testid={`echo-ws-node-${node.relPath}`} aria-expanded={open}
         onClick={() => setOpen(v => !v)}
-        style={{ paddingLeft: 8 + depth * 14, fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}
+        style={{ paddingLeft: 8 + depth * 14, fontSize: '12.5px' }}
         className={`w-full flex items-center gap-1.5 pr-2 py-1 rounded-md border-none bg-transparent cursor-pointer text-left ${isAcademic ? 'text-parchment/90 hover:bg-white/[0.06]' : 'text-[#2d261f] hover:bg-black/[0.04]'}`}
       >
         <span className="w-3.5 shrink-0 text-[10px] text-center">{open ? '▾' : '>'}</span>
@@ -903,7 +1026,7 @@ function WorkspaceTreeNodes({ nodes, depth, isAcademic, onOpenFile }: {
         <button
           key={node.relPath} type="button" data-testid={`echo-ws-node-${node.relPath}`}
           onClick={() => onOpenFile(node)}
-          style={{ paddingLeft: 8 + depth * 14, fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}
+          style={{ paddingLeft: 8 + depth * 14, fontSize: '12.5px' }}
           className={`w-full flex items-center gap-1.5 pr-2 py-1 rounded-md border-none bg-transparent cursor-pointer text-left ${isAcademic ? 'text-parchment/85 hover:bg-white/[0.06]' : 'text-[#3f3932] hover:bg-black/[0.04]'}`}
         >
           <span className="w-3.5 shrink-0" />
@@ -958,7 +1081,7 @@ function WorkspaceFilesToolView({ target, currentAgent, isAcademic, initialAgent
   const openWorkspaceDir = () => {
     if (typeof ipc.echoTeamOpenDir === 'function') void ipc.echoTeamOpenDir({ agentId, subdir: 'root' })
   }
-  const selectClass = `flex-1 min-w-0 max-w-[180px] rounded-md px-1.5 py-1 text-[11px] border outline-none ${isAcademic ? 'bg-[#211913] text-parchment border-parchment/20' : 'bg-white text-[#2d261f] border-black/15'}`
+  const selectClass = `flex-1 min-w-0 max-w-[180px] rounded-md px-2 py-1 text-[12px] border outline-none ${isAcademic ? 'bg-[#211913] text-parchment border-parchment/20' : 'bg-white text-[#2d261f] border-black/15'}`
   const agent = agents.find(a => a.id === agentId)
 
   if (preview) {
@@ -973,7 +1096,7 @@ function WorkspaceFilesToolView({ target, currentAgent, isAcademic, initialAgent
           {preview.loading && <div className="text-xs">读取中…</div>}
           {preview.error && <div className="text-xs text-[#e07c58]">{preview.error}</div>}
           {!preview.loading && !preview.error && (
-            <pre className={`m-0 font-mono whitespace-pre-wrap break-all leading-relaxed ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{preview.content || '（空文件）'}</pre>
+            <pre className={`m-0 font-mono whitespace-pre-wrap break-all leading-relaxed ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} style={{ fontSize: '12px' }}>{preview.content || '（空文件）'}</pre>
           )}
         </div>
       </div>
@@ -993,7 +1116,7 @@ function WorkspaceFilesToolView({ target, currentAgent, isAcademic, initialAgent
         ><Svg name="folder" size={15} /></button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
-        <div className="px-2 pb-1 font-semibold" data-testid="echo-side-workspace-root-title" style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>{agent?.name || agentId}</div>
+        <div className="px-2 pb-1 font-semibold" data-testid="echo-side-workspace-root-title" style={{ fontSize: '12.5px' }}>{agent?.name || agentId}</div>
         {unsupported ? (
           <div className={`text-[11px] px-2 py-4 text-center ${mutedText}`}>重启应用后加载 Agent 工作区目录</div>
         ) : tree === null ? (
