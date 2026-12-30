@@ -156,9 +156,9 @@ export function MaterialTopicSection({ materialId, isAcademic }: { materialId: s
             data-testid={`echo-material-card-${card.id}`}
             className={`rounded-xl px-3 py-2.5 border ${isAcademic ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-[rgba(74,52,32,0.09)] shadow-[0_2px_8px_rgba(64,45,25,0.03)]'}`}
           >
-            <div className="flex items-baseline justify-between gap-2 mb-1.5">
-              <span className={`text-[12.5px] font-semibold truncate ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{card.title}</span>
-              <span className={`text-[10.5px] shrink-0 ${mutedCls}`}>{(card.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
+            <div className="flex items-start justify-between gap-2 mb-1.5">
+              <span className={`flex-1 min-w-0 text-[12.5px] font-semibold leading-5 break-words ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{card.title}</span>
+              <span className={`text-[10.5px] shrink-0 leading-5 ${mutedCls}`}>{(card.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
             </div>
 
             {(card.topics || []).map(renderTopic)}
