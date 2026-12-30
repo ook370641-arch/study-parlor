@@ -100,7 +100,7 @@ export function convertAudioToMp3(
     child.stderr.on('data', d => { stderr += String(d).slice(-2000) })
     const onAbort = () => { try { child.kill('SIGKILL') } catch { /* ignore */ } }
     signal.addEventListener('abort', onAbort, { once: true })
-    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch { /* ignore */ } reject(new Error('音频转码超时（120秒）')) }, 120_000)
+    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch { /* ignore */ } reject(new Error('音频转码超时（10分钟）')) }, 600_000)
     child.on('error', err => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); reject(err) })
     child.on('close', code => {
       clearTimeout(timer)
@@ -110,6 +110,55 @@ export function convertAudioToMp3(
       resolve(outputPath)
     })
   })
+}
+
+/**
+ * 超长音频云端拒收时的分片兜底：按 segmentSec（默认 40 分钟）切分成 mp3 分片，附每片时长估算。
+ * 优先流拷贝免重编码秒切；copy 失败时回退重编码为 128k mp3。
+ */
+export async function splitAudioForAsr(
+  inputPath: string,
+  signal: AbortSignal,
+  segmentSec = 2400,
+  findBin: () => string | null = defaultFindFfmpeg,
+): Promise<{ path: string; durationSec: number }[]> {
+  const bin = findBin()
+  if (!bin) throw new Error('未找到 ffmpeg，无法切分长音频')
+  const outDir = path.join(path.dirname(inputPath), 'asr-chunks')
+  fs.mkdirSync(outDir, { recursive: true })
+  for (const f of fs.readdirSync(outDir)) {
+    if (/^chunk-\d+\.mp3$/.test(f)) fs.rmSync(path.join(outDir, f), { force: true })
+  }
+  const runOnce = (codecArgs: string[]) => new Promise<void>((resolve, reject) => {
+    const child = spawn(bin, ['-y', '-i', inputPath, '-vn', '-f', 'segment', '-segment_time', String(segmentSec), ...codecArgs, path.join(outDir, 'chunk-%03d.mp3')], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = ''
+    child.stderr.on('data', d => { stderr += String(d).slice(-1500) })
+    const onAbort = () => { try { child.kill('SIGKILL') } catch { /* ignore */ } }
+    signal.addEventListener('abort', onAbort, { once: true })
+    child.on('error', err => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); reject(err) })
+    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch { /* ignore */ } reject(new Error('音频分片超时（10分钟）')) }, 600_000)
+    child.on('close', code => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+      if (signal.aborted) { reject(Object.assign(new Error('已取消'), { name: 'AbortError' })); return }
+      if (code === 0) resolve()
+      else reject(new Error('ffmpeg 分片失败（code=' + code + '）：' + stderr.slice(-240)))
+    })
+  })
+  try {
+    await runOnce(['-c', 'copy'])
+  } catch (err) {
+    if (signal.aborted || (err as Error)?.name === 'AbortError') throw err
+    await runOnce(['-ac', '1', '-ar', '16000', '-b:a', '128k'])
+  }
+  const files = fs.readdirSync(outDir).filter(f => /^chunk-\d+\.mp3$/.test(f)).sort()
+  const chunks = files.map(f => {
+    const p = path.join(outDir, f)
+    const size = fs.statSync(p).size
+    return { path: p, durationSec: Math.max(1, size * 8 / 128_000) }
+  })
+  if (!chunks.length) throw new Error('音频分片未生成任何片段')
+  return chunks
 }
 
 export function transcriptToMarkdown(data: { title: string; durationSec: number; segments: TranscriptSegment[]; provider: string; model: string; createdAt: string }): string {

@@ -156,11 +156,18 @@ export async function uploadToDashScopeTempOss(opts: {
   form.append('x-oss-object-acl', policy.objectAcl)
   form.append('x-oss-forbid-overwrite', policy.forbidOverwrite)
   form.append('success_action_status', '200')
-  const bytes = fs.readFileSync(opts.filePath)
+  const fileSize = fs.statSync(opts.filePath).size
   const mime = opts.filePath.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/mpeg'
-  form.append('file', new Blob([bytes], { type: mime }), path.basename(opts.filePath))
+  // 优先用 openAsBlob 基于磁盘流式上传，避免 5 小时（约 300MB）音频整块读入 JS 堆内存
+  const rawBlob = typeof (fs as unknown as { openAsBlob?: unknown }).openAsBlob === 'function'
+    ? await (fs as unknown as { openAsBlob: (p: string, o?: { type: string }) => Promise<unknown> }).openAsBlob(opts.filePath, { type: mime })
+    : null
+  const fileBlob = rawBlob instanceof Blob ? rawBlob : new Blob([fs.readFileSync(opts.filePath)], { type: mime })
+  form.append('file', fileBlob, path.basename(opts.filePath))
 
-  const linked = combineSignal(opts.signal, opts.uploadBaseFetchTimeoutMs ?? 180_000)
+  // 长录音上传窗口按慢上行（150KB/s 起）预留，最低 20 分钟，不再用 180 秒误杀大文件上传
+  const defaultUploadTimeout = Math.max(20 * 60_000, Math.ceil(fileSize / (150 * 1024)) * 1000)
+  const linked = combineSignal(opts.signal, opts.uploadBaseFetchTimeoutMs ?? defaultUploadTimeout)
   try {
     const res = await (opts.fetchImpl ?? fetch)(policy.uploadHost, { method: 'POST', body: form, signal: linked.signal })
     if (!res.ok) {
@@ -296,45 +303,100 @@ export async function transcribeDashScopeFile(opts: {
   speakerCount?: number
   extraParameters?: Record<string, unknown>
   resultDownloadTimeoutMs?: number
+  downloadRetryDelayMs?: number
   signal: AbortSignal
   fetchImpl?: FetchLike
   pollIntervalMs?: number
+  /** 仅供测试显式注入的小额上限；生产默认不设总轮询时长硬上限（0/未传=不限时） */
   maxPollMs?: number
+  /** 断点续查已有的百炼 taskId（跳过重新上传与提交） */
+  taskId?: string
+  onTaskSubmitted?: (taskId: string) => void
+  /** 连续轮询网络失败多少次才判定断网失联（默认 10 次） */
+  maxConsecutivePollErrors?: number
   onProgress?: (text: string) => void
 }): Promise<RawAsrResult> {
   const model = opts.model?.trim() || DASHSCOPE_DEFAULT_ASR_MODEL
   const fetchImpl = opts.fetchImpl ?? fetch
   const { apiBase, uploadBase } = resolveDashScopeEndpoints({ baseUrl: opts.baseUrl, workspaceId: opts.workspaceId })
-  const fileUrl = opts.fileUrl || (opts.filePath
-    ? await uploadToDashScopeTempOss({ filePath: opts.filePath, model, apiKey: opts.apiKey, uploadBase, signal: opts.signal, fetchImpl })
-    : '')
-  if (!fileUrl) throw new Error('未提供音频文件路径或文件 URL')
 
-  const taskId = await submitDashScopeAsrTask({
-    fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, extraParameters: opts.extraParameters, signal: opts.signal, fetchImpl,
-  })
-  opts.onProgress?.('已提交百炼任务，排队识别中…')
+  const submitNewTask = async (): Promise<string> => {
+    const fileUrl = opts.fileUrl || (opts.filePath
+      ? await uploadToDashScopeTempOss({ filePath: opts.filePath, model, apiKey: opts.apiKey, uploadBase, signal: opts.signal, fetchImpl })
+      : '')
+    if (!fileUrl) throw new Error('未提供音频文件路径或文件 URL')
+    const tid = await submitDashScopeAsrTask({
+      fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, extraParameters: opts.extraParameters, signal: opts.signal, fetchImpl,
+    })
+    opts.onTaskSubmitted?.(tid)
+    return tid
+  }
+
+  let taskId = opts.taskId?.trim() || ''
+  if (taskId) opts.onProgress?.('已找到上次提交的百炼任务，直接续查进度…')
+  else {
+    taskId = await submitNewTask()
+    opts.onProgress?.('已提交百炼任务，排队识别中…')
+  }
   const started = Date.now()
-  const maxMs = opts.maxPollMs ?? 15 * 60_000
+  const maxMs = opts.maxPollMs && opts.maxPollMs > 0 ? opts.maxPollMs : Infinity
   const interval = opts.pollIntervalMs ?? 3000
+  const maxConsecErrors = opts.maxConsecutivePollErrors ?? 10
   let consecutiveUnknownStatus = 0
+  let consecutivePollErrors = 0
+  let canFallbackFreshOnUnknown = Boolean(opts.taskId?.trim())
+  let lastProgressBase = ''
+  let lastProgressEmitAt = 0
+  const emitElapsedProgress = (base: string) => {
+    const now = Date.now()
+    if (base !== lastProgressBase || now - lastProgressEmitAt >= 15_000) {
+      lastProgressBase = base
+      lastProgressEmitAt = now
+      const sec = Math.floor((now - started) / 1000)
+      const durText = sec >= 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec} 秒`
+      const suffix = sec >= 5 ? `（已用时 ${durText}，长录音自动跑完无需守着）` : ''
+      opts.onProgress?.(base + suffix)
+    }
+  }
+
   while (true) {
     if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
-    if (Date.now() - started > maxMs) throw new Error('百炼语音识别超时（超过 15 分钟未完成），可稍后重试')
+    if (Date.now() - started > maxMs) throw new Error(`百炼语音识别超时（超过 ${Math.round(maxMs / 60_000)} 分钟未完成），可稍后重试`)
     await sleepAbortable(interval, opts.signal)
-    const j = await requestJson({
-      url: `${apiBase}/tasks/${encodeURIComponent(taskId)}`,
-      method: 'GET',
-      headers: { Authorization: `Bearer ${opts.apiKey}` },
-      timeoutMs: 30_000,
-      signal: opts.signal,
-      fetchImpl,
-      label: '查询百炼转写进度',
-    })
+    let j: any
+    try {
+      j = await requestJson({
+        url: `${apiBase}/tasks/${encodeURIComponent(taskId)}`,
+        method: 'GET',
+        headers: { Authorization: `Bearer ${opts.apiKey}` },
+        timeoutMs: 30_000,
+        signal: opts.signal,
+        fetchImpl,
+        label: '查询百炼转写进度',
+      })
+      consecutivePollErrors = 0
+    } catch (pollErr) {
+      if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
+      const pmsg = (pollErr as Error)?.message || String(pollErr)
+      if (/401|403|InvalidApiKey|unauthorized|forbidden|鉴权|密钥无效/i.test(pmsg) && !/429/.test(pmsg)) throw pollErr
+      consecutivePollErrors += 1
+      if (consecutivePollErrors >= maxConsecErrors) {
+        throw new Error(`查询百炼进度连续 ${consecutivePollErrors} 次失败（网络中断）：${pmsg}（任务已提交，重试可继续查询）`)
+      }
+      opts.onProgress?.(`网络抖动，正在重连百炼查询进度（第 ${consecutivePollErrors}/${maxConsecErrors} 次）…`)
+      continue
+    }
     const status = String(j?.output?.task_status || '')
     if (status === 'PENDING' || status === 'RUNNING' || status === '') {
       consecutiveUnknownStatus = 0
-      opts.onProgress?.(status === 'RUNNING' ? '百炼说话人转写中…' : '百炼任务排队中…')
+      emitElapsedProgress(status === 'RUNNING' ? '百炼说话人转写中…' : '百炼任务排队中…')
+      continue
+    }
+    if (status === 'UNKNOWN' && canFallbackFreshOnUnknown) {
+      canFallbackFreshOnUnknown = false
+      taskId = await submitNewTask()
+      consecutiveUnknownStatus = 0
+      opts.onProgress?.('上次任务在云端已过期，已重新提交百炼识别任务…')
       continue
     }
     if (status === 'FAILED' || status === 'CANCELED' || status === 'UNKNOWN') {
@@ -350,25 +412,34 @@ export async function transcribeDashScopeFile(opts: {
       const transcriptionUrl = results.find(r => r?.transcription_url)?.transcription_url || j?.output?.transcription_url || j?.output?.result?.transcription_url
       if (!transcriptionUrl) throw new Error('百炼任务成功但未返回结果文件地址')
       opts.onProgress?.('正在下载并解析逐字稿…')
-      const downloadCtl = new AbortController()
-      const onOuterAbort = () => downloadCtl.abort()
-      if (opts.signal.aborted) downloadCtl.abort()
-      else opts.signal.addEventListener('abort', onOuterAbort, { once: true })
-      let downloadTimedOut = false
-      const downloadTimer = setTimeout(() => { downloadTimedOut = true; downloadCtl.abort() }, opts.resultDownloadTimeoutMs ?? 60_000)
-      try {
-        const res = await fetchImpl(transcriptionUrl, { signal: downloadCtl.signal })
-        if (!res.ok) throw new Error(`下载百炼转写结果失败（HTTP ${res.status}）`)
-        const data = await res.json()
-        return parseDashScopeTranscriptJson(data, model)
-      } catch (err) {
+      // 长录音逐字稿 JSON 可达数十 MB，下载放宽到 5 分钟并在函数内部重试最多 3 次（只重下结果不重跑转写）
+      const maxDownloadAttempts = 3
+      let lastDownloadErr: unknown = null
+      for (let attempt = 1; attempt <= maxDownloadAttempts; attempt++) {
         if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
-        if (downloadTimedOut || (err as Error)?.name === 'AbortError') throw new Error('下载百炼转写结果超时，可稍后重试')
-        throw err
-      } finally {
-        clearTimeout(downloadTimer)
-        opts.signal.removeEventListener('abort', onOuterAbort)
+        const downloadCtl = new AbortController()
+        const onOuterAbort = () => downloadCtl.abort()
+        if (opts.signal.aborted) downloadCtl.abort()
+        else opts.signal.addEventListener('abort', onOuterAbort, { once: true })
+        let downloadTimedOut = false
+        const downloadTimer = setTimeout(() => { downloadTimedOut = true; downloadCtl.abort() }, opts.resultDownloadTimeoutMs ?? 300_000)
+        try {
+          const res = await fetchImpl(transcriptionUrl, { signal: downloadCtl.signal })
+          if (!res.ok) throw new Error(`下载百炼转写结果失败（HTTP ${res.status}）`)
+          const data = await res.json()
+          return parseDashScopeTranscriptJson(data, model)
+        } catch (err) {
+          if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
+          lastDownloadErr = downloadTimedOut || (err as Error)?.name === 'AbortError'
+            ? new Error('下载百炼转写结果超时（已重试）')
+            : err
+        } finally {
+          clearTimeout(downloadTimer)
+          opts.signal.removeEventListener('abort', onOuterAbort)
+        }
+        if (attempt < maxDownloadAttempts) await sleepAbortable((opts.downloadRetryDelayMs ?? 300) * attempt, opts.signal)
       }
+      throw lastDownloadErr instanceof Error ? lastDownloadErr : new Error('下载百炼转写结果失败')
     }
     consecutiveUnknownStatus += 1
     if (consecutiveUnknownStatus > 10) {

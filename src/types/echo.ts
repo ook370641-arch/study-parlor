@@ -55,6 +55,7 @@ export type RecordingMaterial = {
   parseRuns?: RecordingParseRun[]
   agentEventStatus?: 'queued' | 'running' | 'done' | 'error'
   agentEventError?: string
+  asrTask?: { taskId: string; submittedAt: string }
   ingestJob?: {
     kind: 'audio' | 'fixture' | 'text'
     sourcePath?: string
@@ -290,6 +291,7 @@ export type EchoAsrPublicSettings = {
   audioModel: string
   audioInsightEnabled: boolean
   configured: boolean
+  keyIssue?: string
 }
 
 export type EchoLocalAsrStatus = {

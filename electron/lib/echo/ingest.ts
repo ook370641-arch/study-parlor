@@ -18,14 +18,14 @@ type SummaryOut = { title: string; summary: string; tags: string[] }
 
 export type IngestDeps = {
   libraryPath: string
-  transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void, asrProvider?: EchoAsrProvider) => Promise<RawAsrResult>
+  transcribe: (filePath: string, signal: AbortSignal, onProgress?: (progressText: string) => void, asrProvider?: EchoAsrProvider, extra?: { resumeTaskId?: string; onTaskSubmitted?: (taskId: string) => void }) => Promise<RawAsrResult>
   convert: (inputPath: string, outputPath: string, signal: AbortSignal, asrProvider?: EchoAsrProvider) => Promise<string>
   resolveAsrProvider?: () => EchoAsrProvider
   resolveScanDir?: () => string
   summarize: (text: string) => Promise<SummaryOut>
   emit?: (materials: RecordingMaterial[]) => void
   sizeThresholdBytes?: number
-  splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string }[]>
+  splitAsr?: (mp3Path: string, signal: AbortSignal) => Promise<{ path: string; durationSec?: number }[]>
   audioLimits?: (asrProvider?: EchoAsrProvider) => { maxInputBytes?: number; splitLongAudio?: boolean; stepTimeoutMs?: number; convertTimeoutMs?: number }
   summaryTimeoutMs?: number
   retryDelaysMs?: number[]
@@ -38,12 +38,17 @@ export const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.og
 const FINGERPRINT_TTL_MS = 10 * 60_000
 const ACTIVE_MATERIAL_STATUSES = new Set<RecordingMaterial['status']>(['queued', 'transcoding', 'transcribing', 'summarizing'])
 const SUMMARY_FULL_LIMIT = 80_000
+
+export function isCloudFileLimitError(err: unknown): boolean {
+  const t = err instanceof Error ? err.message : String(err ?? '')
+  if (/401|403|余额|欠费|api[ _-]?key/i.test(t)) return false
+  return /duration.{0,30}(?:limit|exceed|maximum|too long)|file.{0,15}(?:size|duration).{0,20}(?:limit|exceed)|时长.{0,12}(?:超过|超限|限制|上限)|超出.{0,8}(?:时长|大小|限制)|单文件.{0,12}(?:限制|上限)|audio.{0,10}too long/i.test(t)
+}
 const SUMMARY_CHUNK_LIMIT = 60_000
 
 export function firstSentencesSummary(text: string): string {
   const parts = text.split(/(?<=[。！？!?])/).map(s => s.trim()).filter(Boolean)
-  const joined = parts.slice(0, 2).join('') || text.slice(0, 100)
-  return joined.length > 100 ? joined.slice(0, 100) : joined
+  return parts.slice(0, 3).join('') || text.trim()
 }
 
 export function isPathInsideDir(dir: string, target: string): boolean {
@@ -163,7 +168,7 @@ export class IngestEngine {
     const failed: { path: string; reason: string }[] = []
     const warnings: string[] = []
     const asrProvider = this.currentAsrProvider()
-    const maxBytes = this.deps.audioLimits?.(asrProvider).maxInputBytes ?? 60 * 1024 * 1024
+    const maxBytes = this.deps.audioLimits?.(asrProvider).maxInputBytes ?? 2 * 1024 * 1024 * 1024
     const now = Date.now()
     for (const [key, entry] of this.recentFingerprints) {
       if (now - entry.at > FINGERPRINT_TTL_MS) this.recentFingerprints.delete(key)
@@ -417,7 +422,7 @@ export class IngestEngine {
     const nextProvider = asrProvider ?? job.asrProvider ?? m.asrProvider ?? this.currentAsrProvider()
     job = { ...job, sourcePath: job.kind === 'audio' ? sourcePath : undefined, asrProvider: nextProvider }
     this.meta.set(id, job)
-    this.patch(id, { status: 'queued', asrProvider: job.kind === 'audio' ? nextProvider : m.asrProvider, agentEventAt: undefined, agentEventStatus: undefined, agentEventError: undefined, errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
+    this.patch(id, { status: 'queued', asrProvider: job.kind === 'audio' ? nextProvider : m.asrProvider, asrTask: undefined, agentEventAt: undefined, agentEventStatus: undefined, agentEventError: undefined, errorMessage: undefined, errorDetail: undefined, progressText: '重新排队中' })
     this.queue.push(job)
     this.pump()
   }
@@ -458,7 +463,7 @@ export class IngestEngine {
         stage = 'transcoding'
         const converted = await this.runStageWithRetry(
           m.id, 'transcoding', convertBaseProgress, 'transcoding',
-          sig => this.deps.convert(job.sourcePath!, mp3Path, sig, chosenAsr), ctl, limits.convertTimeoutMs ?? 120_000,
+          sig => this.deps.convert(job.sourcePath!, mp3Path, sig, chosenAsr), ctl, limits.convertTimeoutMs ?? 600_000,
         )
         if (epochStale()) return
         const mp3Final = converted || mp3Path
@@ -495,11 +500,32 @@ export class IngestEngine {
           }
           raw = { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
         } else {
-          raw = await this.runStageWithRetry(
-            m.id, 'transcribing', '语音识别中（可离开本页）', 'transcribing',
-            sig => this.deps.transcribe(mp3Final, sig, text => this.patch(m.id, { progressText: text }), chosenAsr),
-            ctl, limits.stepTimeoutMs,
+          // 长录音友好：默认整文件原生转写（保留整场说话人一致性），不限制总轮询时长；
+          // 若云端明确返回「单文件时长/大小超限」则自动降级为分片断点转写合并，绝不直接判死
+          if (chosenAsr !== 'local') {
+            const estDur = Math.max(1, Math.round((fsize || 0) * 8 / 128_000))
+            if (estDur > 1) this.patch(m.id, { durationSec: estDur })
+          }
+          const runWhole = () => this.runStageWithRetry(
+            m.id, 'transcribing', '语音识别中（长录音自动跑完，可离开本页）', 'transcribing',
+            sig => {
+              const liveTaskId = this.listMaterials().find(x => x.id === m.id)?.asrTask?.taskId
+              return this.deps.transcribe(mp3Final, sig, text => this.patch(m.id, { progressText: text }), chosenAsr, {
+                ...(chosenAsr === 'dashscope' && liveTaskId ? { resumeTaskId: liveTaskId } : {}),
+                onTaskSubmitted: taskId => {
+                  try { this.patch(m.id, { asrTask: { taskId, submittedAt: new Date().toISOString() } }) } catch { /* ignore */ }
+                },
+              })
+            },
+            ctl, limits.stepTimeoutMs ?? 0,
           )
+          try {
+            raw = await runWhole()
+          } catch (wholeErr) {
+            if (ctl.signal.aborted || epochStale()) throw wholeErr
+            if (!isCloudFileLimitError(wholeErr) || typeof this.deps.splitAsr !== 'function') throw wholeErr
+            raw = await this.runChunkedTranscribe(m.id, mp3Final, chosenAsr, ctl.signal)
+          }
         }
         provider = raw.provider || provider
         model = raw.model || model
@@ -518,7 +544,7 @@ export class IngestEngine {
       if (ctl.signal.aborted || !this.listMaterials().some(x => x.id === m.id)) return
       const segments = cleanSegments(baseSegs)
       const plainText = segments.map(s => s.text).join('')
-      const durationSec = Math.round(m.durationSec || raw.durationSec || (segments.length ? segments[segments.length - 1].endSec : 0))
+      const durationSec = Math.round(raw.durationSec || m.durationSec || (segments.length ? segments[segments.length - 1].endSec : 0))
       const transcript: TranscriptData = {
         recordingId: m.id, title: m.title, sourceType: m.sourceType, provider, model, durationSec,
         createdAt: new Date().toISOString(), estimatedTimestamps: raw.estimatedTimestamps, rawText: raw.text, segments,
@@ -528,7 +554,7 @@ export class IngestEngine {
       this.writeTranscript(transcript)
 
       stage = 'summarizing'
-      this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec })
+      this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec, ...(job.kind === 'audio' ? { asrTask: undefined } : {}) })
       const summaryOut = await this.buildSummary(m.title, plainText, epochStale)
       if (epochStale()) return
       this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined, errorDetail: undefined })
@@ -584,15 +610,73 @@ export class IngestEngine {
     }
   }
 
+  /** 云端单文件超限兜底：按真实分片时长累加时间偏移合并，每片结果落盘缓存防中断重跑 */
+  private parentLikeController(signal: AbortSignal): AbortController {
+    const ctl = new AbortController()
+    if (signal.aborted) ctl.abort()
+    else signal.addEventListener('abort', () => ctl.abort(), { once: true })
+    return ctl
+  }
+
+  private async runChunkedTranscribe(materialId: string, mp3Final: string, chosenAsr: EchoAsrProvider, signal: AbortSignal): Promise<RawAsrResult> {
+    const baseProgress = '长音频自动分片识别中'
+    this.patch(materialId, { status: 'transcribing', progressText: '正在切分长音频为多个片段…' })
+    const chunks = (this.deps.splitAsr ? await this.deps.splitAsr(mp3Final, signal) : [{ path: mp3Final }])
+    const cacheDir = path.join(path.dirname(mp3Final), 'asr-chunks')
+    fs.mkdirSync(cacheDir, { recursive: true })
+    const mergedSegs: TranscriptSegment[] = []
+    const textParts: string[] = []
+    let estTotal = false
+    let timeOffset = 0
+    let totalDur = 0
+    let mergedProvider = ''
+    let mergedModel = ''
+    for (let ci = 0; ci < chunks.length; ci++) {
+      if (signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
+      const ch = chunks[ci]
+      const csize = fs.existsSync(ch.path) ? fs.statSync(ch.path).size : 0
+      const chunkDur = ch.durationSec && ch.durationSec > 0 ? ch.durationSec : Math.max(1, csize * 8 / 128_000)
+      const cacheFile = path.join(cacheDir, `result-${ci}-${csize}.json`)
+      let r: RawAsrResult | null = null
+      if (chunks.length > 1 && fs.existsSync(cacheFile)) {
+        try { r = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as RawAsrResult } catch { r = null }
+      }
+      if (!r) {
+        const baseText = `长音频分片识别中（第 ${ci + 1}/${chunks.length} 段，已完成 ${ci} 段）`
+        r = await this.runStageWithRetry(
+          materialId, 'transcribing', baseText, 'transcribing',
+          sig => this.deps.transcribe(ch.path, sig, undefined, chosenAsr),
+          this.parentLikeController(signal), 0,
+        )
+        if (signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
+        if (chunks.length > 1) {
+          try { fs.writeFileSync(cacheFile, JSON.stringify(r), 'utf8') } catch { /* 缓存写失败不阻塞 */ }
+        }
+      }
+      if (!mergedProvider && r.provider) mergedProvider = r.provider
+      if (!mergedModel && r.model) mergedModel = r.model
+      const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
+      for (const sg of localSegs) {
+        mergedSegs.push({ index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10, endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text, ...(sg.speaker ? { speaker: sg.speaker } : {}) })
+      }
+      textParts.push(r.text || localSegs.map(x => x.text).join(''))
+      estTotal = estTotal || r.estimatedTimestamps
+      timeOffset += chunkDur
+      totalDur += chunkDur
+      this.patch(materialId, { status: 'transcribing', progressText: `已完成第 ${ci + 1}/${chunks.length} 段识别，继续整理中…` })
+    }
+    return { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
+  }
+
   private async buildSummary(fallbackTitle: string, plainText: string, epochStale: () => boolean): Promise<SummaryOut> {
-    const summaryTimeout = this.deps.summaryTimeoutMs ?? 30_000
+    const summaryTimeout = this.deps.summaryTimeoutMs ?? 120_000
     const fallback: SummaryOut = { title: '', summary: firstSentencesSummary(plainText), tags: [] }
     const normalize = (s: SummaryOut | undefined | null): SummaryOut | null => {
       if (!s || !s.summary) return null
       return {
         title: s.title || fallbackTitle,
-        summary: String(s.summary).slice(0, 160),
-        tags: Array.isArray(s.tags) ? s.tags.map(String).slice(0, 4) : [],
+        summary: String(s.summary),
+        tags: Array.isArray(s.tags) ? s.tags.map(String).filter(Boolean) : [],
       }
     }
     try {
@@ -674,11 +758,11 @@ export class IngestEngine {
   private startBackgroundInsights(m: RecordingMaterial, transcript: TranscriptData, epoch: number): void {
     this.stopInsights(m.id)
     const ctl = new AbortController()
-    const timeoutMs = this.deps.insightsTimeoutMs ?? 600_000
+    const timeoutMs = this.deps.insightsTimeoutMs ?? 1_200_000
     const timer = setTimeout(() => {
       if (this.insightsJobs.get(m.id)?.ctl !== ctl) return
       this.insightsJobs.delete(m.id)
-      this.markInsightsFailedIfCurrent(m.id, ctl, epoch, '听感报告生成超时（超过 10 分钟未完成）', true)
+      this.markInsightsFailedIfCurrent(m.id, ctl, epoch, '听感报告生成超时（后台处理超过设定时限）', true)
       ctl.abort()
     }, timeoutMs)
     if (typeof timer === 'object' && 'unref' in timer) timer.unref()

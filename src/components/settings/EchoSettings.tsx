@@ -57,6 +57,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [keyInput, setKeyInput] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [asrConfigured, setAsrConfigured] = useState(false)
+  const [asrKeyIssue, setAsrKeyIssue] = useState<string>('')
   const [asrStatus, setAsrStatus] = useState('')
   const [asrTesting, setAsrTesting] = useState(false)
   const [asrSaving, setAsrSaving] = useState(false)
@@ -90,6 +91,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setAudioModel(a.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL)
       setAudioInsightEnabled(a.audioInsightEnabled !== false)
       setAsrConfigured(a.configured)
+      setAsrKeyIssue(a.keyIssue || '')
       setWs(w)
       if (typeof ipc.echoLocalAsrStatus === 'function') {
         void ipc.echoLocalAsrStatus().then(st => { if (alive) setLocalStatus(st) }).catch(() => {})
@@ -182,6 +184,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
         ...(asrChoice === 'dashscope' && keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
       })
       setAsrConfigured(saved.configured)
+      setAsrKeyIssue(saved.keyIssue || '')
       setSavedProvider(saved.provider)
       setKeyInput('')
       setAsrStatus('配置已保存')
@@ -394,6 +397,7 @@ export function EchoSettings({ section, embedded = false }: Props) {
                     <button type="button" data-testid="echo-asr-toggle-key" onClick={() => setShowKey(v => !v)} className={`text-xs px-3 rounded-md cursor-pointer ${isDark ? 'bg-white/10 text-[#f3e7d3] border border-white/15' : 'border border-black/15 bg-white text-[#262421]'}`}>{showKey ? '隐藏' : '显示'}</button>
                   </div>
                   <div className={`text-[11px] mt-1.5 ${muted}`}>可直接点「测试连接」验证当前输入，确认可用后再点「保存」；测试只验证 Key 权限，不会上传你的录音。</div>
+                  {asrKeyIssue && !asrConfigured && <div data-testid="echo-asr-key-issue" className={`mt-1.5 text-xs rounded-md px-2.5 py-2 ${isDark ? 'bg-[#c96445]/15 text-[#f5b59f]' : 'bg-[#c96445]/10 text-[#9a3b23]'}`}>{asrKeyIssue}</div>}
                 </div>
 
                 <details data-testid="echo-dashscope-advanced" className={`pt-2.5 border-t text-[11px] ${isDark ? 'border-white/10 text-[#d8c9b2]' : 'border-black/10 text-[#6f6a62]'}`}>

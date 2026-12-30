@@ -26,6 +26,14 @@ export function classifyIngestFailure(raw: unknown, opts?: IngestFailureClassify
       : '文件大小超过上限，建议压缩或切分成较短片段后再导入'
     return { message, detail }
   }
+  if (/无法解密|解密失败|密钥文件|未配置.{0,12}(?:API\s*Key|Key|密钥)/i.test(rawText)) {
+    return {
+      message: /无法解密|解密失败|密钥文件/.test(rawText)
+        ? '百炼 API Key 无法在本机解密：请到「设置 → 点亮灯火」重新输入并保存 API Key，再点「重试」'
+        : '未配置百炼 API Key：请到「设置 → 点亮灯火」语音识别卡片填写并保存 API Key，再点「重试」',
+      detail,
+    }
+  }
   if (/\b401\b|invalid[ _-]?api[ _-]?key|unauthorized|鉴权|未授权|密钥无效/i.test(rawText)) {
     return { message: '语音识别失败：识别服务 Key 无效或未授权（401），请到「设置 → 模型与语音识别」检查 API Key', detail }
   }
@@ -41,7 +49,15 @@ export function classifyIngestFailure(raw: unknown, opts?: IngestFailureClassify
   if (/ffmpeg|invalid data found|error opening|transcod|转码失败|解码失败/i.test(rawText) || opts?.stage === 'transcoding') {
     return { message: '音频转码失败：文件已损坏或格式不支持，建议重新导出为 MP3 / M4A / WAV 后重试', detail }
   }
-  return { message: '转写失败：处理录音时发生错误，可点击重试；若多次失败请检查音频文件', detail }
+  const cleanFirst = rawText.split(/\r?\n/)[0]
+    .replace(/sk-[A-Za-z0-9]{6,}/g, 'sk-***')
+    .replace(/\b[A-Za-z0-9_-]{28,}\b/g, '[已隐藏]')
+    .replace(/[a-z]:\\[^\s，。；）)]*/gi, '')
+    .trim()
+  const message = cleanFirst
+    ? `转写失败：${cleanFirst.slice(0, 100)}${cleanFirst.length > 100 ? '…' : ''}（可点击重试）`
+    : '转写失败：处理录音时发生错误，可点击重试'
+  return { message, detail }
 }
 
 /** 判断是否为阶段内可自动重试的瞬时网络/限流/服务端波动错误。 */
@@ -53,7 +69,7 @@ export function isRetryableIngestError(raw: unknown, opts?: { stage?: string }):
   if (opts?.stage === 'transcoding' || /ffmpeg|转码失败/i.test(text)) {
     return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|\b5\d{2}\b|network/i.test(text)
   }
-  if (/401|403|InvalidApiKey|unauthorized|forbidden|鉴权|未授权|无权|密钥无效|权限/i.test(text)) return false
+  if (/401|403|InvalidApiKey|unauthorized|forbidden|鉴权|未授权|无权|密钥无效|权限|未配置.{0,12}(?:Key|密钥)|无法解密|解密失败/i.test(text)) return false
   if (/文件超过|大小上限|超过\s*\d+\s*MB|不支持的音频格式|格式不支持|已损坏/i.test(text)) return false
   // 429 若明确余额/欠费则不重试；一般 quota 额度耗尽同样不重试，仅限流重试
   if (/余额|欠费|额度不足|quota.*exceeded|insufficient.*quota/i.test(text)) return false

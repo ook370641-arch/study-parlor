@@ -12,7 +12,7 @@ import {
 } from '../lib/echo/storage'
 import { IngestEngine } from '../lib/echo/ingest'
 import { scanRecordingDirectory } from '../lib/echo/scan-directory'
-import { convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
+import { convertAudioToMp3, splitAudioForAsr, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
@@ -41,7 +41,7 @@ import {
   ensureMainSession, listSessionMetas, getSession, saveSession, createSession, renameSession, deleteSession,
 } from '../lib/echo/session-store'
 import { listSkills, saveSkillContent, resetSkillOverride, createSkill, toggleSkill } from '../lib/echo/skills'
-import { setAsrApiKey, getAsrApiKey, hasAsrApiKey } from '../lib/credentials'
+import { setAsrApiKey, getAsrApiKey, getAsrApiKeyDetailed, hasAsrApiKey } from '../lib/credentials'
 import { getCurrentState, patchState } from './state'
 import { chatNonStream } from '../lib/kimi'
 import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
@@ -80,20 +80,22 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           if ((asrProvider ?? readEchoSettings(lib).asrProvider) === 'local') return Promise.resolve(src)
           return convertAudioToMp3(src, dst, signal)
         },
-        transcribe: async (filePath, signal, onProgress, asrProvider) => {
+        transcribe: async (filePath, signal, onProgress, asrProvider, extra?: { resumeTaskId?: string; onTaskSubmitted?: (taskId: string) => void }) => {
           const s = readEchoSettings(lib)
           const provider = asrProvider ?? s.asrProvider
           if (provider === 'local') {
             return transcribeLocalOffline({ filePath, signal, onProgress })
           }
           if (provider === 'dashscope') {
-            const dKey = await getAsrApiKey()
-            if (!dKey) throw new Error('未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写百炼 API Key 并保存')
+            const dInfo = await getAsrApiKeyDetailed()
+            if (!dInfo.key) throw new Error(dInfo.message || '未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写并保存 API Key')
             const sc = s.asrSpeakerCount
             return transcribeDashScopeFile({
-              filePath, apiKey: dKey, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
+              filePath, apiKey: dInfo.key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
               ...(typeof sc === 'number' && sc >= 2 && sc <= 20 ? { speakerCount: Math.floor(sc) } : {}),
+              ...(extra?.resumeTaskId ? { taskId: extra.resumeTaskId } : {}),
+              ...(extra?.onTaskSubmitted ? { onTaskSubmitted: extra.onTaskSubmitted } : {}),
             })
           }
           throw new Error(`不支持的语音识别通道：${provider}（仅支持本地离线或阿里云百炼）`)
@@ -101,10 +103,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         audioLimits: (asrProvider) => {
           const provider = asrProvider ?? readEchoSettings(lib).asrProvider
           if (provider === 'local') {
-            return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 30 * 60_000 }
+            return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 0, convertTimeoutMs: 600_000 }
           }
-          return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 20 * 60_000 }
+          return { maxInputBytes: 2 * 1024 * 1024 * 1024, splitLongAudio: false, stepTimeoutMs: 0, convertTimeoutMs: 600_000 }
         },
+        splitAsr: (mp3Path: string, signal: AbortSignal) => splitAudioForAsr(mp3Path, signal),
         afterTranscript: async (material, transcript, signal) => {
           const epochAtStart = getEchoResetEpoch()
           const s = readEchoSettings(lib)
@@ -133,7 +136,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           const creds = credsForLibrary(lib, readEchoSettings(lib))
           const raw = await chatNonStream({ ...creds, libraryPath: lib }, {
             messages: [
-              { role: 'system', content: '你是简洁的录音概览助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（不超过16字的标题）、summary（不超过80字的核心概览，突出人名、决定、书单或灵感）、tags（2到4个简短中文标签的数组）。' },
+              { role: 'system', content: '你是录音概览整理助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（准确概括录音主题的简短标题）、summary（完整、清晰地概括整场录音的核心内容、关键结论、重要人名/数据、决定与值得注意的细节，务必覆盖到录音后半部分，不限制字数）、tags（几个贴切的中文标签组成的数组）。' },
               { role: 'user', content: text },
             ],
             temperature: 0.2,
@@ -460,7 +463,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       return {
         provider: s.asrProvider, baseUrl: s.asrBaseUrl, model: s.asrModel,
         dashscopeWorkspaceId: s.dashscopeWorkspaceId || '', audioModel: s.audioModel || DASHSCOPE_DEFAULT_AUDIO_MODEL,
-        audioInsightEnabled: s.audioInsightEnabled !== false, configured: await hasAsrApiKey(),
+        audioInsightEnabled: s.audioInsightEnabled !== false, ...(await (async () => { const k = await getAsrApiKeyDetailed(); return { configured: Boolean(k.key), keyIssue: k.key ? undefined : k.message } })()),
       }
     },
     echoAsrSettingsSave: async (a: { provider?: EchoAsrProvider; baseUrl?: string; model?: string; apiKey?: string; dashscopeWorkspaceId?: string; audioModel?: string; audioInsightEnabled?: boolean }) => {
