@@ -11,6 +11,7 @@ import {
   ensureEchoWorkspace, getEchoDir, readEchoSettings, saveEchoSettings, assertInsideEchoDir, readJsonSafe,
 } from '../lib/echo/storage'
 import { IngestEngine } from '../lib/echo/ingest'
+import { scanRecordingDirectory } from '../lib/echo/scan-directory'
 import { convertAudioToMp3, defaultFindFfmpeg } from '../lib/echo/asr'
 import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
@@ -27,7 +28,7 @@ import { readAgentSpaceFile } from '../lib/echo/team/team-storage'
 import { listWorkspaceTree, resolveReadableFilePath } from '../lib/echo/team/workspace-tree'
 import { getAgentPaths } from '../lib/echo/team/paths'
 import { LocalSearchService } from '../lib/echo/local-search/service'
-import type { EchoLocalSearchSource } from '../../src/types/echo'
+import type { EchoLocalSearchSource, RecordingScanReport } from '../../src/types/echo'
 import { sanitizeAgentHistory } from '../../src/lib/echo-context'
 import { resolveEchoCreds } from '../lib/echo/creds'
 import { getEchoModelCatalog, lookupModelCapability } from '../lib/echo/model-catalog'
@@ -74,6 +75,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       e = new IngestEngine({
         libraryPath: lib,
         resolveAsrProvider: () => readEchoSettings(lib).asrProvider,
+        resolveScanDir: () => readEchoSettings(lib).recordingScanDir || '',
         convert: (src, dst, signal, asrProvider) => {
           if ((asrProvider ?? readEchoSettings(lib).asrProvider) === 'local') return Promise.resolve(src)
           return convertAudioToMp3(src, dst, signal)
@@ -87,9 +89,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           if (provider === 'dashscope') {
             const dKey = await getAsrApiKey()
             if (!dKey) throw new Error('未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写百炼 API Key 并保存')
+            const sc = s.asrSpeakerCount
             return transcribeDashScopeFile({
               filePath, apiKey: dKey, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
+              ...(typeof sc === 'number' && sc >= 2 && sc <= 20 ? { speakerCount: Math.floor(sc) } : {}),
             })
           }
           throw new Error(`不支持的语音识别通道：${provider}（仅支持本地离线或阿里云百炼）`)
@@ -121,7 +125,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             }
           } catch (err) {
             if (epochAtStart === getEchoResetEpoch()) {
-              e.updateMaterialMeta(material.id, { audioInsightsStatus: 'failed', audioInsightsError: (err as Error)?.message || '声学洞察报告生成失败' })
+              e.updateMaterialMeta(material.id, { audioInsightsStatus: 'failed', audioInsightsError: signal.aborted ? '听感报告生成超时或已中止' : ((err as Error)?.message || '声学洞察报告生成失败') })
             }
           }
         },
@@ -153,9 +157,40 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         },
       })
       engines.set(lib, e)
+      try { e.recoverInterruptedJobs() } catch { /* 启动恢复失败不影响引擎使用 */ }
     }
     return e
   }
+
+  // 录音扫描目录定时器（single-flight 防重叠）
+  let scanTimer: ReturnType<typeof setInterval> | null = null
+  let scanRunning = false
+  const emptyScanReport = (error: string): RecordingScanReport => ({ ok: false, error, found: 0, ingested: 0, moved: 0, skipped: 0, failed: [] })
+  const runScanNow = async (): Promise<RecordingScanReport> => {
+    if (scanRunning) return emptyScanReport('上一次扫描尚未完成，请稍候')
+    if (isEchoResetting()) return emptyScanReport(ECHO_RESET_BUSY_MESSAGE)
+    const s = readEchoSettings(cfg.libraryPath)
+    if (!s.recordingScanDir?.trim()) return emptyScanReport('未设置录音扫描目录，请先选择录音保存文件夹')
+    scanRunning = true
+    try {
+      return await scanRecordingDirectory(getEngine(), { libraryPath: cfg.libraryPath, scanDir: s.recordingScanDir })
+    } finally {
+      scanRunning = false
+    }
+  }
+  const stopScanTimer = () => {
+    if (scanTimer) { clearInterval(scanTimer); scanTimer = null }
+  }
+  const refreshScanTimer = () => {
+    stopScanTimer()
+    const s = readEchoSettings(cfg.libraryPath)
+    if (s.recordingScanAutoEnabled === true && s.recordingScanDir?.trim()) {
+      scanTimer = setInterval(() => { void runScanNow().catch(() => {}) }, 15_000)
+      scanTimer.unref?.()
+    }
+  }
+  try { getEngine() } catch { /* 引擎懒加载兜底 */ }
+  try { refreshScanTimer() } catch { /* 设置读取异常时仅不启用定时器 */ }
 
   const activeTurns = new Map<string, AbortController>()
   const deletedIds = new Set<string>()
@@ -203,6 +238,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoResetData: async () => {
       const lib = cfg.libraryPath
       beginEchoReset()
+      stopScanTimer()
       try {
         // 先中止旧式录音会话请求与转写队列，等待在途任务退出后再删文件
         for (const [, ctl] of activeTurns) ctl.abort()
@@ -223,6 +259,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         return summary
       } finally {
         endEchoReset()
+        try { refreshScanTimer() } catch { /* ignore */ }
       }
     },
     echoOpenFolder: async () => {
@@ -376,7 +413,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     },
     echoToolsList: () => getTeamEchoToolDescriptors(readEchoSettings(cfg.libraryPath).disabledTools),
     echoSettingsGet: () => readEchoSettings(cfg.libraryPath),
-    echoSettingsSave: (partial: Partial<EchoSettings>) => saveEchoSettings(cfg.libraryPath, partial),
+    echoSettingsSave: (partial: Partial<EchoSettings>) => {
+      const next = saveEchoSettings(cfg.libraryPath, partial)
+      if (partial && ('recordingScanAutoEnabled' in partial || 'recordingScanDir' in partial)) refreshScanTimer()
+      return next
+    },
     echoBriefingSyncStatus: () => getBriefingSyncService(cfg.libraryPath).getStatus(),
     echoBriefingEntrySync: async () => {
       const r = await getBriefingSyncService(cfg.libraryPath).tick()
@@ -549,6 +590,13 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => localSearch.search(a),
     echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource; query?: string }) => localSearch.preview(a.filePath, a.source, a.query),
     echoLocalSearchReindex: async () => { await localSearch.ensureIndexed(true); return { ok: true } },
+    echoScanRecordingsNow: () => runScanNow(),
+    echoOpenScanDir: async () => {
+      const dir = readEchoSettings(cfg.libraryPath).recordingScanDir
+      if (!dir || !fs.existsSync(dir)) return { ok: false, error: '扫描目录未设置或不存在' }
+      await shell.openPath(dir)
+      return { ok: true }
+    },
     echoHealthCheck: async () => {
       const lib = cfg.libraryPath
       const items = [] as { key: string; label: string; ok: boolean; detail: string }[]

@@ -294,6 +294,8 @@ export async function transcribeDashScopeFile(opts: {
   baseUrl?: string
   workspaceId?: string
   speakerCount?: number
+  extraParameters?: Record<string, unknown>
+  resultDownloadTimeoutMs?: number
   signal: AbortSignal
   fetchImpl?: FetchLike
   pollIntervalMs?: number
@@ -309,12 +311,13 @@ export async function transcribeDashScopeFile(opts: {
   if (!fileUrl) throw new Error('未提供音频文件路径或文件 URL')
 
   const taskId = await submitDashScopeAsrTask({
-    fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, signal: opts.signal, fetchImpl,
+    fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, extraParameters: opts.extraParameters, signal: opts.signal, fetchImpl,
   })
   opts.onProgress?.('已提交百炼任务，排队识别中…')
   const started = Date.now()
   const maxMs = opts.maxPollMs ?? 15 * 60_000
   const interval = opts.pollIntervalMs ?? 3000
+  let consecutiveUnknownStatus = 0
   while (true) {
     if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
     if (Date.now() - started > maxMs) throw new Error('百炼语音识别超时（超过 15 分钟未完成），可稍后重试')
@@ -330,6 +333,7 @@ export async function transcribeDashScopeFile(opts: {
     })
     const status = String(j?.output?.task_status || '')
     if (status === 'PENDING' || status === 'RUNNING' || status === '') {
+      consecutiveUnknownStatus = 0
       opts.onProgress?.(status === 'RUNNING' ? '百炼说话人转写中…' : '百炼任务排队中…')
       continue
     }
@@ -346,9 +350,29 @@ export async function transcribeDashScopeFile(opts: {
       const transcriptionUrl = results.find(r => r?.transcription_url)?.transcription_url || j?.output?.transcription_url || j?.output?.result?.transcription_url
       if (!transcriptionUrl) throw new Error('百炼任务成功但未返回结果文件地址')
       opts.onProgress?.('正在下载并解析逐字稿…')
-      const res = await fetchImpl(transcriptionUrl, { signal: opts.signal })
-      if (!res.ok) throw new Error(`下载百炼转写结果失败（HTTP ${res.status}）`)
-      return parseDashScopeTranscriptJson(await res.json(), model)
+      const downloadCtl = new AbortController()
+      const onOuterAbort = () => downloadCtl.abort()
+      if (opts.signal.aborted) downloadCtl.abort()
+      else opts.signal.addEventListener('abort', onOuterAbort, { once: true })
+      let downloadTimedOut = false
+      const downloadTimer = setTimeout(() => { downloadTimedOut = true; downloadCtl.abort() }, opts.resultDownloadTimeoutMs ?? 60_000)
+      try {
+        const res = await fetchImpl(transcriptionUrl, { signal: downloadCtl.signal })
+        if (!res.ok) throw new Error(`下载百炼转写结果失败（HTTP ${res.status}）`)
+        const data = await res.json()
+        return parseDashScopeTranscriptJson(data, model)
+      } catch (err) {
+        if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
+        if (downloadTimedOut || (err as Error)?.name === 'AbortError') throw new Error('下载百炼转写结果超时，可稍后重试')
+        throw err
+      } finally {
+        clearTimeout(downloadTimer)
+        opts.signal.removeEventListener('abort', onOuterAbort)
+      }
+    }
+    consecutiveUnknownStatus += 1
+    if (consecutiveUnknownStatus > 10) {
+      throw new Error(`百炼转写任务返回未知状态：${status || '(空)'}（连续出现超过 10 次，已停止轮询）`)
     }
   }
 }

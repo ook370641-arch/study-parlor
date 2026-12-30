@@ -1,12 +1,21 @@
-export function classifyIngestFailure(raw: unknown, opts?: { stage?: string }): { message: string; detail: string } {
-  const rawText = raw instanceof Error
+export type IngestFailureClassifyOpts = { stage?: string; timeout?: boolean }
+
+function rawErrorText(raw: unknown): string {
+  return raw instanceof Error
     ? (raw.message || String(raw))
     : typeof raw === 'string'
       ? raw
       : raw && typeof raw === 'object' && typeof (raw as { message?: unknown }).message === 'string'
         ? (raw as { message: string }).message
         : String(raw ?? '')
+}
+
+export function classifyIngestFailure(raw: unknown, opts?: IngestFailureClassifyOpts): { message: string; detail: string } {
+  const rawText = rawErrorText(raw)
   const detail = (rawText || '未知错误').slice(0, 2000)
+  if (opts?.timeout || (raw && typeof raw === 'object' && (raw as { isIngestTimeout?: boolean }).isIngestTimeout)) {
+    return { message: '处理超时，可点击重试', detail }
+  }
   if (/文件超过|大小超过|maxBytes|超过\s*\d+\s*(?:mb|gb)|文件大小上限/i.test(rawText)) {
     const firstLine = rawText.split(/\r?\n/)[0]
       .replace(/[a-z]:\\[^\s，。；）)]*/gi, '')
@@ -33,4 +42,25 @@ export function classifyIngestFailure(raw: unknown, opts?: { stage?: string }): 
     return { message: '音频转码失败：文件已损坏或格式不支持，建议重新导出为 MP3 / M4A / WAV 后重试', detail }
   }
   return { message: '转写失败：处理录音时发生错误，可点击重试；若多次失败请检查音频文件', detail }
+}
+
+/** 判断是否为阶段内可自动重试的瞬时网络/限流/服务端波动错误。 */
+export function isRetryableIngestError(raw: unknown, opts?: { stage?: string }): boolean {
+  const text = rawErrorText(raw)
+  if (!text) return false
+  if (/取消|aborted?|重置中|reset epoch|epoch.*stale|百炼语音识别超时（超过/i.test(text)) return false
+  // 转码阶段本地 ffmpeg 失败不自动重跑（重试无意义）
+  if (opts?.stage === 'transcoding' || /ffmpeg|转码失败/i.test(text)) {
+    return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|\b5\d{2}\b|network/i.test(text)
+  }
+  if (/401|403|InvalidApiKey|unauthorized|forbidden|鉴权|未授权|无权|密钥无效|权限/i.test(text)) return false
+  if (/文件超过|大小上限|超过\s*\d+\s*MB|不支持的音频格式|格式不支持|已损坏/i.test(text)) return false
+  // 429 若明确余额/欠费则不重试；一般 quota 额度耗尽同样不重试，仅限流重试
+  if (/余额|欠费|额度不足|quota.*exceeded|insufficient.*quota/i.test(text)) return false
+  if (/\b429\b|rate[ _-]?limit|too many requests/i.test(text)) return true
+  if (/\b5\d{2}\b/.test(text)) return true
+  if (/ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|EPIPE|UND_ERR_\w+|socket hang up/i.test(text)) return true
+  if (/network|fetch failed|网络波动|网络连接失败|连接被重置/i.test(text)) return true
+  if (/(?:上传|下载|上传凭证|临时凭证|查询百炼转写进度|提交百炼转写任务|请求)[^。；]{0,20}超时/i.test(text)) return true
+  return false
 }

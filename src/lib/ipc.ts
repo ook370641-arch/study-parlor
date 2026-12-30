@@ -251,4 +251,6 @@ export const ipc = {
   get echoLocalSearch() { return ensure().echoLocalSearch },
   get echoLocalSearchPreview() { return ensure().echoLocalSearchPreview },
   get echoLocalSearchReindex() { return ensure().echoLocalSearchReindex },
+  get echoScanRecordingsNow() { return ensure().echoScanRecordingsNow },
+  get echoOpenScanDir() { return ensure().echoOpenScanDir },
 }

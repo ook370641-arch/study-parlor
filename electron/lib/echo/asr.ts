@@ -45,6 +45,31 @@ export type RawAsrResult = {
   model?: string
 }
 
+export function bundledFfmpegCandidates(): string[] {
+  const exeName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
+  const platDirs = process.platform === 'win32'
+    ? ['win-x64']
+    : process.platform === 'darwin'
+      ? ['darwin', process.arch === 'arm64' ? 'darwin-arm64' : 'darwin-x64']
+      : ['linux-x64']
+  const roots: string[] = []
+  if (process.resourcesPath) roots.push(process.resourcesPath)
+  roots.push(
+    path.resolve(__dirname, '..', '..'),
+    path.resolve(__dirname, '..', '..', '..'),
+    process.cwd(),
+  )
+  const out: string[] = []
+  for (const root of roots) {
+    for (const plat of platDirs) out.push(path.join(root, 'resources', 'asr-bin', plat, exeName))
+  }
+  // 打包后 resourcesPath 本身就是 resources 目录，补一条不带 resources 层的路径
+  if (process.resourcesPath) {
+    for (const plat of platDirs) out.push(path.join(process.resourcesPath, 'asr-bin', plat, exeName))
+  }
+  return out
+}
+
 export function defaultFindFfmpeg(): string | null {
   if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH
   try {
@@ -54,6 +79,9 @@ export function defaultFindFfmpeg(): string | null {
   } catch { /* ignore */ }
   const localBin = path.join(os.homedir(), '.studyparlor', 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
   if (fs.existsSync(localBin)) return localBin
+  for (const p of bundledFfmpegCandidates()) {
+    try { if (fs.existsSync(p)) return p } catch { /* ignore */ }
+  }
   return null
 }
 
@@ -67,7 +95,7 @@ export function convertAudioToMp3(
   if (!bin) return Promise.reject(new Error('未找到 ffmpeg：请先安装 ffmpeg（或设置 FFMPEG_PATH），才能处理音频文件'))
   fs.mkdirSync(path.dirname(outputPath), { recursive: true })
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['-y', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '64k', outputPath], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(bin, ['-y', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '128k', outputPath], { stdio: ['ignore', 'pipe', 'pipe'] })
     let stderr = ''
     child.stderr.on('data', d => { stderr += String(d).slice(-2000) })
     const onAbort = () => { try { child.kill('SIGKILL') } catch { /* ignore */ } }

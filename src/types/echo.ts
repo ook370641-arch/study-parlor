@@ -32,7 +32,7 @@ export type RecordingMaterial = {
   format: string
   sizeBytes: number
   durationSec: number
-  sourceType: 'drop' | 'pick' | 'mic' | 'fixture' | 'text'
+  sourceType: 'drop' | 'pick' | 'mic' | 'fixture' | 'text' | 'scan'
   status: MaterialStatus
   progressText?: string
   errorMessage?: string
@@ -55,6 +55,24 @@ export type RecordingMaterial = {
   parseRuns?: RecordingParseRun[]
   agentEventStatus?: 'queued' | 'running' | 'done' | 'error'
   agentEventError?: string
+  ingestJob?: {
+    kind: 'audio' | 'fixture' | 'text'
+    sourcePath?: string
+    presetText?: string
+    fixtureKind?: 'meeting' | 'cafe'
+    asrProvider?: EchoAsrProvider
+  }
+}
+
+export type RecordingScanReport = {
+  ok: boolean
+  error?: string
+  found: number
+  ingested: number
+  moved: number
+  skipped: number
+  failed: { path: string; reason: string }[]
+  warnings?: string[]
 }
 
 export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
@@ -241,6 +259,9 @@ export type EchoSettings = {
   briefingDailySyncCatchUp?: boolean
   briefingDailyTriggerEnabled?: boolean
   recordingEventTriggerEnabled?: boolean
+  recordingScanDir?: string
+  recordingScanAutoEnabled?: boolean
+  asrSpeakerCount?: number
 }
 
 export type EchoAsrPublicSettings = {
@@ -510,4 +531,6 @@ export interface EchoIpcMethods {
   echoLocalSearch: (a: { query: string; sources?: EchoLocalSearchSource[]; includeSubagents?: boolean; limit?: number; refresh?: boolean }) => Promise<EchoLocalSearchResponse>
   echoLocalSearchPreview: (a: { filePath: string; source: EchoLocalSearchSource; query?: string }) => Promise<{ messages: EchoLocalSearchPreviewMessage[]; title: string; isSubagent?: boolean; hitIndex?: number }>
   echoLocalSearchReindex: () => Promise<{ ok: boolean }>
+  echoScanRecordingsNow: () => Promise<RecordingScanReport>
+  echoOpenScanDir: () => Promise<{ ok: boolean; error?: string }>
 }
