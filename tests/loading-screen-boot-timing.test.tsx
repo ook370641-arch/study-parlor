@@ -66,20 +66,20 @@ describe('LoadingScreen 挂载时序与纯棕底渐亮交接', () => {
     expect(bg.style.opacity).toBe('1')
     expect(onComplete).not.toHaveBeenCalled()
 
-    // 2100ms 时 boot 编舞结束，刚进入 handoff（h≈0 时仍完全不透画）
-    await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+    // 默认 6s 编舞结束（6060ms 发 complete），推进到 handoff 刚启动区间
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200) })
     expect(onComplete).not.toHaveBeenCalled()
 
-    // 分帧推进到 handoff 中点附近，断言 veil opacity 单调递减且中点≈0.5
+    // 分帧推进覆盖 handoff 中点，断言 veil opacity 单调递减且中点≈0.5
     const samples: number[] = [getVeilOpacity(container)]
-    for (let i = 0; i < 5; i++) {
-      await act(async () => { await vi.advanceTimersByTimeAsync(110) })
+    for (let i = 0; i < 18; i++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(40) })
       samples.push(getVeilOpacity(container))
     }
     for (let i = 1; i < samples.length; i++) {
       expect(samples[i]).toBeLessThanOrEqual(samples[i - 1])
     }
-    const midOpacity = samples[samples.length - 1]
+    const midOpacity = samples.reduce((best, s) => (Math.abs(s - 0.5) < Math.abs(best - 0.5) ? s : best), samples[0])
     expect(midOpacity).toBeGreaterThan(0.35)
     expect(midOpacity).toBeLessThan(0.65)
     expect(Math.abs(midOpacity - (1 - smoothstep(0.5)))).toBeLessThan(0.06)

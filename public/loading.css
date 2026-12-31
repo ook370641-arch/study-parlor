@@ -1,4 +1,4 @@
-/* 原生启动 splash：与 LoadingScreen 同底色；元素与内联样式由 index.html 同步脚本按同一公式渲染 */
+/* 原生启动 splash 参考样式备份：实际样式已全部内联在 index.html <style>，不再用外链 CSS 阻塞首绘 */
 html, body {
   background-color: #1a1410;
   line-height: 1.5;

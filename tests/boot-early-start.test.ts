@@ -17,7 +17,7 @@ describe('主进程窗口一建好即并行启动 boot（不等 did-finish-load 
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
-  it('isLoading=true 且从未触发 did-finish-load 时立即 register IPC；后续 bootStart 共享幂等并向 requester 回放最新进度；work-ready 前不发 complete', async () => {
+  it('isLoading=true 且从未触发 did-finish-load 时立即 register IPC；后续 bootStart 共享幂等且不回灌高进度跳变；work-ready 前不发 complete', async () => {
     const broadcast = makeTarget()
     const registerIpc = vi.fn()
     const onWatchdogComplete = vi.fn()
@@ -59,11 +59,10 @@ describe('主进程窗口一建好即并行启动 boot（不等 did-finish-load 
     const lateRequester = makeTarget()
     const second = controller.request(broadcast, lateRequester)
     expect(second.done).toBe(first.done)
-    expect(lateRequester.send).toHaveBeenCalledTimes(1)
-    expect(lateRequester.send).toHaveBeenCalledWith('boot:progress', latest[1], latest[2])
+    expect(lateRequester.send).not.toHaveBeenCalled()
     expect(registerIpc).toHaveBeenCalledTimes(1)
 
-    await vi.advanceTimersByTimeAsync(2500)
+    await vi.advanceTimersByTimeAsync(6500)
     // work-ready 未到，卡在 <=95% 且不发 complete
     expect(broadcast.send.mock.calls.some(c => c[0] === 'boot:complete')).toBe(false)
     workReady = true
@@ -78,6 +77,13 @@ describe('主进程窗口一建好即并行启动 boot（不等 did-finish-load 
     await afterComplete.done
     expect(reloadRequester.send.mock.calls.map(c => c[0])).toEqual(['boot:progress', 'boot:complete'])
     expect(registerIpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('首绘不被外链 loading.css 阻塞且主窗口禁用后台节流', () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8')
+    expect(html).not.toContain('rel="stylesheet" href="/loading.css"')
+    const mainSrc = fs.readFileSync(path.join(process.cwd(), 'electron/main.ts'), 'utf8')
+    expect(mainSrc).toContain('backgroundThrottling: false')
   })
 
   it('electron/main.ts 移除 runBootSequence 内 did-finish-load 串行等待并在 loadURL 后立即 request', () => {

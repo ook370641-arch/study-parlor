@@ -154,7 +154,8 @@ async function bootstrap() {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      backgroundThrottling: false
     }
   })
   applyMainWindowChrome(mainWindow)
@@ -234,6 +235,7 @@ async function bootstrap() {
       console.warn('[bootstrap] failed to compute splash script CSP hash:', err)
     }
   }
+  const htmlDeleteScriptCsp = `'sha256-${createHash('sha256').update(HTML_DELETE_SCRIPT, 'utf8').digest('base64')}'`
   mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
     // sp-report:// 响应自带报告专属 CSP（见 lib/report-protocol.ts），不要覆盖
     if (details.url.startsWith('sp-report://')) {
@@ -242,7 +244,6 @@ async function bootstrap() {
     }
     // HTML 删除模式的 srcdoc 内联脚本（html-srcdoc.ts 注入）被生产 CSP script-src 'self' 拦截；
     // 以 sha256 白名单放行，哈希运行时从同一常量计算，杜绝脚本改了忘同步 CSP 的漂移
-    const htmlDeleteScriptCsp = `'sha256-${createHash('sha256').update(HTML_DELETE_SCRIPT, 'utf8').digest('base64')}'`
     callback({
       responseHeaders: {
         ...details.responseHeaders,
@@ -366,10 +367,16 @@ async function bootstrap() {
   if (!needsSetup && !fatalError) {
     pendingBootCfg = cfg!
     // 窗口创建并发起 loadURL 后立即并行启动（不等 did-finish-load / React 挂载），
-    // 原生 splash 与稍后挂载的 LoadingScreen 通过进度事件与 bootStart 回放无缝接上。
-    void bootController.request(mainWindow.webContents).done.catch(err => {
-      console.error('[bootstrap] early boot sequence failed:', err, bootTs())
-    })
+    // 原生 splash 与稍后挂载的 LoadingScreen 通过进度事件与 bootStart 无缝接上。
+    // 先让出 120ms 给主进程 webRequest 响应头钩子与 HTML 首绘，再进入同步 registerAllIpc，
+    // 避免主进程同步 IPC 注册把首批网络响应堵在窗口 show 之后数秒（纯黑窗口）。
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        void bootController.request(mainWindow.webContents).done.catch(err => {
+          console.error('[bootstrap] early boot sequence failed:', err, bootTs())
+        })
+      }
+    }, 120)
   }
   // needsSetup: wait for setup:writeConfig to trigger boot
 }
@@ -414,7 +421,7 @@ async function runBootSequence(
       console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
     },
     isWorkReady: () => bootWorkReady,
-    workReadyTimeoutMs: 7000,
+    workReadyTimeoutMs: 9000,
   })
   console.log('[bootstrap] boot sequence total:', Date.now() - bootSeqStart, 'ms', bootTs())
 }
