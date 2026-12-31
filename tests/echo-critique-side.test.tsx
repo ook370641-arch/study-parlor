@@ -78,6 +78,7 @@ function seedStores(overrides?: { team?: Record<string, unknown>; echo?: Record<
   useEchoStore.setState({
     tab: 'chat', session: null, sessionsMeta: [], streaming: false,
     materials: [{ id: 'm-1', title: '访谈录音一号', status: 'ready', sourceType: 'pick', provider: 'local' }],
+    cards: [], todos: [],
     mountedMaterialId: null, error: null, sourceDrawer: null, skills: [],
     ...overrides?.echo,
   } as never)
@@ -328,7 +329,7 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
     it('首页只渲染当前会话任务与事项，无旧分组、范围切换与空间与工具三卡', () => {
       render(<EchoSidePanel />)
       expect(screen.getByTestId('echo-side-tab-home').textContent).toContain('任务与事项')
-      expect(screen.getByTestId('echo-side-session-tasks')).toHaveTextContent('当前会话暂无任务与事项')
+      expect(screen.getByTestId('echo-side-session-tasks')).toHaveTextContent('暂无整理事件与待办')
       expect(screen.queryByTestId('echo-side-scope')).toBeNull()
       expect(screen.queryByTestId('echo-side-group-plan')).toBeNull()
       expect(screen.queryByTestId('echo-side-group-artifacts')).toBeNull()

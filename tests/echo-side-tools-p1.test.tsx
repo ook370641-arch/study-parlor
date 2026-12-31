@@ -14,6 +14,9 @@ const ipcMock = vi.hoisted(() => ({
   echoTeamListWorkspace: vi.fn().mockResolvedValue([]) as undefined | ReturnType<typeof vi.fn>,
   echoTeamReadFile: vi.fn().mockResolvedValue({ content: '' }),
   echoTeamOpenDir: vi.fn().mockResolvedValue(undefined),
+  echoListCards: vi.fn().mockResolvedValue([]),
+  echoListTodos: vi.fn().mockResolvedValue([]),
+  echoToggleTodo: vi.fn(),
 }))
 vi.mock('@/lib/ipc', () => ({ ipc: ipcMock }))
 
@@ -25,7 +28,7 @@ import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { createEchoSideTabSet } from '@/lib/echo-side-tabs'
-import { EchoSidePanel, collectSessionTasks } from '@/components/echo/team/EchoSidePanel'
+import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 
 const mainAgent = {
   id: 'main-assistant', name: '主助理', avatarId: 'dengdeng', specialty: '统筹', isMain: true,
@@ -54,8 +57,11 @@ function seedTeam(overrides: Record<string, unknown> = {}) {
   useEchoStore.setState({
     settings: (settings || { briefingDailyTriggerEnabled: true, recordingEventTriggerEnabled: false }) as never,
     materials: (materials || []) as never,
+    cards: [], todos: [],
     mountedMaterialId: null,
   } as never)
+  ipcMock.echoListCards.mockImplementation(async () => useEchoStore.getState().cards)
+  ipcMock.echoListTodos.mockImplementation(async () => useEchoStore.getState().todos)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent, libAgent], roomItems: [], activeTarget: 'room',
     privateThreads: {}, runningByKey: {}, artifacts: {}, memoryFiles: {},
@@ -76,57 +82,7 @@ describe('Echo 右栏工具第一期重构', () => {
   })
   afterEach(() => cleanup())
 
-  describe('collectSessionTasks', () => {
-    const threads = {
-      r1: thread('r1', 'main-assistant', 'room', [{ id: 't-room', text: '主群任务', status: 'in_progress' }], '2026-12-30T10:00:00Z'),
-      p1: thread('p1', 'agent-lib', 'private', [
-        { id: 't-priv', text: '私聊任务', status: 'completed' },
-        { id: 't-room-dup', text: '私聊任务', status: 'pending' },
-      ], '2026-12-30T11:00:00Z'),
-      p2: thread('p2', 'agent-other', 'private', [{ id: 't-other', text: '别人私聊', status: 'pending' }], '2026-12-30T12:00:00Z'),
-      r2: thread('r2', 'agent-lib', 'room', [{ id: 't-room-2', text: '资料专家在主群的任务', status: 'pending' }], '2026-12-29T09:00:00Z'),
-    }
-    it('主会话只含 scope=room 任务，不混入任何私聊任务，并带负责人信息', () => {
-      const list = collectSessionTasks(threads, [], 'room', [mainAgent, libAgent])
-      expect(list.map(t => t.id).sort()).toEqual(['t-room', 't-room-2'])
-      const libTask = list.find(t => t.id === 't-room-2')!
-      expect(libTask).toMatchObject({ agentId: 'agent-lib', agentName: '资料专家', avatarId: 'yier', status: 'pending' })
-      const mainTask = list.find(t => t.id === 't-room')!
-      expect(mainTask).toMatchObject({ agentId: 'main-assistant', agentName: '主助理', avatarId: 'dengdeng' })
-    })
-    it('私聊只含该 agentId 的 scope=private 任务，查不到 Agent 时回退主助理默认信息', () => {
-      const list = collectSessionTasks(threads, [], 'agent-lib', [mainAgent, libAgent])
-      expect(list.every(t => t.agentId === 'agent-lib')).toBe(true)
-      expect(list.map(t => t.id)).toEqual(['t-priv', 't-room-dup'])
-      const fallback = collectSessionTasks({ x: thread('x', 'ghost-agent', 'room', [{ id: 'g1', text: '未知归属', status: 'pending' }], '2026-12-30T10:00:00Z') }, [], 'room', [mainAgent])
-      expect(fallback[0].agentId).toBe('ghost-agent')
-      expect(fallback[0].agentName).toBeTruthy()
-      expect(fallback[0].avatarId).toBeTruthy()
-    })
-    it('主会话额外纳入 delegation 委派事项（负责人为被委派人、排在 plan 前），私聊不混入委派', () => {
-      const roomItems = [
-        { id: 'd1', seq: 1, createdAt: 1000, kind: 'delegation', authorName: '主助理', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: '核对注意力原话', status: 'done' },
-        { id: 'd2', seq: 2, createdAt: 2000, kind: 'delegation', authorName: '主助理', targetAgentName: '资料专家', task: '按名字匹配负责人', status: 'running' },
-        { id: 'd3', seq: 3, createdAt: 3000, kind: 'delegation', authorName: '主助理', task: '兜底主助理', status: 'error' },
-        { id: 'msg1', seq: 4, createdAt: 4000, kind: 'user', authorName: '我', text: '普通聊天不算任务' },
-      ] as never
-      const roomList = collectSessionTasks(threads, roomItems, 'room', [mainAgent, libAgent])
-      expect(roomList[0].id).toBe('dlg-d3')
-      expect(roomList.map(t => t.id)).toEqual(['dlg-d3', 'dlg-d2', 'dlg-d1', 't-room', 't-room-2'])
-      const dlg1 = roomList.find(t => t.id === 'dlg-d1')!
-      expect(dlg1).toMatchObject({ text: '核对注意力原话', status: 'completed', avatarId: 'yier', agentName: '资料专家' })
-      expect(roomList.find(t => t.id === 'dlg-d2')).toMatchObject({ status: 'in_progress', avatarId: 'yier' })
-      expect(roomList.find(t => t.id === 'dlg-d3')).toMatchObject({ status: 'in_progress', avatarId: 'dengdeng' })
-      expect(roomList.some(t => t.id === 'msg1')).toBe(false)
-      expect(roomList.some(t => t.id === 't-priv')).toBe(false)
-
-      const privateList = collectSessionTasks(threads, roomItems, 'agent-lib', [mainAgent, libAgent])
-      expect(privateList.every(t => !t.id.startsWith('dlg-'))).toBe(true)
-      expect(privateList.map(t => t.id)).toEqual(['t-priv', 't-room-dup'])
-    })
-  })
-
-  it('首页固定标签显示「任务与事项」（兼容旧 title 概览），首页只渲染任务列表与负责人头像，无旧分组与三卡', () => {
+  it('首页固定标签显示「任务与事项」，内容只含整理事件卡与待办、不含 thread.plan 或委派计划，无旧分组与三卡', () => {
     expect(createEchoSideTabSet().tabs[0]).toMatchObject({ kind: 'home', title: '任务与事项', pinned: true })
     seedTeam({
       sideTabsByTarget: { room: { tabs: [{ key: 'home', kind: 'home', title: '概览', pinned: true }], activeKey: 'home' } },
@@ -135,26 +91,29 @@ describe('Echo 右栏工具第一期重构', () => {
         p1: thread('p1', 'agent-lib', 'private', [{ id: 'tp', text: '私聊秘密任务', status: 'pending' }], '2026-12-30T11:00:00Z'),
       },
     })
+    useEchoStore.setState({
+      cards: [{ id: 'c1', title: '整理卡：用户访谈分歧', summary: '概要', category: 'event', createdAt: '2026-12-30T10:00:00Z', topics: [{ title: '话题甲', status: 'in_progress' }] }] as never,
+      todos: [{ id: 'td1', text: '周五前交预算表', done: false, created_at: '2026-12-30T10:00:00Z' }] as never,
+    })
     render(<EchoSidePanel />)
     const homeTab = screen.getByTestId('echo-side-tab-home')
     expect(homeTab.textContent).toContain('任务与事项')
     expect(homeTab.getAttribute('title')).toBe('任务与事项')
     expect((homeTab.parentElement as HTMLElement).style.flex).toBe('0 0 auto')
-    expect(screen.getByTestId('echo-side-home')).toHaveTextContent('核对引文出处')
-    expect(screen.getByTestId('echo-side-home')).not.toHaveTextContent('私聊秘密任务')
+    const home = screen.getByTestId('echo-side-home')
+    expect(home).toHaveTextContent('整理卡：用户访谈分歧')
+    expect(home).toHaveTextContent('周五前交预算表')
+    expect(home).not.toHaveTextContent('核对引文出处')
+    expect(home).not.toHaveTextContent('私聊秘密任务')
     expect(screen.queryByText('空间与工具')).toBeNull()
     expect(screen.queryByTestId('echo-side-tool-browser')).toBeNull()
     expect(screen.queryByTestId('echo-side-tool-search')).toBeNull()
     expect(screen.queryByTestId('echo-side-home-tool-list')).toBeNull()
     expect(screen.queryByTestId('echo-side-group-plan')).toBeNull()
     expect(screen.queryByTestId('echo-side-scope')).toBeNull()
-    const owner = screen.getByTestId('echo-side-task-owner-t1')
-    expect(owner.getAttribute('title')).toBe('资料专家')
-    expect(owner.querySelector('img')).not.toBeNull()
-    expect(screen.getByTestId('echo-side-task-item-t1').textContent).toContain('核对引文出处')
   })
 
-  it('切私聊 activeTarget 后首页随动显示该私聊任务与成员名', () => {
+  it('切私聊 activeTarget 后首页仍展示全局整理卡与待办，不随私聊 Codex 计划变化', () => {
     seedTeam({
       activeTarget: 'agent-lib',
       privateThreads: {
@@ -162,9 +121,14 @@ describe('Echo 右栏工具第一期重构', () => {
         p1: thread('p1', 'agent-lib', 'private', [{ id: 'tp', text: '资料专家私聊任务', status: 'pending' }], '2026-12-30T11:00:00Z'),
       },
     })
+    useEchoStore.setState({
+      cards: [{ id: 'c1', title: '全局整理卡', summary: '概要', category: 'event', createdAt: '2026-12-30T10:00:00Z' }] as never,
+    })
     render(<EchoSidePanel />)
-    expect(screen.getByTestId('echo-side-home').textContent).toContain('资料专家私聊任务')
-    expect(screen.getByTestId('echo-side-home').textContent).not.toContain('主群任务')
+    const home = screen.getByTestId('echo-side-home')
+    expect(home).toHaveTextContent('全局整理卡')
+    expect(home).not.toHaveTextContent('资料专家私聊任务')
+    expect(home).not.toHaveTextContent('主群任务')
   })
 
   it('＋ 工具选择页只有新 3 个工具，分别激活首页、打开独立 events 与 workspace 标签（去重可并存）', () => {
@@ -241,6 +205,25 @@ describe('Echo 右栏工具第一期重构', () => {
     expect(active.kind).toBe('material')
     expect(active.refId).toBe('m-old')
     expect(await screen.findByTestId('echo-side-material-detail')).toHaveTextContent('较早完成录音')
+  })
+
+  it('RecordingsEventsView 素材行有整理卡时显示已整理徽标，点击直接开 digest 详情标签', async () => {
+    seedTeam({
+      materials: [material({ id: 'm-old', title: '较早完成录音', status: 'ready', createdAt: '2026-12-28T10:00:00Z', durationSec: 65 })],
+      sideTabsByTarget: { room: { tabs: [...createEchoSideTabSet().tabs, { key: 'special:events', kind: 'events', title: '录音与事件' }], activeKey: 'special:events' } },
+    })
+    useEchoStore.setState({
+      cards: [{ id: 'card-ev', recordingId: 'm-old', title: '素材整理卡', summary: 's', category: 'event', createdAt: '2026-12-28T11:00:00Z', topics: Array.from({ length: 6 }, (_, i) => ({ title: `话题${i}`, status: 'in_progress' as const })) }] as never,
+    })
+    render(<EchoSidePanel />)
+    const badge = await screen.findByTestId('echo-events-card-badge-m-old')
+    expect(badge.textContent).toContain('已整理 · 6 话题')
+    fireEvent.click(badge)
+    const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    const active = ts.tabs.find(t => t.key === ts.activeKey)!
+    expect(active.kind).toBe('digest')
+    expect(active.key).toBe('digest:card-ev')
+    expect(active.refId).toBe('card-ev')
   })
 
   it('RecordingsEventsView 空态显示提示', async () => {

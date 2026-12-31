@@ -60,4 +60,23 @@ describe('Echo 右侧概览侧栏 · 浏览器式标签状态机', () => {
     expect(fallback.tabs[0]).toMatchObject({ kind: 'home', key: 'home' })
     expect(fallback.activeKey).toBe('home')
   })
+
+  it('digest 整理卡详情标签可打开、去重激活、切换、关闭且在 getTargetTabSet 保留', () => {
+    let s = createEchoSideTabSet()
+    const tab = { key: 'digest:c1', kind: 'digest' as const, title: '午餐长聊整理卡', refId: 'c1' }
+    s = openSideTabInSet(s, tab)
+    expect(s.activeKey).toBe('digest:c1')
+    s = openSideTabInSet(s, { key: 'digest:c2', kind: 'digest', title: '第二张卡', refId: 'c2' })
+    s = openSideTabInSet(s, tab)
+    expect(s.tabs.filter(t => t.kind === 'digest')).toHaveLength(2)
+    expect(s.activeKey).toBe('digest:c1')
+
+    const viaGet = getTargetTabSet({ room: s }, 'room')
+    expect(viaGet.tabs.map(t => t.kind)).toEqual(['home', 'digest', 'digest'])
+    expect(viaGet.activeKey).toBe('digest:c1')
+
+    s = closeSideTabInSet(s, 'digest:c1')
+    expect(s.tabs.some(t => t.key === 'digest:c1')).toBe(false)
+    expect(s.activeKey).toBe('home')
+  })
 })

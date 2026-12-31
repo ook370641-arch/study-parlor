@@ -359,6 +359,8 @@
         "e2e/electron.vite.e2e.config.ts",
         "scripts/prepare-local-asr.cjs",
         "src/lib/echo-side-tabs.ts",
+        "src/lib/echo-digest-helpers.ts",
+        "src/lib/echo-owner-facts.ts",
         "src/components/AcademicStageBackdrop.tsx",
         "electron/lib/briefing/**",
         "electron/lib/anthropic-refresh.ts",

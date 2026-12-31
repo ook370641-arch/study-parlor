@@ -63,7 +63,7 @@ function thread(id: string, agentId: string, scope: 'room' | 'private', items: A
 function seed(open = true) {
   useStore.setState({ briefingTheme: 'academic', currentPage: 'echo' } as never)
   useEchoStore.setState({
-    tab: 'chat', materials: [], settings: { briefingDailyTriggerEnabled: true, recordingEventTriggerEnabled: true } as never,
+    tab: 'chat', materials: [], cards: [], todos: [], settings: { briefingDailyTriggerEnabled: true, recordingEventTriggerEnabled: true } as never,
   } as never)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent, libAgent], roomItems: [], activeTarget: 'room',
@@ -75,6 +75,8 @@ describe('方案 A 精工标签栏（D42）', () => {
   beforeEach(() => {
     cleanup()
     localStorage.clear()
+    ipcMock.echoListCards.mockResolvedValue([])
+    ipcMock.echoListTodos.mockResolvedValue([])
     seed()
   })
   afterEach(() => cleanup())
@@ -150,12 +152,14 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect((await screen.findByTestId('echo-side-panel')).contains(await screen.findByTestId('echo-side-panel-toggle'))).toBe(true)
   })
 
-  it('空态主标题文案不变、无 calc 字体缩放，两个快捷按钮分别打开录音与事件和工作区标签', () => {
+  it('空态主标题与说明为整理事件与待办文案、无 calc 字体缩放，两个快捷按钮分别打开录音与事件和工作区标签', () => {
     render(<EchoSidePanel />)
     const view = screen.getByTestId('echo-side-session-tasks')
-    const title = Array.from(view.querySelectorAll('*')).find(el => el.textContent === '当前会话暂无任务与事项' && el.children.length === 0) as HTMLElement
+    const title = Array.from(view.querySelectorAll('*')).find(el => el.textContent === '暂无整理事件与待办' && el.children.length === 0) as HTMLElement
     expect(title).toBeTruthy()
     expect(title.style.fontSize).not.toContain('var(--echo-font-scale')
+    expect(view.textContent).toContain('录音解析完成后，整理卡与待办会自动出现在这里。')
+    expect(view.textContent).not.toContain('拆解计划或委派任务')
     expect(view.innerHTML).not.toContain('calc(12px * var(--echo-font-scale')
 
     fireEvent.click(screen.getByTestId('echo-side-empty-open-events'))
@@ -170,29 +174,31 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('workspace')
   })
 
-  it('任务首页保持 delegation 在前原顺序、显示负责人名与来源胶囊、计数文本契约不变', () => {
+  it('任务与事项首页展示整理卡与待办而非 Codex thread.plan 或 delegation 委派卡', () => {
+    const cards = [{
+      id: 'c1', title: '午餐整理卡', summary: '一句话概要', category: 'event', createdAt: '2026-12-30T10:00:00Z', recordingId: 'm-1',
+      topics: [{ title: '话题一', status: 'needs_user' }],
+    }]
+    const todos = [{ id: 'td1', text: '跟进原型', done: false, source_recording_id: 'm-1', created_at: '2026-12-30T10:00:00Z' }]
+    ipcMock.echoListCards.mockResolvedValue(cards as never)
+    ipcMock.echoListTodos.mockResolvedValue(todos as never)
+    useEchoStore.setState({ cards: cards as never, todos: todos as never, materials: [{ id: 'm-1', title: '午间录音' } as never] })
     useEchoTeamStore.setState({
       roomItems: [
         { id: 'd1', seq: 1, createdAt: 20, kind: 'delegation', authorId: 'main-assistant', authorName: '主助理', targetAgentId: 'agent-lib', targetAgentName: '资料专家', task: '委派核对原话', text: '', status: 'running' } as never,
       ],
       privateThreads: {
-        r1: thread('r1', 'main-assistant', 'room', [
-          { id: 'p1', text: '计划第一步', status: 'pending' },
-          { id: 'p2', text: '计划第二步', status: 'completed' },
-        ], '2026-12-30T10:00:00Z'),
+        r1: thread('r1', 'main-assistant', 'room', [{ id: 'p1', text: '计划第一步', status: 'pending' }], '2026-12-30T10:00:00Z'),
       },
     } as never)
     render(<EchoSidePanel />)
-    const items = Array.from(document.querySelectorAll('[data-testid^="echo-side-task-item-"]'))
-    expect(items.map(el => el.getAttribute('data-testid'))).toEqual([
-      'echo-side-task-item-dlg-d1', 'echo-side-task-item-p1', 'echo-side-task-item-p2',
-    ])
-    expect(screen.getByTestId('echo-side-task-count').textContent).toContain('1/3')
-    const owner = screen.getByTestId('echo-side-task-owner-dlg-d1')
-    expect(owner.textContent).toContain('资料专家')
-    expect(items[0].textContent).toContain('委派')
-    expect(items[1].textContent).toContain('计划')
-    expect((items[1].querySelector('[data-task-title="1"]') as HTMLElement).style.fontSize).not.toContain('--echo-font-scale')
+    const home = screen.getByTestId('echo-side-session-tasks')
+    expect(home).toHaveTextContent('午餐整理卡')
+    expect(home).toHaveTextContent('1 项待拍板')
+    expect(home).toHaveTextContent('跟进原型')
+    expect(home).not.toHaveTextContent('委派核对原话')
+    expect(home).not.toHaveTextContent('计划第一步')
+    expect(screen.getByTestId('echo-side-task-count').textContent).toContain('1 项待办')
   })
 
   it('标签文字完整不截断（无压缩 minWidth/maxWidth 上限），激活标签与面板底色一致', () => {
@@ -225,6 +231,8 @@ describe('方案 A 录音与事件页样式升级', () => {
   beforeEach(() => {
     cleanup()
     localStorage.clear()
+    ipcMock.echoListCards.mockResolvedValue([])
+    ipcMock.echoListTodos.mockResolvedValue([])
     seed()
   })
   afterEach(() => cleanup())

@@ -1,96 +1,116 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import {
-  listOwnerFacts, setOwnerFactStatus, deleteOwnerFact, addPendingOwnerFactCandidates,
-} from '@electron/lib/echo/owner-facts'
-import {
-  normalizeQuoteText, isQuoteInTranscript,
-} from '@electron/lib/echo/transcript-quote'
-import type { TranscriptSegment } from '@shared/echo'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { EchoEventCard, TeamRoomItem } from '@shared/echo'
+import { deleteOwnerFact, listOwnerFacts, setOwnerFactStatus, subscribeOrganizedChanged, type EchoOwnerFact } from '@/lib/echo-owner-facts'
+import { getCardOneLiner, getResultCardId, getTodoCardId, getTodoDueLabel, partitionQuoteRefs, sortTopicsNeedsUserFirst, todoMatchesCard } from '@/lib/echo-digest-helpers'
 
-describe('owner-facts 候选确认制存储', () => {
-  let lib: string
-  beforeEach(() => {
-    lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-owner-facts-'))
-  })
-  afterEach(() => {
-    fs.rmSync(lib, { recursive: true, force: true })
-  })
+const sampleFact: EchoOwnerFact = {
+  id: 'f1', topicKey: 'identity.role', fact: '老板是产品经理', category: 'role', status: 'pending',
+  evidence: { recordingId: 'm1', startSec: 65, quote: '我负责产品方案' }, createdAt: '2026-12-31T00:00:00Z',
+}
 
-  it('候选写入为 pending 并落盘到 点亮灯火/owner-facts.json，同 topicKey+fact 规范化去重', () => {
-    const r1 = addPendingOwnerFactCandidates(lib, 'rec-1', [
-      { topicKey: 'identity.role', category: 'identity', fact: '老板是快手 AI Agent 产品经理', evidenceQuote: '我管产品线这块', startSec: 12 },
-      { topicKey: 'identity.role', category: 'identity', fact: '老板是快手AI Agent产品经理', evidenceQuote: '我管产品线这块', startSec: 12 },
-    ])
-    expect(r1.added).toHaveLength(1)
-    expect(r1.added[0].status).toBe('pending')
-    expect(r1.added[0].evidence).toEqual({ recordingId: 'rec-1', startSec: 12, quote: '我管产品线这块' })
+afterEach(() => {
+  delete (window as unknown as { api?: unknown }).api
+  vi.restoreAllMocks()
+})
 
-    const file = path.join(lib, '点亮灯火', 'owner-facts.json')
-    expect(fs.existsSync(file)).toBe(true)
-    expect(listOwnerFacts(lib)).toHaveLength(1)
+describe('echo-owner-facts typed bridge', () => {
+  it('window.api 不存在或方法缺失时返回空数组 / noop，不抛错', async () => {
+    expect(await listOwnerFacts()).toEqual([])
+    expect(await setOwnerFactStatus('f1', 'confirmed')).toEqual([])
+    expect(await deleteOwnerFact('f1')).toEqual([])
+    const unsub = subscribeOrganizedChanged(() => {})
+    expect(typeof unsub).toBe('function')
+    expect(() => unsub()).not.toThrow()
 
-    // 同 topicKey 同 fact 再次提交不重复；不同 fact 可新增候选
-    const r2 = addPendingOwnerFactCandidates(lib, 'rec-1', [
-      { topicKey: 'identity.role', category: 'identity', fact: '老板是 快手 AI-Agent 产品经理', evidenceQuote: '我管产品线这块', startSec: 12 },
-      { topicKey: 'pref.sleep', category: 'habit', fact: '老板习惯晚睡', evidenceQuote: '我一般两点睡', startSec: 80 },
-    ])
-    expect(r2.added).toHaveLength(1)
-    expect(listOwnerFacts(lib)).toHaveLength(2)
+    ;(window as unknown as { api: Record<string, unknown> }).api = {}
+    expect(await listOwnerFacts()).toEqual([])
+    expect(() => subscribeOrganizedChanged(() => {})()).not.toThrow()
   })
 
-  it('确认新 fact 时旧 confirmed 被移除并记 supersedesId，confirmedAt 写入；rejected 与删除生效', () => {
-    const { added } = addPendingOwnerFactCandidates(lib, 'rec-1', [
-      { topicKey: 'goal.2027', category: 'goal', fact: '老板今年目标是做独立产品', evidenceQuote: '今年我想自己出来做', startSec: 100 },
-      { topicKey: 'goal.2027', category: 'goal', fact: '老板今年目标转为深耕现岗位', evidenceQuote: '今年我打算先不动', startSec: 200 },
-      { topicKey: 'pref.tea', category: 'preference', fact: '老板喜欢喝茶', evidenceQuote: '我爱喝茶', startSec: 300 },
-    ])
-    const s1 = setOwnerFactStatus(lib, added[0].id, 'confirmed')
-    expect(s1.find(f => f.id === added[0].id)?.status).toBe('confirmed')
-    expect(s1.find(f => f.id === added[0].id)?.confirmedAt).toBeTruthy()
+  it('preload 提供接口时正确透传参数与取消订阅', async () => {
+    const facts = [sampleFact]
+    const setSpy = vi.fn(async () => [{ ...sampleFact, status: 'confirmed' as const }])
+    const delSpy = vi.fn(async () => [])
+    let cbHolder: ((p: { cardId?: string }) => void) | null = null
+    const unsubSpy = vi.fn()
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      echoListOwnerFacts: vi.fn(async () => facts),
+      echoSetOwnerFactStatus: setSpy,
+      echoDeleteOwnerFact: delSpy,
+      onEchoOrganizedChanged: vi.fn((cb: (p: { cardId?: string }) => void) => { cbHolder = cb; return unsubSpy }),
+    }
 
-    const s2 = setOwnerFactStatus(lib, added[1].id, 'confirmed')
-    expect(s2.some(f => f.id === added[0].id)).toBe(false)
-    const cur = s2.find(f => f.id === added[1].id)!
-    expect(cur.status).toBe('confirmed')
-    expect(cur.supersedesId).toBe(added[0].id)
+    expect(await listOwnerFacts()).toEqual(facts)
+    const confirmed = await setOwnerFactStatus('f1', 'confirmed')
+    expect(setSpy).toHaveBeenCalledWith('f1', 'confirmed')
+    expect(confirmed[0].status).toBe('confirmed')
+    expect(await deleteOwnerFact('f1')).toEqual([])
+    expect(delSpy).toHaveBeenCalledWith('f1')
 
-    const s3 = setOwnerFactStatus(lib, added[2].id, 'rejected')
-    expect(s3.find(f => f.id === added[2].id)?.status).toBe('rejected')
+    const cb = vi.fn()
+    const unsub = subscribeOrganizedChanged(cb)
+    cbHolder!({ cardId: 'c1' })
+    expect(cb).toHaveBeenCalledWith({ cardId: 'c1' })
+    unsub()
+    expect(unsubSpy).toHaveBeenCalled()
+  })
 
-    const s4 = deleteOwnerFact(lib, added[2].id)
-    expect(s4.some(f => f.id === added[2].id)).toBe(false)
-    expect(listOwnerFacts(lib)).toHaveLength(1)
-
-    // 无效参数/不存在 id 不报错不破坏数据
-    expect(setOwnerFactStatus(lib, 'missing', 'confirmed')).toHaveLength(1)
+  it('后端 IPC reject 时优雅兜底不抛出未处理异常', async () => {
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      echoListOwnerFacts: vi.fn(async () => { throw new Error('ipc down') }),
+      onEchoOrganizedChanged: vi.fn(() => { throw new Error('no channel') }),
+    }
+    expect(await listOwnerFacts()).toEqual([])
+    expect(() => subscribeOrganizedChanged(() => {})()).not.toThrow()
   })
 })
 
-describe('逐字稿引文规范化与真实性匹配', () => {
-  const segs: TranscriptSegment[] = [
-    { index: 1, startSec: 10, endSec: 14, speaker: '说话人1', text: '我觉得，这个方案（PDE）可以先跑起来！' },
-    { index: 2, startSec: 14, endSec: 18, speaker: '说话人1', text: '但是１月４号之前得把原型做出来。' },
-    { index: 3, startSec: 18, endSec: 22, speaker: '说话人2', text: '同步杨海洋的事情我们另说。' },
-    { index: 4, startSec: 65, endSec: 70, speaker: '说话人1', text: '我习惯晚上两点以后才睡。' },
-  ]
-
-  it('去标点/空白/全半角规范化，允许句内子串与相邻同 speaker 句拼接', () => {
-    expect(normalizeQuoteText('ＰＤＥ， 方案！')).toBe(normalizeQuoteText('pde方案'))
-    expect(isQuoteInTranscript(segs, '这个方案(PDE)可以先跑起来')).toBe(true)
-    // 跨相邻同 speaker 两句拼接
-    expect(isQuoteInTranscript(segs, '可以先跑起来！但是1月4号之前得把原型做出来')).toBe(true)
-    // 不能跨 speaker 拼句
-    expect(isQuoteInTranscript(segs, '把原型做出来同步杨海洋')).toBe(false)
-    // 编造内容拒绝
-    expect(isQuoteInTranscript(segs, '我们决定立刻让杨海洋负责采购')).toBe(false)
+describe('echo-digest-helpers 结构兼容与兜底', () => {
+  it('resultCardId 顶层优先、其次 event.resultCardId，缺省返回 undefined', () => {
+    const top = { id: 'i1', resultCardId: 'c-top', event: { resultCardId: 'c-ev' } } as unknown as TeamRoomItem
+    const evOnly = { id: 'i2', event: { resultCardId: 'c-ev' } } as unknown as TeamRoomItem
+    expect(getResultCardId(top)).toBe('c-top')
+    expect(getResultCardId(evOnly)).toBe('c-ev')
+    expect(getResultCardId({ id: 'i3' } as TeamRoomItem)).toBeUndefined()
   })
 
-  it('startSec 附近窗口与整篇容错', () => {
-    expect(isQuoteInTranscript(segs, '我习惯晚上两点以后才睡', { startSec: 67, windowSec: 60 })).toBe(true)
-    expect(isQuoteInTranscript(segs, '我习惯晚上两点以后才睡', { startSec: 400, windowSec: 60 })).toBe(true)
-    expect(isQuoteInTranscript(segs, '根本不存在的原话', { startSec: 67, windowSec: 60 })).toBe(false)
+  it('todo 兼容 card_id 与 cardId，due 兼容 due 与 remind_at', () => {
+    const base = { id: 't1', text: 'todo', done: false, created_at: 'x' }
+    expect(getTodoCardId({ ...base, card_id: 'c1' } as never)).toBe('c1')
+    expect(getTodoCardId({ ...base, cardId: 'c2' } as never)).toBe('c2')
+    expect(getTodoDueLabel({ ...base, due: '1月4日' } as never)).toBe('1月4日')
+    expect(getTodoDueLabel({ ...base, remind_at: '2027-01-04' } as never)).toBe('2027-01-04')
+  })
+
+  it('todoMatchesCard 优先按卡片 ID 匹配，无卡片 ID 时回退来源录音 ID', () => {
+    const card = { id: 'c1', recordingId: 'm1', title: '', summary: '', category: 'event', createdAt: '' } as EchoEventCard
+    expect(todoMatchesCard({ id: 'a', text: '', done: false, created_at: '', card_id: 'c1' } as never, card)).toBe(true)
+    expect(todoMatchesCard({ id: 'b', text: '', done: false, created_at: '', source_recording_id: 'm1' } as never, card)).toBe(true)
+    expect(todoMatchesCard({ id: 'c', text: '', done: false, created_at: '', card_id: 'other', source_recording_id: 'm1' } as never, card)).toBe(false)
+  })
+
+  it('brief 缺失时 oneLiner 回退 summary，话题 needs_user 稳定置顶，quoteRefs 按时间段归属不重复', () => {
+    const card: EchoEventCard & { brief?: { oneLiner: string; keyPoints: string[] } } = {
+      id: 'c1', title: '卡', summary: '兜底摘要', category: 'event', createdAt: '2026-12-31T00:00:00Z',
+      topics: [
+        { title: '普通话题', status: 'in_progress', startSec: 0, endSec: 100 },
+        { title: '分歧话题', status: 'needs_user', startSec: 120, endSec: 200 },
+        { title: '收尾话题', status: 'done', startSec: 210, endSec: 300 },
+      ],
+      quoteRefs: [
+        { startSec: 130, quote: '这句待定' },
+        { startSec: 50, quote: '普通话题原话' },
+        { startSec: 500, quote: '区间外原话' },
+      ],
+    }
+    expect(getCardOneLiner(card)).toBe('兜底摘要')
+    card.brief = { oneLiner: '一句话研判', keyPoints: ['要点1'] }
+    expect(getCardOneLiner(card)).toBe('一句话研判')
+
+    expect(sortTopicsNeedsUserFirst(card.topics).map(t => t.title)).toEqual(['分歧话题', '普通话题', '收尾话题'])
+    const { byTopicTitle, rest } = partitionQuoteRefs(card)
+    expect(byTopicTitle.get('分歧话题')).toEqual([{ startSec: 130, quote: '这句待定' }])
+    expect(byTopicTitle.get('普通话题')).toEqual([{ startSec: 50, quote: '普通话题原话' }])
+    expect(rest).toEqual([{ startSec: 500, quote: '区间外原话' }])
   })
 })

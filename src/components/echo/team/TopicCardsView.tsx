@@ -6,7 +6,7 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { TOPIC_STATUS_LABELS, formatTopicRange, formatTopicSec, isEchoTopicStatus } from '@/lib/echo-topic-labels'
 import { EchoAvatar } from '../EchoAvatar'
 
-const STATUS_BADGE_CLASS: Record<EchoTopicStatus, { dark: string; light: string }> = {
+export const STATUS_BADGE_CLASS: Record<EchoTopicStatus, { dark: string; light: string }> = {
   needs_user: { dark: 'bg-[rgba(217,119,87,0.2)] text-[#f2a487]', light: 'bg-[rgba(180,78,45,0.11)] text-[#a43f22]' },
   in_progress: { dark: 'bg-[rgba(217,169,65,0.16)] text-[#e3be6b]', light: 'bg-[rgba(181,131,28,0.12)] text-[#8a5f0b]' },
   done: { dark: 'bg-[rgba(126,182,140,0.15)] text-[#9ad1a7]', light: 'bg-[rgba(63,125,82,0.11)] text-[#356346]' },

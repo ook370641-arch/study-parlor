@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   EchoAgentProfile, EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource,
-  EchoPlanItem, EchoSettings, EchoTeamThreadView, EchoWorkspaceTreeNode, MaterialStatus, TeamRoomItem, TranscriptData,
+  EchoPlanItem, EchoSettings, EchoWorkspaceTreeNode, MaterialStatus, TranscriptData,
 } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
-import { getTargetTabSet, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
-import { EchoAvatar } from '../EchoAvatar'
+import { getTargetTabSet, makeDigestSideTab, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
+import { subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { BrowserPanel } from '../../article-assistant/BrowserPanel'
 import { MaterialTopicSection } from './TopicCardsView'
+import { EchoOrganizedHomeView } from './EchoOrganizedHomeView'
+import { EchoDigestCardView } from './EchoDigestCardView'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -40,10 +42,10 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
   home: 'check', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
   workspace: 'folder', search: 'search',
-  'search-result': 'search', material: 'mic', browser: 'globe', events: 'mic',
+  'search-result': 'search', material: 'mic', browser: 'globe', events: 'mic', digest: 'file',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '任务清单', workspace: '工作区', search: '历史检索', browser: '浏览器', events: '录音与事件',
+  plan: '任务清单', workspace: '工作区', search: '历史检索', browser: '浏览器', events: '录音与事件', digest: '整理卡详情',
 }
 
 type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
@@ -398,11 +400,13 @@ export function EchoSidePanel() {
   }, [openTab, target])
 
   const openSpecial = useCallback((kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => {
+    if (kind === 'home') { activateTab(target, 'home'); return }
+    if (kind === 'digest' && refId) { openTab(target, makeDigestSideTab(refId, title)); return }
     const key = kind === 'search-result'
         ? `search-result:${String(meta?.filePath || refId || Date.now())}`
         : `special:${kind}${refId ? `:${refId}` : ''}`
     openTab(target, { key, kind, title: title || SHORT_SPECIAL_TITLES[kind] || '标签页', refId, meta })
-  }, [openTab, target])
+  }, [openTab, activateTab, target])
 
   const openToolOption = (opt: { kind: EchoSideTabKind; label: string }) => {
     if (opt.kind === 'home') { activateTab(target, 'home'); return }
@@ -415,7 +419,7 @@ export function EchoSidePanel() {
     if (activeTab.kind === 'home') {
       return (
         <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-home">
-          <SessionTasksView target={target} isAcademic={isAcademic} openSpecial={openSpecial} />
+          <EchoOrganizedHomeView target={target} isAcademic={isAcademic} openSpecial={openSpecial} />
         </div>
       )
     }
@@ -435,7 +439,8 @@ export function EchoSidePanel() {
   const hairlineColor = isAcademic ? 'rgba(232,213,183,0.10)' : 'rgba(42,31,26,0.10)'
   const renderTab = (tab: EchoSideTab) => {
     const active = tab.key === activeTab.key
-    const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'workspace' ? '工作区' : tab.title
+    const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'workspace' ? '工作区'
+      : tab.kind === 'digest' && tab.title.length > 10 ? `${tab.title.slice(0, 10)}…` : tab.title
     return (
       <div
         key={tab.key} data-tab-key={tab.key} data-active-tab={active ? '1' : '0'}
@@ -447,7 +452,7 @@ export function EchoSidePanel() {
           borderColor: active ? hairlineColor : 'transparent',
         }}
       >
-        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={label} onClick={() => activateTab(target, tab.key)} className={`h-full bg-transparent border-none cursor-pointer flex items-center gap-1 pl-2 ${tab.pinned ? 'pr-2' : 'pr-4'} text-left text-[12.5px] leading-none font-medium text-inherit shrink-0`}>
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.kind === 'digest' ? tab.title : label} onClick={() => activateTab(target, tab.key)} className={`h-full bg-transparent border-none cursor-pointer flex items-center gap-1 pl-2 ${tab.pinned ? 'pr-2' : 'pr-4'} text-left text-[12.5px] leading-none font-medium text-inherit shrink-0`}>
           <span className={`inline-flex shrink-0 ${active ? 'text-[#e07c58]' : 'opacity-85'}`}><Svg name={KIND_ICONS[tab.kind]} size={14} /></span><span className="truncate whitespace-nowrap">{label}</span>
         </button>
         {!tab.pinned && (
@@ -599,6 +604,7 @@ function SideTabContent(props: ContentProps) {
   if (tab.kind === 'plan') return <PlanView target={props.target} isRoom={props.target === 'room'} isAcademic={props.isAcademic} />
   if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} initialAgentId={typeof tab.meta?.agentId === 'string' ? tab.meta.agentId : undefined} />
   if (tab.kind === 'events') return <RecordingsEventsView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
+  if (tab.kind === 'digest') return <EchoDigestCardView cardId={tab.refId} isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
   if (tab.kind === 'browser') return (
     <div data-testid="echo-side-browser-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
@@ -715,6 +721,12 @@ function MaterialDetailView({ tab, isAcademic, openSpecial }: {
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-material-detail">
       <PageHead badge="录音素材" isAcademic={isAcademic} />
       <h3 className={`text-sm font-semibold mt-1 mb-3 break-words ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{m?.title || tab.title}</h3>
+
+      {tab.refId && (
+        <div className={`mx-[-14px] mb-3 border-b ${isAcademic ? 'border-white/[0.07]' : 'border-black/[0.07]'}`}>
+          <MaterialTopicSection materialId={tab.refId} isAcademic={isAcademic} />
+        </div>
+      )}
 
       {m && (
         <div
@@ -837,8 +849,6 @@ function MaterialDetailView({ tab, isAcademic, openSpecial }: {
         >{actionMsg.text}</div>
       )}
 
-      {tab.refId && <MaterialTopicSection materialId={tab.refId} isAcademic={isAcademic} />}
-
       {tr && <div className={`mt-4 text-[11px] ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>共 {(tr.segments || []).length} 句</div>}
       <div className="mt-4 space-y-2">
         {(tr?.segments || []).map(seg => (
@@ -908,177 +918,24 @@ function PlanView({ target, isRoom, isAcademic }: { target: string; isRoom: bool
   )
 }
 
-export type SessionTaskItem = { id: string; text: string; status: EchoPlanItem['status']; agentId: string; agentName: string; avatarId: string }
-
-export function collectSessionTasks(
-  threads: Record<string, EchoTeamThreadView>,
-  roomItems: TeamRoomItem[],
-  targetKey: string,
-  agents: EchoAgentProfile[] = useEchoTeamStore.getState().agents,
-): SessionTaskItem[] {
-  const delegations: SessionTaskItem[] = []
-  if (targetKey === 'room') {
-    const items = roomItems
-      .filter(i => i.kind === 'delegation')
-      .slice()
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-    for (const i of items) {
-      const owner = agents.find(a => a.id === i.targetAgentId)
-        || (i.targetAgentName ? agents.find(a => a.name === i.targetAgentName) : undefined)
-        || agents.find(a => a.id === 'main-assistant')
-      delegations.push({
-        id: `dlg-${i.id}`,
-        text: i.task || i.text || '委派事项',
-        status: i.status === 'done' ? 'completed' : 'in_progress',
-        agentId: owner?.id || i.targetAgentId || 'main-assistant',
-        agentName: i.targetAgentName || owner?.name || '主助理',
-        avatarId: owner?.avatarId || 'dengdeng',
-      })
-    }
-  }
-  const matched = Object.values(threads)
-    .filter(t => targetKey === 'room' ? t.scope === 'room' : (t.scope === 'private' && t.agentId === targetKey))
-    .sort((a, b) => (Date.parse(b.updatedAt) || b.plan?.updatedAt || 0) - (Date.parse(a.updatedAt) || a.plan?.updatedAt || 0))
-  const out: SessionTaskItem[] = []
-  const seen = new Set<string>()
-  for (const t of matched) {
-    const owner = agents.find(a => a.id === t.agentId)
-    for (const it of t.plan?.items || []) {
-      const key = `${it.id}:${it.status}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push({
-        id: it.id, text: it.text, status: it.status, agentId: t.agentId,
-        agentName: owner?.name || '主助理', avatarId: owner?.avatarId || 'dengdeng',
-      })
-    }
-  }
-  return [...delegations, ...out]
-}
-
-function TaskStatusGlyph({ status, isAcademic }: { status: EchoPlanItem['status']; isAcademic: boolean }) {
-  const sage = isAcademic ? '#8ec29c' : '#3f7d54'
-  const accent = isAcademic ? '#e07c58' : '#c96445'
-  const muted = isAcademic ? '#9c8c77' : '#857768'
-  if (status === 'completed') {
-    return (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={sage} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" />
-      </svg>
-    )
-  }
-  if (status === 'in_progress') {
-    return (
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.5" fill="none" stroke={accent} strokeWidth="1.8" opacity="0.38" />
-        <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="12" cy="12" r="3" fill={accent} />
-      </svg>
-    )
-  }
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="8.5" stroke={muted} strokeWidth="1.6" />
-    </svg>
-  )
-}
-
-function SessionTasksView({ target, isAcademic, openSpecial }: {
-  target: string
-  isAcademic: boolean
-  openSpecial: (kind: EchoSideTabKind) => void
-}) {
-  const threads = useEchoTeamStore(s => s.privateThreads)
-  const roomItems = useEchoTeamStore(s => s.roomItems)
-  const agents = useEchoTeamStore(s => s.agents)
-  const tasks = useMemo(() => collectSessionTasks(threads, roomItems, target, agents), [threads, roomItems, target, agents])
-  const sessionName = target === 'room' ? '主群聊' : (agents.find(a => a.id === target)?.name || target)
-  const doneCount = tasks.filter(t => t.status === 'completed').length
-  const ownerCount = new Set(tasks.map(t => t.agentId)).size
-  const empty = tasks.length === 0
-  const trackBg = isAcademic ? 'bg-[#fff5e6]/[0.05]' : 'bg-[#2a1f1a]/[0.045]'
-  const subText = isAcademic ? 'text-[#9c8c77]' : 'text-[#857768]'
-  const ghostBtn = `inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${isAcademic ? 'bg-[#fff5e6]/[0.05] border-parchment/[0.10] text-[#cbbba4] hover:bg-white/[0.08] hover:text-[#f1e7d7]' : 'bg-[#2a1f1a]/[0.04] border-black/[0.10] text-[#5d5145] hover:bg-black/[0.07] hover:text-[#2d261f]'}`
-  return (
-    <div className="flex-1 min-h-0 flex flex-col" data-testid="echo-side-session-tasks">
-      <div className="h-[54px] shrink-0 flex items-center justify-between px-[18px] gap-2.5">
-        <div className="min-w-0 flex items-center gap-2">
-          <span className={`text-[15px] font-semibold shrink-0 ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>任务与事项</span>
-          <span className={`text-[11.5px] px-2 py-0.5 rounded-md whitespace-nowrap truncate ${trackBg} ${subText}`}>{sessionName}</span>
-        </div>
-        <span className={`inline-flex items-center gap-[7px] text-[12px] shrink-0 px-2.5 py-1 rounded-full font-normal tabular-nums ${trackBg} ${isAcademic ? 'text-[#cbbba4]' : 'text-[#5d5145]'}`} data-testid="echo-side-task-count">
-          {tasks.length > 0 && (
-            <span className={`w-8 h-1 rounded-sm overflow-hidden block ${isAcademic ? 'bg-[#e8d5b7]/15' : 'bg-black/10'}`} aria-hidden="true">
-              <span className="block h-full rounded-sm bg-[#8ec29c]" style={{ width: `${Math.round((doneCount / tasks.length) * 100)}%` }} />
-            </span>
-          )}
-          <span>{doneCount}/{tasks.length}</span>
-        </span>
-      </div>
-      {empty ? (
-        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-6 pb-12 text-center">
-          <div
-            className={`w-[88px] h-[88px] rounded-[26px] mb-5 flex items-center justify-center border ${isAcademic ? 'border-[#e07c58]/15' : 'border-[#c96445]/15'}`}
-            style={{ background: isAcademic ? 'radial-gradient(circle at 50% 38%, rgba(224,124,88,0.15), rgba(224,124,88,0.03) 70%)' : 'radial-gradient(circle at 50% 38%, rgba(201,100,69,0.12), rgba(201,100,69,0.03) 70%)', color: isAcademic ? '#cbbba4' : '#7a6d5e' }}
-            aria-hidden="true"
-          >
-            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="10" y="9" width="28" height="32" rx="6" fill={isAcademic ? 'rgba(224,124,88,0.06)' : 'rgba(201,100,69,0.05)'} />
-              <rect x="18" y="5.5" width="12" height="6" rx="2.5" fill={isAcademic ? '#2a2018' : '#fbf8f2'} stroke="currentColor" />
-              <path d="m17 24 3.5 3.5 6.5-6.5" stroke={isAcademic ? '#e07c58' : '#c96445'} strokeWidth="2" />
-              <path d="M17 34h14" strokeOpacity="0.55" />
-              <path d="M36 12l.9 2.4 2.4.9-2.4.9L36 18.6l-.9-2.4-2.4-.9 2.4-.9z" stroke={isAcademic ? '#e07c58' : '#c96445'} strokeWidth="1.2" />
-            </svg>
-          </div>
-          <div className={`text-[14.5px] font-medium leading-normal mb-2 ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>当前会话暂无任务与事项</div>
-          <div className={`text-[12.5px] leading-[1.7] font-normal max-w-[264px] ${subText}`}>在对话中让成员拆解计划或委派任务后，会自动汇总到这里。</div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
-            <button type="button" data-testid="echo-side-empty-open-events" onClick={() => openSpecial('events')} className={ghostBtn}><Svg name="mic" size={14} />录音与事件</button>
-            <button type="button" data-testid="echo-side-empty-open-workspace" onClick={() => openSpecial('workspace')} className={ghostBtn}><Svg name="folder" size={14} />工作区</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-2 pt-1 pb-3">
-          {tasks.map(task => {
-            const isDone = task.status === 'completed'
-            const isDelegation = task.id.startsWith('dlg-')
-            return (
-              <div key={`${task.agentId}-${task.id}-${task.status}`} data-testid={`echo-side-task-item-${task.id}`} className={`flex items-start gap-[11px] px-3 py-2.5 mb-0.5 rounded-[11px] ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.035]'}`}>
-                <span className="mt-[1px] shrink-0 w-[18px] h-[18px] inline-flex items-center justify-center">
-                  <TaskStatusGlyph status={task.status} isAcademic={isAcademic} />
-                  <span className="sr-only">{isDone ? '已完成' : task.status === 'in_progress' ? '进行中' : '待处理'}</span>
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div data-task-title="1" style={{ fontSize: '13.5px', lineHeight: 1.5, fontWeight: isDone ? 400 : 450 }} className={isDone ? subText : (isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]')}>{task.text}</div>
-                  <div className={`mt-1.5 flex items-center gap-1.5 text-[11.5px] ${subText}`}>
-                    <span data-testid={`echo-side-task-owner-${task.id}`} title={task.agentName} className="inline-flex items-center gap-1.5 min-w-0">
-                      <EchoAvatar id={task.avatarId} size={18} animated={false} />
-                      <span className="truncate">{task.agentName}</span>
-                    </span>
-                    <span className="opacity-45 shrink-0" aria-hidden="true">·</span>
-                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10.5px] leading-tight ${isDelegation ? (isAcademic ? 'bg-[#e07c58]/[0.14] text-[#e07c58]' : 'bg-[#c96445]/[0.11] text-[#b14e2f]') : trackBg}`}>{isDelegation ? '委派' : '计划'}</span>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-      <div className={`shrink-0 px-[18px] py-2.5 border-t flex items-center justify-between text-[11.5px] ${isAcademic ? 'border-parchment/[0.08] text-[#9c8c77]' : 'border-black/[0.08] text-[#857768]'}`}>
-        <span>{empty ? '统计范围：当前会话' : `${sessionName} · 会话任务`}</span>
-        {!empty && <span>{ownerCount} 位成员参与</span>}
-      </div>
-    </div>
-  )
-}
-
 function RecordingsEventsView({ isAcademic, openSpecial }: {
   isAcademic: boolean
   openSpecial: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
 }) {
   const materials = useEchoStore(s => s.materials)
+  const cards = useEchoStore(s => s.cards) || []
   const settings = useEchoStore(s => s.settings)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    void useEchoStore.getState().refreshOrganized?.()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const unsub = subscribeOrganizedChanged(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => { timer = null; void useEchoStore.getState().refreshOrganized?.() }, 200)
+    })
+    return () => { unsub(); if (timer) clearTimeout(timer) }
+  }, [])
   const sorted = materials.slice().sort((a, b) => (Date.parse(b.createdAt) || Number(b.createdAt) || 0) - (Date.parse(a.createdAt) || Number(a.createdAt) || 0))
   const mutedText = isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'
   const briefingChecked = settings?.briefingDailyTriggerEnabled !== false
@@ -1122,6 +979,8 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
         ) : sorted.map(m => {
           const active = MATERIAL_ACTIVE_STATUSES.includes(m.status)
           const rowBusy = busyIds.has(m.id)
+          const matCards = cards.filter(c => c.recordingId === m.id).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+          const latestCard = matCards[0]
           const runRowAction = (fn: () => Promise<unknown>) => {
             if (rowBusy) return
             setBusyIds(prev => new Set(prev).add(m.id))
@@ -1134,7 +993,8 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
               })
           }
           return (
-            <div key={m.id} className={`w-full flex items-center gap-1.5 px-2.5 py-2 mb-0.5 rounded-xl ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.035]'}`}>
+            <div key={m.id} className={`w-full px-2.5 py-2 mb-0.5 rounded-xl ${isAcademic ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]'}`}>
+              <div className="w-full flex items-center gap-1.5">
               <button
                 type="button" data-testid={`echo-events-material-${m.id}`}
                 onClick={() => openSpecial('material', m.title || m.fileName, m.id)}
@@ -1166,6 +1026,16 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
                   onClick={e => { e.stopPropagation(); runRowAction(() => useEchoStore.getState().cancelMaterial(m.id)) }}
                   className={rowActionBtn}
                 >{rowBusy ? '处理中…' : '取消'}</button>
+              )}
+              </div>
+              {latestCard && (
+                <div className="pl-12 pt-1">
+                  <button
+                    type="button" data-testid={`echo-events-card-badge-${m.id}`}
+                    onClick={() => openSpecial('digest', latestCard.title, latestCard.id)}
+                    className={`inline-flex items-center gap-1 bg-transparent border-none p-0 cursor-pointer text-[11.5px] font-medium hover:underline ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}
+                  >已整理 · {(latestCard.topics || []).length} 话题 ›</button>
+                </div>
               )}
             </div>
           )
