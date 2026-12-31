@@ -14,6 +14,7 @@ import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoSidePanel } from './EchoSidePanel'
+import { EchoCardEntryChip, getResultCardId } from './EchoCardEntryChip'
 import { formatTimeDivider, shouldShowTimeDivider } from '@/lib/echo-time-divider'
 
 function textOfBlocks(turn: EchoTurn): string {
@@ -452,6 +453,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           </div>
           <div className="min-w-0 w-full flex flex-col items-start gap-2">
             {renderTurnContent(item.childTurn, item.text || '', item.id)}
+            <EchoCardEntryChip item={item} isAcademic={isAcademic} variant="bubble" />
             {item.errorMessage && <div className="text-xs text-[#e8917d]">{item.errorMessage}</div>}
             {item.artifactNames && item.artifactNames.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-1">
@@ -470,7 +472,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     if (!ev) return null
     const isBriefing = ev.type === 'briefing.poll.changed'
     const statusLabel = item.eventStatus === 'running' ? '主助理处理中…' : item.eventStatus === 'error' ? '处理出错' : item.eventStatus === 'queued' ? '排队待处理' : '已回应'
-    const inlineSummary = ev.summary && ev.summary !== ev.title ? ev.summary : ''
+    const resultCardId = getResultCardId(item)
+    const inlineSummary = ev.summary && ev.summary !== ev.title && (!resultCardId || ev.summary.trim().length >= 18) ? ev.summary : ''
     const recMaterial = ev.type === 'recording.ready' && ev.materialId ? materials.find(m => m.id === ev.materialId) : undefined
     const stageText = ev.type !== 'recording.ready' ? ''
       : recMaterial && recMaterial.status !== 'ready'
@@ -499,7 +502,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           )}
         </summary>
         <div className="px-3 pb-3 pt-1 space-y-2">
-          <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>
+          <EchoCardEntryChip item={item} isAcademic={isAcademic} variant="event" />
+          {!resultCardId && <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>}
           {item.eventStatus === 'error' && (
             <div className="space-y-1">
               {item.errorMessage && <div className={`text-[11px] ${isAcademic ? 'text-[#f2a487]' : 'text-[#b04a3a]'}`}>{item.errorMessage.slice(0, 220)}</div>}

@@ -71,7 +71,7 @@ const agentLib: EchoAgentProfile = {
 function seedStores(teamOverrides: Record<string, unknown> = {}, mainOverrides: Record<string, unknown> = {}) {
   useStore.setState({ briefingTheme: 'academic', currentPage: 'echo', toast: null, ...mainOverrides } as never)
   useEchoStore.setState({
-    tab: 'chat', sourceDrawer: null, skills: [], materials: [], error: null, composerDraft: null,
+    tab: 'chat', sourceDrawer: null, skills: [], materials: [], cards: [], todos: [], error: null, composerDraft: null,
   } as never)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent, agentLib], roomItems: [], privateThreads: {}, runningByKey: {},
@@ -275,10 +275,10 @@ describe('Round-3 Worker B · R 项修复', () => {
       expect(page?.draftOverride).toMatchObject({ name: '弹窗新名字', specialty: '弹窗新专长' })
     })
 
-    it('R20 私聊首页显示当前成员会话名且无旧产物范围按钮；旧成员编辑标签被过滤', () => {
+    it('R20 私聊首页显示整理事件与待办视图且无旧产物范围按钮；旧成员编辑标签被过滤', () => {
       seedStores({ activeTarget: 'agent-lib' })
       render(<EchoSidePanel />)
-      expect(screen.getByTestId('echo-side-session-tasks').textContent).toContain('资料专家')
+      expect(screen.getByTestId('echo-side-session-tasks').textContent).toContain('事件与待办')
       expect(screen.queryByTestId('echo-side-scope')).toBeNull()
       act(() => {
         useEchoTeamStore.setState({
