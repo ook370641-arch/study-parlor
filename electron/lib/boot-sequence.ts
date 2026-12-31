@@ -15,6 +15,10 @@ export interface BootSequenceCoreDeps {
   durationMs?: number
   /** Tick interval in ms (default 45). */
   intervalMs?: number
+  /** Renderer startBootWork 是否已完成（缺省视为就绪，保持纯编舞测试/调用兼容）。 */
+  isWorkReady?: () => boolean
+  /** 90% 后等待 work-ready 的安全上限（默认 7000ms）。 */
+  workReadyTimeoutMs?: number
 }
 
 // 分阶段锚点：不阻塞网络探活，按本地初始化真实步骤推进；40~45ms 步进让
@@ -48,18 +52,34 @@ export async function runBootSequenceCore(deps: BootSequenceCoreDeps): Promise<v
   const durationMs = deps.durationMs ?? 2000
   const intervalMs = deps.intervalMs ?? 45
   const steps = Math.max(1, Math.round(durationMs / intervalMs))
+  const isWorkReady = deps.isWorkReady ?? (() => true)
   const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
   deps.sendProgress('注册服务', 0)
   let lastProgress = 0
+  let waiting = false
   for (let step = 1; step <= steps; step++) {
     await delay(durationMs / steps)
     const p = progressAtRatio(step / steps)
+    if (p.progress >= 90 && !isWorkReady()) { waiting = true; break }
     if (p.progress !== lastProgress || step === steps) {
       deps.sendProgress(p.stage, p.progress)
       lastProgress = p.progress
     }
   }
+  if (!isWorkReady() && (waiting || lastProgress < 100)) {
+    const timeoutMs = deps.workReadyTimeoutMs ?? 7000
+    const waitStart = Date.now()
+    while (!isWorkReady() && Date.now() - waitStart < timeoutMs) {
+      await delay(100)
+      const nudged = Math.min(95, lastProgress + 1)
+      if (nudged !== lastProgress) {
+        deps.sendProgress('就绪', nudged)
+        lastProgress = nudged
+      }
+    }
+  }
+  if (lastProgress !== 100) deps.sendProgress('就绪', 100)
   deps.sendComplete()
 
   const schedule = deps.scheduleNonCritical ?? ((task: () => void) => setTimeout(task, 0))

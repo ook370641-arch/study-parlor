@@ -866,6 +866,7 @@ export type IpcApi = import('./echo').EchoIpcMethods & {
   onArticleAssistantReasoningChunk: (cb: (sessionId: string, text: string) => void) => () => void
   bootFatal: () => Promise<string | null>
   bootStart: () => Promise<{ alreadyCompleted: boolean }>
+  bootWorkReady?: () => void
   onBootProgress: (cb: (stage: string, progress: number) => void) => () => void
   onBootComplete: (cb: () => void) => () => void
 

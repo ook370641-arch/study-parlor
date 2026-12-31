@@ -71,4 +71,64 @@ describe('runBootSequenceCore：分阶段平滑编舞 + 非关键任务延后', 
     })).rejects.toThrow('ipc register failed')
     expect(sendComplete2).not.toHaveBeenCalled()
   })
+
+  it('prework 快：isWorkReady 立即为真时按原最短节奏到 100 并完成', async () => {
+    const progress: number[] = []
+    const events: string[] = []
+    const run = runBootSequenceCore({
+      prepareAndRegisterIpc: () => {},
+      sendProgress: (_s, p) => progress.push(p),
+      sendComplete: () => { events.push('complete') },
+      syncNonCriticalReport: () => {},
+      scheduleNonCritical: () => {},
+      isWorkReady: () => true,
+    })
+    await vi.advanceTimersByTimeAsync(2000)
+    await run
+    expect(events).toEqual(['complete'])
+    expect(progress[progress.length - 1]).toBe(100)
+  })
+
+  it('prework 慢：90% 后等待 work-ready，期间不超过 95%，就绪后才发 100 与 complete', async () => {
+    let ready = false
+    const progress: Array<{ p: number; at: number }> = []
+    const completeAt: number[] = []
+    const t0 = Date.now()
+    const run = runBootSequenceCore({
+      prepareAndRegisterIpc: () => {},
+      sendProgress: (_s, p) => progress.push({ p, at: Date.now() - t0 }),
+      sendComplete: () => completeAt.push(Date.now() - t0),
+      syncNonCriticalReport: () => {},
+      scheduleNonCritical: () => {},
+      isWorkReady: () => ready,
+    })
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(completeAt).toEqual([])
+    expect(Math.max(...progress.map(x => x.p))).toBeLessThanOrEqual(95)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(completeAt).toEqual([])
+    ready = true
+    await vi.advanceTimersByTimeAsync(150)
+    await run
+    expect(progress[progress.length - 1].p).toBe(100)
+    expect(completeAt[0]).toBeGreaterThanOrEqual(3200)
+  })
+
+  it('work-ready 丢失：到达安全上限后兜底完成，不无限挂住 Loading', async () => {
+    const completeAt: number[] = []
+    const t0 = Date.now()
+    const run = runBootSequenceCore({
+      prepareAndRegisterIpc: () => {},
+      sendProgress: () => {},
+      sendComplete: () => completeAt.push(Date.now() - t0),
+      syncNonCriticalReport: () => {},
+      scheduleNonCritical: () => {},
+      isWorkReady: () => false,
+      workReadyTimeoutMs: 600,
+    })
+    await vi.advanceTimersByTimeAsync(2600)
+    await run
+    expect(completeAt).toHaveLength(1)
+    expect(completeAt[0]).toBeLessThan(2800)
+  })
 })

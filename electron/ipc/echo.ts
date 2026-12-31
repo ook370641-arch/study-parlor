@@ -7,7 +7,7 @@ import { ipcMain } from 'electron'
 import type { EchoSession, EchoSettings, EchoEventCard, EchoTodo } from '@shared/echo'
 import { DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL, type EchoAsrProvider, type EchoListenAudioSegmentArgs } from '../../src/types/echo'
 import {
-  ensureEchoWorkspace, getEchoDir, readEchoSettings, saveEchoSettings, assertInsideEchoDir, readJsonSafe,
+  ensureEchoWorkspace, ensureEchoDirs, computeEchoWorkspaceInfo, getEchoDir, readEchoSettings, saveEchoSettings, assertInsideEchoDir, readJsonSafe,
 } from '../lib/echo/storage'
 import { IngestEngine } from '../lib/echo/ingest'
 import { scanRecordingDirectory } from '../lib/echo/scan-directory'
@@ -209,7 +209,6 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       scanTimer.unref?.()
     }
   }
-  try { getEngine() } catch { /* 引擎懒加载兜底 */ }
   try { refreshScanTimer() } catch { /* 设置读取异常时仅不启用定时器 */ }
 
   const activeTurns = new Map<string, AbortController>()
@@ -227,7 +226,14 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       : team().emitAgentEvent(ev),
     emitBackfill: articles => send('anthropic:backfill', { articles }),
   })
-  team().resumePendingEvents()
+  const deferredBootTimer = setTimeout(() => {
+    void (async () => {
+      try { getEngine() } catch (err) { console.warn('[echo] 后台初始化录音引擎失败', err) }
+      await new Promise<void>(resolve => setImmediate(resolve))
+      try { team().resumePendingEvents() } catch (err) { console.warn('[echo] 后台恢复团队事件失败', err) }
+    })()
+  }, 0)
+  deferredBootTimer.unref?.()
 
   const recoverStaleSession = (id: string): EchoSession | null => {
     const lib = cfg.libraryPath
@@ -277,7 +283,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   }
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
-    echoWorkspaceInfo: () => ensureEchoWorkspace(cfg.libraryPath),
+    echoWorkspaceInfo: async () => computeEchoWorkspaceInfo(cfg.libraryPath),
     echoResetData: async (modeArg?: unknown) => {
       const mode: 'all' | 'analysis-only' = modeArg === 'analysis-only' ? 'analysis-only' : 'all'
       const lib = cfg.libraryPath
@@ -392,14 +398,18 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       if (filePath) shell.showItemInFolder(filePath)
       else await shell.openPath(getEchoDir(cfg.libraryPath))
     },
-    echoListCards: () => {
-      ensureEchoWorkspace(cfg.libraryPath)
-      const dir = path.join(getEchoDir(cfg.libraryPath), 'cards')
-      return fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => readJsonSafe<EchoEventCard | null>(path.join(dir, f), null)).filter((x): x is EchoEventCard => Boolean(x)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    echoListCards: async () => {
+      const root = ensureEchoDirs(cfg.libraryPath)
+      const dir = path.join(root, 'cards')
+      const files = (await fs.promises.readdir(dir)).filter(f => f.endsWith('.json'))
+      const cards = await Promise.all(files.map(async f => {
+        try { return JSON.parse(await fs.promises.readFile(path.join(dir, f), 'utf8')) as EchoEventCard } catch { return null }
+      }))
+      return cards.filter((x): x is EchoEventCard => Boolean(x)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
-    echoListTodos: () => {
-      ensureEchoWorkspace(cfg.libraryPath)
-      return readJsonSafe(path.join(getEchoDir(cfg.libraryPath), 'todos.json'), [])
+    echoListTodos: async () => {
+      const root = ensureEchoDirs(cfg.libraryPath)
+      try { return JSON.parse(await fs.promises.readFile(path.join(root, 'todos.json'), 'utf8')) as EchoTodo[] } catch { return [] }
     },
     echoToggleTodo: (id: string, done: boolean) => {
       const p = path.join(getEchoDir(cfg.libraryPath), 'todos.json')

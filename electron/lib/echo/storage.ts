@@ -5,6 +5,7 @@ import type { EchoAsrProvider, EchoSettings, EchoWorkspaceInfo } from '@shared/e
 import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
 
 const SUBDIRS = ['recordings', 'audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
+const ensuredDirRoots = new Set<string>()
 
 export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   followGlobalModel: true,
@@ -94,8 +95,10 @@ export function readJsonSafe<T>(filePath: string, fallback: T): T {
   }
 }
 
-export function ensureEchoWorkspace(libraryPath: string): EchoWorkspaceInfo {
+/** 轻量目录确保：只建业务子目录与 3 个默认文件，不读 materials、不做 readdir/stat 统计。 */
+export function ensureEchoDirs(libraryPath: string): string {
   const root = getEchoDir(libraryPath)
+  if (ensuredDirRoots.has(root) && fs.existsSync(path.join(root, 'settings.json'))) return root
   for (const sub of SUBDIRS) fs.mkdirSync(path.join(root, sub), { recursive: true })
   for (const file of ['materials.json', 'todos.json']) {
     const p = path.join(root, file)
@@ -103,32 +106,69 @@ export function ensureEchoWorkspace(libraryPath: string): EchoWorkspaceInfo {
   }
   const settingsPath = path.join(root, 'settings.json')
   if (!fs.existsSync(settingsPath)) writeJsonAtomic(settingsPath, DEFAULT_ECHO_SETTINGS)
+  ensuredDirRoots.add(root)
+  return root
+}
+
+/** 兼容旧同步调用的浅层入口：只统计顶层目录项与根 JSON 大小，绝不递归（不含 runtime）。 */
+export function ensureEchoWorkspace(libraryPath: string): EchoWorkspaceInfo {
+  const root = ensureEchoDirs(libraryPath)
   const counts = {
     materials: readJsonSafe<unknown[]>(path.join(root, 'materials.json'), []).length,
     transcripts: fs.readdirSync(path.join(root, 'transcripts')).filter(f => f.endsWith('.json')).length,
     cards: fs.readdirSync(path.join(root, 'cards')).filter(f => f.endsWith('.json')).length,
   }
-  return { rootPath: root, counts, sizeBytes: dirSizeBytes(root) }
+  let sizeBytes = 0
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile()) sizeBytes += fs.statSync(path.join(root, entry.name)).size
+  }
+  return { rootPath: root, counts, sizeBytes }
 }
 
 export type EchoWorkspaceStats = EchoWorkspaceInfo
 
-function dirSizeBytes(dir: string): number {
-  let total = 0
+async function readJsonSafeAsync<T>(filePath: string, fallback: T): Promise<T> {
+  try { return JSON.parse(await fs.promises.readFile(filePath, 'utf8')) as T } catch { return fallback }
+}
+
+async function countJsonFilesAsync(dir: string): Promise<number> {
   try {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    return (await fs.promises.readdir(dir)).filter(f => f.endsWith('.json')).length
+  } catch { return 0 }
+}
+
+async function dirSizeBytesAsync(dir: string, skipRuntime = false): Promise<number> {
+  try {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true })
+    const sizes = await Promise.all(entries.map(async entry => {
+      if (skipRuntime && entry.name === 'runtime') return 0
       const p = path.join(dir, entry.name)
-      if (entry.isDirectory()) total += dirSizeBytes(p)
-      else total += fs.statSync(p).size
-    }
-  } catch {
-    // ignore unreadable child
+      if (entry.isDirectory()) return dirSizeBytesAsync(p, false)
+      if (!entry.isFile()) return 0
+      try { return (await fs.promises.stat(p)).size } catch { return 0 }
+    }))
+    return sizes.reduce((a, b) => a + b, 0)
+  } catch { return 0 }
+}
+
+/** 设置页显式工作区统计：异步遍历业务目录，跳过 Codex 插件/.git 的 runtime 缓存。 */
+export async function computeEchoWorkspaceInfo(libraryPath: string): Promise<EchoWorkspaceInfo> {
+  const root = ensureEchoDirs(libraryPath)
+  const [materials, transcripts, cards, sizeBytes] = await Promise.all([
+    readJsonSafeAsync<unknown[]>(path.join(root, 'materials.json'), []),
+    countJsonFilesAsync(path.join(root, 'transcripts')),
+    countJsonFilesAsync(path.join(root, 'cards')),
+    dirSizeBytesAsync(root, true),
+  ])
+  return {
+    rootPath: root,
+    counts: { materials: Array.isArray(materials) ? materials.length : 0, transcripts, cards },
+    sizeBytes,
   }
-  return total
 }
 
 export function readEchoSettings(libraryPath: string): EchoSettings {
-  ensureEchoWorkspace(libraryPath)
+  ensureEchoDirs(libraryPath)
   const raw = readJsonSafe<Partial<EchoSettings>>(path.join(getEchoDir(libraryPath), 'settings.json'), {})
   return {
     ...DEFAULT_ECHO_SETTINGS,
@@ -146,8 +186,9 @@ export function readEchoSettings(libraryPath: string): EchoSettings {
 }
 
 export function saveEchoSettings(libraryPath: string, partial: Partial<EchoSettings>): EchoSettings {
-  ensureEchoWorkspace(libraryPath)
-  const next = { ...readEchoSettings(libraryPath), ...partial, asrProvider: normalizeEchoAsrProvider(partial.asrProvider ?? readEchoSettings(libraryPath).asrProvider) }
+  ensureEchoDirs(libraryPath)
+  const current = readEchoSettings(libraryPath)
+  const next = { ...current, ...partial, asrProvider: normalizeEchoAsrProvider(partial.asrProvider ?? current.asrProvider) }
   if (next.asrSpeakerCount !== undefined && !(typeof next.asrSpeakerCount === 'number' && next.asrSpeakerCount >= 2 && next.asrSpeakerCount <= 20)) {
     next.asrSpeakerCount = undefined
   }

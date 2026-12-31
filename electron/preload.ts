@@ -218,6 +218,7 @@ const api: IpcApi = {
   logTiming: (label, elapsed) => ipcRenderer.send('log:timing', label, elapsed),
 
   bootStart: () => ipcRenderer.invoke('boot:start') as Promise<{ alreadyCompleted: boolean }>,
+  bootWorkReady: () => ipcRenderer.send('boot:work-ready'),
 
   onBootProgress: (cb: (stage: string, progress: number) => void) => {
     const handler = (_: unknown, stage: string, progress: number) => cb(stage, progress)

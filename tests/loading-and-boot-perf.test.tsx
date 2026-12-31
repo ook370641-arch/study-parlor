@@ -2,6 +2,12 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, act, cleanup, waitFor } from '@testing-library/react'
 
 const llmProbeMock = vi.fn().mockResolvedValue({ ok: true })
+const runtimeMocks = vi.hoisted(() => ({
+  assistant: vi.fn(),
+  writing: vi.fn(),
+  anthropic: vi.fn(),
+  avatars: vi.fn(async () => {}),
+}))
 const bootListeners = new Set<() => void>()
 const progressListeners = new Set<(stage: string, p: number) => void>()
 let loadingOnComplete: (() => void) | undefined
@@ -26,9 +32,10 @@ vi.mock('@/pages/Cover', () => ({ Cover: () => <div data-testid="mock-cover" /> 
 vi.mock('@/components/NotepadFab', () => ({ NotepadFab: () => null }))
 vi.mock('@/components/PreStudyModal', () => ({ PreStudyModal: () => null }))
 vi.mock('@/components/SetupWizard', () => ({ SetupWizard: () => <div data-testid="mock-setup" /> }))
-vi.mock('@/lib/assistant-session-runtime', () => ({ attachAssistantSessionListeners: () => {} }))
-vi.mock('@/lib/writing-assistant-runtime', () => ({ attachWritingAssistantListeners: () => {} }))
-vi.mock('@/lib/anthropic-runtime', () => ({ initAnthropicRuntime: () => {} }))
+vi.mock('@/lib/assistant-session-runtime', () => ({ attachAssistantSessionListeners: runtimeMocks.assistant }))
+vi.mock('@/lib/writing-assistant-runtime', () => ({ attachWritingAssistantListeners: runtimeMocks.writing }))
+vi.mock('@/lib/anthropic-runtime', () => ({ initAnthropicRuntime: runtimeMocks.anthropic }))
+vi.mock('@/lib/echo-avatar-preload', () => ({ preloadEchoAnchorAvatars: runtimeMocks.avatars }))
 
 import { App } from '@/App'
 import { useStore } from '@/store'
@@ -40,12 +47,14 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     bootListeners.clear()
     progressListeners.clear()
     llmProbeMock.mockClear()
+    Object.values(runtimeMocks).forEach(fn => fn.mockClear())
     loadingOnComplete = undefined
     loadingReadyToExit = undefined
     ;(window as unknown as { api?: unknown }).api = {
       onBootComplete: (cb: () => void) => { bootListeners.add(cb); return () => bootListeners.delete(cb) },
       onBootProgress: (cb: (stage: string, p: number) => void) => { progressListeners.add(cb); return () => progressListeners.delete(cb) },
       bootStart: vi.fn().mockResolvedValue({ alreadyCompleted: false }),
+      bootWorkReady: vi.fn(),
       logTiming: vi.fn(),
       syncTitleBarTheme: vi.fn(),
     }
@@ -56,6 +65,21 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
   })
 
   afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+  it('三个 runtime 动态 effect 挂载，startBootWork 就绪后只上报一次 bootWorkReady', async () => {
+    render(<App />)
+    await waitFor(() => {
+      expect(runtimeMocks.assistant).toHaveBeenCalledTimes(1)
+      expect(runtimeMocks.writing).toHaveBeenCalledTimes(1)
+      expect(runtimeMocks.anthropic).toHaveBeenCalledTimes(1)
+    })
+    act(() => {
+      progressListeners.forEach(cb => cb('加载模型配置', 15))
+      progressListeners.forEach(cb => cb('扫描学习库', 45))
+    })
+    await waitFor(() => expect((window.api as unknown as { bootWorkReady: ReturnType<typeof vi.fn> }).bootWorkReady).toHaveBeenCalledTimes(1))
+    expect(useStore.getState().init).toHaveBeenCalledTimes(1)
+  })
 
   it('boot:complete 后 Cover 预挂载在 LoadingScreen 下方，自身 onComplete 切出时 Cover 不重挂，探活只发一次', async () => {
     render(<App />)
