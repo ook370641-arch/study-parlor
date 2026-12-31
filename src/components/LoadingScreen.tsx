@@ -31,15 +31,19 @@ const RINGS = [
   { size: 220, threshold: 40 },
 ]
 
+const HANDOFF_DURATION_MS = 1100
+
 interface LoadingScreenProps {
   onComplete?: () => void
+  readyToExit?: boolean
 }
 
-export function LoadingScreen({ onComplete }: LoadingScreenProps) {
+export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenProps) {
   const [progress, setProgress] = useState(0)
   const [stage, setStage] = useState('初始化')
   const [visible, setVisible] = useState(true)
-  const [exiting, setExiting] = useState(false)
+  const [bootDone, setBootDone] = useState(false)
+  const [handoffOpacity, setHandoffOpacity] = useState<number | null>(null)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
 
@@ -47,19 +51,14 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
     // 使用 window.api 直接调用，避免依赖 ipc 模块（store 尚未初始化）
     if (!window.api) return
     // boot:complete 事件与 bootStart() 返回的 alreadyCompleted 是两条独立路径，
-    // reload 场景下会同时命中。守卫确保 onComplete 只触发一次，
-    // 否则 store.init / files:scan 会重复执行。
-    let completed = false
+    // reload 场景下会同时命中。守卫确保只进入一次收尾。
+    let signaled = false
     const finish = () => {
-      if (completed) return
-      completed = true
+      if (signaled) return
+      signaled = true
       setProgress(100)
       setStage('就绪')
-      setExiting(true)
-      setTimeout(() => {
-        setVisible(false)
-        onCompleteRef.current?.()
-      }, 700)
+      setBootDone(true)
     }
     const unsubProgress = window.api.onBootProgress((s, p) => {
       setStage(s)
@@ -78,6 +77,40 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
     }
   }, [])
 
+  // 封面预挂载在下方后就绪放行（readyToExit）：LoadingScreen 整体以 1-smoothstep(u) 渐隐 1100ms，
+  // 透出底下的真实画作与语录，替代原先 700ms 淡出到骨架再挂载封面的「乍现」。
+  useEffect(() => {
+    if (!bootDone || !readyToExit) return
+    let finished = false
+    let rafId = 0
+    const startTime = Date.now()
+    const completeOnce = () => {
+      if (finished) return
+      finished = true
+      cancelAnimationFrame(rafId)
+      window.clearTimeout(fallbackTimer)
+      setHandoffOpacity(0)
+      setVisible(false)
+      onCompleteRef.current?.()
+    }
+    const tick = () => {
+      if (finished) return
+      const r = Math.min(1, Math.max(0, (Date.now() - startTime) / HANDOFF_DURATION_MS))
+      const u = r * r * (3 - 2 * r)
+      setHandoffOpacity(1 - u)
+      if (r < 1) rafId = requestAnimationFrame(tick)
+      else completeOnce()
+    }
+    rafId = requestAnimationFrame(tick)
+    // 标签页不可见导致 rAF 节流时的兜底：保证 onComplete 必定且只调用一次
+    const fallbackTimer = window.setTimeout(completeOnce, HANDOFF_DURATION_MS + 100)
+    return () => {
+      finished = true
+      cancelAnimationFrame(rafId)
+      window.clearTimeout(fallbackTimer)
+    }
+  }, [bootDone, readyToExit])
+
   if (!visible) return null
 
   // 计算各视觉元素的激活状态
@@ -92,8 +125,8 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
           bgWarmth > 0
             ? `linear-gradient(to bottom, rgba(35,22,12,${bgWarmth}), #1a1410)`
             : '#1a1410',
-        opacity: exiting ? 0 : 1,
-        transition: 'opacity 700ms ease-out',
+        opacity: handoffOpacity === null ? 1 : handoffOpacity,
+        transition: 'none',
       }}
     >
       {/* ===== 墨滴中心 ===== */}

@@ -36,7 +36,9 @@ export function App() {
   const [fatal, setFatal] = useState<string | null>(null)
   const [needsSetup, setNeedsSetup] = useState(false)
   const [isBooting, setIsBooting] = useState(true)
-  const [bootFadeDone, setBootFadeDone] = useState(false)
+  const [preMountReady, setPreMountReady] = useState(false)
+  const [coverReadyForHandoff, setCoverReadyForHandoff] = useState(false)
+  const mainAreaRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const tMount = performance.now()
@@ -66,7 +68,7 @@ export function App() {
   useEffect(() => { window.api?.syncTitleBarTheme?.(briefingTheme !== 'newspaper') }, [briefingTheme])
 
   // 预载在 LoadingScreen 动画播放期间并行完成（首个 boot:progress 表示 IPC 已注册、可安全 init）；
-  // 切出 LoadingScreen 的唯一路径是它的 onComplete（自身 700ms 淡出结束回调）。
+  // 预载完成后把真实 <Cover /> 预挂载在 LoadingScreen 下方，画作就绪后放行 1.1s 同画渐亮叠化。
   const bootWorkRef = useRef<Promise<void> | null>(null)
   const startBootWork = useCallback((): Promise<void> => {
     if (bootWorkRef.current) return bootWorkRef.current
@@ -103,16 +105,50 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const unsubProgress = window.api?.onBootProgress?.(() => { void startBootWork() })
-    const unsubComplete = window.api?.onBootComplete?.(() => { void startBootWork() })
+    let cancelled = false
+    const kick = () => {
+      void startBootWork().then(() => {
+        if (!cancelled) setPreMountReady(true)
+      })
+    }
+    const unsubProgress = window.api?.onBootProgress?.(kick)
+    const unsubComplete = window.api?.onBootComplete?.(kick)
     // reload / alreadyCompleted 等收不到首个 progress 的安全兜底：稍后并行启动预载。
-    const fallback = window.setTimeout(() => { void startBootWork() }, 800)
+    const fallback = window.setTimeout(kick, 800)
     return () => {
+      cancelled = true
       unsubProgress?.()
       unsubComplete?.()
       window.clearTimeout(fallback)
     }
   }, [startBootWork])
+
+  // 预挂载封面在遮罩下等画作图片就绪（最多等 250ms 兜底）后放行 LoadingScreen 叠化，防静止黑等。
+  useEffect(() => {
+    if (!preMountReady || coverReadyForHandoff) return
+    if (page !== 'cover') {
+      setCoverReadyForHandoff(true)
+      return
+    }
+    let done = false
+    const finishReady = () => {
+      if (done) return
+      done = true
+      setCoverReadyForHandoff(true)
+    }
+    const checkImages = () => {
+      const imgs = mainAreaRef.current?.querySelectorAll('img')
+      if (imgs && imgs.length > 0 && Array.from(imgs).some(img => img.complete)) finishReady()
+    }
+    const fallbackTimer = window.setTimeout(finishReady, 250)
+    const interval = window.setInterval(checkImages, 30)
+    checkImages()
+    return () => {
+      done = true
+      window.clearTimeout(fallbackTimer)
+      window.clearInterval(interval)
+    }
+  }, [preMountReady, coverReadyForHandoff, page])
 
   // LoadingScreen 首帧绘制完成后（延时让出首帧与 Cover 预载请求头），后台预热 Echo 模块与静态玩偶图。
   // 只 import 模块与图片缓存，不挂载 Echo、不触发录音/轮询副作用。
@@ -159,20 +195,17 @@ export function App() {
 
   const handleSetupDone = () => {
     setNeedsSetup(false)
-    setBootFadeDone(false)
+    setPreMountReady(false)
+    setCoverReadyForHandoff(false)
     bootWorkRef.current = null
     setIsBooting(true)
   }
 
   const handleBootComplete = useCallback(() => {
     window.api?.logTiming('App LoadingScreen onComplete', performance.now())
-    setBootFadeDone(true)
-    void startBootWork().then(() => {
-      window.api?.logTiming('App Cover chunk ready', performance.now())
-      probeAfterReveal()
-      setIsBooting(false)
-    })
-  }, [startBootWork, probeAfterReveal])
+    setIsBooting(false)
+    probeAfterReveal()
+  }, [probeAfterReveal])
 
   if (fatal) {
     const isKeyError = fatal.includes('KIMI_API_KEY')
@@ -286,10 +319,8 @@ export function App() {
   return (
     <div className="h-full flex flex-col">
       <AppTitleBar title={page === 'briefing' || (page === 'settings' && !echoSettingsPage) ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
-      <div className="relative min-h-0 flex-1">
-        {isBooting && bootFadeDone && routeFallback}
-        {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
-        {!isBooting && (
+      <div ref={mainAreaRef} className="relative min-h-0 flex-1">
+        {!isBooting || preMountReady ? (
           <ErrorBoundary>
             <Suspense fallback={routeFallback}>
               {page === 'cover' && <Cover />}
@@ -298,7 +329,10 @@ export function App() {
               {(page === 'echo' || echoSettingsPage) && <Echo />}
             </Suspense>
           </ErrorBoundary>
+        ) : (
+          routeFallback
         )}
+        {isBooting && <LoadingScreen onComplete={handleBootComplete} readyToExit={coverReadyForHandoff} />}
       </div>
       {modal === 'preStudy' && (
         <Suspense fallback={null}>
