@@ -22,6 +22,13 @@ function buildConfirmedOwnerFactsBlock(libraryPath: string): string {
   return `# 关于老板的已确认事实\n以下是老板本人逐条确认过的长期事实（仅在与当前话题相关时自然参考，不要每次硬背清单）：\n${lines.join('\n')}`
 }
 
+/** 每轮 user prompt 前注入的已确认老板事实上下文：避免 Codex thread/resume 复用旧 developer 消息导致确认结果不生效。 */
+export function buildOwnerFactsTurnContext(libraryPath: string): string {
+  const block = buildConfirmedOwnerFactsBlock(libraryPath)
+  if (!block) return ''
+  return `<owner_facts_confirmed>\n${block}\n说明：以上是老板本人已逐条确认的长期事实，回答关于老板的偏好、习惯、身份或目标时直接以此为准；未出现在这里的记忆候选或已忽略项都不是已确认事实。查询这类信息直接参考本块，不需要调用 exec_command 翻查目录或文件。\n</owner_facts_confirmed>\n\n`
+}
+
 export type InstructionScope = 'private' | 'room'
 
 export function buildAgentDeveloperInstructions(

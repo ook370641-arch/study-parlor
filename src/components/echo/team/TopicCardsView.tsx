@@ -83,7 +83,7 @@ export function MaterialTopicSection({ materialId, isAcademic }: { materialId: s
             {(t.ownerName || t.ownerAgentId) && (
               <span className={`inline-flex items-center gap-1 ${isAcademic ? 'text-parchment/80' : 'text-[#4b433a]'}`}>
                 <EchoAvatar id={ownerAvatar || 'dengdeng'} size={18} animated={false} />
-                <span>负责人：@{t.ownerName || t.ownerAgentId}</span>
+                <span>跟进助理：@{t.ownerName || t.ownerAgentId}</span>
               </span>
             )}
             {(t.collaboratorNames?.length || t.collaboratorIds?.length) ? (

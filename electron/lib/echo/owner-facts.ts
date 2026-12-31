@@ -60,6 +60,7 @@ export function addPendingOwnerFactCandidates(
 ): { added: EchoOwnerFact[]; skipped: number; all: EchoOwnerFact[] } {
   const list = listOwnerFacts(libraryPath)
   const seenKeys = new Set<string>()
+  const rejectedTopicKeys = new Set(list.filter(f => f.status === 'rejected').map(f => f.topicKey))
   for (const f of list) {
     if (f.status === 'pending' || f.status === 'confirmed') seenKeys.add(`${f.topicKey}::${normalizeQuoteText(f.fact)}`)
   }
@@ -72,7 +73,7 @@ export function addPendingOwnerFactCandidates(
     const startSec = Number(c?.startSec)
     if (!topicKey || !fact || !evidenceQuote || !Number.isFinite(startSec)) { skipped++; continue }
     const dedupKey = `${topicKey}::${normalizeQuoteText(fact)}`
-    if (seenKeys.has(dedupKey)) { skipped++; continue }
+    if (seenKeys.has(dedupKey) || rejectedTopicKeys.has(topicKey)) { skipped++; continue }
     seenKeys.add(dedupKey)
     added.push({
       id: crypto.randomUUID(),

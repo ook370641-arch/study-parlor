@@ -218,7 +218,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const emitTeam = (e: unknown) => send('echo:team-event', e)
   const team = () => {
     if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
-    return getTeamEngine(cfg.libraryPath, emitTeam, { onOrganizedChanged: broadcastOrganized })
+    return getTeamEngine(cfg.libraryPath, emitTeam, { onOrganizedChanged: broadcastOrganized, onMaterialsChanged: list => { const wins = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : []; if (wins.length) { for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:materials-progress', list) } else { send('echo:materials-progress', list) } } })
   }
   configureBriefingSyncRuntime({
     libraryPath: cfg.libraryPath,

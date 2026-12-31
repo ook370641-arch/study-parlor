@@ -36,6 +36,38 @@ export function extractMcpServerNames(toml: string): string[] {
  * [features] memories = false，[memories] generate_memories = false / use_memories = false。
  * 只改对应段的对应键行，其他节与键原样保留；段/键不存在时自动补齐。老板事实统一走 owner-facts.json 确认制。
  */
+/** Echo 独立拉起 headless codex app-server 时没有 Codex Desktop 的 elevated provisioning 服务管道，
+ * 继承 [windows] sandbox = "elevated" 会让 exec_command 永久挂起或报 provisioning unavailable；强制改 unelevated。 */
+export function forceWindowsUnelevatedSandboxInToml(toml: string): string {
+  const src = String(toml || '').replace(/\r\n/g, '\n')
+  const lines = src.split('\n')
+  const out: string[] = []
+  let section: string | null = null
+  let sawWindows = false, wroteSandbox = false
+  const headerRe = /^\s*\[([A-Za-z0-9_.-]+)\]\s*(?:#.*)?$/
+  for (const line of lines) {
+    const hm = line.match(headerRe)
+    if (hm) {
+      if (section === 'windows' && !wroteSandbox) out.push('sandbox = "unelevated"')
+      section = hm[1]
+      if (section === 'windows') sawWindows = true
+      out.push(line)
+      continue
+    }
+    if (section === 'windows' && /^\s*sandbox\s*=/.test(line)) {
+      out.push('sandbox = "unelevated"')
+      wroteSandbox = true
+      continue
+    }
+    out.push(line)
+  }
+  if (!sawWindows) {
+    if (out.length && out[out.length - 1].trim() !== '') out.push('')
+    out.push('[windows]', 'sandbox = "unelevated"')
+  }
+  return out.join('\n')
+}
+
 export function disableCodexNativeMemoriesInToml(toml: string): string {
   const lines = String(toml || '').replace(/\r\n/g, '\n').split('\n')
   const out: string[] = []
@@ -133,7 +165,7 @@ export function prepareEchoCodexHome(opts?: { libraryPath?: string; codexHome?: 
   }
   // 注：即使 Codex 桌面端/终端运行期间刷新了 ~/.codex/auth.json，只要 Echo 自己的 auth.json 还存在就不盲覆盖。
   let toml = fs.existsSync(dstConfig) ? fs.readFileSync(dstConfig, 'utf8') : ''
-  const withMemoriesOff = disableCodexNativeMemoriesInToml(toml)
+  const withMemoriesOff = forceWindowsUnelevatedSandboxInToml(disableCodexNativeMemoriesInToml(toml))
   if (withMemoriesOff !== toml) {
     fs.writeFileSync(dstConfig, withMemoriesOff, 'utf8')
     toml = withMemoriesOff

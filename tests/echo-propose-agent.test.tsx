@@ -278,7 +278,7 @@ describe('AgentProposalCard 与 MaterialTopicSection 组件交互', () => {
     expect(screen.getByText('待推进')).toBeTruthy()
     expect(screen.getByText('日常沉淀')).toBeTruthy()
     expect(screen.getByText('01:05–02:10')).toBeTruthy()
-    expect(screen.getByText('负责人：@预算专员')).toBeTruthy()
+    expect(screen.getByText('跟进助理：@预算专员')).toBeTruthy()
     expect(screen.getByText('先按十万元预算框算')).toBeTruthy()
     expect(screen.getByText('过滤掉的闲聊：点奶茶闲聊')).toBeTruthy()
     expect(screen.queryByText('不该出现的话题')).toBeNull()

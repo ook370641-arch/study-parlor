@@ -92,7 +92,7 @@ function RecentImports({ isAcademic, onNavigate }: { isAcademic: boolean; onNavi
             </>
           ) : m.status === 'ready' ? (
             <div className="flex items-center justify-between gap-1">
-              <span className={`text-[12px] truncate ${isAcademic ? 'text-parchment/80' : 'text-[#4b3f35]'}`}>{m.fileName || m.title}</span>
+              <span className={`text-[12px] truncate ${isAcademic ? 'text-parchment/80' : 'text-[#4b3f35]'}`}>{m.title || m.fileName}</span>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"

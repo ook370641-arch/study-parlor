@@ -55,7 +55,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   },
   {
     name: 'save_event_card',
-    description: '把录音或访谈整理成一张 Echo 事件整理卡并保存（服务端自动把各 topic.todos 同步进长期待办库 todos.json、回写素材 cardIds、更新同录音重跑的同一张最新卡并通知前端刷新）。因此录音整理流程只需调用一次本工具，不要再单独调 save_todos。事件卡（category=event）必须提供 quote_refs（服务端逐条核验必须为该录音逐字稿真实原文，编造会被拒绝），录音整理务必传 recording_id 关联素材。memory_candidates 可选，只记「关于老板本人的稳定事实」（身份/偏好/职责边界/长期关系/阶段目标/稳定习惯），不记单次排期 todo、项目结论、杨海洋等其他人的观点偏好或一次性闲聊书单旅行念头（除非老板明确长期如此）；每条必须附真实原话 evidenceQuote 与 startSec，服务端核验后写为待老板确认的 pending 候选，拿不准就不写、宁缺毋滥。',
+    description: '把录音或访谈整理成一张 Echo 事件整理卡并保存（服务端自动把各 topic.todos 同步进长期待办库 todos.json、回写素材 cardIds、更新同录音重跑的同一张最新卡并通知前端刷新）。因此录音整理流程只需调用一次本工具，不要再单独调 save_todos。事件卡（category=event）必须提供 quote_refs（服务端逐条核验必须为该录音逐字稿真实原文，编造会被拒绝），录音整理务必传 recording_id 关联素材。memory_candidates 用于记「关于老板本人的稳定事实」（身份/偏好/职责边界/长期关系/阶段目标/稳定习惯），录音中有这类信息时请主动填 1–5 条，不要省略；不记单次排期 todo、项目结论、其他同事的观点偏好或一次性消遣念头；每条必须附真实原话 evidenceQuote 与 startSec，服务端核验后写为待老板确认的 pending 候选（老板在右栏确认后才生效，所以候选阶段可基于高置信推断主动提出）。',
     inputSchema: {
       type: 'object',
       properties: {
