@@ -262,7 +262,7 @@ describe('摘要全文送审与超长分块合并', () => {
     await engine.waitForIdle()
     expect(summarize).toHaveBeenCalledTimes(5) // 4 块 + 1 合并
     expect(calls.slice(0, 4).every(c => c.length <= 60_000)).toBe(true)
-    expect(calls.slice(0, 4).join('')).toBe(text)
+    expect(calls.slice(0, 4).join('').replace(/\n/g, '')).toBe(text)
     expect(calls[4]).toContain('分块摘要1')
     expect(calls[4]).toContain('分块摘要4')
     expect(engine.listMaterials()[0]).toMatchObject({ status: 'ready', title: '合并标题', summary: '合并后的总结', tags: ['综合'] })

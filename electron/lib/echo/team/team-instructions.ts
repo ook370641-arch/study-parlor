@@ -3,6 +3,24 @@ import { withProfilePrompt } from '../../profile-prompt'
 import { loadProfile } from '../../library-data'
 import { SAFETY_PROMPT, readBasePromptOverride } from '../prompt-builder'
 import { getAgentMemoryBundle } from './agent-store'
+import { listOwnerFacts } from '../owner-facts'
+
+/** 已确认老板长期事实注入预算（整条约，不在句中截断） */
+const OWNER_FACTS_BUDGET_CHARS = 8000
+
+function buildConfirmedOwnerFactsBlock(libraryPath: string): string {
+  const confirmed = listOwnerFacts(libraryPath).filter(f => f.status === 'confirmed')
+  if (!confirmed.length) return ''
+  const lines: string[] = []
+  let used = 0
+  for (const f of confirmed) {
+    const line = `- [${f.category}] ${f.fact}（topicKey: ${f.topicKey}）`
+    if (lines.length > 0 && used + line.length > OWNER_FACTS_BUDGET_CHARS) break
+    lines.push(line)
+    used += line.length
+  }
+  return `# 关于老板的已确认事实\n以下是老板本人逐条确认过的长期事实（仅在与当前话题相关时自然参考，不要每次硬背清单）：\n${lines.join('\n')}`
+}
 
 export type InstructionScope = 'private' | 'room'
 
@@ -69,6 +87,8 @@ export function buildAgentDeveloperInstructions(
   }
 
   parts.push(`# 你的长期记忆（来自你的私有记忆空间）\n${memory}`)
+  const ownerFactsBlock = buildConfirmedOwnerFactsBlock(libraryPath)
+  if (ownerFactsBlock) parts.push(ownerFactsBlock)
   parts.push(SAFETY_PROMPT)
   if (opts.scope === 'private') {
     parts.push(`# 当前会话环境\n这是你和用户的一对一私聊（${agent.name} 专属窗口）。不相关的群聊闲聊不要主动引入。`)

@@ -255,4 +255,9 @@ export const ipc = {
   get echoOpenScanDir() { return ensure().echoOpenScanDir },
   get echoTeamApproveAgentProposal() { return ensure().echoTeamApproveAgentProposal },
   get echoTeamRejectAgentProposal() { return ensure().echoTeamRejectAgentProposal },
+  get echoOrganizeMaterial() { return ensure().echoOrganizeMaterial },
+  get echoListOwnerFacts() { return ensure().echoListOwnerFacts },
+  get echoSetOwnerFactStatus() { return ensure().echoSetOwnerFactStatus },
+  get echoDeleteOwnerFact() { return ensure().echoDeleteOwnerFact },
+  get onEchoOrganizedChanged() { return ensure().onEchoOrganizedChanged },
 }

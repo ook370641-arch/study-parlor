@@ -10,15 +10,15 @@ export type McpToolDef = {
 export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   {
     name: 'get_transcript',
-    description: '读取点亮灯火某段录音的逐句转写原文（带时间戳，可按关键词或秒数区间筛选）。max_chars 可选，默认完整返回所选范围原文、不截断；长录音建议用 start_sec/end_sec 分窗并读完全部相关窗口。引用录音原话前必须先读原文核对。',
+    description: '读取点亮灯火某段录音的逐句转写原文（带说话人与时间戳，可按关键词或秒数区间筛选）。单次结果超过 MCP 通道安全长度时自动按完整句分页，并在尾注与 structured.coverage 给出 next_start_sec 游标（传 start_sec=nextStartSec 顺序续读直至读完，绝不丢中段）；长录音追问建议用 start_sec/end_sec 按时间窗读取。引用录音原话前必须先读原文核对。',
     inputSchema: {
       type: 'object',
       properties: {
         recording_id: { type: 'string' },
         query_hint: { type: 'string', description: '可选关键词（大小写不敏感），返回命中句及前后各2句' },
-        start_sec: { type: 'number' },
+        start_sec: { type: 'number', description: '可选起始秒；续读时传上次返回的 nextStartSec' },
         end_sec: { type: 'number' },
-        max_chars: { type: 'number', description: '可选返回字符上限；不传或 <=0 默认完整返回' },
+        max_chars: { type: 'number', description: '可选返回字符上限（不能超过通道安全边界，超限部分仍按 next_start_sec 游标续读）' },
       },
       required: ['recording_id'],
     },
@@ -55,15 +55,41 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
   },
   {
     name: 'save_event_card',
-    description: '把录音或访谈整理成 Echo 事件整理卡（话题分流/结论/待办/待确认/灵感），保存在点亮灯火专属目录。事件卡（category=event）必须提供 quote_refs（至少 1 条带逐字原话 quote 与可选秒数 startSec 的引用），录音整理务必传 recording_id 关联素材。',
+    description: '把录音或访谈整理成一张 Echo 事件整理卡并保存（服务端自动把各 topic.todos 同步进长期待办库 todos.json、回写素材 cardIds、更新同录音重跑的同一张最新卡并通知前端刷新）。因此录音整理流程只需调用一次本工具，不要再单独调 save_todos。事件卡（category=event）必须提供 quote_refs（服务端逐条核验必须为该录音逐字稿真实原文，编造会被拒绝），录音整理务必传 recording_id 关联素材。memory_candidates 可选，只记「关于老板本人的稳定事实」（身份/偏好/职责边界/长期关系/阶段目标/稳定习惯），不记单次排期 todo、项目结论、杨海洋等其他人的观点偏好或一次性闲聊书单旅行念头（除非老板明确长期如此）；每条必须附真实原话 evidenceQuote 与 startSec，服务端核验后写为待老板确认的 pending 候选，拿不准就不写、宁缺毋滥。',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string' },
-        summary: { type: 'string' },
+        summary: { type: 'string', description: '卡片详情摘要，可写清来龙去脉、结论与分歧（与主群聊口语摘要互补）' },
         category: { type: 'string', enum: ['event', 'inspiration'] },
         recording_id: { type: 'string' },
-        quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, startSec: { type: 'number' } }, required: ['quote'] } },
+        brief: {
+          type: 'object',
+          description: '可选卡片头部速览：一句话研判、核心要点、待老板拍板事项与建议下一步（不设字数上限）',
+          properties: {
+            oneLiner: { type: 'string', description: '一句话核心研判' },
+            keyPoints: { type: 'array', items: { type: 'string' }, description: '最有信息量的核心要点' },
+            decisionsNeeded: { type: 'array', items: { type: 'string' }, description: '需要老板关注或拍板的事（没有就不传，别硬凑）' },
+            suggestedNextStep: { type: 'string', description: '建议的下一步或最值得确认的一个问题' },
+          },
+          required: ['oneLiner', 'keyPoints'],
+        },
+        quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string', description: '逐字稿中真实出现的原文连续子串（服务端校验）' }, startSec: { type: 'number' } }, required: ['quote'] } },
+        memory_candidates: {
+          type: 'array',
+          description: '关于老板本人的长期稳定事实候选（确认后才生效注入；每条 evidenceQuote 与 startSec 必填且经服务端原文核验）',
+          items: {
+            type: 'object',
+            properties: {
+              topicKey: { type: 'string', description: '稳定语义键，如 identity.role、pref.sleep、goal.2027' },
+              category: { type: 'string', description: 'identity / preference / role / relationship / goal / habit' },
+              fact: { type: 'string', description: '主语明确为老板或用户的一句话稳定事实' },
+              evidenceQuote: { type: 'string', description: '逐字稿中真实存在的原话引用（服务端强制校验）' },
+              startSec: { type: 'number', description: '原话大致开始秒数（服务端在附近±60s及整篇核验）' },
+            },
+            required: ['topicKey', 'fact', 'evidenceQuote', 'startSec'],
+          },
+        },
         topics: {
           type: 'array',
           items: {

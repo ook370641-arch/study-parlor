@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-12-27
+verified: 2026-12-31
 ---
 
 # 技能模块（Skills）· 模块总纲
@@ -62,3 +62,4 @@ frontmatter 字段：
 | D31（已锁定） | 12-26 | **主动事件是主群聊一等公民（Q3=B）**：当前事件包括录音文件就绪与夜航简报轮询变更；事件本身在主群展示并触发主助理正式回复 | `kind=event` 结构化事件卡 + 主助理群聊 turn（不插伪造用户气泡）；eventId 幂等、串行队列、重启恢复、用户轮优先；无人值守 `nonInteractive` 审批立即 decline、跳过提问 | `team-engine.ts`、`turn-runner.ts`、`ingest.ts`、`EchoTeamRoomMain.tsx`、`triggers-and-agent-events.md` |
 | D33（已锁定，调整 D29/D31 透出边界） | 12-27 | **24 小时滚动周期 + A 社新博客后台静默不透出**：取消固定 08:00 与自然日去重，取消启动 5s/15s/30s 短定时；改为随应用启动检查与进入点亮灯火时检查 `lastFullPollSuccessAt` 是否满 24 小时（小时级兜底），`single-flight` 去重。A 社新博客仍共用 `runAnthropicBlogRefresh` 并更新摘要/diff 与 `<学习库>/点亮灯火/anthropic-background.json`，但**不发主群事件卡、不由主助理主动播报**；只有非 A 社本地资料变化发 `briefing.poll.changed` | `blog-realtime` 只更新摘要且不污染 `lastFullPollSuccessAt`；A 社远端抓取失败不阻断本地变更扫描且不判 listing 伪删除；A 社后台讯息由主助理负责（`parlor-anthropic` skill + developer 说明），不预置「A社观察员」成员；失败事件卡支持手动重试（`retryAgentEvent`），主助理主动轮可选 `invoke_agent` 分流（成员侧继承 `nonInteractive`）并在正文 @ 成员 | `sync-service.ts`、`runtime.ts`、`Echo.tsx`、`EchoConfigPanel.tsx`、`team-engine.ts`、`team-instructions.ts`、`builtin-skills.ts` |
 | D4 | 12-22 | **Skill 方案**：选双层（上下文数据技能 + 任务模板技能），**必须可在一个单独入口查看、管理、可视化** | 在 Echo 工作台设独立一级入口「技能中心」，不只藏在配置页 Tab；`load_skill` 工具动态加载 | 技能系统、UI |
+| D45（已锁定，2026-12-31 老板拍板，覆盖冲突旧表述） | 12-31 | **录音事件轮全文直读 + 主助理自然摘要 + 单次 `save_event_card` 主写**：① 事件带 `materialId` 且本地 `transcript.json` 可读时，`buildAgentEventPrompt` 直接把全部带 speaker 与时间戳的逐字稿放进 `<recording_transcript>`（>120 万字按时间连续分块全部附上，不丢中段、不截前几千字），并附 `<speaker_overview>`（各 speaker 句数/时长/代表发言）；不再依赖模型 `exec_command` 读 `SKILL.md`，核心 `ingest-recording` 提取规则直接内联 guide；② 气泡是给老板的**主助理口吻自然、连贯、有逻辑的口头摘要**（来龙去脉、核心结论与分歧、需老板关注/拍板的事，末尾一句提示卡片在右栏），**不设字数上限也不设下限**（删除「≤400 字」「不限制字数」话术），不堆【待推进】标签碎片；详情写进事件卡 `brief`/`topics`；③ 落盘只调一次 `save_event_card`，不再单独调 `save_todos`（服务端原子同步 `todos.json` 与 `material.cardIds`），本轮不擅自 `propose_agent`/`create_agent`；④ 身份由 agent 基于全文证据推断并说明依据（不做老板身份卡表单），专名同音/异写自归一（邦迪/方迪、PDA/PDE），存疑音译标注存疑，严禁编造原话没有的分工/截止/待办；⑤ `get_transcript` 采用通道安全分页（UTF-8 字节预算约 5600B，来源：Codex MCP 实测约 6KB 截头留尾砍中段），尾注与 `structured.coverage.nextStartSec` 给精确游标，`start_sec=nextStartSec` 续读不重不漏，`handleMcpCall` 透传 `structuredContent`（错误结果不附以免 PreferStructured 覆盖纠错文本）；`team-engine` 修正 `threadRecord.plan` 自赋值 bug（赋 `res.plan`） | 录音主动事件开关 `recordingEventTriggerEnabled` 语义不变；显式重跑走唯一 `eventId=recording:<id>:rerun:<ts>` 新事件卡 | `team-engine.ts`、`tools.ts`、`builtin-skills.ts`、`tools-defs.ts`、`tool-defs.ts` |

@@ -28,7 +28,7 @@ describe('录音事件 Prompt 话题路由与 ingest-recording / create-agent �
     fs.rmSync(lib, { recursive: true, force: true })
   })
 
-  it('buildAgentEventPrompt 录音分支去掉四分区硬分类与 6000 限制，包含话题状态、成员专长名单与 propose_agent 克制规则', () => {
+  it('buildAgentEventPrompt 录音分支全文直读+内联话题分流规则，包含成员专长名单、单次 save_event_card 主写与本轮不建团队约束', () => {
     const prompt = (engine as unknown as { buildAgentEventPrompt: (ev: Record<string, unknown>, ctx: string) => string }).buildAgentEventPrompt({
       eventId: 'recording:m-1', type: 'recording.ready', title: '录音就绪', summary: '摘要', occurredAt: new Date().toISOString(), materialId: 'mat-xyz-9',
     }, '')
@@ -45,12 +45,15 @@ describe('录音事件 Prompt 话题路由与 ingest-recording / create-agent �
 
     for (const kw of [
       'propose_agent', 'needs_user', 'in_progress', 'done', 'daily_echo',
-      'ownerAgentId', 'ownerName', 'recording_id', 'mat-xyz-9', 'source_recording_id',
+      'ownerAgentId', 'ownerName', 'recording_id', 'mat-xyz-9',
       'save_event_card', 'save_todos', 'tag_recording_areas', 'invoke_agent',
-      'listen_audio_segment', 'pending', '批准创建并接手',
+      'listen_audio_segment', 'pending', 'memory_candidates', 'brief',
     ]) {
       expect(prompt, kw).toContain(kw)
     }
+    expect(prompt).toMatch(/不要[^\n]{0,20}save_todos/)
+    expect(prompt).toMatch(/不要[^\n]{0,30}propose_agent/)
+    expect(prompt).not.toContain('批准创建并接手')
   })
 
   it('ingest-recording skill 完整读稿、状态分流、按成员路由、强制 recording_id 与忽略摘要', () => {
@@ -61,7 +64,7 @@ describe('录音事件 Prompt 话题路由与 ingest-recording / create-agent �
     for (const t of ['get_transcript', 'get_audio_insights', 'listen_audio_segment', 'search_parlor_context', 'save_event_card', 'save_todos', 'tag_recording_areas']) {
       expect(skill.tools).toContain(t)
     }
-    expect(skill.content).toContain('默认不截断')
+    expect(skill.content).toContain('next_start_sec')
     expect(skill.content).toContain('recording_id')
     expect(skill.content).toContain('daily_echo')
     expect(skill.content).toContain('ignoredSummary')

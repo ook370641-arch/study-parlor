@@ -26,26 +26,35 @@ export function formatSegmentLines(segments: TranscriptSegment[], maxChars = 350
 export function buildInsightsPrompt(opts: {
   chunkStartSec: number
   chunkLimitSec: number
-  transcriptExcerpt: string
+  /** 仅传说话人标签与统计时长（用于把声线对应到说话人N），绝不传逐字原句文本，避免粗口/敏感传闻触发文本审核 400 */
+  speakerStats?: string
+  /** 400 审核失败后的兜底重试：纯音频 + 最简任务说明 */
+  minimalPureAudio?: boolean
+  transcriptExcerpt?: string
 }): string {
+  if (opts.minimalPureAudio) {
+    return [
+      '请直接聆听这段音频原声，只分析声音本身，不要复述或转写任何词句。',
+      '请描述各说话人的音色、性别印象、语速与情绪特征，并尽量区分不同说话人（speakers.label 用「说话人1」「说话人2」等简短编号），以及明显的停顿、笑声、环境音及其相对本段开头的秒数区间。',
+      '只输出一个 JSON 对象：{"summary":"2-4句听感概括","speakers":[{"label":"说话人1","traits":"音色语速印象"}],"events":[{"startOffsetSec":0,"endOffsetSec":10,"kind":"emotion","detail":"声学现象"}]}',
+      `startOffsetSec/endOffsetSec 范围为 0 到 ${Math.round(opts.chunkLimitSec)}，kind 取 emotion、hesitation、laugh、pause、ambient、speaker、other 之一。`,
+    ].join('\n')
+  }
   return [
-    '你是一位善于观察声音细节的倾听者。请听这段音频片段，提取纯文字转写之外的声学信息，不要复述逐字稿。',
-    `这段音频是从整段录音的第 ${Math.round(opts.chunkStartSec)} 秒开始的连续片段，最长约 ${opts.chunkLimitSec} 秒。`,
-    '请重点留意：',
-    '1. 说话人的情绪与语气变化（兴奋、低落、不耐烦、紧张、轻松、反讽、温柔等）及其发生的时间段；',
-    '2. 犹豫、反复改口、长停顿、叹气、深呼吸、突然加快语速等状态；',
-    '3. 笑声、哄笑、掌声、背景环境音、音乐、杂音、电话提示音等非语言声音；',
-    '4. 说话人音色/年龄/性别印象（例如“偏成熟的低沉男声”），帮助区分不同参与者。',
-    '如果下方提供了带「说话人N」标签的参考逐字稿，请用这些标签对应人物（例如 speakers.label 填“说话人1”）；若对不上号，可用简短音色描述。',
+    '你是一位善于观察声音细节的倾听者。请直接聆听这段音频原声，只提取音色、语气、节奏与现场声音等纯听觉信息，不要复述或转写说话内容。',
+    `这段音频是从整段录音的第 ${Math.round(opts.chunkStartSec)} 秒开始的连续片段，最长约 ${Math.round(opts.chunkLimitSec)} 秒。`,
+    '请重点描述：',
+    '1. 各说话人的音色/性别印象、语速与口音特征（例如“偏成熟低沉男声、语速偏快”），帮助区分不同参与者（speakers.label 尽量用下方给出的「说话人N」标签对应）；',
+    '2. 说话人的情绪与语气变化（兴奋、低落、不耐烦、轻松、犹豫等）及其时间段；',
+    '3. 长停顿、叹气、笑声、哄笑、背景环境音、杂音等非语言声音及其时间段。',
+    ...(opts.speakerStats ? [`【本段说话人统计参考（仅用于对齐说话人标签与声线，不含原话）】\n${opts.speakerStats}`] : []),
     '只输出一个 JSON 对象，不要输出 markdown 代码块标记。结构：',
     '{',
     '  "summary": "用2-4句话概括这段音频整体的说话状态、情绪走向和现场氛围",',
-    '  "speakers": [{ "label": "说话人1", "traits": "声线/语速/口音/性格表达印象（20字内）" }],',
+    '  "speakers": [{ "label": "说话人1", "traits": "声线/语速/音色印象（20字内）" }],',
     '  "events": [{ "startOffsetSec": 12, "endOffsetSec": 35, "kind": "emotion", "detail": "具体到时间段的可观察声学现象（30字内）" }]',
     '}',
-    `events 的 startOffsetSec / endOffsetSec 必须是相对本段音频开头的秒数（0 到 ${opts.chunkLimitSec}），kind 只能取 emotion、hesitation、laugh、pause、ambient、speaker、other 之一。挑最值得注意的 3-10 个事件即可，没有明显事件就给空数组。`,
-    '',
-    opts.transcriptExcerpt ? `【参考逐字稿（仅供定位人物与上下文，不要照抄）】\n${opts.transcriptExcerpt}` : '【本段未提供参考逐字稿，请直接根据听到的声音分析】',
+    `events 的 startOffsetSec / endOffsetSec 必须是相对本段音频开头的秒数（0 到 ${Math.round(opts.chunkLimitSec)}），kind 只能取 emotion、hesitation、laugh、pause、ambient、speaker、other 之一。挑最值得注意的 3-10 个事件即可，没有明显事件就给空数组。`,
   ].join('\n')
 }
 
@@ -124,14 +133,35 @@ export async function generateAudioInsightsReport(opts: {
       const chunkStartSec = i * segmentSec
       const chunkEndLimit = opts.durationSec ? Math.min(segmentSec, Math.max(1, opts.durationSec - chunkStartSec)) : segmentSec
       const segsInChunk = (opts.segments || []).filter(s => s.endSec > chunkStartSec && s.startSec < chunkStartSec + chunkEndLimit)
-      const prompt = buildInsightsPrompt({
-        chunkStartSec,
-        chunkLimitSec: chunkEndLimit,
-        transcriptExcerpt: segsInChunk.length ? formatSegmentLines(segsInChunk) : '',
-      })
-      const raw = opts.analyzeFn
-        ? await opts.analyzeFn(files[i], prompt)
-        : await callOmniAudio({ prompt, audioPath: files[i], apiKey: opts.apiKey, model, baseUrl: opts.baseUrl, workspaceId: opts.workspaceId, jsonMode: true, signal: opts.signal, fetchImpl: opts.fetchImpl })
+      // 只汇总说话人统计（标签+时长+句数）辅助声线对齐，绝不拼入逐字原句文本
+      const spStats = new Map<string, { dur: number; count: number }>()
+      for (const s of segsInChunk) {
+        const k = s.speaker || '说话人'
+        const cur = spStats.get(k) || { dur: 0, count: 0 }
+        cur.dur += Math.max(0, s.endSec - s.startSec)
+        cur.count += 1
+        spStats.set(k, cur)
+      }
+      const speakerStats = spStats.size
+        ? [...spStats.entries()].map(([label, v]) => `- ${label}：本段发言约 ${Math.round(v.dur)} 秒，共 ${v.count} 句`).join('\n')
+        : ''
+      const prompt = buildInsightsPrompt({ chunkStartSec, chunkLimitSec: chunkEndLimit, speakerStats })
+      const runOnce = (p: string) => opts.analyzeFn
+        ? opts.analyzeFn(files[i], p)
+        : callOmniAudio({ prompt: p, audioPath: files[i], apiKey: opts.apiKey, model, baseUrl: opts.baseUrl, workspaceId: opts.workspaceId, jsonMode: true, signal: opts.signal, fetchImpl: opts.fetchImpl })
+      let raw: string
+      try {
+        raw = await runOnce(prompt)
+      } catch (err) {
+        // 若音频本身或其余字段仍触发 400 审核，做一次无统计/参考文本的纯音频精简 prompt 重试；再失败抛给上层落 audioInsightsError
+        const msg = (err as Error)?.message || String(err || '')
+        if (/HTTP\s*400|400/.test(msg) && !opts.signal?.aborted) {
+          const retryPrompt = buildInsightsPrompt({ chunkStartSec, chunkLimitSec: chunkEndLimit, minimalPureAudio: true })
+          raw = await runOnce(retryPrompt)
+        } else {
+          throw err
+        }
+      }
       const parsed = parseInsightsChunkJson(raw)
       if (parsed.summary) summaries.push(files.length > 1 ? `【第 ${i + 1} 段】${parsed.summary}` : parsed.summary)
       for (const sp of parsed.speakers) {

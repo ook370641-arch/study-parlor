@@ -12,11 +12,35 @@ import { searchWeb } from '../search'
 import { readAudioInsights, runListenOnMaterial } from './audio-service'
 import { patchMaterialRecord, readRecordingTranscript } from './recording-store'
 import { listAgents } from './team/agent-store'
+import { addPendingOwnerFactCandidates } from './owner-facts'
+import { normalizeQuoteText, parseMemoryCandidates, validateQuotesAgainstTranscript } from './transcript-quote'
 import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
 import { TOPIC_STATUS_MD_LABELS, formatTopicRange, isEchoTopicStatus } from '../../../src/lib/echo-topic-labels'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
-export type ToolExecContext = { libraryPath: string; signal?: AbortSignal; disabledDomains?: string[]; disabledTools?: string[] }
+export type ToolExecContext = {
+  libraryPath: string
+  signal?: AbortSignal
+  disabledDomains?: string[]
+  disabledTools?: string[]
+  notifyOrganizedChanged?: (payload: { cardId?: string; recordingId?: string }) => void
+}
+
+/**
+ * Codex MCP 工具结果实测会在约 6KB 处「截头留尾砍中段」（rollout 出现 …N chars truncated…）。
+ * 用 UTF-8 字节预算把单次 modelText 控制在该通道上限之内，并给出精确 nextStartSec 游标顺序续读，
+ * 避免工具层以为未截断、模型却拿到中间被挖空的残缺稿。
+ */
+export const TRANSCRIPT_MCP_SAFE_BYTES = 5600
+
+/** 转写时间戳格式：1 小时内 MM:SS，超过 1 小时 HH:MM:SS（避免 70:27 这种非标准显示）。 */
+export const formatTranscriptClock = (sec: number): string => {
+  const s = Math.max(0, Math.floor(sec))
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0')
+  const hh = String(Math.floor(s / 3600)).padStart(2, '0')
+  const ss = String(s % 60).padStart(2, '0')
+  return s >= 3600 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`
+}
 
 const cap = (s: string, max = 12000) => s.length > max ? s.slice(0, max) + `\n\n[已截断，共 ${s.length} 字，请缩小参数范围重取]` : s
 
@@ -114,44 +138,60 @@ export async function executeEchoTool(
           })
           segs = segs.filter((_, i) => keep.has(i))
         }
-        if (typeof args.start_sec === 'number' && Number.isFinite(args.start_sec)) segs = segs.filter(s => s.endSec >= Number(args.start_sec))
+        if (typeof args.start_sec === 'number' && Number.isFinite(args.start_sec)) {
+          const startSec = Number(args.start_sec)
+          // 游标续读语义：传 nextStartSec 续读时排除 endSec <= cursor 的已返回句，保证顺序读完不重不漏
+          segs = startSec > 0 ? segs.filter(s => s.endSec > startSec) : segs
+        }
         if (typeof args.end_sec === 'number' && Number.isFinite(args.end_sec)) segs = segs.filter(s => s.startSec <= Number(args.end_sec))
-        const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
+        const fmt = formatTranscriptClock
         if (!segs.length) return { modelText: `录音《${data.title}》在该筛选条件下没有命中片段。`, humanSummary: '未命中相关片段', isError: false }
         const rawMax = args.max_chars === undefined || args.max_chars === null ? NaN : Number(args.max_chars)
-        const limit = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : Infinity
+        const charLimit = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : Infinity
         const totalMatched = segs.length
-        const allText = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`).join('\n')
+        const allText = segs.map(s => s.text).join('')
         const lines = segs.map(s => `[${fmt(s.startSec)}-${fmt(s.endSec)}] ${s.speaker ? `${s.speaker}：` : ''}${s.text}`)
+        const header = `《${data.title}》命中片段（时间范围 ${fmt(segs[0].startSec)} 起，共 ${totalMatched} 句）：\n`
+        // 预留尾注字节空间（360B），确保加上续读尾注后仍不超通道安全阈值
+        const bodyByteBudget = Math.max(1200, TRANSCRIPT_MCP_SAFE_BYTES - Buffer.byteLength(header, 'utf8') - 360)
         const returnedSegs: typeof segs = []
         const returnedLines: string[] = []
-        let used = 0
+        let usedChars = 0
+        let usedBytes = 0
         for (let i = 0; i < lines.length; i++) {
-          const nextLen = used + lines[i].length + (returnedLines.length ? 1 : 0)
-          if (returnedLines.length > 0 && nextLen > limit) break
+          const nextChars = usedChars + lines[i].length + (returnedLines.length ? 1 : 0)
+          const nextBytes = usedBytes + Buffer.byteLength(lines[i], 'utf8') + (returnedLines.length ? 1 : 0)
+          // 至少返回 1 句保证前进；其余句须在字数与通道字节预算之内
+          if (returnedLines.length > 0 && (nextChars > charLimit || nextBytes > bodyByteBudget)) break
           returnedSegs.push(segs[i])
           returnedLines.push(lines[i])
-          used = nextLen
+          usedChars = nextChars
+          usedBytes = nextBytes
         }
         const lastEndSec = returnedSegs[returnedSegs.length - 1]?.endSec ?? 0
         const truncated = returnedSegs.length < totalMatched
         const nextStartSec = segs[returnedSegs.length]?.startSec ?? lastEndSec
         const body = returnedLines.join('\n')
         const tail = truncated
-          ? `\n\n[已按 max_chars=${limit} 截断：本次返回 ${returnedSegs.length}/${totalMatched} 段，原文总字数 ${allText.length} 字，本次最后一段 endSec=${lastEndSec}（${fmt(lastEndSec)}）。续读请传 start_sec=${lastEndSec}（下一句起点 next_start_sec=${nextStartSec}）继续读取剩余部分。]`
+          ? `\n\n[通道安全分页（避免 MCP 底层截断挖空中段，非内容删减）：本次返回 ${returnedSegs.length}/${totalMatched} 句（最后一段 endSec=${lastEndSec}，${fmt(lastEndSec)}），原文总字数 ${allText.length} 字。请续读剩余部分：调用 get_transcript 传 start_sec=${nextStartSec}（next_start_sec=${nextStartSec}），依此顺序读完。]`
           : ''
-        const modelText = `《${data.title}》命中片段（时间范围 ${fmt(segs[0].startSec)} 起，共 ${totalMatched} 句）：\n${body}${tail}`
+        const modelText = `${header}${body}${tail}`
         return {
           modelText,
           humanSummary: `在录音里找到 ${totalMatched} 句相关原话${truncated ? `（本次返回 ${returnedSegs.length} 句）` : ''}`,
           isError: false,
           structured: {
-            segments: segs,
+            text: modelText,
             recordingId: rid,
+            title: data.title,
+            truncated,
+            nextStartSec: truncated ? nextStartSec : undefined,
             coverage: {
               returnedCount: returnedSegs.length,
+              totalCount: totalMatched,
               totalMatched,
               lastEndSec,
+              nextStartSec,
               recordingDurationSec: typeof data.durationSec === 'number' ? data.durationSec : lastEndSec,
             },
           },
@@ -392,22 +432,69 @@ export async function executeEchoTool(
         const summary = String(args.summary ?? '').trim()
         const category = args.category === 'inspiration' ? 'inspiration' : 'event'
         const quoteRefs = Array.isArray(args.quote_refs) ? args.quote_refs.filter((r): r is { quote: string; startSec?: number } => Boolean(r) && typeof (r as { quote?: unknown }).quote === 'string' && Boolean((r as { quote: string }).quote.trim())).map(r => ({ quote: r.quote, ...(typeof r.startSec === 'number' ? { startSec: r.startSec } : {}) })) : []
-        if (!title || !summary) return { modelText: '保存失败：title 与 summary 不能为空。', humanSummary: '缺少标题或摘要', isError: true }
-        if (category === 'event' && quoteRefs.length === 0) return { modelText: '保存失败：整理事件卡必须提供至少 1 条 quote_refs 逐字原话引用（从 get_transcript 读到的原文中摘录），请补充后重试。', humanSummary: '缺少原话引用，已拦截保存', isError: true }
+        if (!title || !summary) return { modelText: JSON.stringify({ ok: false, error: 'title 与 summary 不能为空。' }), humanSummary: '缺少标题或摘要', isError: true }
+        if (category === 'event' && quoteRefs.length === 0) return { modelText: '保存失败：整理事件卡必须提供至少 1 条 quote_refs 逐字原话引用（从逐字稿原文中摘录），请补充后重试。', humanSummary: '缺少原话引用，已拦截保存', isError: true }
+
+        const recordingId = args.recording_id ? String(args.recording_id).trim() : undefined
+        const transcript = recordingId ? readRecordingTranscript(lib, recordingId) : null
+        const memoryCandidatesProvided = Array.isArray(args.memory_candidates)
+        const memoryCandidates = parseMemoryCandidates(args.memory_candidates)
+        const quoteCheck = validateQuotesAgainstTranscript({
+          quoteRefs, memoryCandidates, memoryCandidatesProvided, recordingId: recordingId || undefined, transcript,
+        })
+        if (!quoteCheck.ok) {
+          return {
+            modelText: JSON.stringify({ ok: false, error: quoteCheck.error }),
+            humanSummary: '引文与逐字稿原文不符，已拦截保存',
+            isError: true,
+            structured: { ok: false, error: quoteCheck.error },
+          }
+        }
+
+        // 同 recordingId 重跑幂等：默认更新该录音最新一张已有卡（复用 cardId 与原 createdAt），不堆重复卡
+        const dir = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'cards'))
+        const existingForRecording = recordingId
+          ? (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+            .filter(f => f.endsWith('.json'))
+            .map(f => {
+              const c = readJsonSafe<EchoEventCard | null>(path.join(dir, f), null)
+              const mtime = fs.existsSync(path.join(dir, f)) ? fs.statSync(path.join(dir, f)).mtimeMs : 0
+              return c && c.recordingId === recordingId ? { card: c, mtime } : null
+            })
+            .filter((x): x is { card: EchoEventCard; mtime: number } => Boolean(x))
+            .sort((a, b) => b.card.createdAt.localeCompare(a.card.createdAt) || b.mtime - a.mtime)[0]?.card
+          : undefined
+
+        const nowIso = new Date().toISOString()
+        const rawBrief = args.brief && typeof args.brief === 'object' ? args.brief as Record<string, unknown> : null
+        const brief = rawBrief && (rawBrief.oneLiner || Array.isArray(rawBrief.keyPoints))
+          ? {
+              oneLiner: String(rawBrief.oneLiner ?? '').trim(),
+              keyPoints: Array.isArray(rawBrief.keyPoints) ? rawBrief.keyPoints.map(x => String(x).trim()).filter(Boolean) : [],
+              ...(Array.isArray(rawBrief.decisionsNeeded) && rawBrief.decisionsNeeded.length ? { decisionsNeeded: rawBrief.decisionsNeeded.map(x => String(x).trim()).filter(Boolean) } : {}),
+              ...(typeof rawBrief.suggestedNextStep === 'string' && rawBrief.suggestedNextStep.trim() ? { suggestedNextStep: rawBrief.suggestedNextStep.trim() } : {}),
+            }
+          : undefined
+
         const card: EchoEventCard = {
-          id: crypto.randomUUID(), title, summary, category, createdAt: new Date().toISOString(), quoteRefs,
-          ...(args.recording_id ? { recordingId: String(args.recording_id) } : {}),
+          id: existingForRecording?.id || crypto.randomUUID(),
+          title, summary, category,
+          createdAt: existingForRecording?.createdAt || nowIso,
+          ...(existingForRecording ? { updatedAt: nowIso } : {}),
+          ...(brief ? { brief } : {}),
+          quoteRefs,
+          ...(recordingId ? { recordingId } : {}),
           ...(Array.isArray(args.topics) ? { topics: args.topics as EchoEventCard['topics'] } : {}),
           ...(Array.isArray(args.todos) ? { todos: args.todos as EchoEventCard['todos'] } : {}),
           ...(args.ignoredSummary ? { ignoredSummary: String(args.ignoredSummary) } : {}),
           ...(args.draftMarkdown ? { draftMarkdown: String(args.draftMarkdown) } : {}),
         }
-        const dir = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'cards'))
         writeJsonAtomic(path.join(dir, `${card.id}.json`), card)
         const md = [
           `# ${card.title}`, '',
           `- 类型：${category === 'event' ? '事件卡' : '灵感卡'}`, `- 创建时间：${card.createdAt}`, '',
           card.summary, '',
+          ...(card.brief ? [`## 概要速览`, `- ${card.brief.oneLiner}`, ...card.brief.keyPoints.map(k => `- ${k}`), '', ''] : []),
           ...(card.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}`),
           ...(card.todos?.length ? [''] : []),
           ...(card.topics ?? []).flatMap(t => {
@@ -433,9 +520,66 @@ export async function executeEchoTool(
         ].join('\n')
         fs.writeFileSync(assertInsideEchoDir(lib, path.join(dir, `${card.id}.md`)), md, 'utf8')
         if (card.draftMarkdown) {
+          fs.mkdirSync(assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'drafts')), { recursive: true })
           fs.writeFileSync(assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'drafts', `${card.id}-draft.md`)), card.draftMarkdown, 'utf8')
         }
-        return { modelText: JSON.stringify({ ok: true, card_id: card.id, savedTo: `点亮灯火/cards/${card.id}.json` }), humanSummary: `已保存整理卡《${card.title}》`, isError: false, structured: card }
+
+        // 服务端原子同步待办：模型只维护 topic.todos 一处文本，due/owner 独立字段保留不拼进 text
+        const todosPath = assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'todos.json'))
+        const prevListRaw = readJsonSafe<EchoTodo[]>(todosPath, [])
+        const prevList = Array.isArray(prevListRaw) ? prevListRaw : []
+        const belongsToCard = (t: EchoTodo) => t && (t.card_id === card.id || (typeof t.source_key === 'string' && t.source_key.startsWith(`${card.id}:`)))
+        const others = prevList.filter(t => !belongsToCard(t))
+        const prevOfCard = prevList.filter(belongsToCard)
+        const synced: EchoTodo[] = []
+        const incoming: Array<{ text: string; due?: string; owner?: string; topicTitle?: string; sourceKey: string }> = []
+        ;(card.topics || []).forEach((t, ti) => {
+          ;(t.todos || []).forEach((td, tdi) => {
+            if (td && String(td.text ?? '').trim()) incoming.push({ text: String(td.text).trim(), ...(td.due ? { due: td.due } : {}), ...(td.owner ? { owner: td.owner } : {}), ...(t.title ? { topicTitle: t.title } : {}), sourceKey: `${card.id}:topic:${ti}:${tdi}` })
+          })
+        })
+        ;(card.todos || []).forEach((td, ci) => {
+          if (td && String(td.text ?? '').trim()) incoming.push({ text: String(td.text).trim(), ...(td.due ? { due: td.due } : {}), ...(td.owner ? { owner: td.owner } : {}), sourceKey: `${card.id}:card:${ci}` })
+        })
+        for (const item of incoming) {
+          const normText = normalizeQuoteText(item.text)
+          const dup = [...others, ...synced].some(t => (recordingId ? t.source_recording_id === recordingId : true) && !t.done && normalizeQuoteText(t.text) === normText)
+          if (dup) continue
+          const prev = prevOfCard.find(p => p.source_key === item.sourceKey)
+          synced.push({
+            id: prev?.id || crypto.randomUUID(),
+            text: item.text,
+            done: Boolean(prev?.done),
+            created_at: prev?.created_at || nowIso,
+            ...(recordingId ? { source_recording_id: recordingId } : {}),
+            card_id: card.id,
+            source_key: item.sourceKey,
+            ...(item.topicTitle ? { topic_title: item.topicTitle } : {}),
+            ...(item.due ? { due: item.due } : {}),
+            ...(item.owner ? { owner: item.owner } : {}),
+          })
+        }
+        writeJsonAtomic(todosPath, [...others, ...synced])
+
+        // 回写素材 cardIds 索引
+        if (recordingId) {
+          const mat = findRecordingMaterial(lib, recordingId)
+          if (mat) patchMaterialRecord(lib, recordingId, { cardIds: Array.from(new Set([...(mat.cardIds || []), card.id])) })
+        }
+
+        let addedFactCount = 0
+        if (recordingId && memoryCandidates.length) {
+          const res = addPendingOwnerFactCandidates(lib, recordingId, memoryCandidates)
+          addedFactCount = res.added.length
+        }
+        ctx.notifyOrganizedChanged?.({ cardId: card.id, ...(recordingId ? { recordingId } : {}) })
+
+        return {
+          modelText: JSON.stringify({ ok: true, card_id: card.id, savedTo: `点亮灯火/cards/${card.id}.json`, syncedTodos: synced.length, addedOwnerFactCandidates: addedFactCount }),
+          humanSummary: `已保存整理卡《${card.title}》`,
+          isError: false,
+          structured: card,
+        }
       }
       case 'save_todos': {
         const rawItems = Array.isArray(args.items) ? args.items : []
@@ -445,6 +589,7 @@ export async function executeEchoTool(
         const list = readJsonSafe<EchoTodo[]>(p, [])
         const added: EchoTodo[] = texts.map(text => ({ id: crypto.randomUUID(), text, done: false, created_at: new Date().toISOString(), ...(args.source_recording_id ? { source_recording_id: String(args.source_recording_id) } : {}) }))
         writeJsonAtomic(p, [...list, ...added])
+        ctx.notifyOrganizedChanged?.({ ...(args.source_recording_id ? { recordingId: String(args.source_recording_id) } : {}) })
         return { modelText: JSON.stringify({ ok: true, added: added.map(a => a.text) }), humanSummary: `新增了 ${added.length} 条待办（${added.map(a => a.text).slice(0, 2).join('、')}）`, isError: false, structured: added }
       }
       case 'update_plan': {

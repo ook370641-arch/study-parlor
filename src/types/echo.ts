@@ -1,4 +1,6 @@
 import type { EchoModelCapability } from '../lib/echo-model-capabilities'
+import type { EchoOwnerFact } from './echo-owner-fact'
+export type { EchoOwnerFact } from './echo-owner-fact'
 
 export type EchoToolCall = { id: string; name: string; arguments: string }
 
@@ -40,6 +42,7 @@ export type RecordingMaterial = {
   provider: string
   model: string
   summary?: string
+  summaryError?: string
   tags: string[]
   linkedSessionId?: string
   cardIds: string[]
@@ -79,7 +82,17 @@ export type RecordingScanReport = {
   warnings?: string[]
 }
 
-export type TranscriptSegment = { index: number; startSec: number; endSec: number; speaker?: string; text: string }
+export type TranscriptSegment = {
+  index: number
+  startSec: number
+  endSec: number
+  speaker?: string
+  text: string
+  /** 词级时间戳（时间单位：毫秒 ms，对应百炼 begin_time/end_time 原始毫秒值） */
+  words?: Array<{ beginTime?: number; endTime?: number; text: string }>
+  /** 百炼原始句子编号 sentence_id 的字符串形式 */
+  sentenceId?: string
+}
 
 export type TranscriptData = {
   recordingId: string
@@ -209,6 +222,13 @@ export type EchoEventCard = {
   summary: string
   category: 'event' | 'inspiration'
   createdAt: string
+  updatedAt?: string
+  brief?: {
+    oneLiner: string
+    keyPoints: string[]
+    decisionsNeeded?: string[]
+    suggestedNextStep?: string
+  }
   topics?: EchoTopic[]
   todos?: { text: string; owner?: string; due?: string }[]
   quoteRefs?: { startSec?: number; quote: string }[]
@@ -216,7 +236,19 @@ export type EchoEventCard = {
   draftMarkdown?: string
 }
 
-export type EchoTodo = { id: string; text: string; done: boolean; remind_at?: string; source_recording_id?: string; created_at: string }
+export type EchoTodo = {
+  id: string
+  text: string
+  done: boolean
+  remind_at?: string
+  source_recording_id?: string
+  card_id?: string
+  topic_title?: string
+  due?: string
+  owner?: string
+  source_key?: string
+  created_at: string
+}
 
 export type EchoSkillMeta = {
   name: string
@@ -281,6 +313,8 @@ export type EchoSettings = {
   recordingScanDir?: string
   recordingScanAutoEnabled?: boolean
   asrSpeakerCount?: number
+  asrVocabularyId?: string
+  asrContextText?: string
 }
 
 export type EchoAsrPublicSettings = {
@@ -402,6 +436,7 @@ export type TeamRoomItem = {
   errorMessage?: string
   event?: EchoAgentEventInput
   eventStatus?: 'queued' | 'running' | 'done' | 'error'
+  resultCardId?: string
   agentProposal?: {
     proposalId: string
     status: 'pending' | 'approved' | 'rejected'
@@ -443,6 +478,7 @@ export type EchoAgentEventInput = {
   changeCount?: number
   changeSummary?: { added: number; modified: number; removed: number }
   changes?: Array<{ eventId: string; itemId: string; title: string; changeType: string; sourceUrl?: string }>
+  resultCardId?: string
 }
 
 export type EchoTeamThreadView = {
@@ -566,7 +602,12 @@ export interface EchoIpcMethods {
   echoTeamStop: (a: { target: string }) => Promise<{ ok: boolean }>
   echoTeamApprovalRespond: (a: { callId: string; decision?: 'accept' | 'acceptForSession' | 'decline' | 'cancel'; answer?: string }) => Promise<{ ok: boolean }>
   echoTeamRetryEvent: (itemId: string) => Promise<{ ok: boolean; error?: string }>
-  echoTeamRetryMaterialEvent: (materialId: string) => Promise<{ ok: boolean; error?: string }>
+  echoTeamRetryMaterialEvent: (materialId: string | { materialId: string; forceAsr?: boolean }, forceAsr?: boolean) => Promise<{ ok: boolean; error?: string }>
+  echoOrganizeMaterial: (a: string | { materialId?: string; forceAsr?: boolean }) => Promise<{ ok: boolean; error?: string }>
+  echoListOwnerFacts: () => Promise<EchoOwnerFact[]>
+  echoSetOwnerFactStatus: (id: string, status: 'confirmed' | 'rejected') => Promise<EchoOwnerFact[]>
+  echoDeleteOwnerFact: (id: string) => Promise<EchoOwnerFact[]>
+  onEchoOrganizedChanged: (cb: (payload: { cardId?: string; recordingId?: string }) => void) => () => void
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
   echoTeamListWorkspace: (a: { agentId: string }) => Promise<EchoWorkspaceTreeNode[]>
   echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root' | 'workspace'; name: string }) => Promise<{ content: string }>

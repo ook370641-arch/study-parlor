@@ -1,8 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { dialog, shell } from 'electron'
-import type { BrowserWindow } from 'electron'
+import { dialog, shell, BrowserWindow } from 'electron'
 import type { AppConfig } from '../env'
 import { ipcMain } from 'electron'
 import type { EchoSession, EchoSettings, EchoEventCard, EchoTodo } from '@shared/echo'
@@ -19,6 +18,7 @@ import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial }
 import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { audioMimeType } from '../../src/lib/echo-recording'
 import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
+import { listOwnerFacts, setOwnerFactStatus, deleteOwnerFact } from '../lib/echo/owner-facts'
 import { clearEchoWorkspaceData } from '../lib/echo/reset-data'
 import {
   beginEchoReset, endEchoReset, isEchoResetting, shouldSuppressEchoAgentEvent,
@@ -67,6 +67,16 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     const win = getMainWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
   }
+  // 广播卡片/待办/老板事实变更给所有窗口（测试 mock 无 BrowserWindow 静态方法时回退主窗口 send）
+  const broadcastOrganized = (payload: { cardId?: string; recordingId?: string }) => {
+    const wins: BrowserWindow[] | undefined = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : undefined
+    if (wins && wins.length) {
+      for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:organized-changed', payload)
+    } else {
+      send('echo:organized-changed', payload)
+    }
+  }
+  const forceRerunIds = new Set<string>()
   const engines = new Map<string, IngestEngine>()
   const getEngine = (): IngestEngine => {
     const lib = cfg.libraryPath
@@ -90,10 +100,16 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             const dInfo = await getAsrApiKeyDetailed()
             if (!dInfo.key) throw new Error(dInfo.message || '未配置阿里云百炼 API Key：请到 设置 → 点亮灯火 语音识别卡片填写并保存 API Key')
             const sc = s.asrSpeakerCount
+            // 官方文档 https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api ：
+            // parameters.vocabulary_id 为预编译热词词表 ID；input.context 为上下文增强消息数组（单条 user 文本上限 400 字符）。不传任何 language 参数。
+            const vocabId = s.asrVocabularyId?.trim()
+            const ctxText = s.asrContextText?.trim()
             return transcribeDashScopeFile({
               filePath, apiKey: dInfo.key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
               ...(typeof sc === 'number' && sc >= 2 && sc <= 20 ? { speakerCount: Math.floor(sc) } : {}),
+              ...(vocabId ? { extraParameters: { vocabulary_id: vocabId } } : {}),
+              ...(ctxText ? { extraInput: { context: [{ role: 'user', content: [{ type: 'input_text', text: ctxText.slice(0, 400) }] }] } } : {}),
               ...(extra?.resumeTaskId ? { taskId: extra.resumeTaskId } : {}),
               ...(extra?.onTaskSubmitted ? { onTaskSubmitted: extra.onTaskSubmitted } : {}),
             })
@@ -136,7 +152,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           const creds = credsForLibrary(lib, readEchoSettings(lib))
           const raw = await chatNonStream({ ...creds, libraryPath: lib }, {
             messages: [
-              { role: 'system', content: '你是录音概览整理助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（准确概括录音主题的简短标题）、summary（完整、清晰地概括整场录音的核心内容、关键结论、重要人名/数据、决定与值得注意的细节，务必覆盖到录音后半部分，不限制字数）、tags（几个贴切的中文标签组成的数组）。' },
+              { role: 'system', content: '你是录音概览整理助手。只输出一个 JSON 对象，不要任何其他文字或代码围栏。字段：title（准确概括录音主题的简短标题）、summary（一段简洁自然的场景与主题概要，以约 100–200 字的自然长度说清这是什么场合或对话场景、围绕什么主题、核心结论或值得注意的分歧；输入行带「说话人N：」标签时可利用说话人线索，不要写成生硬的标签清单）、tags（几个贴切的中文标签组成的数组）。' },
               { role: 'user', content: text },
             ],
             temperature: 0.2,
@@ -146,10 +162,11 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         emit: list => send('echo:materials-progress', list),
         onMaterialReady: async material => {
           if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return false
+          const isForceRerun = forceRerunIds.delete(material.id)
           const res = await dispatchBriefingAgentEvent(lib, {
-            eventId: `recording:${material.id}`,
+            eventId: isForceRerun ? `recording:${material.id}:rerun:${Date.now()}` : `recording:${material.id}`,
             type: 'recording.ready',
-            title: `录音转写就绪：《${material.title}》`,
+            title: isForceRerun ? `重新解析：《${material.title}》` : `录音转写就绪：《${material.title}》`,
             summary: material.summary || '录音转写与概览已生成，可读取原文做进一步研判。',
             occurredAt: material.agentEventAt || new Date().toISOString(),
             materialId: material.id,
@@ -201,7 +218,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const emitTeam = (e: unknown) => send('echo:team-event', e)
   const team = () => {
     if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
-    return getTeamEngine(cfg.libraryPath, emitTeam)
+    return getTeamEngine(cfg.libraryPath, emitTeam, { onOrganizedChanged: broadcastOrganized })
   }
   configureBriefingSyncRuntime({
     libraryPath: cfg.libraryPath,
@@ -234,6 +251,29 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const credsForLibrary = (lib: string, settings: EchoSettings) => {
     const st = getCurrentState()
     return resolveEchoCreds(st.llmConfigs ?? [], st.activeLlmConfigId, settings, m => lookupModelCapability(lib, m))
+  }
+
+  const organizeRecording = async (input: unknown, forceAsrArg?: unknown): Promise<{ ok: boolean; error?: string }> => {
+    const obj = input && typeof input === 'object' ? input as { materialId?: unknown; forceAsr?: unknown } : undefined
+    const materialId = String(typeof input === 'string' ? input : (obj?.materialId ?? '')).trim()
+    const forceAsr = Boolean(forceAsrArg ?? obj?.forceAsr)
+    if (!materialId) return { ok: false, error: '缺少 materialId' }
+    if (isEchoResetting()) return { ok: false, error: ECHO_RESET_BUSY_MESSAGE }
+    try {
+      if (forceAsr) {
+        // 强制重新转写：清掉 asrTask 与 agentEventAt 走 ASR，完成后由 onMaterialReady 以唯一 rerun eventId 触发解析
+        forceRerunIds.add(materialId)
+        try { getEngine().retry(materialId) } catch (e) {
+          forceRerunIds.delete(materialId)
+          return { ok: false, error: (e as Error)?.message || '重新转写排队失败' }
+        }
+        return { ok: true }
+      }
+      // 默认复用已有 transcript.json，直接发主助理重新解析事件（全文进 prompt + 新 guide）
+      return await team().organizeMaterialRerun(materialId)
+    } catch (e) {
+      return { ok: false, error: (e as Error)?.message || String(e) }
+    }
   }
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
@@ -574,7 +614,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     echoTeamStop: (a: { target: string }) => { team().stop(a.target); return { ok: true } },
     echoTeamApprovalRespond: (a: { callId: string; decision?: string; answer?: string }) => team().respondApproval(a.callId, a),
     echoTeamRetryEvent: (itemId: string) => team().retryAgentEvent(itemId),
-    echoTeamRetryMaterialEvent: (materialId: string) => team().retryMaterialEvent(materialId),
+    echoTeamRetryMaterialEvent: (materialIdOrOpts: unknown, forceAsr?: boolean) => organizeRecording(materialIdOrOpts, forceAsr),
+    echoOrganizeMaterial: (a: unknown) => organizeRecording(a),
     echoTeamListArtifacts: (a: { agentId: string }) => team().listArtifacts(a.agentId),
     echoTeamListWorkspace: (a: { agentId: string }) => listWorkspaceTree(getAgentPaths(cfg.libraryPath, a.agentId).dir),
     echoTeamReadFile: (a: { agentId: string; subdir: 'artifacts' | 'memory' | 'root' | 'workspace'; name: string }) => {
@@ -632,6 +673,21 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   for (const [name, fn] of Object.entries(handlers)) {
     ipcMain.handle(toChannel(name), (_event, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
   }
+
+  // 老板长期事实 IPC 使用固定约定通道名（非 echoXxxYyy 自动连字符映射名），返回未删除的全部项，前端自行 filter
+  ipcMain.handle('echo:owner-facts-list', () => listOwnerFacts(cfg.libraryPath))
+  ipcMain.handle('echo:owner-facts-set-status', (_event, id: unknown, status: unknown) => {
+    if (typeof id !== 'string' || (status !== 'confirmed' && status !== 'rejected')) return listOwnerFacts(cfg.libraryPath)
+    const next = setOwnerFactStatus(cfg.libraryPath, id, status)
+    broadcastOrganized({})
+    return next
+  })
+  ipcMain.handle('echo:owner-facts-delete', (_event, id: unknown) => {
+    if (typeof id !== 'string' || !id) return listOwnerFacts(cfg.libraryPath)
+    const next = deleteOwnerFact(cfg.libraryPath, id)
+    broadcastOrganized({})
+    return next
+  })
 
 
 }

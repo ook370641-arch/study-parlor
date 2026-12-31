@@ -137,7 +137,7 @@ describe('阿里云百炼说话人转写适配器', () => {
     expect(r.estimatedTimestamps).toBe(false)
     expect(r.durationSec).toBe(65)
     expect(r.segments).toHaveLength(2)
-    expect(r.segments[0]).toEqual({ index: 1, startSec: 0, endSec: 3.4, text: '今天我们来讨论选题。', speaker: '说话人1' })
+    expect(r.segments[0]).toEqual({ index: 1, startSec: 0, endSec: 3.4, text: '今天我们来讨论选题。', speaker: '说话人1', sentenceId: '1' })
     expect(r.segments[1].speaker).toBe('说话人2')
     expect(calls[0]).toContain('POST')
   })
@@ -177,5 +177,68 @@ describe('阿里云百炼说话人转写适配器', () => {
     const badProbe = await probeDashScopeApiKey({ apiKey: 'sk-bad', fetchImpl: badFetch })
     expect(badProbe.ok).toBe(false)
     expect(badProbe.message).toContain('API Key 无效')
+  })
+
+  it('保留 words 词级数组（毫秒 ms）与 sentence_id；无 words 时不产出 words 字段', () => {
+    const r = parseDashScopeTranscriptJson({
+      transcripts: [{
+        channel_id: 0,
+        content_duration_in_milliseconds: 5000,
+        sentences: [
+          {
+            sentence_id: 7, begin_time: 100, end_time: 2000, text: '漆远项目。', speaker_id: 0,
+            words: [
+              { begin_time: 100, end_time: 600, text: '漆远', punctuation: '' },
+              { begin_time: 600, end_time: 2000, text: '项目', punctuation: '。' },
+            ],
+          },
+          { sentence_id: 8, begin_time: 2100, end_time: 3000, text: '下一句没有词级。', speaker_id: 1 },
+        ],
+      }],
+    })
+    expect(r.segments[0].sentenceId).toBe('7')
+    expect(r.segments[0].words).toEqual([
+      { beginTime: 100, endTime: 600, text: '漆远' },
+      { beginTime: 600, endTime: 2000, text: '项目' },
+    ])
+    expect(r.segments[1].words).toBeUndefined()
+    expect(r.segments[1].sentenceId).toBe('8')
+  })
+
+  it('extraParameters（vocabulary_id）进 parameters、extraInput（context）进 input，绝不传 language', async () => {
+    const mockFetch = vi.fn(async () => jsonRes({ output: { task_id: 'task-vocab', task_status: 'PENDING' } })) as unknown as typeof fetch
+    await submitDashScopeAsrTask({
+      fileUrls: ['https://x/a.mp3'], model: 'qwen-audio-3.1-asr-flash-filetrans', apiKey: 'sk-k',
+      extraParameters: { vocabulary_id: 'vocab-123' },
+      extraInput: { context: [{ role: 'user', content: [{ type: 'input_text', text: '同事叫邦迪，项目叫 PDE' }] }] },
+      signal: new AbortController().signal, fetchImpl: mockFetch,
+    })
+    const body = JSON.parse((mockFetch as any).mock.calls[0][1].body)
+    expect(body.parameters.vocabulary_id).toBe('vocab-123')
+    expect(body.input.context[0].content[0].text).toContain('邦迪')
+    expect(body.input.file_urls).toEqual(['https://x/a.mp3'])
+    expect('language' in body.parameters).toBe(false)
+    expect('language' in body.input).toBe(false)
+    expect('context' in body.parameters).toBe(false)
+  })
+
+  it('transcribeDashScopeFile 透传原始响应 rawAsrJson 供落盘 asr-raw.json', async () => {
+    const rawData = {
+      file_url: 'oss://x',
+      transcripts: [{
+        channel_id: 0, content_duration_in_milliseconds: 3000,
+        sentences: [{ sentence_id: 1, begin_time: 0, end_time: 2800, text: '原始句。', speaker_id: 0, words: [{ begin_time: 0, end_time: 500, text: '原始' }] }],
+        extra_unknown_field: { confidence: 0.91 },
+      }],
+    }
+    const mockFetch = vi.fn(async (url: any) => {
+      const u = String(url)
+      if (u.endsWith('/services/audio/asr/transcription')) return jsonRes({ output: { task_id: 't-raw', task_status: 'PENDING' } })
+      if (u.endsWith('/tasks/t-raw')) return jsonRes({ output: { task_status: 'SUCCEEDED', results: [{ transcription_url: 'https://res.example/raw.json' }] } })
+      if (u === 'https://res.example/raw.json') return jsonRes(rawData)
+      throw new Error('unexpected ' + u)
+    }) as unknown as typeof fetch
+    const r = await transcribeDashScopeFile({ fileUrl: 'https://x/a.mp3', apiKey: 'k', pollIntervalMs: 1, signal: new AbortController().signal, fetchImpl: mockFetch })
+    expect((r as any).rawAsrJson).toEqual(rawData)
   })
 })

@@ -2,6 +2,7 @@ import type { AppConfig } from '../env'
 import type { Message } from '@shared/index'
 import { loadProfile } from './library-data'
 import { withProfilePrompt } from './profile-prompt'
+import { isKimiK3Family } from '../../src/lib/echo-model-capabilities'
 
 export type ToolDef = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
 export type NativeToolCallRaw = { id?: string; name?: string; arguments?: string }
@@ -72,7 +73,8 @@ function isKimiModel(model: string): boolean {
 }
 
 function isKimiK3Model(model: string): boolean {
-  return model.toLowerCase().startsWith('kimi-k3')
+  // 复用统一模型族规则：同时识别 kimi-k3* 与无前缀别名 k3.2-flash / k3.1-pro / k3-256k 等
+  return isKimiK3Family(model) || model.toLowerCase().startsWith('kimi-k3')
 }
 
 function isDeepSeekModel(model: string): boolean {
