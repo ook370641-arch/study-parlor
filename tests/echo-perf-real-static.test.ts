@@ -5,7 +5,6 @@ import ts from 'typescript'
 import {
   MAIN_WINDOW_BACKGROUND,
   mainWindowVisibilityOptions,
-  bindMainWindowReadyReveal,
 } from '@electron/lib/window-chrome'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -94,51 +93,27 @@ describe('Echo 首屏静态依赖闭包瘦身门禁', () => {
 })
 
 describe('主窗口启动防棕底揭示行为', () => {
-  afterEach(() => { vi.useRealTimers() })
-
-  function fakeWindow() {
-    const listeners: Record<string, Array<() => void>> = {}
-    const wcListeners: Record<string, Array<() => void>> = {}
-    return {
-      show: vi.fn(),
-      maximize: vi.fn(),
-      isMaximized: vi.fn(() => false),
-      isDestroyed: vi.fn(() => false),
-      once: (ev: string, cb: () => void) => { (listeners[ev] ||= []).push(cb) },
-      webContents: { on: (ev: string, cb: () => void) => { (wcListeners[ev] ||= []).push(cb) } },
-      emit: (ev: string) => (listeners[ev] || []).forEach(cb => cb()),
-      emitWc: (ev: string) => (wcListeners[ev] || []).forEach(cb => cb()),
-    }
-  }
-
-  it('窗口创建时不立即 show，backgroundColor 为 #1a1410，ready-to-show 才最大化并 show 且只一次', () => {
-    expect(mainWindowVisibilityOptions(false)).toMatchObject({ show: false, skipTaskbar: false, backgroundColor: '#1a1410' })
+  it('窗口创建即显示墨底 #1a1410 并立即最大化（非 silent），不再等 ready-to-show', () => {
+    expect(mainWindowVisibilityOptions(false)).toEqual({ show: true, skipTaskbar: false, backgroundColor: '#1a1410' })
+    expect(mainWindowVisibilityOptions(true)).toEqual({ show: false, skipTaskbar: true, backgroundColor: '#1a1410' })
     expect(MAIN_WINDOW_BACKGROUND).toBe('#1a1410')
-    const w = fakeWindow()
-    bindMainWindowReadyReveal(w as never, { isE2ESilent: false })
-    expect(w.show).not.toHaveBeenCalled()
-    w.emit('ready-to-show')
-    expect(w.maximize).toHaveBeenCalledTimes(1)
-    expect(w.show).toHaveBeenCalledTimes(1)
-    w.emitWc('did-finish-load')
-    w.emit('ready-to-show')
-    expect(w.show).toHaveBeenCalledTimes(1)
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.ts'), 'utf8')
+    expect(mainSrc).not.toContain('bindMainWindowReadyReveal')
+    expect(mainSrc).toContain('mainWindow.maximize()')
   })
 
-  it('ready-to-show 异常不触发时，did-finish-load 后短超时兜底 reveal；E2E silent 永不主动 show', () => {
-    vi.useFakeTimers()
-    const w = fakeWindow()
-    bindMainWindowReadyReveal(w as never, { isE2ESilent: false, fallbackDelayMs: 1200 })
-    w.emitWc('did-finish-load')
-    expect(w.show).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1200)
-    expect(w.show).toHaveBeenCalledTimes(1)
-
-    const silent = fakeWindow()
-    bindMainWindowReadyReveal(silent as never, { isE2ESilent: true, fallbackDelayMs: 100 })
-    silent.emit('ready-to-show')
-    silent.emitWc('did-finish-load')
-    vi.advanceTimersByTime(500)
-    expect(silent.show).not.toHaveBeenCalled()
+  it('App 入口静态闭包不含 4 个慢 runtime/预热模块，弹窗 Suspense 无 fixed inset-0 阻塞 fallback', () => {
+    const appClosure = staticClosure(path.join(ROOT, 'src/App.tsx'))
+      .map(f => path.relative(ROOT, f).replace(/\\/g, '/'))
+    for (const banned of [
+      'src/lib/echo-avatar-preload.ts',
+      'src/lib/assistant-session-runtime.ts',
+      'src/lib/writing-assistant-runtime.ts',
+      'src/lib/anthropic-runtime.ts',
+    ]) expect(appClosure).not.toContain(banned)
+    const echoSrc = fs.readFileSync(path.join(ROOT, 'src/pages/Echo.tsx'), 'utf8')
+    expect(echoSrc).toContain('正在打开成员设置')
+    expect(echoSrc).toContain('pointer-events-none')
+    expect(echoSrc).not.toContain('<Suspense fallback={null}>\n          <AgentEditorModal')
   })
 })

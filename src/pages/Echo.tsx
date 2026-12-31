@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ipc } from '@/lib/ipc'
+import { preloadAgentEditorModal, preloadEchoAgentConfigPage } from '@/lib/page-preload'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
@@ -12,9 +13,9 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-size'
 
 // 弹窗/设置/配置页/右侧栏按需懒加载，不堵主聊天首屏静态模块树。
-const AgentEditorModal = lazy(() => import('@/components/echo/team/AgentEditorModal').then(m => ({ default: m.AgentEditorModal })))
+const AgentEditorModal = lazy(() => preloadAgentEditorModal().then(m => ({ default: m.AgentEditorModal })))
 const EchoOnboardingModal = lazy(() => import('@/components/echo/EchoOnboardingModal').then(m => ({ default: m.EchoOnboardingModal })))
-const EchoAgentConfigPage = lazy(() => import('@/components/echo/team/EchoAgentConfigPage').then(m => ({ default: m.EchoAgentConfigPage })))
+const EchoAgentConfigPage = lazy(() => preloadEchoAgentConfigPage().then(m => ({ default: m.EchoAgentConfigPage })))
 const EchoSidePanel = lazy(() => import('@/components/echo/team/EchoSidePanel').then(m => ({ default: m.EchoSidePanel })))
 const EchoConfigPanel = lazy(() => import('@/components/echo/EchoConfigPanel').then(m => ({ default: m.EchoConfigPanel })))
 const Settings = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
@@ -75,6 +76,14 @@ export function Echo() {
     if (typeof ipc.echoBriefingEntrySync === 'function') {
       void ipc.echoBriefingEntrySync().catch(() => {})
     }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void preloadAgentEditorModal()
+      void preloadEchoAgentConfigPage()
+    }, 600)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -187,7 +196,7 @@ export function Echo() {
       {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
       {!isSettingsOpen && !sidePanelOpen && typeof document !== 'undefined' ? createPortal(rightPanelToggleBtn, document.body) : null}
       {editorOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<div data-testid="echo-agent-modal-loading" role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[65] -translate-x-1/2 rounded-full border border-white/10 bg-[#241b15]/95 px-4 py-2 font-sans text-xs text-[#f3e7d3] shadow-xl">正在打开成员设置…</div>}>
           <AgentEditorModal />
         </Suspense>
       )}
@@ -247,7 +256,7 @@ export function Echo() {
               </div>
             ) : agentConfigPage ? (
               <div className="flex-1 min-w-0 min-h-0 flex">
-                <Suspense fallback={<div className="flex-1 bg-parchment/5" />}><EchoAgentConfigPage /></Suspense>
+                <Suspense fallback={<div className="pointer-events-none flex-1 flex items-start justify-center pt-24"><span role="status" className="rounded-full border border-white/10 bg-[#241b15]/95 px-4 py-2 font-sans text-xs text-[#f3e7d3] shadow-xl">正在打开成员配置…</span></div>}><EchoAgentConfigPage /></Suspense>
                 {sidePanelOpen && <Suspense fallback={null}><div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div></Suspense>}
               </div>
             ) : (

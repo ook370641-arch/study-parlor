@@ -101,7 +101,7 @@ function viteConfigFor(root, cacheDir) {
 }
 
 function mockInitScript(params) {
-  const { theme, bootPlan } = params
+  const { theme, bootPlan, ipcDelayMs = 0 } = params
   try { localStorage.setItem('studyparlor.echo.onboarding.v1', '1') } catch {}
   try { performance.setResourceTimingBufferSize(20000) } catch {}
   window.__ipcCounts = {}
@@ -246,7 +246,11 @@ function mockInitScript(params) {
       const fn = explicit[prop]
       return (...args) => {
         window.__ipcCounts[prop] = (window.__ipcCounts[prop] || 0) + 1
-        return fn(...args)
+        const out = fn(...args)
+        if (ipcDelayMs > 0 && (/^echo/.test(prop) || prop === 'getState' || prop === 'scanLibrary') && !prop.startsWith('on')) {
+          return Promise.resolve(out).then(r => new Promise(res => setTimeout(() => res(r), ipcDelayMs)))
+        }
+        return out
       }
     },
   })
@@ -523,74 +527,367 @@ async function makeCollage(browser, items, title, outFile, cols) {
   await page.close()
 }
 
-const tmpBefore = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-before-22e92ab1-'))
-const results = { startedAt: new Date().toISOString(), beforeSha: BEFORE_SHA, modes, runs: {} }
-let browser
+async function makeRound3Collage(browser, title, cells, outFile) {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 1080 }, deviceScaleFactor: 1 })
+  await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;background:#14100d;color:#e8d5b7;font:13px/1.45 sans-serif}
+    h3{margin:10px 14px 8px;font-size:15px;font-weight:600}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:0 12px 12px}
+    .cell{background:#211913;border:1px solid rgba(232,213,183,.16);border-radius:7px;padding:7px}
+    .cap{font-size:12px;color:#f3d9b6;margin-bottom:5px;min-height:34px}
+    img{display:block;width:100%;height:365px;object-fit:contain;background:#1a1410;border-radius:4px}
+    pre{margin:0;height:365px;overflow:hidden;white-space:pre-wrap;font:12px/1.55 monospace;color:#f3e7d3;background:#1a1410;padding:10px;border-radius:4px;box-sizing:border-box}
+  </style><h3>${title}</h3><div class="grid" id="g"></div>`)
+  await page.evaluate(async cells => {
+    for (const c of cells) {
+      const cell = document.createElement('div'); cell.className = 'cell'
+      const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = c.label; cell.appendChild(cap)
+      if (c.src) {
+        const img = new Image(); img.src = c.src; await img.decode(); cell.appendChild(img)
+      } else {
+        const pre = document.createElement('pre'); pre.textContent = c.text; cell.appendChild(pre)
+      }
+      document.getElementById('g').appendChild(cell)
+    }
+  }, cells.map(c => ({ ...c, src: c.buf ? 'data:image/jpeg;base64,' + c.buf.toString('base64') : undefined })))
+  const box = await page.locator('body').boundingBox()
+  const clip = { x: 0, y: 0, width: 1200, height: Math.min(1400, Math.ceil(box.height)) }
+  let buf = await page.screenshot({ type: 'jpeg', quality: 80, clip })
+  if (buf.length >= 500_000) buf = await page.screenshot({ type: 'jpeg', quality: 70, clip })
+  fs.writeFileSync(outFile, buf)
+  await page.close()
+  return { file: outFile, bytes: buf.length, width: 1200 }
+}
 
-try {
-  if (ONLY === 'both' || ONLY === 'before') {
+async function runRound3ColdEntry(browser, root, label, collectShots) {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), `sp-r3-entry-${label}-`))
+  let server, context
+  try {
+    server = await createServer(viteConfigFor(root, cacheDir))
+    await server.listen()
+    const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}/`
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+    const bootPlan = await computeBootPlan(root)
+    await context.addInitScript(mockInitScript, { theme: 'academic', bootPlan, ipcDelayMs: 18 })
+    const page = await context.newPage()
+    page.setDefaultTimeout(90_000)
+    const pageErrors = []
+    page.on('pageerror', e => pageErrors.push(String(e.message || e)))
+    await page.goto(baseUrl)
+    await page.bringToFront()
+    const visibilityAtStart = await page.evaluate(() => document.visibilityState)
+    await page.waitForFunction(() => window.__marks?.bootStart, null, { timeout: 60_000 })
+    const earlyProgress = await page.evaluate(() => window.__lastProgress || 0)
+    const loadingBackgroundColor = await page.evaluate(() => {
+      const root = Array.from(document.querySelectorAll('div')).find(el => el.className.includes('fixed') && el.className.includes('z-50'))
+      return root ? getComputedStyle(root).backgroundColor : ''
+    })
+    const shots = []
+    if (collectShots) shots.push({ label: `窗口先亮墨底 + Loading 初段（progress≈${earlyProgress}%，visibility=${visibilityAtStart}）`, buf: await page.screenshot({ type: 'jpeg', quality: 84 }) })
+    for (const target of [65, 85]) {
+      await page.waitForFunction(t => (window.__lastProgress || 0) >= t, target, { timeout: 30_000 })
+      if (collectShots) {
+        const p = await page.evaluate(() => window.__lastProgress || 0)
+        shots.push({ label: `原版 Loading 跟随进度展开（progress=${p}%）`, buf: await page.screenshot({ type: 'jpeg', quality: 84 }) })
+      }
+    }
+    await page.waitForSelector('[data-testid="cover-briefing-button"]', { state: 'visible', timeout: 60_000 })
+    await sleep(120)
+    if (collectShots) shots.push({ label: `真实 work-ready 后切 Cover，无骨架闪烁`, buf: await page.screenshot({ type: 'jpeg', quality: 84 }) })
+    const metrics = await page.evaluate(() => {
+      const tMain = window.__timings?.['main.tsx imports resolved'] || 0
+      const isModule = r => (r.initiatorType === 'script' || /\.(tsx?|m?js)(\?|$)/.test(r.name)) && (r.name.includes('/src/') || r.name.includes('/node_modules/'))
+      const initial = performance.getEntriesByType('resource').filter(r => isModule(r) && r.startTime <= tMain)
+      const allMods = performance.getEntriesByType('resource').filter(isModule)
+      const names = initial.map(r => r.name.split('?')[0].replace(/^https?:\/\/127\.0\.0\.1:\d+/, ''))
+      return {
+        mainImportsResolvedMs: Math.round(tMain),
+        initialSyncModuleCount: initial.length,
+        totalModuleCountAtCover: allMods.length,
+        slowModulesInInitialSyncGraph: names.filter(n => /(echo-avatar-preload|assistant-session-runtime|writing-assistant-runtime|anthropic-runtime)\.(ts|tsx)$/.test(n)),
+        loadingBootStartMs: Math.round(window.__marks?.bootStart || 0),
+        coverSeenMs: Math.round(window.__marks?.coverSeen || 0),
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        visibilityAtCover: document.visibilityState,
+      }
+    })
+    metrics.visibilityAtStart = visibilityAtStart
+    metrics.loadingRootBackgroundColor = loadingBackgroundColor
+    metrics.pageErrors = pageErrors
+    metrics.bootWorkReadyCalls = await page.evaluate(() => window.__ipcCounts.bootWorkReady || 0)
+    return { metrics, shots }
+  } finally {
+    if (context) await context.close().catch(() => {})
+    if (server) await server.close().catch(() => {})
+    if (path.resolve(cacheDir).startsWith(path.resolve(os.tmpdir()) + path.sep) && path.basename(cacheDir).startsWith('sp-r3-entry-')) {
+      for (let i = 0; i < 5; i++) { try { fs.rmSync(cacheDir, { recursive: true, force: true }); break } catch { await sleep(300) } }
+    }
+  }
+}
+
+async function runRound3MouseScenario(browser, root) {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-r3-mouse-'))
+  let server, context
+  try {
+    server = await createServer(viteConfigFor(root, cacheDir))
+    await server.listen()
+    const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}/`
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+    const bootPlan = {
+      events: [
+        { at: 0, stage: '注册服务', progress: 0 },
+        { at: 180, stage: '加载模型配置', progress: 25 },
+        { at: 380, stage: '扫描学习库', progress: 55 },
+        { at: 600, stage: '初始化状态', progress: 88 },
+        { at: 760, stage: '就绪', progress: 100 },
+      ],
+      completeAt: 780,
+    }
+    await context.addInitScript(mockInitScript, { theme: 'academic', bootPlan, ipcDelayMs: 18 })
+    const page = await context.newPage()
+    page.setDefaultTimeout(60_000)
+    const pageErrors = []
+    page.on('pageerror', e => pageErrors.push(String(e.message || e)))
+
+    let settingsClickedAt = 0
+    let modalRequestsBeforeSettings = 0
+    let modalRequestCount = 0
+    await page.route(/\/src\/components\/echo\/team\/AgentEditorModal\.tsx(\?|$)/, async route => {
+      modalRequestCount++
+      if (!settingsClickedAt) modalRequestsBeforeSettings++
+      // 模拟首次冷编译 600ms；任何预取请求也不早于点击后 600ms 返回，确保确定性覆盖冷缓冲窗口。
+      for (let i = 0; i < 1200 && !settingsClickedAt; i++) await sleep(25)
+      const targetAt = (settingsClickedAt || Date.now()) + 600
+      const waitMs = Math.max(0, targetAt - Date.now())
+      if (waitMs > 0) await sleep(waitMs)
+      await route.continue()
+    })
+
+    await page.goto(baseUrl)
+    await page.bringToFront()
+    const visibilityAfterBringToFront = await page.evaluate(() => document.visibilityState)
+    await page.waitForSelector('[data-testid="cover-light-button"]', { state: 'visible', timeout: 60_000 })
+    const coverBtn = await page.locator('[data-testid="cover-light-button"]').boundingBox()
+    await page.mouse.click(coverBtn.x + coverBtn.width / 2, coverBtn.y + coverBtn.height / 2)
+    await page.waitForSelector('[data-testid="echo-room-member-cluster"]', { state: 'visible', timeout: 60_000 })
+    await page.waitForSelector('[data-testid="echo-team-composer-input"]', { state: 'visible', timeout: 60_000 })
+    await sleep(100)
+
+    const clusterBox = await page.locator('[data-testid="echo-room-member-cluster"]').boundingBox()
+    const clusterX = clusterBox.x + clusterBox.width / 2, clusterY = clusterBox.y + clusterBox.height / 2
+    await page.mouse.move(clusterX - 6, clusterY)
+    await page.mouse.move(clusterX, clusterY)
+    const tCluster = performance.now()
+    await page.mouse.click(clusterX, clusterY)
+    await page.waitForSelector('[data-testid="echo-room-member-popover"]', { state: 'visible' })
+    const popoverVisibleMs = Math.round((performance.now() - tCluster) * 10) / 10
+    const popoverShot = await page.screenshot({ type: 'jpeg', quality: 84 })
+    await sleep(40)
+    const prefetchCountBeforeClick = modalRequestsBeforeSettings
+
+    const settingsBtn = page.locator('[data-testid="echo-member-popover-settings-writer"]')
+    const settingsBox = await settingsBtn.boundingBox()
+    const tSettings = performance.now()
+    settingsClickedAt = Date.now()
+    await page.mouse.click(settingsBox.x + settingsBox.width - 18, settingsBox.y + settingsBox.height / 2)
+    await page.waitForSelector('[data-testid="echo-agent-modal-loading"]', { state: 'visible' })
+    const fallbackVisibleMs = Math.round((performance.now() - tSettings) * 10) / 10
+    await sleep(Math.max(0, 50 - (performance.now() - tSettings)))
+
+    const composerBox = await page.locator('[data-testid="echo-team-composer-input"]').boundingBox()
+    const cx = composerBox.x + Math.min(120, composerBox.width / 2), cy = composerBox.y + composerBox.height / 2
+    const hitProbe = await page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x, y)
+      const fb = document.querySelector('[data-testid="echo-agent-modal-loading"]')
+      return {
+        hitTag: el?.tagName || '',
+        hitTestId: el?.getAttribute('data-testid') || el?.closest?.('[data-testid]')?.getAttribute('data-testid') || '',
+        hitIsComposer: Boolean(el && (el.getAttribute('data-testid') === 'echo-team-composer-input' || el.closest('[data-testid="echo-team-composer-input"]'))),
+        fallbackPointerEvents: fb ? getComputedStyle(fb).pointerEvents : null,
+        fullScreenOverlayAtHit: Boolean(el?.className && typeof el.className === 'string' && el.className.includes('fixed') && el.className.includes('inset-0')),
+      }
+    }, [cx, cy])
+    await page.mouse.click(cx, cy)
+    const focusTag = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') || document.activeElement?.tagName)
+    await page.keyboard.type('缓冲期点得动')
+    const duringBuffer = await page.evaluate(() => ({
+      composerValue: document.querySelector('[data-testid="echo-team-composer-input"]')?.value || '',
+      activeTestId: document.activeElement?.getAttribute('data-testid') || '',
+      modalMountedYet: Boolean(document.querySelector('[data-testid="echo-agent-name-input"]')),
+      fallbackStillVisible: Boolean(document.querySelector('[data-testid="echo-agent-modal-loading"]')),
+    }))
+    const composerBufferShot = await page.screenshot({ type: 'jpeg', quality: 84 })
+    const bufferShotOffsetMs = Math.round(performance.now() - tSettings)
+
+    await page.waitForSelector('[data-testid="echo-agent-name-input"]', { state: 'visible', timeout: 30_000 })
+    const modalReadyMs = Math.round(performance.now() - tSettings)
+    const nameInput = page.locator('[data-testid="echo-agent-name-input"]')
+    const nameEditable = await nameInput.isEditable()
+    const nameBox = await nameInput.boundingBox()
+    await page.mouse.click(nameBox.x + 30, nameBox.y + nameBox.height / 2)
+    const nameBefore = await nameInput.inputValue()
+    await page.keyboard.type('改')
+    const nameAfterTyping = await nameInput.inputValue()
+    const readyShot = await page.screenshot({ type: 'jpeg', quality: 84 })
+    await page.keyboard.press('Backspace')
+    const nameRestored = await nameInput.inputValue()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-testid="echo-agent-name-input"]', { state: 'detached', timeout: 10_000 })
+    const composerAfterClose = await page.evaluate(() => document.querySelector('[data-testid="echo-team-composer-input"]')?.value || '')
+
+    return {
+      evidence: {
+        visibilityAfterBringToFront,
+        visibilityAtEnd: await page.evaluate(() => document.visibilityState),
+        mouseOnlyNavigationAndClicks: true,
+        popoverVisibleMs,
+        fallbackVisibleMs,
+        prefetchCountBeforeSettingsClick: prefetchCountBeforeClick,
+        totalModalRequests: modalRequestCount,
+        hitProbe,
+        activeElementAfterComposerClick: focusTag,
+        duringBuffer,
+        bufferShotOffsetMs,
+        modalReadyMs,
+        nameInputEditable: nameEditable,
+        nameBefore,
+        nameAfterTyping,
+        nameRestored,
+        nameTypingVerified: nameEditable && nameAfterTyping !== nameBefore && nameRestored === nameBefore,
+        composerValueAfterModalEscape: composerAfterClose,
+        modalClosedAfterEscape: true,
+        ipc18msDelay: true,
+        pageErrors,
+      },
+      shots: [
+        { label: `① 真鼠标点成员簇：${popoverVisibleMs}ms 弹层出现（点击前预取请求 ${prefetchCountBeforeClick} 个）`, buf: popoverShot },
+        { label: `② 点设置后 +50ms 非阻塞提示可见；真鼠标命中输入框并键入成功（截图于 +${bufferShotOffsetMs}ms，chunk 未到）`, buf: composerBufferShot },
+        { label: `③ 600ms 冷 chunk 到达后弹窗就绪（${modalReadyMs}ms），Escape 干净关闭`, buf: readyShot },
+      ],
+    }
+  } finally {
+    if (context) await context.close().catch(() => {})
+    if (server) await server.close().catch(() => {})
+    if (path.resolve(cacheDir).startsWith(path.resolve(os.tmpdir()) + path.sep) && path.basename(cacheDir).startsWith('sp-r3-mouse-')) {
+      for (let i = 0; i < 5; i++) { try { fs.rmSync(cacheDir, { recursive: true, force: true }); break } catch { await sleep(300) } }
+    }
+  }
+}
+
+async function runRound3Suite() {
+  const outDir = path.join(os.homedir(), '.orca', 'bots', 'hermes', 'artifacts', 'echo-perf-round3')
+  fs.mkdirSync(outDir, { recursive: true })
+  const tmpBefore = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-r3-before-'))
+  let browser
+  const summary = { startedAt: new Date().toISOString(), beforeSha: BEFORE_SHA }
+  try {
     const tarFile = path.join(tmpBefore, 'src.tar')
     execFileSync('git', ['archive', '--format=tar', '-o', tarFile, BEFORE_SHA, '--', 'index.html', 'public', 'src', 'electron', 'package.json', 'tailwind.config.ts', 'postcss.config.cjs'], { cwd: WORKTREE, stdio: 'pipe' })
     execFileSync('tar', ['-xf', tarFile, '-C', tmpBefore], { stdio: 'pipe' })
     fs.unlinkSync(tarFile)
     fs.symlinkSync(MAIN_NODE_MODULES, path.join(tmpBefore, 'node_modules'), 'junction')
-  }
-
-  browser = await chromium.launch({ headless: true })
-  const targets = []
-  if (ONLY === 'both' || ONLY === 'before') targets.push({ label: 'before', root: tmpBefore })
-  if (ONLY === 'both' || ONLY === 'after') targets.push({ label: 'after', root: WORKTREE })
-
-  for (const target of targets) {
-    const bootPlan = await computeBootPlan(target.root)
-    results.runs[target.label] = results.runs[target.label] || {}
-    for (const mode of modes) {
-      const captureTag = target.label === 'after' && (mode === 'cold-echo' || mode === 'immediate') ? `after-${mode}` : null
-      process.stdout.write(`[bench] running ${target.label} / ${mode} ...\n`)
-      const r = await runScenario(browser, target.root, bootPlan, mode, captureTag)
-      results.runs[target.label][mode] = r
-      process.stdout.write(`[bench] ${target.label}/${mode}: bootStart=${r.boot.bootStartMs}ms cover=${r.boot.coverSeenMs}ms distinctP=${r.boot.distinctProgressValues} rings/blob/node/EMG frames=${r.boot.framesWithRings}/${r.boot.framesWithBlobs}/${r.boot.framesWithNodes}/${r.boot.framesWithEmerging} echoComp=${r.echo.clickToComposerMs}ms avatar=${r.echo.clickToAvatarCompleteMs}ms modules=${r.echo.moduleRequestsUntilComposer}\n`)
-      fs.writeFileSync(path.join(ARTIFACT_DIR, `results-partial-${ONLY}.json`), JSON.stringify(results, null, 2))
+    if (fs.existsSync(path.join(WORKTREE, 'Pictures'))) fs.symlinkSync(path.join(WORKTREE, 'Pictures'), path.join(tmpBefore, 'Pictures'), 'junction')
+    browser = await chromium.launch({ headless: true })
+    process.stdout.write('[round3] cold entry before ...\n')
+    const beforeCold = await runRound3ColdEntry(browser, tmpBefore, 'before', false)
+    process.stdout.write('[round3] cold entry after ...\n')
+    const afterCold = await runRound3ColdEntry(browser, WORKTREE, 'after', true)
+    process.stdout.write('[round3] real mouse modal scenario ...\n')
+    const mouse = await runRound3MouseScenario(browser, WORKTREE)
+    summary.before = beforeCold.metrics
+    summary.after = afterCold.metrics
+    summary.mouse = mouse.evidence
+    summary.collage1 = await makeRound3Collage(browser, '启动先亮墨底 → 原版 Loading 跟随真实初始化 → 就绪切 Cover', afterCold.shots, path.join(outDir, 'collage-1-window-loading-cover.jpg'))
+    const evidenceCell = {
+      label: '④ 真鼠标命中测试证据摘要（bringToFront / visible / 非 DOM click）',
+      text: JSON.stringify(mouse.evidence, null, 2),
+    }
+    summary.collage2 = await makeRound3Collage(browser, '成员簇弹层 → 冷 chunk 600ms 缓冲零吞点击 → 弹窗就绪', [...mouse.shots, evidenceCell], path.join(outDir, 'collage-2-member-modal-mouse.jpg'))
+    summary.finishedAt = new Date().toISOString()
+    fs.writeFileSync(path.join(outDir, 'round3-vite-mouse-results.json'), JSON.stringify(summary, null, 2))
+    process.stdout.write(`[round3] DONE ${JSON.stringify(summary, null, 2)}\n`)
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+    for (const linkName of ['node_modules', 'Pictures']) {
+      try {
+        const p = path.join(tmpBefore, linkName)
+        if (fs.lstatSync(p).isSymbolicLink()) fs.rmdirSync(p)
+      } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`junction cleanup warn: ${e}\n`) }
+    }
+    const resolvedTmp = path.resolve(tmpBefore)
+    if (resolvedTmp.startsWith(path.resolve(os.tmpdir()) + path.sep) && path.basename(resolvedTmp).startsWith('sp-r3-before-')) {
+      try { fs.rmSync(resolvedTmp, { recursive: true, force: true }) } catch (e) { process.stderr.write(`tmp cleanup warn: ${e}\n`) }
     }
   }
-
-  const prevPath = path.join(ARTIFACT_DIR, 'results.json')
-  if (fs.existsSync(prevPath) && ONLY !== 'both') {
-    try {
-      const prev = JSON.parse(fs.readFileSync(prevPath, 'utf8'))
-      for (const [k, v] of Object.entries(prev.runs || {})) results.runs[k] = { ...(v || {}), ...(results.runs[k] || {}) }
-    } catch {}
-  }
-  fs.writeFileSync(prevPath, JSON.stringify(results, null, 2))
-
-  const afterCold = results.runs.after?.['cold-echo']
-  const afterImm = results.runs.after?.['immediate']
-  if (afterCold && afterCold.bootShotFiles.length === 5) {
-    results.collage1 = path.join(ARTIFACT_DIR, 'collage-1-boot-choreography.jpg')
-    await makeBootCollage(browser, afterCold.bootShotFiles, results.collage1)
-  }
-  const echoGrid = []
-  if (afterCold) {
-    echoGrid.push(...afterCold.echoShotFiles.filter(x => x.label.includes('骨架') || x.label.includes('冷进')))
-    const settled = afterCold.echoShotFiles.find(x => x.label.includes('稳定'))
-    if (settled) echoGrid.push(settled)
-  }
-  if (afterImm) {
-    const light = afterImm.echoShotFiles.find(x => x.label.includes('报纸'))
-    if (light) echoGrid.push(light)
-  }
-  if (echoGrid.length >= 3) {
-    results.collage2 = path.join(ARTIFACT_DIR, 'collage-2-echo-first-entry.jpg')
-    await makeCollage(browser, echoGrid.slice(0, 4), 'Echo 首次进入：骨架 → 玩偶齐出 → 深/浅稳定帧', results.collage2, 2)
-  }
-  fs.writeFileSync(prevPath, JSON.stringify(results, null, 2))
-  process.stdout.write(`[bench] DONE -> ${prevPath}\n`)
-} finally {
-  if (browser) await browser.close().catch(() => {})
-  try {
-    const nm = path.join(tmpBefore, 'node_modules')
-    const st = fs.lstatSync(nm)
-    if (st.isSymbolicLink()) fs.rmdirSync(nm)
-  } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`cleanup junction warn: ${e}\n`) }
-  try { fs.rmSync(tmpBefore, { recursive: true, force: true }) } catch (e) { process.stderr.write(`cleanup tmp warn: ${e}\n`) }
 }
+
+async function runLegacySuite() {
+  const tmpBefore = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-before-22e92ab1-'))
+  const results = { startedAt: new Date().toISOString(), beforeSha: BEFORE_SHA, modes, runs: {} }
+  let browser
+  try {
+    if (ONLY === 'both' || ONLY === 'before') {
+      const tarFile = path.join(tmpBefore, 'src.tar')
+      execFileSync('git', ['archive', '--format=tar', '-o', tarFile, BEFORE_SHA, '--', 'index.html', 'public', 'src', 'electron', 'package.json', 'tailwind.config.ts', 'postcss.config.cjs'], { cwd: WORKTREE, stdio: 'pipe' })
+      execFileSync('tar', ['-xf', tarFile, '-C', tmpBefore], { stdio: 'pipe' })
+      fs.unlinkSync(tarFile)
+      fs.symlinkSync(MAIN_NODE_MODULES, path.join(tmpBefore, 'node_modules'), 'junction')
+    }
+    browser = await chromium.launch({ headless: true })
+    const targets = []
+    if (ONLY === 'both' || ONLY === 'before') targets.push({ label: 'before', root: tmpBefore })
+    if (ONLY === 'both' || ONLY === 'after') targets.push({ label: 'after', root: WORKTREE })
+    for (const target of targets) {
+      const bootPlan = await computeBootPlan(target.root)
+      results.runs[target.label] = results.runs[target.label] || {}
+      for (const mode of modes) {
+        const captureTag = target.label === 'after' && (mode === 'cold-echo' || mode === 'immediate') ? `after-${mode}` : null
+        process.stdout.write(`[bench] running ${target.label} / ${mode} ...\n`)
+        const r = await runScenario(browser, target.root, bootPlan, mode, captureTag)
+        results.runs[target.label][mode] = r
+        process.stdout.write(`[bench] ${target.label}/${mode}: bootStart=${r.boot.bootStartMs}ms cover=${r.boot.coverSeenMs}ms distinctP=${r.boot.distinctProgressValues} rings/blob/node/EMG frames=${r.boot.framesWithRings}/${r.boot.framesWithBlobs}/${r.boot.framesWithNodes}/${r.boot.framesWithEmerging} echoComp=${r.echo.clickToComposerMs}ms avatar=${r.echo.clickToAvatarCompleteMs}ms modules=${r.echo.moduleRequestsUntilComposer}\n`)
+        fs.writeFileSync(path.join(ARTIFACT_DIR, `results-partial-${ONLY}.json`), JSON.stringify(results, null, 2))
+      }
+    }
+    const prevPath = path.join(ARTIFACT_DIR, 'results.json')
+    if (fs.existsSync(prevPath) && ONLY !== 'both') {
+      try {
+        const prev = JSON.parse(fs.readFileSync(prevPath, 'utf8'))
+        for (const [k, v] of Object.entries(prev.runs || {})) results.runs[k] = { ...(v || {}), ...(results.runs[k] || {}) }
+      } catch {}
+    }
+    fs.writeFileSync(prevPath, JSON.stringify(results, null, 2))
+    const afterCold = results.runs.after?.['cold-echo']
+    const afterImm = results.runs.after?.['immediate']
+    if (afterCold && afterCold.bootShotFiles.length === 5) {
+      results.collage1 = path.join(ARTIFACT_DIR, 'collage-1-boot-choreography.jpg')
+      await makeBootCollage(browser, afterCold.bootShotFiles, results.collage1)
+    }
+    const echoGrid = []
+    if (afterCold) {
+      echoGrid.push(...afterCold.echoShotFiles.filter(x => x.label.includes('骨架') || x.label.includes('冷进')))
+      const settled = afterCold.echoShotFiles.find(x => x.label.includes('稳定'))
+      if (settled) echoGrid.push(settled)
+    }
+    if (afterImm) {
+      const light = afterImm.echoShotFiles.find(x => x.label.includes('报纸'))
+      if (light) echoGrid.push(light)
+    }
+    if (echoGrid.length >= 3) {
+      results.collage2 = path.join(ARTIFACT_DIR, 'collage-2-echo-first-entry.jpg')
+      await makeCollage(browser, echoGrid.slice(0, 4), 'Echo 首次进入：骨架 → 玩偶齐出 → 深/浅稳定帧', results.collage2, 2)
+    }
+    fs.writeFileSync(prevPath, JSON.stringify(results, null, 2))
+    process.stdout.write(`[bench] DONE -> ${prevPath}\n`)
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+    try {
+      const nm = path.join(tmpBefore, 'node_modules')
+      if (fs.lstatSync(nm).isSymbolicLink()) fs.rmdirSync(nm)
+    } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`cleanup junction warn: ${e}\n`) }
+    try { fs.rmSync(tmpBefore, { recursive: true, force: true }) } catch (e) { process.stderr.write(`cleanup tmp warn: ${e}\n`) }
+  }
+}
+
+if (argOf('suite', 'legacy') === 'round3') await runRound3Suite()
+else await runLegacySuite()

@@ -15,6 +15,7 @@ import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoCardEntryChip, getResultCardId } from './EchoCardEntryChip'
 import { formatTimeDivider, shouldShowTimeDivider } from '@/lib/echo-time-divider'
+import { preloadAgentEditorModal, preloadEchoAgentConfigPage } from '@/lib/page-preload'
 
 const EchoSidePanel = lazy(() => import('./EchoSidePanel').then(m => ({ default: m.EchoSidePanel })))
 
@@ -608,7 +609,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             {isRoom && (
               <button
                 type="button" data-testid="echo-room-member-cluster" aria-label="群聊成员" aria-expanded={memberMenuOpen}
-                onClick={() => setMemberMenuOpen(v => !v)}
+                onMouseEnter={() => { void preloadAgentEditorModal() }}
+                onFocus={() => { void preloadAgentEditorModal() }}
+                onClick={() => { void preloadAgentEditorModal(); setMemberMenuOpen(v => !v) }}
                 className={`relative z-20 flex items-center rounded-full px-2 py-1 border-none cursor-pointer ${memberMenuOpen ? 'bg-white/10' : 'bg-transparent hover:bg-white/[0.06]'}`}
               >
                 {clusterMembers.map((a, idx) => (
@@ -626,13 +629,15 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             <div data-echo-member-popover="1" data-testid="echo-room-member-popover" className={`app-no-drag absolute right-4 top-full mt-1 w-[300px] rounded-2xl p-3 z-40 shadow-2xl font-sans ${isAcademic ? 'text-parchment' : 'bg-[#fbf8f2] text-[#2d261f]'}`} style={isAcademic ? { background: 'rgba(27,20,15,0.94)', backdropFilter: 'blur(22px)', border: '1px solid rgba(245,226,199,0.08)' } : { border: '1px solid rgba(74,52,32,0.1)' }}>
               <div className="flex items-center justify-between px-1.5 pb-2">
                 <span className="text-xs font-semibold font-sans">群聊成员 <span className={`font-normal ml-1 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{agents.length} 位</span></span>
-                <button type="button" data-testid="echo-member-popover-add" onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(null) }} className={`text-[11px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>
+                <button type="button" data-testid="echo-member-popover-add" onMouseEnter={() => { void preloadAgentEditorModal() }} onFocus={() => { void preloadAgentEditorModal() }} onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(null) }} className={`text-[11px] font-sans bg-transparent border-none cursor-pointer ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>＋ 新增成员</button>
               </div>
               {agents.map(a => (
                 <button
                   key={a.id} type="button"
                   aria-label={`设置 ${a.name}`}
                   data-testid={`echo-member-popover-settings-${a.id}`}
+                  onMouseEnter={() => { void preloadAgentEditorModal() }}
+                  onFocus={() => { void preloadAgentEditorModal() }}
                   onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(a) }}
                   className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left border-none cursor-pointer font-sans ${isAcademic ? 'bg-transparent text-parchment hover:bg-white/[0.06]' : 'bg-transparent text-[#2d261f] hover:bg-black/[0.04]'}`}
                 >
@@ -652,6 +657,8 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           data-testid="echo-doll-open-config"
           title={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
           aria-label={`打开「${isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}」的配置页`}
+          onMouseEnter={() => { void preloadEchoAgentConfigPage() }}
+          onFocus={() => { void preloadEchoAgentConfigPage() }}
           onClick={() => {
             const st = useEchoTeamStore.getState()
             const targetAgentId = isRoom ? (mainAgent?.id || currentAgent?.id || 'main-assistant') : (currentAgent?.id || activeTarget)

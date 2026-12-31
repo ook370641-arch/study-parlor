@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { EchoSession, EchoSessionMeta } from '@shared/echo'
-import { assertInsideEchoDir, ensureEchoWorkspace, getEchoDir, readJsonSafe, writeJsonAtomic } from './storage'
+import { assertInsideEchoDir, ensureEchoDirs, getEchoDir, readJsonSafe, writeJsonAtomic } from './storage'
 
 const MAIN_ID = 'echo-main'
 const SAFE_ID = /^[a-zA-Z0-9-]{4,64}$/
@@ -23,7 +23,7 @@ function normalizeMaterialIds(s: EchoSession): EchoSession {
 }
 
 export function ensureMainSession(libraryPath: string): EchoSession {
-  ensureEchoWorkspace(libraryPath)
+  ensureEchoDirs(libraryPath)
   const p = sessionPath(libraryPath, MAIN_ID)
   const existing = readJsonSafe<EchoSession | null>(p, null)
   if (existing && existing.isMain) return normalizeMaterialIds(existing)
@@ -67,7 +67,7 @@ export function saveSession(libraryPath: string, session: EchoSession): EchoSess
 }
 
 export function createSession(libraryPath: string, opts: { title?: string; recordingId?: string; materialId?: string } = {}): EchoSession {
-  ensureEchoWorkspace(libraryPath)
+  ensureEchoDirs(libraryPath)
   const now = new Date().toISOString()
   const s: EchoSession = {
     id: crypto.randomUUID(), title: opts.title?.trim() || '新对话', isMain: false,

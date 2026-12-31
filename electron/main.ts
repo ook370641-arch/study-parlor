@@ -21,7 +21,7 @@ import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
 import {
   applyMainWindowChrome, mainWindowChromeOptions, mainWindowVisibilityOptions,
-  bindMainWindowReadyReveal, titleBarOverlayForTheme,
+  titleBarOverlayForTheme,
 } from './lib/window-chrome'
 
 // sp-report:// 特权注册必须在 app ready 之前
@@ -70,6 +70,7 @@ let mainWindow: BrowserWindow | null = null
 let fatalError: string | null = null
 let pendingBootCfg: ReturnType<typeof loadEnv> | null = null
 let bootCompleted = false
+let bootWorkReady = false
 let bootInFlight: Promise<void> | null = null
 let lastBootProgress: { stage: string; progress: number } | null = null
 let bootT0 = 0
@@ -160,8 +161,8 @@ async function bootstrap() {
     }
   })
   applyMainWindowChrome(mainWindow)
-  // 首帧 splash 绘制完成（ready-to-show）再最大化并 show，避免提前露出纯色原生窗口底。
-  bindMainWindowReadyReveal(mainWindow, { isE2ESilent })
+  // 非 silent 创建即 show #1a1410 墨底并立即最大化，LoadingScreen 在已亮窗口内完整播放。
+  if (!isE2ESilent) mainWindow.maximize()
   console.log('[bootstrap] window created', bootTs())
 
   ipcMain.on('window:sync-titlebar-theme', (event, isAcademic: boolean) => {
@@ -179,6 +180,7 @@ async function bootstrap() {
     console.log(`[renderer] ${label}  +${Math.round(elapsed)}ms`)
     watchdog.onRendererTiming(label, elapsed)
   })
+  ipcMain.on('boot:work-ready', () => { bootWorkReady = true })
 
   mainWindow.webContents.on('did-start-loading', () => {
     console.log('[bootstrap] renderer did-start-loading', bootTs())
@@ -407,6 +409,8 @@ async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWind
     onReportError: (err) => {
       console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
     },
+    isWorkReady: () => bootWorkReady,
+    workReadyTimeoutMs: 7000,
   })
   console.log('[bootstrap] boot sequence total:', Date.now() - bootSeqStart, 'ms', bootTs())
 }

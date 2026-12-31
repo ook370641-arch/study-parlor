@@ -1,3 +1,4 @@
+- **真实规模 I/O 与弹窗非阻塞（2026-12-31）**：`readEchoSettings`/列表不再同步递归统计（尤其是 `runtime/` Codex 插件缓存），`echoListCards`/`echoListTodos` 异步并发读取，`echoWorkspaceInfo` 统计口径排除 `runtime` 缓存；`registerEchoIpc` 延后引擎构造与事件恢复，被动 `codexStatus` 只做异步命令解析与登录文件检查；`AgentEditorModal`/`EchoAgentConfigPage` 预取期间只显示 `pointer-events-none` 悬浮提示，不铺全屏遮罩。
 ---
 status: current
 verified: 2026-12-31

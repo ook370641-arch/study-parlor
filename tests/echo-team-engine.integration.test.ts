@@ -289,17 +289,20 @@ describe('Agent Team 方案 1 全链路集成（fake app-server + 真 MCP 代理
 
 
 describe('codexStatus 初始化顺序与错误透传回归', () => {
-  it('首次未建 CODEX_HOME 时先初始化再探测；无效命令路径快速返回具体 error', async () => {
+  it('被动 codexStatus 不准备 CODEX_HOME、不 spawn app-server/model-list；无效命令路径返回 error', async () => {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-test-'))
     const srcHome = path.join(h, 'src-codex')
     fs.mkdirSync(srcHome, { recursive: true })
     fs.writeFileSync(path.join(srcHome, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'k' }))
     fs.writeFileSync(path.join(srcHome, 'config.toml'), 'model = "m"\n')
     const freshHome = path.join(h, 'echo-codex-home-not-yet-exists')
+    const spawnMarker = path.join(h, 'app-server-spawned.txt')
+    const probeScript = path.join(h, 'probe-codex.mjs')
+    fs.writeFileSync(probeScript, `import fs from 'node:fs'\nfs.writeFileSync(${JSON.stringify(spawnMarker)}, 'spawned')\n`, 'utf8')
     const prevSrc = process.env.ECHO_SOURCE_CODEX_HOME
     process.env.ECHO_SOURCE_CODEX_HOME = srcHome
     const prevCmd = process.env.ECHO_CODEX_COMMAND
-    process.env.ECHO_CODEX_COMMAND = path.resolve('tests/fixtures/fake-codex-app-server.mjs')
+    process.env.ECHO_CODEX_COMMAND = probeScript
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-lib-'))
     try {
       const engine = new EchoTeamEngine({ libraryPath: lib, codexHomeOverride: freshHome, emit: () => {} })
@@ -307,8 +310,12 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
         expect(fs.existsSync(freshHome)).toBe(false)
         const st = await engine.codexStatus()
         expect(st.installed).toBe(true)
-        expect(st.authPresent).toBe(true)
-        expect(fs.existsSync(path.join(freshHome, 'auth.json'))).toBe(true)
+        expect(st.authPresent).toBe(false)
+        expect(fs.existsSync(freshHome)).toBe(false)
+        expect(fs.existsSync(spawnMarker)).toBe(false)
+        fs.mkdirSync(freshHome, { recursive: true })
+        fs.writeFileSync(path.join(freshHome, 'auth.json'), '{}')
+        expect((await engine.codexStatus()).authPresent).toBe(true)
 
         saveEchoSettings(lib, { teamCodexCommand: path.join(h, 'definitely-not-codex-xyz') })
         const st2 = await engine.codexStatus()

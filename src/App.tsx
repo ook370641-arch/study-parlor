@@ -8,10 +8,6 @@ import { AppTitleBar } from '@/components/AppTitleBar'
 import { BriefingLoadSkeleton, CoverLoadSkeleton, EchoLoadSkeleton, StudyLoadSkeleton } from '@/components/PageLoadSkeleton'
 import { ipc } from '@/lib/ipc'
 import { preloadBriefingPage, preloadEchoPage, preloadStudyPage } from '@/lib/page-preload'
-import { preloadEchoAnchorAvatars } from '@/lib/echo-avatar-preload'
-import { attachAssistantSessionListeners } from '@/lib/assistant-session-runtime'
-import { attachWritingAssistantListeners } from '@/lib/writing-assistant-runtime'
-import { initAnthropicRuntime } from '@/lib/anthropic-runtime'
 
 // Lazy-load pages to reduce Vite dev-server first-page transform cost.
 // All 7 pages + their dependency trees were eagerly parsed on startup, but the
@@ -60,9 +56,27 @@ export function App() {
   }, [])
 
   // Attach article assistant streaming listeners once globally
-  useEffect(() => { attachAssistantSessionListeners() }, [])
-  useEffect(() => { attachWritingAssistantListeners() }, [])
-  useEffect(() => { initAnthropicRuntime() }, [])
+  useEffect(() => {
+    let cancelled = false
+    void import('@/lib/assistant-session-runtime')
+      .then(m => { if (!cancelled) m.attachAssistantSessionListeners() })
+      .catch(err => console.warn('assistant runtime load failed', err))
+    return () => { cancelled = true }
+  }, [])
+  useEffect(() => {
+    let cancelled = false
+    void import('@/lib/writing-assistant-runtime')
+      .then(m => { if (!cancelled) m.attachWritingAssistantListeners() })
+      .catch(err => console.warn('writing assistant runtime load failed', err))
+    return () => { cancelled = true }
+  }, [])
+  useEffect(() => {
+    let cancelled = false
+    void import('@/lib/anthropic-runtime')
+      .then(m => { if (!cancelled) m.initAnthropicRuntime() })
+      .catch(err => console.warn('anthropic runtime load failed', err))
+    return () => { cancelled = true }
+  }, [])
   useEffect(() => { window.api?.syncTitleBarTheme?.(briefingTheme !== 'newspaper') }, [briefingTheme])
 
   // 预载在 LoadingScreen 动画播放期间并行完成（首个 boot:progress 表示 IPC 已注册、可安全 init）；
@@ -81,6 +95,7 @@ export function App() {
         useStore.getState().showToast('初始化失败:' + err.message)
       }
       await coverReady
+      window.api?.bootWorkReady?.()
       // 让 React.lazy(Cover) 的模块缓存同步就绪（import() 已完成）。
     })()
     return bootWorkRef.current
@@ -123,7 +138,9 @@ export function App() {
     const raf = requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
         if (cancelled) return
-        void preloadEchoAnchorAvatars()
+        void import('@/lib/echo-avatar-preload')
+          .then(m => m.preloadEchoAnchorAvatars())
+          .catch(err => console.warn('echo avatar preload failed', err))
         void preloadEchoPage()
       }, 450)
     })

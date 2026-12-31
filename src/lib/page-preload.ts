@@ -10,3 +10,16 @@ export function preloadEchoPage(): Promise<unknown> {
 export function preloadStudyPage(): Promise<unknown> {
   return import('@/pages/Study')
 }
+
+let agentEditorModalPromise: Promise<typeof import('@/components/echo/team/AgentEditorModal')> | null = null
+let echoAgentConfigPagePromise: Promise<typeof import('@/components/echo/team/EchoAgentConfigPage')> | null = null
+
+export function preloadAgentEditorModal() {
+  if (!agentEditorModalPromise) agentEditorModalPromise = import('@/components/echo/team/AgentEditorModal')
+  return agentEditorModalPromise
+}
+
+export function preloadEchoAgentConfigPage() {
+  if (!echoAgentConfigPagePromise) echoAgentConfigPagePromise = import('@/components/echo/team/EchoAgentConfigPage')
+  return echoAgentConfigPagePromise
+}

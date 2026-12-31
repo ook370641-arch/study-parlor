@@ -1509,30 +1509,20 @@ export class EchoTeamEngine {
 
   async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }> {
     const lib = this.opts.libraryPath
-    let homePath = getEchoCodexHomeStatus(this.opts.libraryPath, this.opts.codexHomeOverride).codexHome
+    const homePath = getEchoCodexHomeStatus(this.opts.libraryPath, this.opts.codexHomeOverride).codexHome
     try {
-      const prepared = prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
-      homePath = prepared.codexHome
       const settings = readEchoSettings(lib)
       const resolved = await resolveCodexCommandAsync(settings.teamCodexCommand || undefined)
-      const pathEnv = await getHydratedPathEnvAsync()
-      const isJsEntry = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0])
-      const client = await spawnCodexAppServer({
-        command: resolved.program,
-        prefixArgs: resolved.prefixArgs,
-        args: ['app-server', '--listen', 'stdio://'],
-        env: {
-          CODEX_HOME: prepared.codexHome,
-          PATH: pathEnv,
-          ...(isJsEntry ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
-        },
-      })
-      try {
-        await client.request('model/list', { limit: 1 }, 5_000).catch(() => null)
-      } finally { await client.close() }
-      return { installed: true, resolvedCommand: resolved.program, codexHome: prepared.codexHome, authPresent: prepared.authPresent }
+      const entryTarget = resolved.prefixArgs[0] && /\.(mjs|cjs|js)$/.test(resolved.prefixArgs[0]) ? resolved.prefixArgs[0] : resolved.program
+      const execStat = await fs.promises.stat(entryTarget).catch(() => null)
+      if (!execStat?.isFile()) throw new Error(`未找到可运行的 Codex 可执行文件：${entryTarget}`)
+      const [authPresent] = await Promise.all([
+        fs.promises.access(path.join(homePath, 'auth.json')).then(() => true, () => false),
+        fs.promises.access(path.join(homePath, 'config.toml')).then(() => true, () => false),
+      ])
+      return { installed: true, resolvedCommand: resolved.program, codexHome: homePath, authPresent }
     } catch (err) {
-      const st = { codexHome: homePath, authPresent: fs.existsSync(path.join(homePath, 'auth.json')) }
+      const st = { codexHome: homePath, authPresent: await fs.promises.access(path.join(homePath, 'auth.json')).then(() => true, () => false) }
       return { installed: false, codexHome: homePath, authPresent: st.authPresent, error: (err as Error)?.message || String(err) }
     }
   }
