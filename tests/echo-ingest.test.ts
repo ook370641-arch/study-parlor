@@ -10,15 +10,19 @@ function fallbackSummary(text: string) {
 }
 
 describe('独立录音引擎（串行队列与隔离）', () => {
-  it('summarize 超时按 summaryTimeoutMs 降级保留首句概览，素材照常 ready', async () => {
+  it('音频转写完成不调用 LLM summarize 起标题概要，直接 ready 并触发 onMaterialReady', async () => {
     const transcribe = vi.fn(async () => ({ text: '第一句重要内容。第二句补充。', segments: [{ index: 1, startSec: 0, endSec: 2, text: '第一句重要内容。' }], durationSec: 2, estimatedTimestamps: false }))
     const summarize = vi.fn(() => new Promise<never>(() => {}))
-    const engine = new IngestEngine({ libraryPath: lib, transcribe, convert: vi.fn(async (s: string) => s), summarize, summaryTimeoutMs: 60 })
-    engine.enqueuePaths([makeAudio('慢摘要.m4a')])
+    const onMaterialReady = vi.fn(async () => true)
+    const engine = new IngestEngine({ libraryPath: lib, transcribe, convert: vi.fn(async (s: string) => s), summarize, summaryTimeoutMs: 60, onMaterialReady })
+    engine.enqueuePaths([makeAudio('2026年12月23日 12点08分.m4a')])
     await engine.waitForIdle()
     const [m] = engine.listMaterials()
     expect(m.status).toBe('ready')
-    expect(m.summary).toContain('第一句重要内容')
+    expect(m.title).toBe('2026年12月23日 12点08分')
+    expect(m.summary).toBe('')
+    expect(summarize).not.toHaveBeenCalled()
+    expect(onMaterialReady).toHaveBeenCalledTimes(1)
   })
 
   let lib: string
@@ -60,9 +64,11 @@ describe('独立录音引擎（串行队列与隔离）', () => {
 
     expect(maxActive).toBe(1)
     expect(transcribe).toHaveBeenCalledTimes(2)
+    expect(summarize).not.toHaveBeenCalled()
     const materials = engine.listMaterials()
     expect(materials.every(m => m.status === 'ready')).toBe(true)
-    expect(materials.some(m => m.title === '排期小会')).toBe(true)
+    expect(materials.map(m => m.title).sort()).toEqual(['会议A', '灵感B'])
+    expect(materials.every(m => m.summary === '')).toBe(true)
     // 检查转写 json + md 写入专属目录
     const m0 = materials[0]
     expect(fs.existsSync(path.join(getEchoDir(lib), 'transcripts', m0.id + '.json'))).toBe(true)
@@ -73,21 +79,30 @@ describe('独立录音引擎（串行队列与隔离）', () => {
     expect(fs.readdirSync(path.join(getEchoDir(lib), 'cards'))).toHaveLength(0)
   })
 
-  it('轻量摘要失败时降级为文件名标题与前两句原文，不阻塞 ready', async () => {
+  it('音频不调 summarize（即使 summarize 会抛错也不调用）；text 导入仍调 summarize 起标题概要', async () => {
     const transcribe = vi.fn(async () => ({ text: '第一句说明事情。第二句给出结论。第三句闲聊。', segments: [], durationSec: 12, estimatedTimestamps: true }))
     const convert = vi.fn(async (src: string) => src)
     const summarize = vi.fn(async () => { throw new Error('LLM 402') })
     const engine = new IngestEngine({ libraryPath: lib, transcribe, convert, summarize })
     engine.enqueuePaths([makeAudio('日常录音.mp3')], 'drop')
     await engine.waitForIdle()
-    const [m] = engine.listMaterials()
-    expect(m.status).toBe('ready')
-    expect(m.title).toBe('日常录音')
-    expect(m.summary).toContain('第一句说明事情')
-    expect(m.summaryError).toContain('LLM 402')
+    const audioMat = engine.listMaterials().find(m => m.title === '日常录音')!
+    expect(audioMat.status).toBe('ready')
+    expect(audioMat.title).toBe('日常录音')
+    expect(audioMat.summary).toBe('')
+    expect(audioMat.summaryError).toBeUndefined()
+    expect(summarize).not.toHaveBeenCalled()
+
+    const textSummarize = vi.fn(async () => ({ title: '粘贴文字主题', summary: '文字导入概要。', tags: ['笔记'] }))
+    const textEngine = new IngestEngine({ libraryPath: lib, transcribe, convert, summarize: textSummarize })
+    textEngine.importText('第一句说明事情。第二句给出结论。', '原始文本名')
+    await textEngine.waitForIdle()
+    expect(textSummarize).toHaveBeenCalledTimes(1)
+    const textMat = textEngine.listMaterials().find(m => m.sourceType === 'text')!
+    expect(textMat).toMatchObject({ status: 'ready', title: '粘贴文字主题', summary: '文字导入概要。', tags: ['笔记'] })
   })
 
-  it('summarize 输入带 speaker 标签行，成功清 summaryError，原始 ASR JSON 落盘 asr-raw.json 且 words 保留进 transcript.json', async () => {
+  it('音频保留原始 asr-raw.json 与 words/sentenceId 且不产生 summaryError；text 概要失败后重试清除 summaryError', async () => {
     const rawAsrJson = { transcripts: [{ sentences: [{ text: '首句带原话。', words: [{ begin_time: 0, end_time: 400, text: '首句' }], sentence_id: 3 }] }], custom: 1 }
     const transcribe = vi.fn(async () => ({
       text: '首句带原话。次句补充。',
@@ -103,10 +118,9 @@ describe('独立录音引擎（串行队列与隔离）', () => {
     await engine.waitForIdle()
     const [m] = engine.listMaterials()
     expect(m.status).toBe('ready')
+    expect(m.title).toBe('带标签')
     expect(m.summaryError).toBeUndefined()
-    const sentText = summarize.mock.calls[0][0]
-    expect(sentText).toContain('说话人1：首句带原话。')
-    expect(sentText).toContain('说话人2：次句补充。')
+    expect(summarize).not.toHaveBeenCalled()
 
     const recDir = path.join(getEchoDir(lib), 'recordings', m.id)
     expect(JSON.parse(fs.readFileSync(path.join(recDir, 'asr-raw.json'), 'utf8'))).toEqual(rawAsrJson)
@@ -114,12 +128,12 @@ describe('独立录音引擎（串行队列与隔离）', () => {
     expect(tr.segments[0].words).toEqual([{ beginTime: 0, endTime: 400, text: '首句' }])
     expect(tr.segments[0].sentenceId).toBe('3')
 
-    // 先失败再成功 -> summaryError 被清除
+    // text 导入：概要先失败记 summaryError，重试成功后清除
     const failSummarize = vi.fn(async () => { throw new Error('Kimi non-stream HTTP 400: only 1 is allowed') })
-    const engine2 = new IngestEngine({ libraryPath: lib, transcribe: vi.fn(async () => ({ text: '新句。', segments: [{ index: 1, startSec: 0, endSec: 1, text: '新句。' }], durationSec: 1, estimatedTimestamps: true })), convert: vi.fn(async (s: string) => s), summarize: failSummarize })
-    engine2.enqueuePaths([makeAudio('会恢复.m4a')])
+    const engine2 = new IngestEngine({ libraryPath: lib, transcribe: vi.fn(), convert: vi.fn(async (s: string) => s), summarize: failSummarize })
+    engine2.importText('文本内容原句。', '会恢复')
     await engine2.waitForIdle()
-    const failedSumMat = engine2.listMaterials().find(x => x.title === '会恢复') || engine2.listMaterials()[0]
+    const failedSumMat = engine2.listMaterials().find(x => x.sourceType === 'text')!
     expect(failedSumMat.status).toBe('ready')
     expect(failedSumMat.summaryError).toContain('HTTP 400')
 

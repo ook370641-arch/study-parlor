@@ -142,7 +142,7 @@ describe('5 小时以下长录音：不限总轮询时长、taskId 续查与分�
     expect(submittedCount).toBe(1)
   })
 
-  it('IngestEngine 全链路：taskId 落盘重启续查（不重传）+ 长概览不限输出字数 + 手动 retry 提交全新任务', async () => {
+  it('IngestEngine 全链路：taskId 落盘重启续查（不重传）+ 音频不调 summarize 保留文件名标题 + 手动 retry 提交全新任务', async () => {
     const filePath = makeFakeMp3('meeting.m4a', 76)
     let callsMode: 'hang-after-submit' | 'resume-success' | 'fresh-submit' = 'hang-after-submit'
     const uploadedUrls: string[] = []
@@ -202,8 +202,8 @@ describe('5 小时以下长录音：不限总轮询时长、taskId 续查与分�
     const doneM = e2.listMaterials()[0]
     expect(doneM.status).toBe('ready')
     expect(doneM.asrTask).toBeUndefined()
-    expect(doneM.summary).toBe(longSummary) // 500+ 字概览不被 160 字截断
-    expect(doneM.tags).toHaveLength(6) // 标签不被 4 个截断
+    expect(doneM.title).toBe('meeting')
+    expect(doneM.summary).toBe('')
     expect(uploadedUrls.length).toBe(1) // 全程只提交过 1 次百炼任务（重启续查没重传）
 
     // 手动 retry → 提交新任务 task-gen-2
@@ -264,6 +264,7 @@ describe('5 小时以下长录音：不限总轮询时长、taskId 续查与分�
     // 偏移按分片真实时长 3600 累加：第 4 片（index=4）startSec = 4*3600 = 14400 秒（4 小时），总时长 = 5*3600 = 18000 秒（5 小时）
     expect(tr.segments[4].startSec).toBe(14400)
     expect(m.durationSec).toBe(18000)
-    expect(m.summary.length).toBeGreaterThan(200)
+    expect(m.title).toBe('five-hour')
+    expect(m.summary).toBe('') // 音频转写后不单独调 LLM summarize，简介由事件卡 brief.oneLiner 回填
   })
 })

@@ -166,6 +166,13 @@ export async function scanRecordingDirectory(engine: IngestEngine, opts: ScanDir
         state.hashes[sha] = ing.added[0].id
         if (!fs.existsSync(c.path)) report.moved++
         if (ing.warnings?.length) report.warnings = [...(report.warnings || []), ...ing.warnings]
+      } else if (ing.reusedMaterialIds?.length) {
+        // 复用已有本地转写（未新建素材）：同样记录 sha256 防下一轮重复扫描，源文件移出失败仅记 warning
+        runHashes.add(sha)
+        state.hashes[sha] = ing.reusedMaterialIds[0]
+        if (!fs.existsSync(c.path)) report.moved++
+        report.skipped++
+        if (ing.warnings?.length) report.warnings = [...(report.warnings || []), ...ing.warnings]
       } else if (ing.failed.length > 0) {
         for (const f of ing.failed) report.failed.push(f)
       } else {

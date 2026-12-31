@@ -11,6 +11,7 @@ const runtimeMocks = vi.hoisted(() => ({
 const bootListeners = new Set<() => void>()
 const progressListeners = new Set<(stage: string, p: number) => void>()
 let loadingOnComplete: (() => void) | undefined
+let loadingReadyToExit: boolean | undefined
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
@@ -21,8 +22,9 @@ vi.mock('@/lib/ipc', () => ({
 }))
 
 vi.mock('@/components/LoadingScreen', () => ({
-  LoadingScreen: ({ onComplete }: { onComplete?: () => void }) => {
+  LoadingScreen: ({ onComplete, readyToExit }: { onComplete?: () => void; readyToExit?: boolean }) => {
     loadingOnComplete = onComplete
+    loadingReadyToExit = readyToExit
     return <div data-testid="mock-loading-screen" />
   },
 }))
@@ -47,6 +49,7 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     llmProbeMock.mockClear()
     Object.values(runtimeMocks).forEach(fn => fn.mockClear())
     loadingOnComplete = undefined
+    loadingReadyToExit = undefined
     ;(window as unknown as { api?: unknown }).api = {
       onBootComplete: (cb: () => void) => { bootListeners.add(cb); return () => bootListeners.delete(cb) },
       onBootProgress: (cb: (stage: string, p: number) => void) => { progressListeners.add(cb); return () => progressListeners.delete(cb) },
@@ -78,7 +81,7 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     expect(useStore.getState().init).toHaveBeenCalledTimes(1)
   })
 
-  it('boot:complete 只触发并行预载，LoadingScreen 持续挂载直到自身 onComplete 才切 Cover，探活只发一次', async () => {
+  it('boot:complete 后 Cover 预挂载在 LoadingScreen 下方，自身 onComplete 切出时 Cover 不重挂，探活只发一次', async () => {
     render(<App />)
     expect(screen.getByTestId('mock-loading-screen')).toBeTruthy()
     act(() => {
@@ -87,17 +90,21 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     })
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
     expect(screen.getByTestId('mock-loading-screen')).toBeTruthy()
-    expect(screen.queryByTestId('mock-cover')).toBeNull()
+    expect(screen.getByTestId('mock-cover')).toBeTruthy()
     expect(useStore.getState().init).toHaveBeenCalledTimes(1)
+
+    // 等封面图片就绪兜底（250ms）后 readyToExit 放行
+    await waitFor(() => expect(loadingReadyToExit).toBe(true), { timeout: 1000 })
+    const coverBefore = screen.getByTestId('mock-cover')
 
     act(() => { loadingOnComplete?.() })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
-    expect(screen.getByTestId('mock-cover')).toBeTruthy()
+    expect(screen.getByTestId('mock-cover')).toBe(coverBefore)
     expect(screen.queryByTestId('mock-loading-screen')).toBeNull()
     expect(llmProbeMock).toHaveBeenCalledTimes(1)
   })
 
-  it('prework 极端慢于淡出时，LoadingScreen 结束后显示结构化 Cover 骨架而非棕色空底，prework 就绪再挂 Cover', async () => {
+  it('prework 未完成时不放行 readyToExit；prework 就绪后预挂载 Cover 且交接不重挂', async () => {
     let finishInit!: () => void
     const slowInit = vi.fn(() => new Promise<void>(r => { finishInit = r }))
     useStore.setState({ init: slowInit } as never)
@@ -105,13 +112,19 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     act(() => {
       progressListeners.forEach(cb => cb('注册服务', 10))
       bootListeners.forEach(cb => cb())
-      loadingOnComplete?.()
     })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(screen.queryByTestId('mock-cover')).toBeNull()
+    expect(loadingReadyToExit).toBe(false)
     expect(screen.getByTestId('cover-loading-shell')).toBeTruthy()
-    await act(async () => { finishInit() })
-    await waitFor(() => expect(screen.getByTestId('mock-cover')).toBeTruthy())
+
+    await act(async () => { finishInit(); await Promise.resolve(); await Promise.resolve() })
+    expect(screen.getByTestId('mock-cover')).toBeTruthy()
+    await waitFor(() => expect(loadingReadyToExit).toBe(true), { timeout: 1000 })
+    const coverBefore = screen.getByTestId('mock-cover')
+
+    act(() => { loadingOnComplete?.() })
+    expect(screen.getByTestId('mock-cover')).toBe(coverBefore)
     expect(screen.queryByTestId('cover-loading-shell')).toBeNull()
   })
 

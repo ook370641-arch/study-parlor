@@ -86,6 +86,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const openSideTab = useEchoTeamStore(s => s.openSideTab)
   const materials = useEchoStore(s => s.materials)
+  const cards = useEchoStore(s => s.cards)
   const currentTab = useEchoStore(s => s.tab)
   const isAcademic = useStore(s => s.briefingTheme !== 'newspaper')
 
@@ -475,7 +476,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     const isBriefing = ev.type === 'briefing.poll.changed'
     const statusLabel = item.eventStatus === 'running' ? '主助理处理中…' : item.eventStatus === 'error' ? '处理出错' : item.eventStatus === 'queued' ? '排队待处理' : '已回应'
     const resultCardId = getResultCardId(item)
-    const inlineSummary = ev.summary && ev.summary !== ev.title && (!resultCardId || ev.summary.trim().length >= 18) ? ev.summary : ''
+    const resultCard = resultCardId ? (cards || []).find(c => c.id === resultCardId) : undefined
+    const cardOneLiner = resultCard?.brief?.oneLiner?.trim() || ''
+    const inlineSummary = cardOneLiner || (ev.summary && ev.summary !== ev.title && (!resultCardId || ev.summary.trim().length >= 18) ? ev.summary : '')
     const recMaterial = ev.type === 'recording.ready' && ev.materialId ? materials.find(m => m.id === ev.materialId) : undefined
     const stageText = ev.type !== 'recording.ready' ? ''
       : recMaterial && recMaterial.status !== 'ready'
@@ -485,13 +488,14 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           : item.eventStatus === 'queued'
             ? '排队等待主助理接手（当前对话结束后自动开始）'
             : ''
+    const inlineText = inlineSummary || (!resultCardId && !stageText && ev.type === 'recording.ready' ? '转写完成 · 主助理整理中…' : '')
     const insightsPending = ev.type === 'recording.ready' && recMaterial?.audioInsightsStatus === 'pending'
     return (
       <details key={item.id} data-testid="echo-room-event-card" data-item-id={item.id} className={`group w-full border-b ${isAcademic ? 'border-white/10' : 'border-black/[0.08]'}`}>
         <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-2 rounded-lg text-xs select-none ${isAcademic ? 'hover:bg-white/[0.05]' : 'hover:bg-black/[0.03]'}`}>
           <span className={`shrink-0 text-[11.5px] font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#9e4226]'}`}>{isBriefing ? '↻ 学习库轮询事件' : '◉ 录音文件事件'}</span>
           <span className={`font-medium truncate min-w-0 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`} title={ev.title}>{ev.title}</span>
-          {inlineSummary && <span className={`truncate hidden md:inline min-w-0 ${isAcademic ? 'text-parchment/55' : 'text-[#7c746a]'}`}>{inlineSummary}</span>}
+          {inlineText && <span className={`truncate hidden md:inline min-w-0 ${isAcademic ? 'text-parchment/55' : 'text-[#7c746a]'}`}>{inlineText}</span>}
           <span className="ml-auto shrink-0 flex items-center gap-1.5">
             <span data-testid="echo-room-event-status" className={`text-[11px] ${item.eventStatus === 'error' ? (isAcademic ? 'text-[#e8917d]' : 'text-[#b04a3a]') : isAcademic ? 'text-[#91c49f]' : 'text-[#356346]'}`}>{statusLabel}</span>
             <span className={`text-[12px] group-open:rotate-90 transition-transform inline-block ${isAcademic ? 'text-parchment/60' : 'text-[#8b857c]'}`}>›</span>
@@ -505,7 +509,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         </summary>
         <div className="px-3 pb-3 pt-1 space-y-2">
           <EchoCardEntryChip item={item} isAcademic={isAcademic} variant="event" />
-          {!resultCardId && <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>}
+          {!resultCardId && ev.summary?.trim() && <div className={`text-xs leading-relaxed ${isAcademic ? 'text-parchment/80' : 'text-[#4b4741]'}`}>{ev.summary}</div>}
           {item.eventStatus === 'error' && (
             <div className="space-y-1">
               {item.errorMessage && <div className={`text-[11px] ${isAcademic ? 'text-[#f2a487]' : 'text-[#b04a3a]'}`}>{item.errorMessage.slice(0, 220)}</div>}

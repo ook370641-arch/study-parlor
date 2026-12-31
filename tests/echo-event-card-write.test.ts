@@ -192,4 +192,35 @@ describe('save_event_card 一处主写、原子副作用与引文护栏', () => 
     expect(r.isError).toBe(false)
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ recordingId: MID }))
   })
+
+  it('写事件卡后回填素材 summary 为 brief.oneLiner（无 oneLiner 回退 summary）并触发 notifyMaterialsChanged', async () => {
+    const notifyMaterialsChanged = vi.fn()
+    const notifyOrganizedChanged = vi.fn()
+    const r1 = await executeEchoTool({
+      id: 'mc1', name: 'save_event_card',
+      args: {
+        category: 'event', recording_id: MID, title: '原型与预算', summary: '详细整理摘要正文',
+        brief: { oneLiner: '一句话研判：原型周三前交付、预算五万', keyPoints: ['预算五万'] },
+        quote_refs: [{ quote: '我们决定先把原型在下周三之前做出来', startSec: 1 }],
+      },
+    }, { libraryPath: lib, notifyMaterialsChanged, notifyOrganizedChanged })
+    expect(r1.isError).toBe(false)
+    const m1 = readMaterialRecords(lib).find(m => m.id === MID)!
+    expect(m1.summary).toBe('一句话研判：原型周三前交付、预算五万')
+    expect(m1.cardIds).toContain((r1.structured as EchoEventCard).id)
+    expect(notifyMaterialsChanged).toHaveBeenCalledWith(expect.objectContaining({ id: MID, summary: '一句话研判：原型周三前交付、预算五万' }))
+    expect(notifyOrganizedChanged).toHaveBeenCalled()
+
+    notifyMaterialsChanged.mockClear()
+    const r2 = await executeEchoTool({
+      id: 'mc2', name: 'save_event_card',
+      args: {
+        category: 'event', recording_id: MID, title: '原型与预算更新', summary: '回退使用的详细摘要正文',
+        quote_refs: [{ quote: '我们决定先把原型在下周三之前做出来', startSec: 1 }],
+      },
+    }, { libraryPath: lib, notifyMaterialsChanged })
+    expect(r2.isError).toBe(false)
+    expect(readMaterialRecords(lib).find(m => m.id === MID)!.summary).toBe('回退使用的详细摘要正文')
+    expect(notifyMaterialsChanged).toHaveBeenCalled()
+  })
 })

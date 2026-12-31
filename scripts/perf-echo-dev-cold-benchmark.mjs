@@ -889,5 +889,69 @@ async function runLegacySuite() {
   }
 }
 
+async function runHandoffVisualSuite() {
+  const outDir = path.join(os.homedir(), '.orca', 'bots', 'hermes', 'artifacts', 'echo-perf-round3')
+  fs.mkdirSync(outDir, { recursive: true })
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-handoff-visual-'))
+  let server, context, browser
+  try {
+    server = await createServer(viteConfigFor(WORKTREE, cacheDir))
+    await server.listen()
+    const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}/`
+    browser = await chromium.launch({ headless: true })
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+    const bootPlan = await computeBootPlan(WORKTREE)
+    await context.addInitScript(mockInitScript, { theme: 'academic', bootPlan, ipcDelayMs: 12 })
+    const page = await context.newPage()
+    page.setDefaultTimeout(60_000)
+    const pageErrors = []
+    page.on('pageerror', e => pageErrors.push(String(e.message || e)))
+    await page.goto(baseUrl)
+    await page.bringToFront()
+    await page.waitForFunction(() => Boolean(window.__marks?.bootComplete), null, { timeout: 60_000 })
+    const sampleAt = async offsetMs => {
+      const targetElapsed = offsetMs
+      for (;;) {
+        const elapsed = await page.evaluate(() => performance.now() - window.__marks.bootComplete)
+        if (elapsed >= targetElapsed) break
+        await sleep(Math.min(20, targetElapsed - elapsed))
+      }
+      const state = await page.evaluate(() => {
+        const loading = Array.from(document.querySelectorAll('div')).find(el => el.className.includes('fixed') && el.className.includes('z-50'))
+        const coverBtn = document.querySelector('[data-testid="cover-briefing-button"]')
+        return {
+          loadingOpacity: loading ? Number(getComputedStyle(loading).opacity) : 0,
+          loadingPresent: Boolean(loading),
+          coverPresent: Boolean(coverBtn),
+          coverImgCount: coverBtn ? coverBtn.querySelectorAll('img').length : 0,
+          skeletonPresent: Boolean(document.querySelector('[data-testid="cover-loading-shell"]')),
+          visibility: document.visibilityState,
+        }
+      })
+      return { offsetMs, state, buf: await page.screenshot({ type: 'jpeg', quality: 86 }) }
+    }
+    const frames = [await sampleAt(0), await sampleAt(360), await sampleAt(760), await sampleAt(1600)]
+    const labels = [
+      `叠化起点（offset ${frames[0].offsetMs}ms，Loading opacity=${frames[0].state.loadingOpacity.toFixed(3)}）`,
+      `1.1s smoothstep 中段一（+${frames[1].offsetMs}ms，opacity=${frames[1].state.loadingOpacity.toFixed(3)}，底层预挂载 Cover）`,
+      `1.1s smoothstep 中段二（+${frames[2].offsetMs}ms，opacity=${frames[2].state.loadingOpacity.toFixed(3)}，画作透出无骨架）`,
+      `叠化结束（+${frames[3].offsetMs}ms，Loading 移除、Cover 稳定可见）`,
+    ]
+    const outFile = path.join(outDir, 'handoff-crossfade-collage.jpg')
+    const collage = await makeRound3Collage(browser, 'work-ready → boot:complete → 1.1s smoothstep 同画叠化到预挂载 Cover', frames.map((f, i) => ({ label: labels[i], buf: f.buf })), outFile)
+    const result = { collage, frames: frames.map(f => ({ offsetMs: f.offsetMs, state: f.state })), visibility: await page.evaluate(() => document.visibilityState), pageErrors }
+    fs.writeFileSync(path.join(outDir, 'handoff-visual-result.json'), JSON.stringify(result, null, 2))
+    process.stdout.write(`[handoff] ${JSON.stringify(result, null, 2)}\n`)
+  } finally {
+    if (context) await context.close().catch(() => {})
+    if (browser) await browser.close().catch(() => {})
+    if (server) await server.close().catch(() => {})
+    if (path.resolve(cacheDir).startsWith(path.resolve(os.tmpdir()) + path.sep) && path.basename(cacheDir).startsWith('sp-handoff-visual-')) {
+      for (let i = 0; i < 5; i++) { try { fs.rmSync(cacheDir, { recursive: true, force: true }); break } catch { await sleep(300) } }
+    }
+  }
+}
+
 if (argOf('suite', 'legacy') === 'round3') await runRound3Suite()
+else if (argOf('suite', 'legacy') === 'handoff') await runHandoffVisualSuite()
 else await runLegacySuite()

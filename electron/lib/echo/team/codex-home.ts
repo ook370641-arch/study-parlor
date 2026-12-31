@@ -15,7 +15,7 @@ export function getEchoCodexHomeStatus(libraryPath?: string, override?: string):
 
 export type EchoCodexHomePrepared = { codexHome: string; disabledMcpNames: string[]; authPresent: boolean }
 
-function readSystemCodexHome(): string {
+export function readSystemCodexHome(): string {
   return process.env.ECHO_SOURCE_CODEX_HOME?.trim() || process.env.CODEX_HOME?.trim() || path.join(os.homedir(), '.codex')
 }
 

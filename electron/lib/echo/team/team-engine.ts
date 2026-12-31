@@ -11,7 +11,7 @@ import { patchMaterialRecord, readMaterialRecords, readRecordingTranscript } fro
 import { listSkills } from '../skills'
 import { resolveCodexCommandAsync, getHydratedPathEnvAsync } from './codex-command'
 import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
-import { prepareEchoCodexHome, getEchoCodexHomeStatus } from './codex-home'
+import { prepareEchoCodexHome, getEchoCodexHomeStatus, readSystemCodexHome } from './codex-home'
 import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
 import {
   appendRoomItem as storageAppendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread as storageSaveTeamThread,
@@ -1017,6 +1017,9 @@ export class EchoTeamEngine {
         disabledTools: ctx.disabledTools,
         signal,
         notifyOrganizedChanged: p => this.opts.onOrganizedChanged?.(p),
+        notifyMaterialsChanged: () => {
+          try { this.opts.onMaterialsChanged?.(readMaterialRecords(lib)) } catch { /* ignore */ }
+        },
       },
     )
     // 错误结果不附 structuredContent：Codex PreferStructured 默认只把 structuredContent JSON 给模型，会覆盖可读的纠错说明
@@ -1292,7 +1295,7 @@ export class EchoTeamEngine {
     const item = this.appendRoomItem(lib, {
       id: crypto.randomUUID(), createdAt: Date.now(), kind: 'event',
       authorId: 'echo-event', authorName: input.type === 'recording.ready' ? '录音事件' : '简报轮询事件',
-      text: `${input.title}\n${input.summary}`,
+      text: input.summary?.trim() ? `${input.title}\n${input.summary.trim()}` : input.title,
       event: structuredClone(input), eventStatus: 'queued',
     })
     this.emitRoom(item, true)
@@ -1510,6 +1513,13 @@ export class EchoTeamEngine {
   async codexStatus(): Promise<{ installed: boolean; version?: string; resolvedCommand?: string; codexHome: string; authPresent: boolean; error?: string }> {
     const lib = this.opts.libraryPath
     const homePath = getEchoCodexHomeStatus(this.opts.libraryPath, this.opts.codexHomeOverride).codexHome
+    const checkAuthPresent = async () => {
+      const [dstAuth, srcAuth] = await Promise.all([
+        fs.promises.access(path.join(homePath, 'auth.json')).then(() => true, () => false),
+        fs.promises.access(path.join(readSystemCodexHome(), 'auth.json')).then(() => true, () => false),
+      ])
+      return dstAuth || srcAuth
+    }
     try {
       const settings = readEchoSettings(lib)
       const resolved = await resolveCodexCommandAsync(settings.teamCodexCommand || undefined)
@@ -1517,12 +1527,12 @@ export class EchoTeamEngine {
       const execStat = await fs.promises.stat(entryTarget).catch(() => null)
       if (!execStat?.isFile()) throw new Error(`未找到可运行的 Codex 可执行文件：${entryTarget}`)
       const [authPresent] = await Promise.all([
-        fs.promises.access(path.join(homePath, 'auth.json')).then(() => true, () => false),
+        checkAuthPresent(),
         fs.promises.access(path.join(homePath, 'config.toml')).then(() => true, () => false),
       ])
       return { installed: true, resolvedCommand: resolved.program, codexHome: homePath, authPresent }
     } catch (err) {
-      const st = { codexHome: homePath, authPresent: await fs.promises.access(path.join(homePath, 'auth.json')).then(() => true, () => false) }
+      const st = { codexHome: homePath, authPresent: await checkAuthPresent() }
       return { installed: false, codexHome: homePath, authPresent: st.authPresent, error: (err as Error)?.message || String(err) }
     }
   }

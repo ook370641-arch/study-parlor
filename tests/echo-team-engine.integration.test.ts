@@ -310,8 +310,9 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
         expect(fs.existsSync(freshHome)).toBe(false)
         const st = await engine.codexStatus()
         expect(st.installed).toBe(true)
-        expect(st.authPresent).toBe(false)
+        expect(st.authPresent).toBe(true)
         expect(fs.existsSync(freshHome)).toBe(false)
+        expect(fs.existsSync(path.join(freshHome, 'auth.json'))).toBe(false)
         expect(fs.existsSync(spawnMarker)).toBe(false)
         fs.mkdirSync(freshHome, { recursive: true })
         fs.writeFileSync(path.join(freshHome, 'auth.json'), '{}')
@@ -338,6 +339,37 @@ describe('codexStatus 初始化顺序与错误透传回归', () => {
           await new Promise(r => setTimeout(r, 300))
         }
       }
+    }
+  }, 20_000)
+
+  it('被动 codexStatus authPresent：Echo 与源 home 都无 auth.json 为 false，源 home 补上即 true 且不写 Echo home', async () => {
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-src-auth-'))
+    const srcHome = path.join(h, 'src-empty')
+    fs.mkdirSync(srcHome, { recursive: true })
+    const freshHome = path.join(h, 'echo-home-empty')
+    const prevSrc = process.env.ECHO_SOURCE_CODEX_HOME
+    const prevCmd = process.env.ECHO_CODEX_COMMAND
+    process.env.ECHO_SOURCE_CODEX_HOME = srcHome
+    process.env.ECHO_CODEX_COMMAND = process.execPath
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-status-auth-lib-'))
+    try {
+      const engine = new EchoTeamEngine({ libraryPath: lib, codexHomeOverride: freshHome, emit: () => {} })
+      try {
+        const st0 = await engine.codexStatus()
+        expect(st0.installed).toBe(true)
+        expect(st0.authPresent).toBe(false)
+        fs.writeFileSync(path.join(srcHome, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'k' }))
+        const st1 = await engine.codexStatus()
+        expect(st1.authPresent).toBe(true)
+        expect(fs.existsSync(path.join(freshHome, 'auth.json'))).toBe(false)
+      } finally { await engine.close() }
+    } finally {
+      if (prevSrc === undefined) delete process.env.ECHO_SOURCE_CODEX_HOME
+      else process.env.ECHO_SOURCE_CODEX_HOME = prevSrc
+      if (prevCmd === undefined) delete process.env.ECHO_CODEX_COMMAND
+      else process.env.ECHO_CODEX_COMMAND = prevCmd
+      fs.rmSync(h, { recursive: true, force: true })
+      fs.rmSync(lib, { recursive: true, force: true })
     }
   }, 20_000)
 })
