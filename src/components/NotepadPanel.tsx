@@ -1095,6 +1095,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
           title="清空解析结果，保留转写重试？"
           icon="warning"
           confirmLabel={resetting ? '正在清空…' : '清空解析重试'}
+          cancelLabel="取消"
           confirmVariant="danger"
           onCancel={() => { if (!resetting) setResetAnalysisConfirmOpen(false) }}
           onConfirm={() => { if (!resetting) void runResetAnalysisOnly() }}
