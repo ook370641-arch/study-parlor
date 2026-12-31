@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { useStore } from '@/store'
 import { Toast } from '@/components/Toast'
-import { LoadingScreen } from '@/components/LoadingScreen'
+import { BootToCoverStage } from '@/components/BootToCoverStage'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NotepadFab } from '@/components/NotepadFab'
 import { AppTitleBar } from '@/components/AppTitleBar'
@@ -341,21 +341,24 @@ export function App() {
   return (
     <div className="h-full flex flex-col">
       <AppTitleBar title={page === 'briefing' || (page === 'settings' && !echoSettingsPage) ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
-      <div ref={mainAreaRef} className="relative min-h-0 flex-1">
-        {!isBooting || preMountReady ? (
+      <BootToCoverStage
+        isBooting={isBooting}
+        preMountReady={preMountReady}
+        readyToExit={coverReadyForHandoff}
+        routeFallback={routeFallback}
+        onBootComplete={handleBootComplete}
+        mainAreaRef={mainAreaRef}
+        renderMain={(handoffProgress) => (
           <ErrorBoundary>
             <Suspense fallback={routeFallback}>
-              {page === 'cover' && <Cover />}
+              {page === 'cover' && <Cover handoffProgress={handoffProgress} />}
               {page === 'study' && <Study />}
               {(page === 'briefing' || (page === 'settings' && !echoSettingsPage)) && <Briefing />}
               {(page === 'echo' || echoSettingsPage) && <Echo />}
             </Suspense>
           </ErrorBoundary>
-        ) : (
-          routeFallback
         )}
-        {isBooting && <LoadingScreen onComplete={handleBootComplete} readyToExit={coverReadyForHandoff} />}
-      </div>
+      />
       {modal === 'preStudy' && (
         <Suspense fallback={null}>
           <PreStudyModal />

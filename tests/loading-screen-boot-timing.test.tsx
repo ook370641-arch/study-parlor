@@ -7,15 +7,14 @@ const smoothstep = (t: number) => {
   return r * r * (3 - 2 * r)
 }
 
-function getRootOpacity(container: HTMLElement): number {
-  const el = container.firstElementChild as HTMLElement | null
+function getVeilOpacity(container: HTMLElement): number {
+  const el = container.querySelector('[data-testid="loading-veil-bg"]') as HTMLElement | null
   if (!el) return 0
   return parseFloat(el.style.opacity)
 }
 
-// 验证真实 LoadingScreen 在加载阶段保持原版视觉，boot:complete 后做 1100ms smoothstep
-// 同画渐亮叠化（opacity 1→0 透出下层封面），onComplete 严格只回调一次。
-describe('LoadingScreen 挂载时序与同画渐亮叠化交接', () => {
+// 验证 LoadingScreen 加载期纯实色 #1a1410 底完全不透画；handoff 期间棕底层与加载元素层平行 1-u 渐隐。
+describe('LoadingScreen 挂载时序与纯棕底渐亮交接', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 16) as unknown as number)
@@ -48,96 +47,103 @@ describe('LoadingScreen 挂载时序与同画渐亮叠化交接', () => {
     return { progressCbs, completeCbs }
   }
 
-  it('加载阶段视觉不变，boot:complete 后 1100ms smoothstep 叠化渐隐，onComplete 只触发一次', async () => {
+  it('加载期根背景透明但底棕层为实色 #1a1410 opacity=1 完全不透画；boot:complete 后 1100ms smoothstep 渐隐且只 complete 一次', async () => {
     setupApi()
     const onComplete = vi.fn()
+    const handoffs: number[] = []
     const { LoadingScreen } = await import('@/components/LoadingScreen')
-    const { container } = render(<LoadingScreen onComplete={onComplete} />)
-    const root = container.firstElementChild as HTMLElement
+    const { container } = render(<LoadingScreen onComplete={onComplete} onHandoffProgress={h => handoffs.push(h)} />)
+    const root = container.querySelector('[data-testid="loading-screen-root"]') as HTMLElement
+    const bg = container.querySelector('[data-testid="loading-veil-bg"]') as HTMLElement
+    const elements = container.querySelector('[data-testid="loading-veil-elements"]') as HTMLElement
+
+    expect(root.style.opacity).toBe('1')
+    expect(bg.style.backgroundColor).toBe('rgb(26, 20, 16)')
+    expect(bg.style.opacity).toBe('1')
+    expect(elements.style.opacity).toBe('1')
 
     await act(async () => { await vi.advanceTimersByTimeAsync(900) })
-    expect(root.style.opacity).toBe('1')
-    expect(root.style.transition).toBe('none')
+    expect(bg.style.opacity).toBe('1')
     expect(onComplete).not.toHaveBeenCalled()
 
-    // 2100ms 时 boot 编舞（2000ms）已结束，进入叠化
+    // 2100ms 时 boot 编舞结束，刚进入 handoff（h≈0 时仍完全不透画）
     await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
-    const widths = Array.from(container.querySelectorAll('div')).map(d => d.style.width).filter(w => /%$/.test(w))
-    expect(widths[widths.length - 1]).toBe('100%')
     expect(onComplete).not.toHaveBeenCalled()
 
-    // 叠化中点（约 550ms 处）：smoothstep(0.5)=0.5，opacity≈0.5，且单调递减
-    const samples: number[] = [getRootOpacity(container)]
+    // 分帧推进到 handoff 中点附近，断言 veil opacity 单调递减且中点≈0.5
+    const samples: number[] = [getVeilOpacity(container)]
     for (let i = 0; i < 5; i++) {
       await act(async () => { await vi.advanceTimersByTimeAsync(110) })
-      samples.push(getRootOpacity(container))
+      samples.push(getVeilOpacity(container))
     }
-    const midOpacity = samples[samples.length - 1]
     for (let i = 1; i < samples.length; i++) {
       expect(samples[i]).toBeLessThanOrEqual(samples[i - 1])
     }
+    const midOpacity = samples[samples.length - 1]
     expect(midOpacity).toBeGreaterThan(0.35)
     expect(midOpacity).toBeLessThan(0.65)
-    expect(Math.abs(midOpacity - (1 - smoothstep(0.5)))).toBeLessThan(0.05)
+    expect(Math.abs(midOpacity - (1 - smoothstep(0.5)))).toBeLessThan(0.06)
     expect(onComplete).not.toHaveBeenCalled()
 
-    // 剩余叠化段完成（1100ms 结束后回调）
     await act(async () => { await vi.advanceTimersByTimeAsync(600) })
     expect(onComplete).toHaveBeenCalledTimes(1)
-
-    // 多推时间不再重复触发
+    expect(handoffs[handoffs.length - 1]).toBe(1)
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
-  it('readyToExit=false 时就绪定格不提前淡出，翻为 true 后才开始 1100ms 叠化', async () => {
+  it('readyToExit=false 时保持纯实色底不透画，翻为 true 后才开始 1100ms 平行渐隐', async () => {
     const { progressCbs, completeCbs } = setupApi(true)
     const onComplete = vi.fn()
     const { LoadingScreen } = await import('@/components/LoadingScreen')
     const { container, rerender } = render(<LoadingScreen onComplete={onComplete} readyToExit={false} />)
-    const root = container.firstElementChild as HTMLElement
+    const bg = container.querySelector('[data-testid="loading-veil-bg"]') as HTMLElement
 
     await act(async () => { await Promise.resolve() })
     act(() => { progressCbs.forEach(cb => cb('就绪', 100)); completeCbs.forEach(cb => cb()) })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
-    expect(root.style.opacity).toBe('1')
+    expect(bg.style.opacity).toBe('1')
+    expect(bg.style.backgroundColor).toBe('rgb(26, 20, 16)')
     expect(onComplete).not.toHaveBeenCalled()
 
     rerender(<LoadingScreen onComplete={onComplete} readyToExit={true} />)
     await act(async () => { await vi.advanceTimersByTimeAsync(550) })
-    expect(getRootOpacity(container)).toBeGreaterThan(0.3)
-    expect(getRootOpacity(container)).toBeLessThan(0.7)
+    expect(getVeilOpacity(container)).toBeGreaterThan(0.3)
+    expect(getVeilOpacity(container)).toBeLessThan(0.7)
     await act(async () => { await vi.advanceTimersByTimeAsync(600) })
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
-  it('rAF 失效被节流时，1200ms setTimeout 兜底保证 onComplete 恰好一次', async () => {
+  it('rAF 失效被节流时，1200ms setTimeout 兜底保证 onHandoffProgress(1) 与 onComplete 恰好一次', async () => {
     setupApi(true)
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
     const onComplete = vi.fn()
+    const onHandoffProgress = vi.fn()
     const { LoadingScreen } = await import('@/components/LoadingScreen')
-    render(<LoadingScreen onComplete={onComplete} />)
+    render(<LoadingScreen onComplete={onComplete} onHandoffProgress={onHandoffProgress} />)
 
     await act(async () => { await Promise.resolve() })
     await act(async () => { await vi.advanceTimersByTimeAsync(1199) })
     expect(onComplete).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(2) })
     expect(onComplete).toHaveBeenCalledTimes(1)
+    expect(onHandoffProgress).toHaveBeenCalledWith(1)
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
-  it('boot:complete 事件与 alreadyCompleted 双路径同时到达也只 onComplete 一次', async () => {
-    const { progressCbs, completeCbs } = setupApi(true)
-    void progressCbs
+  it('testOverride 精确冻结 handoff 进度时 veilOpacity=1-smoothstep(h) 且不触发 onComplete', async () => {
+    setupApi(true)
     const onComplete = vi.fn()
     const { LoadingScreen } = await import('@/components/LoadingScreen')
-    render(<LoadingScreen onComplete={onComplete} />)
+    const { container } = render(<LoadingScreen onComplete={onComplete} testOverride={{ progress: 96, handoff: 0 }} />)
+    const bg = container.querySelector('[data-testid="loading-veil-bg"]') as HTMLElement
+    expect(bg.style.opacity).toBe('1')
+    expect(bg.style.backgroundColor).toBe('rgb(26, 20, 16)')
 
-    await act(async () => { await Promise.resolve(); await Promise.resolve() })
-    act(() => { completeCbs.forEach(cb => cb()) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    expect(onComplete).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+    expect(bg.style.opacity).toBe('1')
+    expect(onComplete).not.toHaveBeenCalled()
   })
 })

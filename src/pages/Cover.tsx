@@ -8,8 +8,14 @@ import { DeletePaintingButton } from '@/components/DeletePaintingButton'
 import { PaintingCropButton } from '@/components/PaintingCropButton'
 import { Quote } from '@/components/Quote'
 import { preloadBriefingPage, preloadEchoPage } from '@/lib/page-preload'
+import { leftOpacityForHandoff, quoteOpacityForHandoff } from '@/lib/handoff-curve'
 
-export function Cover() {
+interface CoverProps {
+  /** handoff 过渡中的线性进度 h（0→1）；不传（undefined）为正常封面态，渲染与交互完全不变 */
+  handoffProgress?: number
+}
+
+export function Cover({ handoffProgress }: CoverProps) {
   const profile = useStore(s => s.profile)
   const patchProfile = useStore(s => s.patchProfile)
   const goto = useStore(s => s.goto)
@@ -43,7 +49,12 @@ export function Cover() {
 
       <div className="absolute bottom-12 left-12 right-12 z-[5] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
         <div className="flex flex-col items-start gap-4 max-w-[380px]"
-             style={{ textShadow: '0 1px 8px rgba(0,0,0,0.6)' }}>
+             style={{
+               textShadow: '0 1px 8px rgba(0,0,0,0.6)',
+               ...(handoffProgress !== undefined
+                 ? { opacity: leftOpacityForHandoff(handoffProgress), pointerEvents: handoffProgress >= 1 ? 'auto' : 'none' }
+                 : {}),
+             }}>
         {profile.name ? (
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
@@ -84,7 +95,13 @@ export function Cover() {
           </>
         )}
         </div>
-        <Quote surface="cover" />
+        <div
+          className="max-w-[420px]"
+          data-testid="cover-quote-wrap"
+          style={handoffProgress === undefined ? undefined : { opacity: quoteOpacityForHandoff(handoffProgress) }}
+        >
+          <Quote surface="cover" />
+        </div>
       </div>
     </div>
   )

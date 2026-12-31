@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { smoothstep01 } from '@/lib/handoff-curve'
 
 // 12 个神经节点的相对位置（百分比）
 const NEURAL_NODES = [
@@ -36,9 +37,13 @@ const HANDOFF_DURATION_MS = 1100
 interface LoadingScreenProps {
   onComplete?: () => void
   readyToExit?: boolean
+  /** handoff 线性进度 h（0→1）回调，供封面同步语录延迟淡入与左下按钮末端就位 */
+  onHandoffProgress?: (handoff: number) => void
+  /** 仅测试/预览定格用：固定 progress 与 handoff（veilOpacity=1-smoothstep(handoff)），不启动自动 rAF */
+  testOverride?: { progress: number; handoff: number }
 }
 
-export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenProps) {
+export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgress, testOverride }: LoadingScreenProps) {
   const [progress, setProgress] = useState(0)
   const [stage, setStage] = useState('初始化')
   const [visible, setVisible] = useState(true)
@@ -46,6 +51,8 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
   const [handoffOpacity, setHandoffOpacity] = useState<number | null>(null)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
+  const onHandoffProgressRef = useRef(onHandoffProgress)
+  onHandoffProgressRef.current = onHandoffProgress
 
   useEffect(() => {
     // 使用 window.api 直接调用，避免依赖 ipc 模块（store 尚未初始化）
@@ -77,10 +84,10 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
     }
   }, [])
 
-  // 封面预挂载在下方后就绪放行（readyToExit）：LoadingScreen 整体以 1-smoothstep(u) 渐隐 1100ms，
-  // 透出底下的真实画作与语录，替代原先 700ms 淡出到骨架再挂载封面的「乍现」。
+  // 封面预挂载在下方，遮罩层 A（纯实色 #1a1410）与层 B（加载元素）平行以 1-smoothstep(h) 渐隐 1100ms。
+  // 加载期和 h=0 时两层 opacity 均为 1（背景完全不透明，画作 0% 不透）；h>0 后画作才从纯棕底里渐亮。
   useEffect(() => {
-    if (!bootDone || !readyToExit) return
+    if (testOverride || !bootDone || !readyToExit) return
     let finished = false
     let rafId = 0
     const startTime = Date.now()
@@ -90,15 +97,17 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
       cancelAnimationFrame(rafId)
       window.clearTimeout(fallbackTimer)
       setHandoffOpacity(0)
+      onHandoffProgressRef.current?.(1)
       setVisible(false)
       onCompleteRef.current?.()
     }
     const tick = () => {
       if (finished) return
-      const r = Math.min(1, Math.max(0, (Date.now() - startTime) / HANDOFF_DURATION_MS))
-      const u = r * r * (3 - 2 * r)
+      const h = Math.min(1, Math.max(0, (Date.now() - startTime) / HANDOFF_DURATION_MS))
+      const u = smoothstep01(h)
       setHandoffOpacity(1 - u)
-      if (r < 1) rafId = requestAnimationFrame(tick)
+      onHandoffProgressRef.current?.(h)
+      if (h < 1) rafId = requestAnimationFrame(tick)
       else completeOnce()
     }
     rafId = requestAnimationFrame(tick)
@@ -109,26 +118,48 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
       cancelAnimationFrame(rafId)
       window.clearTimeout(fallbackTimer)
     }
-  }, [bootDone, readyToExit])
+  }, [bootDone, readyToExit, testOverride])
 
   if (!visible) return null
 
-  // 计算各视觉元素的激活状态
-  const inkCenterSize = 20 + Math.min(1, progress / 15) * 40 // 20px -> 60px
-  const bgWarmth = progress > 10 ? Math.min(0.3, ((progress - 10) / 40) * 0.3) : 0
+  // 计算各视觉元素的激活状态（testOverride 供精确像素帧对比）
+  const effectiveProgress = testOverride ? testOverride.progress : progress
+  const effectiveStage = testOverride ? (testOverride.progress >= 99.5 ? '就绪' : stage) : stage
+  const inkCenterSize = 20 + Math.min(1, effectiveProgress / 15) * 40 // 20px -> 60px
+  const bgWarmth = effectiveProgress > 10 ? Math.min(0.3, ((effectiveProgress - 10) / 40) * 0.3) : 0
+  const veilOpacity = testOverride
+    ? 1 - smoothstep01(testOverride.handoff)
+    : handoffOpacity === null ? 1 : handoffOpacity
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className="fixed inset-0 z-50"
+      data-testid="loading-screen-root"
       style={{
-        background:
-          bgWarmth > 0
-            ? `linear-gradient(to bottom, rgba(35,22,12,${bgWarmth}), #1a1410)`
-            : '#1a1410',
-        opacity: handoffOpacity === null ? 1 : handoffOpacity,
+        background: 'transparent',
+        opacity: 1,
         transition: 'none',
       }}
     >
+      {/* 子层 A：纯实色底棕层（无半透明渐变漏画，veilOpacity=1 时画作 100% 不可见） */}
+      <div
+        data-testid="loading-veil-bg"
+        className="absolute inset-0"
+        style={{ backgroundColor: '#1a1410', opacity: veilOpacity }}
+      />
+
+      {/* 子层 B：原版全部内部加载元素与原暖色背景，平行受 veilOpacity 控制 */}
+      <div
+        data-testid="loading-veil-elements"
+        className="absolute inset-0"
+        style={{
+          opacity: veilOpacity,
+          background:
+            bgWarmth > 0
+              ? `linear-gradient(to bottom, rgba(35,22,12,${bgWarmth}), #1a1410)`
+              : '#1a1410',
+        }}
+      >
       {/* ===== 墨滴中心 ===== */}
       <div
         className="absolute"
@@ -148,9 +179,9 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
 
       {/* ===== 涟漪环 ===== */}
       {RINGS.map((ring, i) => {
-        const active = progress > ring.threshold
+        const active = effectiveProgress > ring.threshold
         const ringProgress = active
-          ? Math.min(1, (progress - ring.threshold) / 30)
+          ? Math.min(1, (effectiveProgress - ring.threshold) / 30)
           : 0
         return (
           <div
@@ -173,9 +204,9 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
 
       {/* ===== 墨斑 blob ===== */}
       {INK_BLOBS.map((blob, i) => {
-        const active = progress > blob.threshold
+        const active = effectiveProgress > blob.threshold
         const blobProgress = active
-          ? Math.min(1, (progress - blob.threshold) / 20)
+          ? Math.min(1, (effectiveProgress - blob.threshold) / 20)
           : 0
         return (
           <div
@@ -201,9 +232,9 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
       {/* ===== 神经节点 ===== */}
       {NEURAL_NODES.map((node, i) => {
         const threshold = 20 + (i / NEURAL_NODES.length) * 40
-        const active = progress > threshold
+        const active = effectiveProgress > threshold
         const nodeProgress = active
-          ? Math.min(1, (progress - threshold) / 25)
+          ? Math.min(1, (effectiveProgress - threshold) / 25)
           : 0
         const size = 2 + (i % 3) * 1.2
         return (
@@ -228,9 +259,9 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
       {/* ===== 连接线 ===== */}
       {NEURAL_CONNECTIONS.map((conn, i) => {
         const threshold = 50 + (i / NEURAL_CONNECTIONS.length) * 35
-        const active = progress > threshold
+        const active = effectiveProgress > threshold
         const lineProgress = active
-          ? Math.min(0.6, ((progress - threshold) / 25) * 0.6)
+          ? Math.min(0.6, ((effectiveProgress - threshold) / 25) * 0.6)
           : 0
         const n1 = NEURAL_NODES[conn[0]]
         const n2 = NEURAL_NODES[conn[1]]
@@ -267,7 +298,7 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
           fontSize: 10,
           letterSpacing: 4,
           color: `rgba(232,213,183,${
-            progress > 75 ? Math.min(0.35, ((progress - 75) / 25) * 0.35) : 0
+            effectiveProgress > 75 ? Math.min(0.35, ((effectiveProgress - 75) / 25) * 0.35) : 0
           })`,
           transition: 'color 1s ease-out',
         }}
@@ -284,13 +315,13 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
           fontSize: 10,
           letterSpacing: 1,
           color:
-            progress < 100
+            effectiveProgress < 100
               ? 'rgba(217,119,87,0.7)'
               : 'rgba(232,213,183,0.4)',
           transition: 'color 0.3s ease',
         }}
       >
-        {stage}
+        {effectiveStage}
       </div>
 
       {/* ===== 进度条 ===== */}
@@ -301,7 +332,7 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
         <div
           style={{
             height: '100%',
-            width: `${progress}%`,
+            width: `${effectiveProgress}%`,
             background: 'linear-gradient(90deg, #d97757, rgba(217,119,87,0.4))',
             transition: 'width 0.1s linear',
           }}
@@ -313,6 +344,7 @@ export function LoadingScreen({ onComplete, readyToExit = true }: LoadingScreenP
         className="absolute inset-0 pointer-events-none"
         style={{ boxShadow: 'inset 0 0 100px 30px rgba(0,0,0,0.55)' }}
       />
+      </div>
     </div>
   )
 }

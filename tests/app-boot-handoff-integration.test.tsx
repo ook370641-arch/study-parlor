@@ -89,7 +89,7 @@ describe('App + 真实 LoadingScreen + runBootSequenceCore 交接链路', () => 
     let midLoading: HTMLElement | null = null
     for (let i = 0; i < 40; i++) {
       await act(async () => { await vi.advanceTimersByTimeAsync(40) })
-      const root = container.querySelector<HTMLElement>('div.fixed.z-50')
+      const root = container.querySelector<HTMLElement>('[data-testid="loading-veil-bg"]')
       const opacity = root ? parseFloat(root.style.opacity || '1') : 0
       if (root && opacity > 0.35 && opacity < 0.65) { midLoading = root; break }
     }
