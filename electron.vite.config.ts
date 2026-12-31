@@ -85,17 +85,14 @@ export default defineConfig(({ command }) => ({
       // 预转换入口模块图：dev server 启动后立即并行转换 main.tsx
       // 及其全部 eager import 依赖链。避免浏览器串行请求→发现→再请求
       // 的级联延迟。Windows 上 esbuild 管线慢 3-5×，预转换收益尤为明显。
-      // 7 个懒加载页面入口也一并预热——否则首屏 Cover chunk 要冷转换 ~12s。
+      // 只预热入口首帧链路，避免重型懒加载页与不存在的旧页面抢占转换队列。
       warmup: {
         clientFiles: [
           './src/main.tsx',
+          './src/App.tsx',
+          './src/components/LoadingScreen.tsx',
+          './src/components/PageLoadSkeleton.tsx',
           './src/pages/Cover.tsx',
-          './src/pages/Home.tsx',
-          './src/pages/Study.tsx',
-          './src/pages/Profile.tsx',
-          './src/pages/Extension.tsx',
-          './src/pages/Settings.tsx',
-          './src/pages/Briefing.tsx',
         ],
       },
     },
