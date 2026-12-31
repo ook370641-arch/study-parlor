@@ -60,6 +60,7 @@ export function clearEchoWorkspaceData(
   emptySubdir(libraryPath, 'drafts')
   writeJsonAtomic(materialsFile, [])
   writeJsonAtomic(assertInsideEchoDir(libraryPath, path.join(getEchoDir(libraryPath), 'todos.json')), [])
+  writeJsonAtomic(assertInsideEchoDir(libraryPath, path.join(getEchoDir(libraryPath), 'owner-facts.json')), [])
 
   // 整棵清空 agents/，不在这里手动重建（ensureTeamSeed 在下次读取时生成纯默认主助理）
   fs.rmSync(getAgentsRoot(libraryPath), { recursive: true, force: true })

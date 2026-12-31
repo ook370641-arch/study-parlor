@@ -17,15 +17,15 @@ const RAW_TOOLS: RawTool[] = [
   },
   {
     name: 'get_transcript', label: '读取录音转写', risk: 'read',
-    description: '读取某段已转写录音的逐句原文（带时间戳）。max_chars 可选，默认完整返回所选范围原文、不截断；长录音建议用 start_sec/end_sec 分窗并读完全部相关窗口。回答录音事实前必须先读原文核对。',
+    description: '读取某段已转写录音的逐句原文（带说话人与时间戳）。超过 MCP 通道安全长度时按完整句分页并在尾注与 coverage 给出 next_start_sec，传 start_sec=nextStartSec 顺序续读可读完，不丢中段；长录音追问建议用 start_sec/end_sec 时间窗。回答录音事实前必须先读原文核对。',
     parameters: {
       type: 'object',
       properties: {
         recording_id: { type: 'string', description: '素材（录音）ID' },
         query_hint: { type: 'string', description: '可选关键词（大小写不敏感），返回命中句及前后各2句' },
-        start_sec: { type: 'number', description: '可选起始秒（时间窗过滤）' },
+        start_sec: { type: 'number', description: '可选起始秒；续读时传上次返回的 nextStartSec' },
         end_sec: { type: 'number', description: '可选结束秒（时间窗过滤）' },
-        max_chars: { type: 'number', description: '可选返回字符上限；默认或不传/<=0 时不截断完整返回，显式传正数截断时会给出可续读的 start_sec' },
+        max_chars: { type: 'number', description: '可选返回字符上限（不超过通道安全边界，超限部分用 next_start_sec 续读）' },
       },
       required: ['recording_id'],
     },
@@ -96,6 +96,25 @@ const RAW_TOOLS: RawTool[] = [
         },
         todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
         quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, startSec: { type: 'number' } }, required: ['quote'] } },
+        brief: {
+          type: 'object',
+          properties: {
+            oneLiner: { type: 'string' }, keyPoints: { type: 'array', items: { type: 'string' } },
+            decisionsNeeded: { type: 'array', items: { type: 'string' } }, suggestedNextStep: { type: 'string' },
+          },
+          required: ['oneLiner', 'keyPoints'],
+        },
+        memory_candidates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              topicKey: { type: 'string' }, category: { type: 'string' }, fact: { type: 'string' },
+              evidenceQuote: { type: 'string' }, startSec: { type: 'number' },
+            },
+            required: ['topicKey', 'fact', 'evidenceQuote', 'startSec'],
+          },
+        },
         ignoredSummary: { type: 'string', description: '一句话说明忽略了哪些闲聊噪音' },
         draftMarkdown: { type: 'string', description: '可选：长文/灵感扩写草稿，会另存到 drafts/' },
       },

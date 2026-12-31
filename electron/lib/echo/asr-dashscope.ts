@@ -191,6 +191,8 @@ export async function submitDashScopeAsrTask(opts: {
   apiBase?: string
   speakerCount?: number
   extraParameters?: Record<string, unknown>
+  /** 百炼 input 层额外字段（如 Qwen-Audio-ASR-Filetrans 官方文档的 input.context 上下文增强数组），file_urls 固定不被覆盖 */
+  extraInput?: Record<string, unknown>
   signal: AbortSignal
   fetchImpl?: FetchLike
 }): Promise<string> {
@@ -210,7 +212,7 @@ export async function submitDashScopeAsrTask(opts: {
     url: `${apiBase}/services/audio/asr/transcription`,
     method: 'POST',
     headers,
-    body: JSON.stringify({ model: opts.model, input: { file_urls: opts.fileUrls }, parameters }),
+    body: JSON.stringify({ model: opts.model, input: { ...(opts.extraInput || {}), file_urls: opts.fileUrls }, parameters }),
     timeoutMs: 30_000,
     signal: opts.signal,
     fetchImpl: opts.fetchImpl ?? fetch,
@@ -250,12 +252,23 @@ export function parseDashScopeTranscriptJson(data: any, model = DASHSCOPE_DEFAUL
         const text = String(s.text ?? '').trim()
         if (!text) continue
         const speaker = speakerIdToLabel(s.speaker_id)
+        // 官方结果 JSON 中 words 的 begin_time/end_time 为毫秒（ms），原样以毫秒保留
+        const words = Array.isArray(s.words) && s.words.length
+          ? s.words.map((w: any) => ({
+              ...(w?.begin_time !== undefined ? { beginTime: Number(w.begin_time) } : {}),
+              ...(w?.end_time !== undefined ? { endTime: Number(w.end_time) } : {}),
+              text: String(w?.text ?? ''),
+            }))
+          : undefined
+        const sentenceId = s.sentence_id !== undefined && s.sentence_id !== null ? String(s.sentence_id) : undefined
         segs.push({
           index: segs.length + 1,
           startSec: Math.round((startMs / 1000) * 10) / 10,
           endSec: Math.round((endMs / 1000) * 10) / 10,
           text,
           ...(speaker ? { speaker } : {}),
+          ...(words ? { words } : {}),
+          ...(sentenceId !== undefined ? { sentenceId } : {}),
         })
       }
     }
@@ -302,6 +315,7 @@ export async function transcribeDashScopeFile(opts: {
   workspaceId?: string
   speakerCount?: number
   extraParameters?: Record<string, unknown>
+  extraInput?: Record<string, unknown>
   resultDownloadTimeoutMs?: number
   downloadRetryDelayMs?: number
   signal: AbortSignal
@@ -326,7 +340,7 @@ export async function transcribeDashScopeFile(opts: {
       : '')
     if (!fileUrl) throw new Error('未提供音频文件路径或文件 URL')
     const tid = await submitDashScopeAsrTask({
-      fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, extraParameters: opts.extraParameters, signal: opts.signal, fetchImpl,
+      fileUrls: [fileUrl], model, apiKey: opts.apiKey, apiBase, speakerCount: opts.speakerCount, extraParameters: opts.extraParameters, extraInput: opts.extraInput, signal: opts.signal, fetchImpl,
     })
     opts.onTaskSubmitted?.(tid)
     return tid
@@ -427,7 +441,7 @@ export async function transcribeDashScopeFile(opts: {
           const res = await fetchImpl(transcriptionUrl, { signal: downloadCtl.signal })
           if (!res.ok) throw new Error(`下载百炼转写结果失败（HTTP ${res.status}）`)
           const data = await res.json()
-          return parseDashScopeTranscriptJson(data, model)
+          return { ...parseDashScopeTranscriptJson(data, model), rawAsrJson: data }
         } catch (err) {
           if (opts.signal.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' })
           lastDownloadErr = downloadTimedOut || (err as Error)?.name === 'AbortError'

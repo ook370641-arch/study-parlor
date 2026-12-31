@@ -62,8 +62,11 @@ describe('语音大模型理解（声学报告 + 按需复听）与语音侧存�
     expect(report.events.map(e => e.startSec)).toEqual([30, 610])
     expect(report.speakers.find(s => s.label === '说话人1')?.traits).toBe('低沉男声；语速变慢')
     expect(report.overview).toContain('前段氛围轻松愉快')
-    expect(analyzeFn.mock.calls[0][1]).toContain('说话人1：开场白')
-    expect(analyzeFn.mock.calls[1][1]).toContain('说话人2：我有个想法')
+    // 默认只给说话人统计辅助定位，不再把逐字原句拼进文本 prompt
+    expect(analyzeFn.mock.calls[0][1]).toContain('说话人1')
+    expect(analyzeFn.mock.calls[0][1]).not.toContain('开场白')
+    expect(analyzeFn.mock.calls[1][1]).toContain('说话人2')
+    expect(analyzeFn.mock.calls[1][1]).not.toContain('我有个想法')
     const md = audioInsightsToMarkdown(report, '测试录音')
     expect(md).toContain('[00:10:10 - 00:10:25]')
     expect(md).toContain('笑声掌声')
@@ -141,6 +144,47 @@ describe('语音大模型理解（声学报告 + 按需复听）与语音侧存�
       expect(findMaterialAudioPath(lib, material)).toContain('abc-123-16k.mp3')
     } finally {
       fs.rmSync(lib, { recursive: true, force: true })
+    }
+  })
+
+  it('音色报告 prompt 不含逐字稿粗口/敏感原句；遇 HTTP 400 自动做一次纯音频精简 prompt 重试', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-insights-pure-'))
+    const f1 = path.join(tmp, 'p0.mp3')
+    fs.writeFileSync(f1, Buffer.from('audio'))
+    const prompts: string[] = []
+    let call = 0
+    const analyzeFn = vi.fn(async (_file: string, prompt: string) => {
+      prompts.push(prompt)
+      call++
+      if (call === 1) throw new Error('语音理解接口返回 HTTP 400：Input text data may contain inappropriate content.')
+      return JSON.stringify({
+        summary: '两位说话人语速适中，氛围平和',
+        speakers: [{ label: '说话人1', traits: '低沉男声' }],
+        events: [{ startOffsetSec: 5, endOffsetSec: 10, kind: 'pause', detail: '短暂停顿' }],
+      })
+    })
+    try {
+      const report = await generateAudioInsightsReport({
+        recordingId: 'rec-prof', mp3Path: 'ignored.mp3', durationSec: 120,
+        segments: [
+          { index: 1, startSec: 1, endSec: 5, speaker: '说话人1', text: '我操他妈的这个传闻太离谱了' },
+          { index: 2, startSec: 6, endSec: 12, speaker: '说话人2', text: '低调点别乱说那个敏感传闻' },
+        ],
+        apiKey: 'sk-x',
+        splitFn: async () => ({ dir: tmp, files: [f1] }),
+        analyzeFn,
+      })
+      expect(call).toBe(2)
+      for (const p of prompts) {
+        expect(p).not.toContain('我操')
+        expect(p).not.toContain('他妈的')
+        expect(p).not.toContain('传闻')
+        expect(p).not.toContain('敏感')
+      }
+      expect(report.overview).toContain('语速适中')
+      expect(report.speakers[0].label).toBe('说话人1')
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
     }
   })
 })

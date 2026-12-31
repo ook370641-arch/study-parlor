@@ -491,7 +491,13 @@ export class IngestEngine {
             if (!mergedModel && r.model) mergedModel = r.model
             const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
             for (const sg of localSegs) {
-              mergedSegs.push({ index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10, endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text, ...(sg.speaker ? { speaker: sg.speaker } : {}) })
+              mergedSegs.push({
+                index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10,
+                endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text,
+                ...(sg.speaker ? { speaker: sg.speaker } : {}),
+                ...(sg.words ? { words: sg.words } : {}),
+                ...(sg.sentenceId ? { sentenceId: sg.sentenceId } : {}),
+              })
             }
             textParts.push(r.text || localSegs.map(x => x.text).join(''))
             estTotal = estTotal || r.estimatedTimestamps
@@ -544,6 +550,7 @@ export class IngestEngine {
       if (ctl.signal.aborted || !this.listMaterials().some(x => x.id === m.id)) return
       const segments = cleanSegments(baseSegs)
       const plainText = segments.map(s => s.text).join('')
+      const speakerText = segments.map(s => `${s.speaker ? `${s.speaker}：` : ''}${s.text}`).join('\n')
       const durationSec = Math.round(raw.durationSec || m.durationSec || (segments.length ? segments[segments.length - 1].endSec : 0))
       const transcript: TranscriptData = {
         recordingId: m.id, title: m.title, sourceType: m.sourceType, provider, model, durationSec,
@@ -552,12 +559,22 @@ export class IngestEngine {
       }
       if (epochStale()) return
       this.writeTranscript(transcript)
+      if (job.kind === 'audio' && raw.rawAsrJson !== undefined) {
+        try {
+          writeJsonAtomic(path.join(ensureRecordingDir(this.deps.libraryPath, m.id), 'asr-raw.json'), raw.rawAsrJson)
+        } catch (e) {
+          console.warn('[echo] 保存 asr-raw.json 失败（不影响主流程）:', (e as Error)?.message || e)
+        }
+      }
 
       stage = 'summarizing'
       this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec, ...(job.kind === 'audio' ? { asrTask: undefined } : {}) })
-      const summaryOut = await this.buildSummary(m.title, plainText, epochStale)
+      const sumRes = await this.buildSummary(m.title, { speakerText, plainText }, epochStale)
       if (epochStale()) return
-      this.patch(m.id, { status: 'ready', progressText: undefined, title: summaryOut.title || m.title, summary: summaryOut.summary, tags: summaryOut.tags, errorMessage: undefined, errorDetail: undefined })
+      this.patch(m.id, {
+        status: 'ready', progressText: undefined, title: sumRes.out.title || m.title, summary: sumRes.out.summary, tags: sumRes.out.tags,
+        summaryError: sumRes.error || undefined, errorMessage: undefined, errorDetail: undefined,
+      })
 
       // 先立即执行主助理通知，听感报告独立后台生成不阻塞队列
       if (job.kind === 'audio' && this.deps.onMaterialReady) {
@@ -657,7 +674,13 @@ export class IngestEngine {
       if (!mergedModel && r.model) mergedModel = r.model
       const localSegs = r.segments.length ? r.segments : buildSegmentsFromText(r.text, r.durationSec)
       for (const sg of localSegs) {
-        mergedSegs.push({ index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10, endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text, ...(sg.speaker ? { speaker: sg.speaker } : {}) })
+        mergedSegs.push({
+          index: mergedSegs.length + 1, startSec: Math.round((sg.startSec + timeOffset) * 10) / 10,
+          endSec: Math.round((sg.endSec + timeOffset) * 10) / 10, text: sg.text,
+          ...(sg.speaker ? { speaker: sg.speaker } : {}),
+          ...(sg.words ? { words: sg.words } : {}),
+          ...(sg.sentenceId ? { sentenceId: sg.sentenceId } : {}),
+        })
       }
       textParts.push(r.text || localSegs.map(x => x.text).join(''))
       estTotal = estTotal || r.estimatedTimestamps
@@ -668,9 +691,15 @@ export class IngestEngine {
     return { text: textParts.join('\n'), segments: mergedSegs, durationSec: Math.round(totalDur) || Math.round(timeOffset), estimatedTimestamps: estTotal, ...(mergedProvider ? { provider: mergedProvider } : {}), ...(mergedModel ? { model: mergedModel } : {}) }
   }
 
-  private async buildSummary(fallbackTitle: string, plainText: string, epochStale: () => boolean): Promise<SummaryOut> {
+  private async buildSummary(
+    fallbackTitle: string,
+    input: { speakerText: string; plainText: string },
+    epochStale: () => boolean,
+  ): Promise<{ out: SummaryOut; error?: string }> {
     const summaryTimeout = this.deps.summaryTimeoutMs ?? 120_000
-    const fallback: SummaryOut = { title: '', summary: firstSentencesSummary(plainText), tags: [] }
+    const speakerText = input.speakerText.trim() ? input.speakerText : input.plainText
+    const fallback: SummaryOut = { title: '', summary: firstSentencesSummary(input.plainText), tags: [] }
+    const errText = (e: unknown) => ((e as Error)?.message || String(e || '')).trim() || '概览摘要失败'
     const normalize = (s: SummaryOut | undefined | null): SummaryOut | null => {
       if (!s || !s.summary) return null
       return {
@@ -680,30 +709,36 @@ export class IngestEngine {
       }
     }
     try {
-      if (plainText.length <= SUMMARY_FULL_LIMIT) {
-        const out = normalize(await withTimeout(this.deps.summarize(plainText), summaryTimeout))
-        return out ?? fallback
+      if (speakerText.length <= SUMMARY_FULL_LIMIT) {
+        const rawOut = await withTimeout(this.deps.summarize(speakerText), summaryTimeout)
+        const out = normalize(rawOut)
+        return out ? { out } : { out: fallback, error: '概览模型返回了空摘要或非预期格式，已用原文前几句兜底' }
       }
-      const chunks = splitTextBySentence(plainText, SUMMARY_CHUNK_LIMIT)
+      const chunks = splitTextBySentence(speakerText, SUMMARY_CHUNK_LIMIT)
       const partials: string[] = []
+      let lastErr = ''
       for (const chunk of chunks) {
-        if (epochStale()) return fallback
+        if (epochStale()) return { out: fallback }
         let part = ''
         try {
           const cs = await withTimeout(this.deps.summarize(chunk), summaryTimeout)
           part = cs?.summary ? String(cs.summary) : firstSentencesSummary(chunk)
-        } catch {
+          if (!cs?.summary) lastErr = '分块概览返回空摘要'
+        } catch (e) {
+          lastErr = errText(e)
           part = firstSentencesSummary(chunk)
         }
         partials.push(part)
       }
       try {
-        const merged = normalize(await withTimeout(this.deps.summarize(partials.join('\n')), summaryTimeout))
-        if (merged) return merged
-      } catch { /* 合并失败取第一块摘要兜底 */ }
-      return { title: '', summary: partials[0] || fallback.summary, tags: [] }
-    } catch {
-      return fallback
+        const mergedRaw = await withTimeout(this.deps.summarize(partials.join('\n')), summaryTimeout)
+        const merged = normalize(mergedRaw)
+        if (merged) return { out: merged, ...(lastErr ? { error: lastErr } : {}) }
+        lastErr = lastErr || '合并概览返回空摘要'
+      } catch (e) { lastErr = errText(e) }
+      return { out: { title: '', summary: partials[0] || fallback.summary, tags: [] }, error: lastErr || '概览合并失败，取第一块摘要兜底' }
+    } catch (e) {
+      return { out: fallback, error: errText(e) }
     }
   }
 

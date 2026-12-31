@@ -359,6 +359,15 @@ const api: IpcApi = {
   echoOpenScanDir: (...args: any[]) => ipcRenderer.invoke('echo:open-scan-dir', ...args),
   echoTeamApproveAgentProposal: (...args: any[]) => ipcRenderer.invoke('echo:team-approve-agent-proposal', ...args),
   echoTeamRejectAgentProposal: (...args: any[]) => ipcRenderer.invoke('echo:team-reject-agent-proposal', ...args),
+  echoOrganizeMaterial: (...args: any[]) => ipcRenderer.invoke('echo:organize-material', ...args),
+  echoListOwnerFacts: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-list', ...args),
+  echoSetOwnerFactStatus: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-set-status', ...args),
+  echoDeleteOwnerFact: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-delete', ...args),
+  onEchoOrganizedChanged: (cb: (payload: { cardId?: string; recordingId?: string }) => void) => {
+    const handler = (_: unknown, p: { cardId?: string; recordingId?: string }) => cb(p)
+    ipcRenderer.on('echo:organized-changed', handler)
+    return () => { ipcRenderer.removeListener('echo:organized-changed', handler) }
+  },
 }
 
 contextBridge.exposeInMainWorld('api', api)

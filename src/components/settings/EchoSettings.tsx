@@ -69,6 +69,9 @@ export function EchoSettings({ section, embedded = false }: Props) {
   const [scanSummary, setScanSummary] = useState('')
   const [speakerCountText, setSpeakerCountText] = useState('')
   const [speakerCountMsg, setSpeakerCountMsg] = useState('')
+  const [asrVocabIdText, setAsrVocabIdText] = useState('')
+  const [asrContextText, setAsrContextText] = useState('')
+  const [asrExtraMsg, setAsrExtraMsg] = useState('')
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -79,6 +82,8 @@ export function EchoSettings({ section, embedded = false }: Props) {
       setScanDir(s.recordingScanDir || '')
       setScanAuto(s.recordingScanAutoEnabled === true)
       setSpeakerCountText(s.asrSpeakerCount ? String(s.asrSpeakerCount) : '')
+      setAsrVocabIdText(s.asrVocabularyId || '')
+      setAsrContextText(s.asrContextText || '')
       setFollow(s.followGlobalModel !== false)
       setCfgId(s.llmConfigId || l.activeId || '')
       setModelName(s.model || '')
@@ -160,6 +165,19 @@ export function EchoSettings({ section, embedded = false }: Props) {
       useEchoStore.setState({ settings: next })
       setSpeakerCountMsg(n ? `已保存说话人数：${n}` : '已恢复自动识别说话人数')
     } catch (e) { setSpeakerCountMsg((e as Error)?.message || '保存失败') }
+  }
+
+  const saveAsrExtra = async (patch: { asrVocabularyId?: string; asrContextText?: string }) => {
+    try {
+      const next = await ipc.echoSettingsSave(patch)
+      setSt(next)
+      setAsrVocabIdText(next.asrVocabularyId || '')
+      setAsrContextText(next.asrContextText || '')
+      useEchoStore.setState({ settings: next })
+      setAsrExtraMsg('已保存（仅对下一次百炼转写生效，重跑已有录音才会重新识别）')
+    } catch (e) {
+      setAsrExtraMsg((e as Error)?.message || '保存失败')
+    }
   }
 
   const saveModel = async () => {
@@ -464,6 +482,32 @@ export function EchoSettings({ section, embedded = false }: Props) {
                 </div>
               </div>
               {speakerCountMsg && <div className={`text-[11px] text-right ${speakerCountMsg.startsWith('请填写') ? errCls : muted}`}>{speakerCountMsg}</div>}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className={`text-xs ${txt}`}>热词词表 ID <span className={`text-[11px] ${muted}`}>（百炼 vocabulary_id，可选，需提前在百炼控制台建词表）</span></div>
+                  <input
+                    type="text" data-testid="echo-asr-vocabulary-id" aria-label="热词词表 ID"
+                    value={asrVocabIdText} placeholder="如 vocab_xxxxxxxx（留空不启用）"
+                    onChange={e => { setAsrVocabIdText(e.target.value); setAsrExtraMsg('') }}
+                    onBlur={() => { void saveAsrExtra({ asrVocabularyId: asrVocabIdText.trim() || undefined }) }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() } }}
+                    className={`w-56 text-xs font-mono rounded-md px-2 py-1.5 ${surf.inputClass}`}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className={`text-xs ${txt}`}>ASR 上下文提示 <span className={`text-[11px] ${muted}`}>（百炼 input.context，可选，帮助识别人名/花名/内部代号）</span></div>
+                  <input
+                    type="text" data-testid="echo-asr-context-text" aria-label="ASR 上下文提示"
+                    value={asrContextText} placeholder="例：我在 PDE 项目组工作，同事叫邦迪、可涵，产品叫漆远。（取前 400 字）"
+                    onChange={e => { setAsrContextText(e.target.value); setAsrExtraMsg('') }}
+                    onBlur={() => { void saveAsrExtra({ asrContextText: asrContextText.trim() || undefined }) }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() } }}
+                    className={`w-full text-xs rounded-md px-2 py-1.5 ${surf.inputClass}`}
+                  />
+                </div>
+                {asrExtraMsg && <div className={`text-[11px] ${muted}`} role="status">{asrExtraMsg}</div>}
+              </div>
 
               <div className={`${subBoxCls} rounded-lg p-3 space-y-2.5`}>
                 <div className="flex items-center justify-between gap-2">

@@ -22,18 +22,26 @@ export function buildSegmentsFromText(text: string, durationSec = 10): Transcrip
 
 export function cleanSegments(input: TranscriptSegment[]): TranscriptSegment[] {
   const noiseRe = /^[\s\[【(（]*?(?:音乐|音乐声|掌声|笑声|背景音|环境音|噪声|噪音|静音)[\s\]】)）]*$/i
-  const out: { startSec: number; endSec: number; text: string; speaker?: string }[] = []
+  const out: Array<Omit<TranscriptSegment, 'index'>> = []
   for (const seg of input) {
     const text = seg.text.trim()
     if (!text || noiseRe.test(text)) continue
     const prev = out[out.length - 1]
     if (prev && prev.text === text && text.length <= 2) {
       prev.endSec = seg.endSec
+      if (seg.words?.length) prev.words = [...(prev.words || []), ...seg.words]
       continue
     }
-    out.push({ startSec: seg.startSec, endSec: seg.endSec, text, ...(seg.speaker ? { speaker: seg.speaker } : {}) })
+    out.push({
+      startSec: seg.startSec,
+      endSec: seg.endSec,
+      text,
+      ...(seg.speaker ? { speaker: seg.speaker } : {}),
+      ...(seg.words?.length ? { words: seg.words } : {}),
+      ...(seg.sentenceId !== undefined ? { sentenceId: seg.sentenceId } : {}),
+    })
   }
-  return out.map((s, i) => ({ index: i + 1, ...s }))
+  return out.map((s, i) => ({ ...s, index: i + 1 }))
 }
 
 export type RawAsrResult = {
@@ -43,6 +51,8 @@ export type RawAsrResult = {
   estimatedTimestamps: boolean
   provider?: string
   model?: string
+  /** 云端原始识别响应 JSON（下载自 transcription_url 的原样对象），由 ingest 落盘 recordings/<id>/asr-raw.json */
+  rawAsrJson?: unknown
 }
 
 export function bundledFfmpegCandidates(): string[] {

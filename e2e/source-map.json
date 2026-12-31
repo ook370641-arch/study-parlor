@@ -345,6 +345,7 @@
         "src/components/settings/EchoSettings.tsx",
         "src/store/echo.ts",
         "src/types/echo.ts",
+        "src/types/echo-owner-fact.ts",
         "electron/lib/echo/**",
         "electron/ipc/echo.ts",
         "electron/ipc/index.ts",

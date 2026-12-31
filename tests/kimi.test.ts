@@ -419,6 +419,32 @@ describe('buildChatBody kimi-k3 effort', () => {
   })
 })
 
+describe('buildChatBody k3.* 前缀 K3 系模型识别（修复 k3.2-flash 落普通分支发 temperature:0.2）', () => {
+  const msgs = [{ role: 'user' as const, content: '概括录音' }]
+
+  it('k3.2-flash 识别为 K3 系：temperature=1、无 thinking 字段、带 reasoning_effort', () => {
+    const body = buildChatBody({ ...cfg, model: 'k3.2-flash' }, { messages: msgs, temperature: 0.2, stream: false })
+    expect(body.temperature).toBe(1)
+    expect(body.thinking).toBeUndefined()
+    expect(['low', 'high', 'max']).toContain(body.reasoning_effort)
+
+    const enabled = buildChatBody({ ...cfg, model: 'k3.2-flash' }, { messages: msgs, temperature: 0.2, stream: false, thinking: { type: 'enabled', reasoning_effort: 'high' } })
+    expect(enabled.temperature).toBe(1)
+    expect(enabled.reasoning_effort).toBe('high')
+  })
+
+  it('kimi-k3 与 k3-256k 同为 K3 系；非 K3 模型保持原 temperature', () => {
+    for (const m of ['kimi-k3', 'kimi-k3.1-pro', 'k3-256k']) {
+      const body = buildChatBody({ ...cfg, model: m }, { messages: msgs, temperature: 0.2, stream: false })
+      expect(body.temperature).toBe(1)
+      expect(body.thinking).toBeUndefined()
+    }
+    const ds = buildChatBody({ ...cfg, model: 'deepseek-chat' }, { messages: msgs, temperature: 0.2, stream: false })
+    expect(ds.temperature).toBe(0.2)
+    expect(ds.reasoning_effort).toBeUndefined()
+  })
+})
+
 describe('buildChatBody deepseek effort', () => {
   const dsCfg = { apiKey: 'sk-test', baseUrl: 'https://api.deepseek.com', model: 'deepseek-v4-pro', libraryPath: '/' }
   const msgs = [{ role: 'user' as const, content: 'hi' }]

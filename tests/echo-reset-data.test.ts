@@ -39,6 +39,7 @@ describe('点亮灯火测试数据清零（回到首次进入）', () => {
     writeJsonAtomic(path.join(echoDir, 'rooms', 'main-items.json'), [{ id: 'r1', seq: 1, kind: 'user', text: '旧消息' }])
     writeJsonAtomic(path.join(echoDir, 'materials.json'), [{ id: 'm1', title: '录音一', status: 'ready' }])
     writeJsonAtomic(path.join(echoDir, 'todos.json'), [{ id: 'td1', text: '旧待办' }])
+    writeJsonAtomic(path.join(echoDir, 'owner-facts.json'), [{ id: 'of1', topicKey: 'identity.role', fact: '旧事实', status: 'confirmed' }])
     touch('recordings/m1/original.mp3')
     touch('recordings/m1/runs.json', '[]')
     touch('audio/m1.mp3')
@@ -91,6 +92,7 @@ describe('点亮灯火测试数据清零（回到首次进入）', () => {
     expect(readJsonSafe(path.join(echoDir, 'rooms', 'main-items.json'), null)).toEqual([])
     expect(readJsonSafe(path.join(echoDir, 'materials.json'), null)).toEqual([])
     expect(readJsonSafe(path.join(echoDir, 'todos.json'), null)).toEqual([])
+    expect(readJsonSafe(path.join(echoDir, 'owner-facts.json'), null)).toEqual([])
     for (const sub of ['recordings', 'audio', 'transcripts', 'audio-insights', 'cards', 'drafts']) {
       expect(fs.readdirSync(path.join(echoDir, sub))).toEqual([])
     }

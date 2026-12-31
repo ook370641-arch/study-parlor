@@ -31,6 +31,75 @@ export function extractMcpServerNames(toml: string): string[] {
   return [...names]
 }
 
+/**
+ * 在 Echo CODEX_HOME 的 config.toml 中强制关闭 Codex 原生自动记忆（memories_v2）：
+ * [features] memories = false，[memories] generate_memories = false / use_memories = false。
+ * 只改对应段的对应键行，其他节与键原样保留；段/键不存在时自动补齐。老板事实统一走 owner-facts.json 确认制。
+ */
+export function disableCodexNativeMemoriesInToml(toml: string): string {
+  const lines = String(toml || '').replace(/\r\n/g, '\n').split('\n')
+  const out: string[] = []
+  let section: string | null = null
+  let inTriple: '"""' | "'''" | null = null
+  const done = { featuresMemories: false, genMemories: false, useMemories: false }
+  let sawFeatures = false
+  let sawMemories = false
+
+  const flushMissingForSection = () => {
+    if (section === 'features' && !done.featuresMemories) { out.push('memories = false'); done.featuresMemories = true }
+    if (section === 'memories') {
+      if (!done.genMemories) { out.push('generate_memories = false'); done.genMemories = true }
+      if (!done.useMemories) { out.push('use_memories = false'); done.useMemories = true }
+    }
+  }
+
+  const headerRe = /^\s*\[([A-Za-z0-9_.-]+)\]\s*(?:#.*)?$/
+  for (const line of lines) {
+    if (inTriple) {
+      out.push(line)
+      if (line.includes(inTriple)) inTriple = null
+      continue
+    }
+    const triMatch = line.match(/"""|'''/g)
+    if (triMatch && triMatch.length % 2 === 1) inTriple = triMatch[0] as '"""' | "'''"
+
+    const hm = line.match(headerRe)
+    if (hm) {
+      flushMissingForSection()
+      section = hm[1]
+      if (section === 'features') sawFeatures = true
+      if (section === 'memories') sawMemories = true
+      out.push(line)
+      continue
+    }
+    if (section === 'features' && /^\s*memories\s*=/.test(line)) {
+      out.push('memories = false')
+      done.featuresMemories = true
+      continue
+    }
+    if (section === 'memories' && /^\s*generate_memories\s*=/.test(line)) {
+      out.push('generate_memories = false')
+      done.genMemories = true
+      continue
+    }
+    if (section === 'memories' && /^\s*use_memories\s*=/.test(line)) {
+      out.push('use_memories = false')
+      done.useMemories = true
+      continue
+    }
+    out.push(line)
+  }
+  flushMissingForSection()
+  while (out.length && out[out.length - 1] === '') out.pop()
+  if (!sawFeatures || !done.featuresMemories) out.push('', '[features]', 'memories = false')
+  if (!sawMemories || !done.genMemories || !done.useMemories) {
+    out.push('', '[memories]')
+    if (!done.genMemories) out.push('generate_memories = false')
+    if (!done.useMemories) out.push('use_memories = false')
+  }
+  return out.join('\n') + '\n'
+}
+
 export function prepareEchoCodexHome(opts?: { libraryPath?: string; codexHome?: string; sourceHome?: string; resyncAuth?: boolean; legacyHomeOverride?: string }): EchoCodexHomePrepared {
   const home = getEchoCodexHome(opts?.libraryPath, opts?.codexHome)
   const usingLibraryDefault = !!opts?.libraryPath && !opts?.codexHome?.trim() && !process.env.ECHO_CODEX_HOME?.trim()
@@ -63,7 +132,12 @@ export function prepareEchoCodexHome(opts?: { libraryPath?: string; codexHome?: 
     else fs.writeFileSync(dstConfig, '# Echo 专属 Codex 配置（模型 provider 同步自本机首次初始化）\n', 'utf8')
   }
   // 注：即使 Codex 桌面端/终端运行期间刷新了 ~/.codex/auth.json，只要 Echo 自己的 auth.json 还存在就不盲覆盖。
-  const toml = fs.existsSync(dstConfig) ? fs.readFileSync(dstConfig, 'utf8') : ''
+  let toml = fs.existsSync(dstConfig) ? fs.readFileSync(dstConfig, 'utf8') : ''
+  const withMemoriesOff = disableCodexNativeMemoriesInToml(toml)
+  if (withMemoriesOff !== toml) {
+    fs.writeFileSync(dstConfig, withMemoriesOff, 'utf8')
+    toml = withMemoriesOff
+  }
   return {
     codexHome: home,
     disabledMcpNames: extractMcpServerNames(toml),
