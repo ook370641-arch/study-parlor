@@ -229,7 +229,7 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
 
     // 左栏变为设置目录模式
     expect(screen.getByTestId('settings-back-button')).toBeInTheDocument()
-    expect(screen.getByTestId('settings-general-ai')).toBeInTheDocument()
+    expect(await screen.findByTestId('settings-general-ai')).toBeInTheDocument()
     expect(screen.getByTestId('settings-primary-profile')).toBeInTheDocument()
     expect(screen.getByTestId('settings-extension-agent')).toBeInTheDocument()
     expect(screen.getByTestId('settings-primary-echo')).toBeInTheDocument()

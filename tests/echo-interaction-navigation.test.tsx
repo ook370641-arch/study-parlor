@@ -129,7 +129,7 @@ describe('Agent Team 导航与窗口草稿隔离', () => {
     render(<Echo />)
     await screen.findByTestId('echo-team-add-agent')
     fireEvent.click(screen.getByTestId('echo-team-add-agent'))
-    fireEvent.change(screen.getByTestId('echo-agent-name-input'), { target: { value: '资料专家' } })
+    fireEvent.change(await screen.findByTestId('echo-agent-name-input'), { target: { value: '资料专家' } })
     fireEvent.click(screen.getByTestId('echo-agent-save'))
     await screen.findByTestId('echo-agent-editor-error')
     fireEvent.keyDown(window, { key: 'Escape' })

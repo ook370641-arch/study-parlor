@@ -3,7 +3,7 @@ import { useEchoStore } from '@/store/echo'
 import type { EchoSkillMeta } from '@shared/echo'
 import {
   ECHO_TOOL_GROUPS, getEchoToolCapabilityTag, getTeamEchoToolDescriptors,
-} from '@electron/lib/echo/team/mcp/tools-defs'
+} from '@/lib/echo-tool-catalog'
 import {
   AGENT_FORM_SANS_FONT, effortLabel, type AgentFormDraft,
 } from './agentDraft'

@@ -11,17 +11,55 @@ export interface BootSequenceCoreDeps {
   syncNonCriticalReport: () => void
   scheduleNonCritical?: (task: () => void) => void
   onReportError?: (err: unknown) => void
+  /** Total choreography duration in ms (default 2000). */
+  durationMs?: number
+  /** Tick interval in ms (default 45). */
+  intervalMs?: number
+}
+
+// 分阶段锚点：不阻塞网络探活，按本地初始化真实步骤推进；40~45ms 步进让
+// LoadingScreen 的涟漪环(10/20/30/40)、墨斑(35~65)、神经节点(20~60)、连线(50~85)、EMERGING(>75)
+// 逐层展开，而不是同一拍批处理成 progress=100。
+const BOOT_ANCHORS = [
+  { at: 0, progress: 0, stage: '注册服务' },
+  { at: 0.12, progress: 15, stage: '加载模型配置' },
+  { at: 0.38, progress: 45, stage: '扫描学习库' },
+  { at: 0.62, progress: 70, stage: '初始化状态' },
+  { at: 0.85, progress: 85, stage: '就绪' },
+  { at: 1, progress: 100, stage: '就绪' },
+] as const
+
+function progressAtRatio(t: number): { progress: number; stage: string } {
+  for (let i = 1; i < BOOT_ANCHORS.length; i++) {
+    const prev = BOOT_ANCHORS[i - 1]
+    const next = BOOT_ANCHORS[i]
+    if (t <= next.at) {
+      const local = (t - prev.at) / (next.at - prev.at)
+      const raw = prev.progress + (next.progress - prev.progress) * local
+      const stage = t < 0.12 ? '注册服务' : next.stage
+      return { progress: Math.round(raw), stage }
+    }
+  }
+  return { progress: 100, stage: '就绪' }
 }
 
 export async function runBootSequenceCore(deps: BootSequenceCoreDeps): Promise<void> {
   deps.prepareAndRegisterIpc()
-  // Immediate stage notifications only — no artificial 50ms timer loops and no
-  // network probe awaited here. Model availability is checked once in the
-  // background after the first page is revealed (App's ipc.llmProbe).
-  deps.sendProgress('注册服务', 15)
-  deps.sendProgress('扫描学习库', 50)
-  deps.sendProgress('初始化状态', 85)
-  deps.sendProgress('就绪', 100)
+  const durationMs = deps.durationMs ?? 2000
+  const intervalMs = deps.intervalMs ?? 45
+  const steps = Math.max(1, Math.round(durationMs / intervalMs))
+  const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+  deps.sendProgress('注册服务', 0)
+  let lastProgress = 0
+  for (let step = 1; step <= steps; step++) {
+    await delay(durationMs / steps)
+    const p = progressAtRatio(step / steps)
+    if (p.progress !== lastProgress || step === steps) {
+      deps.sendProgress(p.stage, p.progress)
+      lastProgress = p.progress
+    }
+  }
   deps.sendComplete()
 
   const schedule = deps.scheduleNonCritical ?? ((task: () => void) => setTimeout(task, 0))

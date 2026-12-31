@@ -176,12 +176,13 @@ describe('方案 A（三段延伸 · 40px 顶栏）外壳契约', () => {
     expect(reopened.getAttribute('aria-label')).toBe('收起侧栏')
   })
 
-  it('内嵌设置页左开关已入顶栏槽位、设置区不再留 40px 顶部空槽，按钮仍挂在稳定槽位不卸载', () => {
+  it('内嵌设置页左开关已入顶栏槽位、设置区不再留 40px 顶部空槽，按钮仍挂在稳定槽位不卸载', async () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-left-sidebar-toggle')) // 收起左栏
     act(() => { useStore.setState({ currentPage: 'settings', settingsReturnTo: 'echo' } as never) })
-    expect(screen.getByTestId('mock-embedded-settings')).toBeTruthy()
-    const settingsWrap = screen.getByTestId('mock-embedded-settings').parentElement as HTMLElement
+    const settingsEl = await screen.findByTestId('mock-embedded-settings')
+    expect(settingsEl).toBeTruthy()
+    const settingsWrap = settingsEl.parentElement as HTMLElement
     expect(settingsWrap.style.paddingTop).toBe('')
     const btn = screen.getByTestId('echo-left-sidebar-toggle')
     expect(btn.parentElement).toHaveAttribute('data-testid', 'echo-titlebar-toggle-slot')

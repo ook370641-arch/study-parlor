@@ -329,6 +329,6 @@ describe('界面字号步进与右栏全量缩放（修复点击不变问题）'
     const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/globals.css'), 'utf8')
     expect(css).toContain('.echo-side-panel-root .text-xs')
     expect(css).toContain('--echo-font-scale')
-    expect(screen.getByTestId('echo-side-panel').className).toContain('echo-side-panel-root')
+    expect((await screen.findByTestId('echo-side-panel')).className).toContain('echo-side-panel-root')
   })
 })

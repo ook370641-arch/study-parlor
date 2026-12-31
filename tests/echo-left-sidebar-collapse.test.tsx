@@ -58,7 +58,7 @@ describe('Echo 左栏收起与展开（全 A 顶栏：开关移入顶栏左槽�
 
   afterEach(() => cleanup())
 
-  it('展开/收起与切换对话/配置/内嵌设置全程只有一个开关且为同一 DOM 节点、位置不变、持久化生效', () => {
+  it('展开/收起与切换对话/配置/内嵌设置全程只有一个开关且为同一 DOM 节点、位置不变、持久化生效', async () => {
     render(<Echo />)
     const firstBtn = screen.getByTestId('echo-left-sidebar-toggle')
     const parent = firstBtn.parentElement
@@ -100,7 +100,7 @@ describe('Echo 左栏收起与展开（全 A 顶栏：开关移入顶栏左槽�
     // 内嵌设置（收起态）：开关在 mock 设置页外层且不被卸载
     fireEvent.click(afterCollapse) // 展开
     act(() => { useStore.setState({ currentPage: 'settings', settingsReturnTo: 'echo' } as never) })
-    expect(screen.getByTestId('mock-echo-settings')).toBeTruthy()
+    expect(await screen.findByTestId('mock-echo-settings')).toBeTruthy()
     expect(screen.getByTestId('echo-left-sidebar-toggle')).toBe(firstBtn)
     expect(firstBtn.parentElement).toBe(parent)
     expect(screen.getByTestId('echo-left-sidebar').contains(firstBtn)).toBe(false)

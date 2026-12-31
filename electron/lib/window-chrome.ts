@@ -1,8 +1,48 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
 
 export const MAIN_TITLEBAR_HEIGHT = 40
+export const MAIN_WINDOW_BACKGROUND = '#1a1410'
 export const TITLEBAR_OVERLAY_COLOR = 'rgba(0,0,0,0)'
 export const TITLEBAR_SYMBOL_COLOR = '#e8d5b7' // 与 parchment 一致
+
+/** 窗口创建参数：不在首帧绘制前 show 裸色底，背景与 splash/LoadingScreen 的 #1a1410 对齐。 */
+export function mainWindowVisibilityOptions(isE2ESilent: boolean): {
+  show: false
+  skipTaskbar: boolean
+  backgroundColor: string
+} {
+  return { show: false, skipTaskbar: isE2ESilent, backgroundColor: MAIN_WINDOW_BACKGROUND }
+}
+
+type RevealWindowLike = Pick<BrowserWindow, 'show' | 'maximize' | 'isMaximized' | 'isDestroyed' | 'once' | 'on' | 'webContents'>
+
+/**
+ * 等 ready-to-show（splash 首帧已绘制）再 show；若 ready-to-show 异常缺失，
+ * did-finish-load 后短超时兜底 reveal。E2E silent 保持隐藏。返回 reveal 供复用/测试。
+ */
+export function bindMainWindowReadyReveal(
+  win: RevealWindowLike,
+  opts: { isE2ESilent: boolean; fallbackDelayMs?: number },
+): () => void {
+  let revealed = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const clear = () => { if (timer) { clearTimeout(timer); timer = null } }
+  const reveal = () => {
+    if (revealed || win.isDestroyed()) return
+    revealed = true
+    clear()
+    if (!opts.isE2ESilent) {
+      if (!win.isMaximized()) win.maximize()
+      win.show()
+    }
+  }
+  win.once('ready-to-show', reveal)
+  win.webContents.on('did-finish-load', () => {
+    if (!revealed && !timer) timer = setTimeout(reveal, opts.fallbackDelayMs ?? 1500)
+  })
+  win.on?.('closed', clear)
+  return reveal
+}
 
 /** 按主题返回 WCO overlay 参数：背景始终透明，学术暗色用暖米符号、报纸浅底用深棕符号 */
 export function titleBarOverlayForTheme(isAcademic: boolean): { color: string; symbolColor: string; height: number } {

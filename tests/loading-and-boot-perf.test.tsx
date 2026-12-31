@@ -1,8 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, act, cleanup } from '@testing-library/react'
+import { render, screen, act, cleanup, waitFor } from '@testing-library/react'
 
 const llmProbeMock = vi.fn().mockResolvedValue({ ok: true })
 const bootListeners = new Set<() => void>()
+const progressListeners = new Set<(stage: string, p: number) => void>()
+let loadingOnComplete: (() => void) | undefined
 
 vi.mock('@/lib/ipc', () => ({
   ipc: {
@@ -12,9 +14,11 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 
-// Simulate LoadingScreen whose own exit timer (legacy 700ms) has NOT called onComplete.
 vi.mock('@/components/LoadingScreen', () => ({
-  LoadingScreen: () => <div data-testid="mock-loading-screen" />,
+  LoadingScreen: ({ onComplete }: { onComplete?: () => void }) => {
+    loadingOnComplete = onComplete
+    return <div data-testid="mock-loading-screen" />
+  },
 }))
 vi.mock('@/pages/Cover', () => ({ Cover: () => <div data-testid="mock-cover" /> }))
 vi.mock('@/components/NotepadFab', () => ({ NotepadFab: () => null }))
@@ -32,9 +36,13 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
   beforeEach(() => {
     cleanup()
     bootListeners.clear()
+    progressListeners.clear()
     llmProbeMock.mockClear()
+    loadingOnComplete = undefined
     ;(window as unknown as { api?: unknown }).api = {
       onBootComplete: (cb: () => void) => { bootListeners.add(cb); return () => bootListeners.delete(cb) },
+      onBootProgress: (cb: (stage: string, p: number) => void) => { progressListeners.add(cb); return () => progressListeners.delete(cb) },
+      bootStart: vi.fn().mockResolvedValue({ alreadyCompleted: false }),
       logTiming: vi.fn(),
       syncTitleBarTheme: vi.fn(),
     }
@@ -44,17 +52,43 @@ describe('启动揭示与路由 Suspense 骨架性能契约', () => {
     } as never)
   })
 
-  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+  afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-  it('boot:complete 后 store.init 就绪即揭示 Cover，不被 LoadingScreen 自身淡出回调阻塞，且探活只发一次', async () => {
+  it('boot:complete 只触发并行预载，LoadingScreen 持续挂载直到自身 onComplete 才切 Cover，探活只发一次', async () => {
     render(<App />)
     expect(screen.getByTestId('mock-loading-screen')).toBeTruthy()
-    act(() => { bootListeners.forEach(cb => cb()) })
+    act(() => {
+      progressListeners.forEach(cb => cb('注册服务', 12))
+      bootListeners.forEach(cb => cb())
+    })
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(screen.getByTestId('mock-loading-screen')).toBeTruthy()
+    expect(screen.queryByTestId('mock-cover')).toBeNull()
+    expect(useStore.getState().init).toHaveBeenCalledTimes(1)
+
+    act(() => { loadingOnComplete?.() })
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(screen.getByTestId('mock-cover')).toBeTruthy()
     expect(screen.queryByTestId('mock-loading-screen')).toBeNull()
-    expect(useStore.getState().init).toHaveBeenCalledTimes(1)
     expect(llmProbeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('prework 极端慢于淡出时，LoadingScreen 结束后显示结构化 Cover 骨架而非棕色空底，prework 就绪再挂 Cover', async () => {
+    let finishInit!: () => void
+    const slowInit = vi.fn(() => new Promise<void>(r => { finishInit = r }))
+    useStore.setState({ init: slowInit } as never)
+    render(<App />)
+    act(() => {
+      progressListeners.forEach(cb => cb('注册服务', 10))
+      bootListeners.forEach(cb => cb())
+      loadingOnComplete?.()
+    })
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(screen.queryByTestId('mock-cover')).toBeNull()
+    expect(screen.getByTestId('cover-loading-shell')).toBeTruthy()
+    await act(async () => { finishInit() })
+    await waitFor(() => expect(screen.getByTestId('mock-cover')).toBeTruthy())
+    expect(screen.queryByTestId('cover-loading-shell')).toBeNull()
   })
 
   it('Briefing 骨架保留 64px 坞 / 256px 目录列 / 主工具栏与内容骨架，学术与报纸两版均有完整结构', () => {

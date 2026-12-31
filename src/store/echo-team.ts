@@ -150,6 +150,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     initPromise = (async () => {
       if (typeof ipc.echoTeamSnapshot !== 'function') { set({ initialized: true }); return }
       const mySnapSeq = ++snapshotSeq
+      set({ error: null })
       try {
         const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
         if (mySnapSeq !== snapshotSeq) return
@@ -163,7 +164,8 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
           initialized: true,
         })
       } catch (err) {
-        if (mySnapSeq === snapshotSeq) set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: true })
+        // 失败保持 initialized=false：保留错误提示且下次进入 Echo 可重试，不毒化成“已初始化空团队”。
+        if (mySnapSeq === snapshotSeq) set({ error: (err as Error)?.message || '加载 Agent Team 失败', initialized: false })
       }
     })().finally(() => { initPromise = null })
     return initPromise

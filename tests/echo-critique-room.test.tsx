@@ -361,7 +361,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     expect(chip.textContent).not.toContain('引自')
   })
 
-  it('F30 打开工作记录标签传入完整任务标题而非 5 字截断', () => {
+  it('F30 打开工作记录标签传入完整任务标题而非 5 字截断', async () => {
     const fullTask = '核对注意力机制在第三章中的全部原始引用与页码出处'
     const item = {
       id: 'dlg-full', seq: 1, createdAt: 1, kind: 'delegation', authorName: '主助理',
@@ -373,7 +373,7 @@ describe('Echo 对话流/审批卡/Composer/Hover 评审修复', () => {
     const tabs = useEchoTeamStore.getState().sideTabsByTarget.room!.tabs
     const workTab = tabs.find(t => t.key === 'work:dlg-full')!
     expect(workTab.title).toBe(fullTask)
-    expect(screen.getByTestId('echo-side-tab-work:dlg-full').textContent).toContain(fullTask)
+    expect((await screen.findByTestId('echo-side-tab-work:dlg-full')).textContent).toContain(fullTask)
   })
 
   it('F21 / F23 房间顶栏不再显示人数副标题，保留成员叠放头像与成员浮层＋ 新增成员', () => {

@@ -5,7 +5,7 @@ import { useEchoTeamStore } from '@/store/echo-team'
 import { EchoAvatar } from '../EchoAvatar'
 import {
   getTeamEchoToolDescriptors,
-} from '@electron/lib/echo/team/mcp/tools-defs'
+} from '@/lib/echo-tool-catalog'
 import {
   AGENT_FORM_SANS_FONT, PERMISSION_OPTIONS, draftFromAgent, draftToUpsertInput,
   effortLabel, permissionTitle, validateAgentDraft,

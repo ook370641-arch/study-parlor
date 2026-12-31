@@ -97,7 +97,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     expect(chip.className).toContain('bg-[#a84627]')
   })
 
-  it('委派在群聊里收成紧凑 @ 提示，点开后在右侧标签展示完整结果，成员回复用气泡分隔', () => {
+  it('委派在群聊里收成紧凑 @ 提示，点开后在右侧标签展示完整结果，成员回复用气泡分隔', async () => {
     mockBriefingTheme = 'academic'
     const items: TeamRoomItem[] = [
       { id: 'u1', seq: 1, createdAt: 1, kind: 'user', authorName: '你', text: '帮我整理' },
@@ -122,7 +122,7 @@ describe('方案 1 UI：醒目 @ 委派气泡、左栏固定窗口与三空间�
     expect(inlineChips.some(el => el.textContent === '@资料专家')).toBe(true)
     expect(screen.getAllByTestId('echo-agent-bubble').length).toBeGreaterThanOrEqual(2)
     fireEvent.click(screen.getByTestId('echo-delegation-open-d1'))
-    expect(screen.getByTestId('echo-side-panel').textContent).toContain('找到了 4 处原话')
+    expect((await screen.findByTestId('echo-side-panel')).textContent).toContain('找到了 4 处原话')
     mockBriefingTheme = 'newspaper'
   })
 

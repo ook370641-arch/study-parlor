@@ -128,11 +128,11 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect(header.lastElementChild).toBe(collapse)
   })
 
-  it('打开态页面只有一个 echo-side-panel-toggle 且在面板内，收起后变为展开浮钮且仍唯一', () => {
+  it('打开态页面只有一个 echo-side-panel-toggle 且在面板内，收起后变为展开浮钮且仍唯一', async () => {
     render(<Echo />)
-    const togglesOpen = screen.getAllByTestId('echo-side-panel-toggle')
+    const panel = await screen.findByTestId('echo-side-panel')
+    const togglesOpen = await screen.findAllByTestId('echo-side-panel-toggle')
     expect(togglesOpen).toHaveLength(1)
-    const panel = screen.getByTestId('echo-side-panel')
     expect(panel.contains(togglesOpen[0])).toBe(true)
     expect(togglesOpen[0].getAttribute('aria-label')).toBe('收起侧栏')
 
@@ -147,7 +147,7 @@ describe('方案 A 精工标签栏（D42）', () => {
     fireEvent.click(togglesClosed[0])
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(true)
     expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
-    expect(screen.getByTestId('echo-side-panel').contains(screen.getByTestId('echo-side-panel-toggle'))).toBe(true)
+    expect((await screen.findByTestId('echo-side-panel')).contains(await screen.findByTestId('echo-side-panel-toggle'))).toBe(true)
   })
 
   it('空态主标题文案不变、无 calc 字体缩放，两个快捷按钮分别打开录音与事件和工作区标签', () => {

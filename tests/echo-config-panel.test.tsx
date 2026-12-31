@@ -67,7 +67,7 @@ describe('Echo 配置页（技能 + 上下文与提示词合并在一个标签�
   it('两个子 Tab 切换；上下文页 Connectors 分组行开关可保存', async () => {
     render(<Echo />)
     fireEvent.click(screen.getByTestId('echo-tab-config'))
-    expect(screen.getByTestId('echo-config-panel')).toBeVisible()
+    expect(await screen.findByTestId('echo-config-panel')).toBeVisible()
     fireEvent.click(screen.getByTestId('echo-domain-switch-notes'))
     await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ disabledDomains: ['notes'] })))
     fireEvent.click(screen.getByTestId('echo-tool-switch-get_transcript'))

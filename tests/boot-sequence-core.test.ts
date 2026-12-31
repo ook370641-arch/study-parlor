@@ -1,42 +1,63 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runBootSequenceCore } from '@electron/lib/boot-sequence'
 
-describe('runBootSequenceCore：boot:complete 不等待模型网络探活与假进度动画', () => {
-  it('立即完成 IPC 注册并发送 boot:complete，宪法报告同步延后到非关键任务，总耗时毫秒级', async () => {
+describe('runBootSequenceCore：分阶段平滑编舞 + 非关键任务延后', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('约 2 秒内跨多个阈值分多 tick 推进进度，到 100 后才发 boot:complete，且不等待网络探活/报告同步', async () => {
+    const progress: Array<{ stage: string; p: number; at: number }> = []
     const events: string[] = []
     const deferred: Array<() => void> = []
-    const t0 = performance.now()
-    await runBootSequenceCore({
+    const t0 = Date.now()
+
+    const run = runBootSequenceCore({
       prepareAndRegisterIpc: () => { events.push('register-ipc') },
-      sendProgress: (stage, p) => { events.push(`progress:${stage}:${p}`) },
+      sendProgress: (stage, p) => { progress.push({ stage, p, at: Date.now() - t0 }) },
       sendComplete: () => { events.push('complete') },
       syncNonCriticalReport: () => { events.push('report-sync') },
       scheduleNonCritical: fn => { deferred.push(fn) },
     })
-    const elapsed = performance.now() - t0
-    expect(elapsed).toBeLessThan(30)
+
+    await vi.advanceTimersByTimeAsync(400)
+    expect(events).not.toContain('complete')
+    expect(progress.some(x => x.p > 0 && x.p < 15)).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1700)
+    await run
+
     expect(events[0]).toBe('register-ipc')
     expect(events).toContain('complete')
-    expect(events.indexOf('complete')).toBeGreaterThan(events.indexOf('register-ipc'))
-    // 非关键报告同步不在 boot:complete 关键路径上执行
+    expect(progress[progress.length - 1].p).toBe(100)
+    expect(progress[progress.length - 1].at).toBeLessThan(2400)
+    expect(progress[progress.length - 1].at).toBeGreaterThanOrEqual(1800)
+    expect(progress.filter(x => x.p > 10 && x.p < 40).length).toBeGreaterThan(4)
+    expect(progress.filter(x => x.p > 35 && x.p < 65).length).toBeGreaterThan(4)
+    expect(progress.filter(x => x.p >= 75 && x.p < 100).length).toBeGreaterThan(3)
+    expect(new Set(progress.map(x => x.p)).size).toBeGreaterThan(20)
+    expect(new Set(progress.map(x => x.stage)).size).toBeGreaterThanOrEqual(4)
     expect(events).not.toContain('report-sync')
     expect(deferred).toHaveLength(1)
     deferred[0]()
     expect(events[events.length - 1]).toBe('report-sync')
   })
 
-  it('非关键报告同步抛错不影响已完成启动，IPC 注册失败则不误发 boot:complete', async () => {
+  it('非关键报告同步抛错不影响启动，IPC 注册失败则不误发 boot:complete', async () => {
     const onReportError = vi.fn()
     const sendComplete = vi.fn()
     const deferred: Array<() => void> = []
-    await runBootSequenceCore({
+    const p = runBootSequenceCore({
       prepareAndRegisterIpc: () => {},
       sendProgress: () => {},
       sendComplete,
       syncNonCriticalReport: () => { throw new Error('report copy failed') },
       onReportError,
       scheduleNonCritical: fn => { deferred.push(fn) },
+      durationMs: 180,
+      intervalMs: 45,
     })
+    await vi.advanceTimersByTimeAsync(200)
+    await p
     expect(sendComplete).toHaveBeenCalledTimes(1)
     expect(() => deferred[0]()).not.toThrow()
     expect(onReportError).toHaveBeenCalledTimes(1)

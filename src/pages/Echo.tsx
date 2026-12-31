@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
@@ -7,18 +7,38 @@ import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
 import { EchoHoverControls } from '@/components/echo/team/EchoHoverControls'
 import { BriefingThemeToggle } from '@/components/briefing/BriefingThemeToggle'
 import { EchoTeamSidebar } from '@/components/echo/team/EchoTeamSidebar'
-import { AgentEditorModal } from '@/components/echo/team/AgentEditorModal'
-import { EchoOnboardingModal } from '@/components/echo/EchoOnboardingModal'
 import { EchoTeamRoomMain } from '@/components/echo/team/EchoTeamRoomMain'
-import { EchoAgentConfigPage } from '@/components/echo/team/EchoAgentConfigPage'
-import { EchoSidePanel } from '@/components/echo/team/EchoSidePanel'
 import { useEchoTeamStore } from '@/store/echo-team'
-import { EchoConfigPanel } from '@/components/echo/EchoConfigPanel'
-import { Settings } from '@/pages/Settings'
-import { SettingsNav } from '@/components/settings/SettingsNav'
 import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-size'
 
+// 弹窗/设置/配置页/右侧栏按需懒加载，不堵主聊天首屏静态模块树。
+const AgentEditorModal = lazy(() => import('@/components/echo/team/AgentEditorModal').then(m => ({ default: m.AgentEditorModal })))
+const EchoOnboardingModal = lazy(() => import('@/components/echo/EchoOnboardingModal').then(m => ({ default: m.EchoOnboardingModal })))
+const EchoAgentConfigPage = lazy(() => import('@/components/echo/team/EchoAgentConfigPage').then(m => ({ default: m.EchoAgentConfigPage })))
+const EchoSidePanel = lazy(() => import('@/components/echo/team/EchoSidePanel').then(m => ({ default: m.EchoSidePanel })))
+const EchoConfigPanel = lazy(() => import('@/components/echo/EchoConfigPanel').then(m => ({ default: m.EchoConfigPanel })))
+const Settings = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
+const SettingsNav = lazy(() => import('@/components/settings/SettingsNav').then(m => ({ default: m.SettingsNav })))
+
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
+const ONBOARDING_STORAGE_KEY = 'studyparlor.echo.onboarding.v1'
+
+export function shouldMountEchoOnboarding(opts: {
+  editorOpen: boolean
+  onboardingOpen: boolean
+  teamReady: boolean
+  storage?: Pick<Storage, 'getItem'> | null
+}): boolean {
+  if (opts.editorOpen) return false
+  if (opts.onboardingOpen) return true
+  let done = false
+  try {
+    const s = opts.storage !== undefined ? opts.storage : globalThis.localStorage
+    done = s?.getItem(ONBOARDING_STORAGE_KEY) === '1'
+  } catch { done = false }
+  return !done && opts.teamReady
+}
+
 function readInitialLeftSidebarCollapsed(): boolean {
   try { return globalThis.localStorage?.getItem(LEFT_SIDEBAR_STORAGE_KEY) === '1' } catch { return false }
 }
@@ -32,8 +52,11 @@ export function Echo() {
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
   const agentConfigPage = useEchoTeamStore(s => s.agentConfigPage)
+  const editorOpen = useEchoTeamStore(s => s.editorOpen)
+  const teamReady = useEchoTeamStore(s => s.initialized || s.agents.length > 0)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
+  const onboardingOpen = useEchoStore(s => s.onboardingOpen)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
@@ -163,8 +186,16 @@ export function Echo() {
       {isAcademic && <AcademicStageBackdrop surface="briefing" overlayTestId="echo-dark-overlay" />}
       {titleBarSlot ? createPortal(toggleSlot, titleBarSlot) : <div className="absolute left-0 top-0 z-30">{toggleSlot}</div>}
       {!isSettingsOpen && !sidePanelOpen && typeof document !== 'undefined' ? createPortal(rightPanelToggleBtn, document.body) : null}
-      <AgentEditorModal />
-      <EchoOnboardingModal />
+      {editorOpen && (
+        <Suspense fallback={null}>
+          <AgentEditorModal />
+        </Suspense>
+      )}
+      {shouldMountEchoOnboarding({ editorOpen: Boolean(editorOpen), onboardingOpen, teamReady }) && (
+        <Suspense fallback={null}>
+          <EchoOnboardingModal />
+        </Suspense>
+      )}
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (
           <aside data-testid="echo-left-sidebar" style={{ ...sideStyle, borderRight: isAcademic ? '1px solid rgba(232,213,183,0.09)' : '1px solid rgba(42,31,26,0.10)' }} className={`font-sans w-[264px] shrink-0 flex flex-col px-3 pt-2 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>
@@ -180,7 +211,7 @@ export function Echo() {
                   <span aria-hidden="true">‹</span>
                   <span>返回灯火</span>
                 </button>
-                <SettingsNav variant="echo" />
+                <Suspense fallback={null}><SettingsNav variant="echo" /></Suspense>
               </div>
             ) : (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><EchoTeamSidebar /></div>
@@ -211,11 +242,13 @@ export function Echo() {
         <div data-testid="echo-main-sheet" className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-transparent" style={{ backgroundColor: isAcademic ? 'transparent' : undefined, backdropFilter: 'none' }}>
           <div className={isAcademic ? 'flex-1 min-h-0 flex echo-academic-theme bg-transparent' : 'flex-1 min-h-0 flex'}>
             {isSettingsOpen ? (
-              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex"><Settings /></div>
+              <div className="echo-embedded-settings flex-1 min-w-0 min-h-0 flex">
+                <Suspense fallback={<div className="flex-1 bg-parchment/5" />}><Settings /></Suspense>
+              </div>
             ) : agentConfigPage ? (
               <div className="flex-1 min-w-0 min-h-0 flex">
-                <EchoAgentConfigPage />
-                {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
+                <Suspense fallback={<div className="flex-1 bg-parchment/5" />}><EchoAgentConfigPage /></Suspense>
+                {sidePanelOpen && <Suspense fallback={null}><div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div></Suspense>}
               </div>
             ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col">
@@ -229,9 +262,9 @@ export function Echo() {
                       >
                         <EchoHoverControls />
                       </div>
-                      <EchoConfigPanel />
+                      <Suspense fallback={<div className="flex-1 bg-parchment/5" />}><EchoConfigPanel /></Suspense>
                     </div>
-                    {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
+                    {sidePanelOpen && <Suspense fallback={null}><div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div></Suspense>}
                   </div>
                 )}
               </div>

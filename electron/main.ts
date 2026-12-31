@@ -19,7 +19,10 @@ import { registerNotepadImageSchemePrivileges, registerNotepadImageProtocol } fr
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
-import { applyMainWindowChrome, mainWindowChromeOptions, titleBarOverlayForTheme } from './lib/window-chrome'
+import {
+  applyMainWindowChrome, mainWindowChromeOptions, mainWindowVisibilityOptions,
+  bindMainWindowReadyReveal, titleBarOverlayForTheme,
+} from './lib/window-chrome'
 
 // sp-report:// 特权注册必须在 app ready 之前
 registerReportSchemePrivileges()
@@ -67,6 +70,8 @@ let mainWindow: BrowserWindow | null = null
 let fatalError: string | null = null
 let pendingBootCfg: ReturnType<typeof loadEnv> | null = null
 let bootCompleted = false
+let bootInFlight: Promise<void> | null = null
+let lastBootProgress: { stage: string; progress: number } | null = null
 let bootT0 = 0
 function bootTs(): string {
   if (!bootT0) bootT0 = Date.now()
@@ -146,9 +151,7 @@ async function bootstrap() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    show: !isE2ESilent,
-    skipTaskbar: isE2ESilent,
-    backgroundColor: '#2a1f1a',
+    ...mainWindowVisibilityOptions(isE2ESilent),
     ...mainWindowChromeOptions(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -157,9 +160,8 @@ async function bootstrap() {
     }
   })
   applyMainWindowChrome(mainWindow)
-  if (!isE2ESilent) {
-    mainWindow.maximize()
-  }
+  // 首帧 splash 绘制完成（ready-to-show）再最大化并 show，避免提前露出纯色原生窗口底。
+  bindMainWindowReadyReveal(mainWindow, { isE2ESilent })
   console.log('[bootstrap] window created', bootTs())
 
   ipcMain.on('window:sync-titlebar-theme', (event, isAcademic: boolean) => {
@@ -328,18 +330,28 @@ async function bootstrap() {
     if (!mainWindow || mainWindow.isDestroyed()) return { alreadyCompleted: false }
     if (bootCompleted) {
       console.log('[bootstrap] boot already completed, sending boot:complete on reload', bootTs())
-      mainWindow.webContents.send('boot:complete')
+      if (lastBootProgress) mainWindow.webContents.send('boot:progress', lastBootProgress.stage, lastBootProgress.progress)
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send('boot:complete')
       watchdog.onBootComplete()
       return { alreadyCompleted: true }
     }
-    const cfg = pendingBootCfg
-    if (!cfg) return { alreadyCompleted: false }
-    pendingBootCfg = null
-    console.log('[bootstrap] boot sequence start', bootTs())
-    await runBootSequence(cfg, mainWindow)
-    bootCompleted = true
-    console.log('[bootstrap] boot sequence complete', bootTs())
-    watchdog.onBootComplete()
+    // reload 或重复调用共享同一在途 boot Promise；补发最近一次进度避免新监听器卡在 0%。
+    if (!bootInFlight) {
+      const cfg = pendingBootCfg
+      if (!cfg) return { alreadyCompleted: false }
+      pendingBootCfg = null
+      console.log('[bootstrap] boot sequence start', bootTs())
+      bootInFlight = runBootSequence(cfg, mainWindow)
+        .then(() => {
+          bootCompleted = true
+          console.log('[bootstrap] boot sequence complete', bootTs())
+          watchdog.onBootComplete()
+        })
+        .finally(() => { bootInFlight = null })
+    } else if (lastBootProgress && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('boot:progress', lastBootProgress.stage, lastBootProgress.progress)
+    }
+    await bootInFlight
     return { alreadyCompleted: false }
   })
 
@@ -358,8 +370,8 @@ async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWind
   }
   const bootSeqStart = Date.now()
 
-  // 关键路径只做「LLM 配置归一 + IPC 注册 → boot:complete」，不再阻塞等待模型网络探活，
-  // 也不再跑固定 50ms 步进的假进度动画；模型可用性由首屏揭示后单次后台 llmProbe 检查。
+  // 关键路径只做「LLM 配置归一 + IPC 注册 → 分阶段本地编舞 → boot:complete」，
+  // 不阻塞等待模型网络探活（首屏揭示后单次后台 llmProbe 检查），也不跑宪法报告同步。
   await runBootSequenceCore({
     prepareAndRegisterIpc: () => {
       // LLM 多配置：state.json 无配置时从 .env 播种首条；先于 registerAllIpc 生效。
@@ -373,6 +385,7 @@ async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWind
       console.log('[bootstrap] stage: register IPC done', bootTs())
     },
     sendProgress: (stage, progress) => {
+      lastBootProgress = { stage, progress }
       if (!win.isDestroyed()) win.webContents.send('boot:progress', stage, progress)
     },
     sendComplete: () => {

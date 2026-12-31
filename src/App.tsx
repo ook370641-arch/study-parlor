@@ -5,9 +5,10 @@ import { LoadingScreen } from '@/components/LoadingScreen'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NotepadFab } from '@/components/NotepadFab'
 import { AppTitleBar } from '@/components/AppTitleBar'
-import { BriefingLoadSkeleton, EchoLoadSkeleton } from '@/components/PageLoadSkeleton'
+import { BriefingLoadSkeleton, CoverLoadSkeleton, EchoLoadSkeleton, StudyLoadSkeleton } from '@/components/PageLoadSkeleton'
 import { ipc } from '@/lib/ipc'
 import { preloadBriefingPage, preloadEchoPage, preloadStudyPage } from '@/lib/page-preload'
+import { preloadEchoAnchorAvatars } from '@/lib/echo-avatar-preload'
 import { attachAssistantSessionListeners } from '@/lib/assistant-session-runtime'
 import { attachWritingAssistantListeners } from '@/lib/writing-assistant-runtime'
 import { initAnthropicRuntime } from '@/lib/anthropic-runtime'
@@ -35,6 +36,7 @@ export function App() {
   const [fatal, setFatal] = useState<string | null>(null)
   const [needsSetup, setNeedsSetup] = useState(false)
   const [isBooting, setIsBooting] = useState(true)
+  const [bootFadeDone, setBootFadeDone] = useState(false)
 
   useEffect(() => {
     const tMount = performance.now()
@@ -63,15 +65,13 @@ export function App() {
   useEffect(() => { initAnthropicRuntime() }, [])
   useEffect(() => { window.api?.syncTitleBarTheme?.(briefingTheme !== 'newspaper') }, [briefingTheme])
 
-  // boot:complete 一到即并行启动「Cover 预加载 + store 初始化」，store.init 与
-  // Cover chunk 就绪后直接同帧切走 LoadingScreen、挂载 Cover，不再额外等待
-  // LoadingScreen 内部 700ms 淡出计时回调（避免 LoadingScreen 与目标页双空窗）。
-  // 幂等：boot:complete 事件与 LoadingScreen onComplete 双路径共用 revealWorkRef。
+  // 预载在 LoadingScreen 动画播放期间并行完成（首个 boot:progress 表示 IPC 已注册、可安全 init）；
+  // 切出 LoadingScreen 的唯一路径是它的 onComplete（自身 700ms 淡出结束回调）。
   const bootWorkRef = useRef<Promise<void> | null>(null)
   const startBootWork = useCallback((): Promise<void> => {
     if (bootWorkRef.current) return bootWorkRef.current
     bootWorkRef.current = (async () => {
-      const coverReady = import('@/pages/Cover')
+      const coverReady = import('@/pages/Cover').then(m => ({ default: m.Cover }))
       window.api?.logTiming('App store.init start', performance.now())
       try {
         await init()
@@ -81,39 +81,58 @@ export function App() {
         useStore.getState().showToast('初始化失败:' + err.message)
       }
       await coverReady
+      // 让 React.lazy(Cover) 的模块缓存同步就绪（import() 已完成）。
     })()
     return bootWorkRef.current
   }, [init])
 
-  const revealWorkRef = useRef<Promise<void> | null>(null)
-  const revealedRef = useRef(false)
-  const revealApp = useCallback(() => {
-    if (revealedRef.current) return revealWorkRef.current ?? Promise.resolve()
-    if (!revealWorkRef.current) {
-      revealWorkRef.current = startBootWork().then(() => {
-        if (revealedRef.current) return
-        revealedRef.current = true
-        window.api?.logTiming('App Cover chunk ready', performance.now())
-        // 探活模型只做一次、放首屏揭示关键路径之后
-        ipc.llmProbe().then(r => {
-          if (!r.ok) {
-            const reason = r.reason ?? '未知'
-            const msg = reason.includes('401')
-              ? 'API Key 无效，请检查 .env 中的 KIMI_API_KEY'
-              : '模型不可用:' + reason
-            useStore.setState({ modelInvalid: true, modelInvalidReason: reason })
-            useStore.getState().showToast(msg)
-          }
-        }).catch(() => { /* 网络失败,推迟到首次调用 */ })
-        setIsBooting(false)
-      })
-    }
-    return revealWorkRef.current
-  }, [startBootWork])
+  const probeOnceRef = useRef(false)
+  const probeAfterReveal = useCallback(() => {
+    if (probeOnceRef.current) return
+    probeOnceRef.current = true
+    Promise.resolve(ipc.llmProbe()).then(r => {
+      if (!r.ok) {
+        const reason = r.reason ?? '未知'
+        const msg = reason.includes('401')
+          ? 'API Key 无效，请检查 .env 中的 KIMI_API_KEY'
+          : '模型不可用:' + reason
+        useStore.setState({ modelInvalid: true, modelInvalidReason: reason })
+        useStore.getState().showToast(msg)
+      }
+    }).catch(() => { /* 网络失败,推迟到首次调用 */ })
+  }, [])
 
   useEffect(() => {
-    return window.api?.onBootComplete(() => { void revealApp() })
-  }, [revealApp])
+    const unsubProgress = window.api?.onBootProgress?.(() => { void startBootWork() })
+    const unsubComplete = window.api?.onBootComplete?.(() => { void startBootWork() })
+    // reload / alreadyCompleted 等收不到首个 progress 的安全兜底：稍后并行启动预载。
+    const fallback = window.setTimeout(() => { void startBootWork() }, 800)
+    return () => {
+      unsubProgress?.()
+      unsubComplete?.()
+      window.clearTimeout(fallback)
+    }
+  }, [startBootWork])
+
+  // LoadingScreen 首帧绘制完成后（延时让出首帧与 Cover 预载请求头），后台预热 Echo 模块与静态玩偶图。
+  // 只 import 模块与图片缓存，不挂载 Echo、不触发录音/轮询副作用。
+  useEffect(() => {
+    if (fatal || needsSetup) return
+    let timer: number | null = null
+    let cancelled = false
+    const raf = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        if (cancelled) return
+        void preloadEchoAnchorAvatars()
+        void preloadEchoPage()
+      }, 450)
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [fatal, needsSetup])
 
   // After boot, prefetch the common page chunks during idle. Pages are
   // React.lazy; idle prefetch (Echo included) warms chunks before the user
@@ -140,14 +159,20 @@ export function App() {
 
   const handleSetupDone = () => {
     setNeedsSetup(false)
+    setBootFadeDone(false)
+    bootWorkRef.current = null
     setIsBooting(true)
   }
 
   const handleBootComplete = useCallback(() => {
-    const tBoot = performance.now()
-    window.api?.logTiming('App boot:complete received', tBoot)
-    void revealApp()
-  }, [revealApp])
+    window.api?.logTiming('App LoadingScreen onComplete', performance.now())
+    setBootFadeDone(true)
+    void startBootWork().then(() => {
+      window.api?.logTiming('App Cover chunk ready', performance.now())
+      probeAfterReveal()
+      setIsBooting(false)
+    })
+  }, [startBootWork, probeAfterReveal])
 
   if (fatal) {
     const isKeyError = fatal.includes('KIMI_API_KEY')
@@ -254,12 +279,15 @@ export function App() {
     ? <EchoLoadSkeleton />
     : (page === 'briefing' || (page === 'settings' && !echoSettingsPage))
       ? <BriefingLoadSkeleton />
-      : <div className="h-full w-full" />
+      : page === 'study'
+        ? <StudyLoadSkeleton />
+        : <CoverLoadSkeleton />
 
   return (
     <div className="h-full flex flex-col">
       <AppTitleBar title={page === 'briefing' || (page === 'settings' && !echoSettingsPage) ? '夜航简报' : (page === 'echo' || echoSettingsPage) ? '点亮灯火' : undefined} />
       <div className="relative min-h-0 flex-1">
+        {isBooting && bootFadeDone && routeFallback}
         {isBooting && <LoadingScreen onComplete={handleBootComplete} />}
         {!isBooting && (
           <ErrorBoundary>

@@ -79,7 +79,7 @@ describe('配置页右侧资产区展开与收起', () => {
   afterEach(() => cleanup())
 
   for (const tab of ['config'] as const) {
-    it(`${tab} 页工具条右侧可展开/收起资产区，与群聊共享 sidePanelOpen 状态`, () => {
+    it(`${tab} 页工具条右侧可展开/收起资产区，与群聊共享 sidePanelOpen 状态`, async () => {
       useEchoStore.setState({ tab } as never)
       render(<Echo />)
 
@@ -88,11 +88,11 @@ describe('配置页右侧资产区展开与收起', () => {
       expect(expandBtn.getAttribute('aria-label')).toBe('展开侧栏')
       expect(toolbar.contains(screen.getByTestId('echo-hover-painting-controls'))).toBe(true)
       expect(screen.queryByTestId('echo-side-panel')).toBeNull()
-      expect(screen.getByTestId('mock-config-panel')).toBeTruthy()
+      expect(await screen.findByTestId('mock-config-panel')).toBeTruthy()
 
       fireEvent.click(expandBtn)
       expect(useEchoTeamStore.getState().sidePanelOpen).toBe(true)
-      expect(screen.getByTestId('echo-side-panel')).toBeTruthy()
+      expect(await screen.findByTestId('echo-side-panel')).toBeTruthy()
       expect(localStorage.getItem('studyparlor.echo.sidePanelOpen')).toBe('1')
       expect(screen.getAllByTestId('echo-side-panel-toggle')).toHaveLength(1)
       const collapseBtn = screen.getByLabelText('收起侧栏')
@@ -111,7 +111,7 @@ describe('配置页右侧资产区展开与收起', () => {
     render(<Echo />)
     fireEvent.click(screen.getByLabelText('展开侧栏'))
 
-    fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
+    fireEvent.click(await screen.findByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
     expect(await screen.findByTestId('echo-side-workspace-tab')).toBeTruthy()
@@ -124,7 +124,7 @@ describe('配置页右侧资产区展开与收起', () => {
     await waitFor(() => expect(screen.getByTestId('echo-side-panel')).toBeTruthy())
   })
 
-  it('chat 页原有展开/收起行为不变，内嵌设置页不强加右侧资产区', () => {
+  it('chat 页原有展开/收起行为不变，内嵌设置页不强加右侧资产区', async () => {
     render(<Echo />)
     expect(screen.queryByTestId('echo-secondary-toolbar')).toBeNull()
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
@@ -132,7 +132,7 @@ describe('配置页右侧资产区展开与收起', () => {
     expect(chatExpand.getAttribute('aria-label')).toBe('展开侧栏')
     fireEvent.click(chatExpand)
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(true)
-    expect(screen.getByLabelText('收起侧栏')).toBeTruthy()
+    expect(await screen.findByLabelText('收起侧栏')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('收起侧栏'))
     expect(useEchoTeamStore.getState().sidePanelOpen).toBe(false)
 
@@ -140,7 +140,7 @@ describe('配置页右侧资产区展开与收起', () => {
     useStore.setState({ currentPage: 'settings' } as never)
     useEchoStore.setState({ tab: 'materials' } as never)
     render(<Echo />)
-    expect(screen.getByTestId('mock-embedded-settings')).toBeTruthy()
+    expect(await screen.findByTestId('mock-embedded-settings')).toBeTruthy()
     expect(screen.queryByTestId('echo-secondary-toolbar')).toBeNull()
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
   })

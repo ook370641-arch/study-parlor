@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '@/store'
 import { AcademicStageBackdrop } from '@/components/AcademicStageBackdrop'
+import { SurfaceBackground } from '@/components/SurfaceBackground'
 
 const SANS_FONT = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
 
@@ -181,6 +182,40 @@ export function EchoLoadSkeleton() {
             </div>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Cover 首屏过渡骨架：画作底/暗角 + 左下标题与按钮位，绝不裸露 body 棕色。 */
+export function CoverLoadSkeleton() {
+  const theme = useStore(s => s.briefingTheme)
+  return (
+    <div
+      data-testid="cover-loading-shell"
+      data-briefing-theme={theme}
+      aria-busy="true"
+      className="relative h-full w-full overflow-hidden bg-[#1a1410] text-parchment"
+    >
+      <SurfaceBackground surface="cover" />
+      <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_120px_rgba(0,0,0,0.55)]" />
+      <div className="absolute top-4 right-4 h-8 w-8 rounded-full bg-parchment/10" data-skeleton-block="1" />
+      <div className="absolute bottom-12 left-12 flex flex-col items-start gap-4">
+        <div className="h-7 w-44 rounded bg-parchment/15" data-skeleton-block="1" />
+        <div className="h-10 w-28 rounded bg-ember/35" data-skeleton-block="1" />
+      </div>
+    </div>
+  )
+}
+
+export function StudyLoadSkeleton() {
+  return (
+    <div data-testid="study-loading-shell" aria-busy="true" className="relative h-full w-full overflow-hidden bg-[#1a1410] text-parchment">
+      <SurfaceBackground surface="study" />
+      <div className="relative z-[2] mx-auto mt-24 max-w-3xl rounded-xl border border-parchment/10 bg-[#1a1410]/60 p-8 space-y-4">
+        <div className="h-7 w-48 rounded bg-parchment/15" data-skeleton-block="1" />
+        <div className="h-4 w-3/4 rounded bg-parchment/10" data-skeleton-block="1" />
+        <div className="h-4 w-2/3 rounded bg-parchment/10" data-skeleton-block="1" />
       </div>
     </div>
   )

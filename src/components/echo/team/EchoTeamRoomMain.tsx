@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EchoTurn, TeamRoomItem } from '@shared/echo'
 import { useStore } from '@/store'
@@ -13,7 +13,7 @@ import { AgentProposalCard } from './AgentProposalCard'
 import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
-import { EchoSidePanel } from './EchoSidePanel'
+const EchoSidePanel = lazy(() => import('./EchoSidePanel').then(m => ({ default: m.EchoSidePanel })))
 import { formatTimeDivider, shouldShowTimeDivider } from '@/lib/echo-time-divider'
 
 function textOfBlocks(turn: EchoTurn): string {
@@ -979,7 +979,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
         </div>
       </div>
 
-      {sidePanelOpen && <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>}
+      {sidePanelOpen && (
+        <Suspense fallback={null}>
+          <div className="pl-2 pr-2 pb-2 shrink-0 flex min-h-0"><EchoSidePanel /></div>
+        </Suspense>
+      )}
     </div>
   )
 
