@@ -136,6 +136,49 @@ describe('记事板内重置点亮灯火按钮', () => {
     await waitFor(() => expect(screen.getByTestId('notepad-echo-reset-status').textContent).toBe('目录被占用'))
     expect(useStore.getState().currentPage).toBe('cover')
   })
+
+  it('重试解析留转写按钮：弹窗说明清理解析保留转写，确认后调 echoResetData(analysis-only) 且不打开 onboarding', async () => {
+    localStorage.setItem('studyparlor.echo.onboarding.v1', '1')
+    const gotoSpy = vi.spyOn(useStore.getState(), 'goto')
+    const keptMat = { id: 'm-kept', title: '2026年12月23日 12点08分', status: 'ready', summary: '' }
+    vi.mocked(ipc.echoListMaterials).mockResolvedValue([keptMat] as never)
+    render(<NotepadPanel open onClose={vi.fn()} />)
+
+    const btn = screen.getByTestId('notepad-echo-reset-analysis')
+    expect(btn.textContent).toContain('重试解析留转写')
+    fireEvent.click(btn)
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toContain('清空解析结果，保留转写重试？')
+    expect(dialog.textContent).toContain('会清空')
+    expect(dialog.textContent).toContain('事件卡')
+    expect(dialog.textContent).toContain('Codex 会话记录')
+    expect(dialog.textContent).toContain('会保留')
+    expect(dialog.textContent).toContain('逐字稿')
+    expect(dialog.textContent).toContain('transcript.json')
+    expect(dialog.textContent).toContain('不会重新调用语音转写')
+    expect(screen.getByTestId('confirm-dialog-confirm').textContent).toBe('清空解析重试')
+
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'))
+    await waitFor(() => expect(screen.getByTestId('notepad-echo-reset-status').textContent).toBe('已清空解析，保留转写'))
+    expect(ipc.echoResetData).toHaveBeenCalledWith('analysis-only')
+    expect(useEchoStore.getState().onboardingOpen).toBe(false)
+    expect(localStorage.getItem('studyparlor.echo.onboarding.v1')).toBe('1')
+    expect(useEchoStore.getState().materials.map(m => m.id)).toContain('m-kept')
+    expect(useEchoTeamStore.getState().roomItems).toEqual([])
+    expect(useEchoStore.getState().cards).toEqual([])
+    expect(useEchoStore.getState().tab).toBe('chat')
+    expect(gotoSpy).toHaveBeenCalledWith('echo')
+    expect(useStore.getState().notepadItems).toHaveLength(1)
+  })
+
+  it('重试解析留转写取消确认不调用重置接口', async () => {
+    render(<NotepadPanel open onClose={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('notepad-echo-reset-analysis'))
+    fireEvent.click(screen.getByTestId('confirm-dialog-cancel'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ipc.echoResetData).not.toHaveBeenCalled()
+  })
 })
 
 describe('resetEchoClientStores 重新拉取与订阅安全', () => {

@@ -23,7 +23,7 @@ verified: 2026-12-31
 - 卡片内容：
   - 类型徽标：`↻ 简报轮询事件` 或 `◉ 录音文件事件`。
   - 右上角状态（`echo-room-event-status`）：`排队待处理` / `主助理处理中…` / `已回应` / `处理出错`（映射 `eventStatus`）。
-  - 标题、摘要与变更 chips（新增 `+`、修改 `~`、移除 `−`，最多平铺 6 个标题）。
+  - 标题、摘要与变更 chips（新增 `+`、修改 `~`、移除 `−`，最多平铺 6 个标题）。录音事件副标题：有 `resultCardId` 且 `useEchoStore.cards` 中对应卡 `brief.oneLiner` 非空时优先显示这句一句话研判（单行截断）；无卡且 `ev.summary` 为空时不渲染空白副标题/空摘要块（折叠态未生成卡可显示「转写完成 · 主助理整理中…」或现有状态/阶段标签）；`emitAgentEvent` 生成的 room item `text` 在 `summary` 为空时只存标题不留尾换行（2026-12-31 D48 配套）。
   - 简报类事件提供「查看修改前后 diff ›」按钮（`echo-event-diff-toggle`），点击调用 `ipc.echoBriefingDiff` 拉取前后 diff 并显示在 `<pre data-testid="echo-event-diff-box">`，再次点击收起。
 - **不是伪造用户发言**：事件前后不会插入 `kind:'user'` 气泡；主助理的思考、工具调用和最终回复沿用正常助手气泡与轨迹卡呈现，用户可像普通对话一样停止或继续追问。
 

@@ -1017,6 +1017,9 @@ export class EchoTeamEngine {
         disabledTools: ctx.disabledTools,
         signal,
         notifyOrganizedChanged: p => this.opts.onOrganizedChanged?.(p),
+        notifyMaterialsChanged: () => {
+          try { this.opts.onMaterialsChanged?.(readMaterialRecords(lib)) } catch { /* ignore */ }
+        },
       },
     )
     // 错误结果不附 structuredContent：Codex PreferStructured 默认只把 structuredContent JSON 给模型，会覆盖可读的纠错说明
@@ -1292,7 +1295,7 @@ export class EchoTeamEngine {
     const item = this.appendRoomItem(lib, {
       id: crypto.randomUUID(), createdAt: Date.now(), kind: 'event',
       authorId: 'echo-event', authorName: input.type === 'recording.ready' ? '录音事件' : '简报轮询事件',
-      text: `${input.title}\n${input.summary}`,
+      text: input.summary?.trim() ? `${input.title}\n${input.summary.trim()}` : input.title,
       event: structuredClone(input), eventStatus: 'queued',
     })
     this.emitRoom(item, true)

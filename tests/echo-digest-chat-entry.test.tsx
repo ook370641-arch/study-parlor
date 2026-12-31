@@ -102,6 +102,39 @@ describe('聊天流事件条与主助理气泡的整理卡入口', () => {
     expect(await screen.findByTestId('echo-digest-card-view')).toHaveAttribute('data-card-id', 'card-live')
   })
 
+  it('事件条折叠副标题优先显示关联卡 brief.oneLiner；summary 为空且无卡时显示简洁整理中提示、展开区不留空白摘要块', () => {
+    useEchoStore.setState({
+      cards: [{ ...fullCard, brief: { oneLiner: '核心一句话：原型方向已拍板，预算待确认', keyPoints: ['原型'] } }],
+      materials: [{ id: 'm-1', title: '午餐长聊', status: 'ready' }],
+    } as never)
+    useEchoTeamStore.setState({
+      roomItems: [eventItem({
+        resultCardId: 'card-live',
+        event: { eventId: 'r1', type: 'recording.ready', title: '2026年12月23日 12点08分', summary: '', occurredAt: '2026-12-31T00:57:00Z', materialId: 'm-1', resultCardId: 'card-live' },
+      } as Partial<TeamRoomItem> & Record<string, unknown>)],
+    } as never)
+    render(<EchoTeamRoomMain />)
+    const evCard = screen.getByTestId('echo-room-event-card')
+    expect(evCard.querySelector('summary')!.textContent).toContain('核心一句话：原型方向已拍板，预算待确认')
+    fireEvent.click(evCard.querySelector('summary')!)
+    expect(evCard.querySelectorAll('summary + div > div.text-xs')).toHaveLength(0)
+    cleanup()
+
+    // 无卡且 summary 为空、事件已结束：折叠态给简洁「转写完成 · 主助理整理中…」，不出现空白副标题碎块
+    useEchoStore.setState({ cards: [], materials: [{ id: 'm-1', title: '午餐长聊', status: 'ready' }] } as never)
+    useEchoTeamStore.setState({
+      roomItems: [eventItem({
+        eventStatus: 'done',
+        event: { eventId: 'r2', type: 'recording.ready', title: '2026年12月23日 12点08分', summary: '', occurredAt: '2026-12-31T00:57:00Z', materialId: 'm-1' },
+      })],
+    } as never)
+    render(<EchoTeamRoomMain />)
+    const evCard2 = screen.getByTestId('echo-room-event-card')
+    expect(evCard2.querySelector('summary')!.textContent).toContain('转写完成 · 主助理整理中…')
+    fireEvent.click(evCard2.querySelector('summary')!)
+    expect(evCard2.querySelectorAll('summary + div > div.text-xs')).toHaveLength(0)
+  })
+
   it('非整理事件（无 resultCardId）保持原样：短副标题正常显示、无整理卡入口按钮', () => {
     useEchoTeamStore.setState({
       roomItems: [{

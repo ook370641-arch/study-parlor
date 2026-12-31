@@ -24,6 +24,7 @@ export type ToolExecContext = {
   disabledDomains?: string[]
   disabledTools?: string[]
   notifyOrganizedChanged?: (payload: { cardId?: string; recordingId?: string }) => void
+  notifyMaterialsChanged?: (material?: RecordingMaterial) => void
 }
 
 /**
@@ -561,10 +562,17 @@ export async function executeEchoTool(
         }
         writeJsonAtomic(todosPath, [...others, ...synced])
 
-        // 回写素材 cardIds 索引
+        // 回写素材 cardIds 索引，并把一句话研判回填为素材简介（音频 ingest 本身不再单独调 LLM 起概览）
         if (recordingId) {
           const mat = findRecordingMaterial(lib, recordingId)
-          if (mat) patchMaterialRecord(lib, recordingId, { cardIds: Array.from(new Set([...(mat.cardIds || []), card.id])) })
+          if (mat) {
+            const nextSummary = (card.brief?.oneLiner || '').trim() || card.summary.trim()
+            const updated = patchMaterialRecord(lib, recordingId, {
+              cardIds: Array.from(new Set([...(mat.cardIds || []), card.id])),
+              ...(nextSummary ? { summary: nextSummary } : {}),
+            })
+            if (updated) ctx.notifyMaterialsChanged?.(updated)
+          }
         }
 
         let addedFactCount = 0
