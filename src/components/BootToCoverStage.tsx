@@ -13,6 +13,8 @@ interface BootToCoverStageProps {
   renderMain: (handoffProgress?: number) => ReactNode
   /** 仅预览像素对比用：冻结在指定 handoff 进度与加载 progress */
   testHandoff?: { h: number; progress: number }
+  /** 可选：预览页用于显示当前 handoff 百分比 */
+  onHandoffProgress?: (h: number) => void
 }
 
 /**
@@ -29,6 +31,7 @@ export function BootToCoverStage({
   mainAreaRef,
   renderMain,
   testHandoff,
+  onHandoffProgress,
 }: BootToCoverStageProps) {
   const [handoffProgress, setHandoffProgress] = useState<number | undefined>(undefined)
   const innerRef = useRef<HTMLDivElement | null>(null)
@@ -51,7 +54,10 @@ export function BootToCoverStage({
         <LoadingScreen
           onComplete={onBootComplete}
           readyToExit={readyToExit}
-          onHandoffProgress={setHandoffProgress}
+          onHandoffProgress={(h) => {
+            setHandoffProgress(h)
+            onHandoffProgress?.(h)
+          }}
           testOverride={testHandoff ? { progress: testHandoff.progress, handoff: testHandoff.h } : undefined}
         />
       )}
