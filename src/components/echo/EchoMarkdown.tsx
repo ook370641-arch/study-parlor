@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Components } from 'react-markdown'
@@ -27,6 +28,6 @@ export const echoMarkdownComponents: Components = {
   td: ({ children }) => <td className="border border-black/10 px-2 py-1 align-top">{children}</td>,
 }
 
-export function EchoMarkdown({ content, components }: { content: string; components?: Components }) {
+export const EchoMarkdown = memo(function EchoMarkdown({ content, components }: { content: string; components?: Components }) {
   return <Markdown remarkPlugins={[remarkGfm]} components={components || echoMarkdownComponents}>{content}</Markdown>
-}
+}, (prev, next) => prev.content === next.content && prev.components === next.components)

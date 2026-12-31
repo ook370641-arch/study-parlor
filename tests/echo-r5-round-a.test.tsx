@@ -97,7 +97,7 @@ describe('Round-5 Worker A：P2 透明度类 / P3 设置态左轨高亮 / P10 �
       expect(btn.className).toContain('text-[#f2a487]')
       expect(btn.className).toContain('font-normal')
       expect(btn.className).not.toContain('bg-transparent')
-      expect(btn.getAttribute('title')).toBe('设置（模型与语音识别）')
+      expect(btn.getAttribute('title')).toBe('设置（语音识别）')
       expect(btn.getAttribute('aria-label')).toBe('设置')
     })
 

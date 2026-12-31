@@ -35,7 +35,7 @@ export function classifyIngestFailure(raw: unknown, opts?: IngestFailureClassify
     }
   }
   if (/\b401\b|invalid[ _-]?api[ _-]?key|unauthorized|鉴权|未授权|密钥无效/i.test(rawText)) {
-    return { message: '语音识别失败：识别服务 Key 无效或未授权（401），请到「设置 → 模型与语音识别」检查 API Key', detail }
+    return { message: '语音识别失败：识别服务 Key 无效或未授权（401），请到「设置 → 语音识别」检查 API Key', detail }
   }
   if (/\b403\b|forbidden|权限|拒绝访问/i.test(rawText)) {
     return { message: '语音识别失败：服务拒绝访问（403），请检查服务权限或模型开通状态', detail }

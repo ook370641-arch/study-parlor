@@ -74,6 +74,24 @@ export function updateRoomItem(libraryPath: string, id: string, patch: Partial<T
   return found
 }
 
+export function writeRoomItemsNow(libraryPath: string, items: TeamRoomItem[]): void {
+  ensureRoomMeta(libraryPath, [])
+  writeJsonAtomic(getRoomItemsPath(libraryPath), items)
+}
+
+export async function writeRoomItemsAsync(libraryPath: string, items: TeamRoomItem[]): Promise<void> {
+  ensureRoomMeta(libraryPath, [])
+  const target = getRoomItemsPath(libraryPath)
+  await fs.promises.mkdir(path.dirname(target), { recursive: true })
+  const tmp = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await fs.promises.writeFile(tmp, JSON.stringify(items, null, 2), 'utf8')
+    await fs.promises.rename(tmp, target)
+  } catch {
+    try { await fs.promises.rm(tmp, { force: true }) } catch { /* 忽略临时文件清理失败 */ }
+  }
+}
+
 export function listAgentArtifacts(libraryPath: string, agentId: string) {
   const dir = getAgentPaths(libraryPath, agentId).artifactsDir
   if (!fs.existsSync(dir)) return []

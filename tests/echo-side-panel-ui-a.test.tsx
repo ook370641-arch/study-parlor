@@ -152,7 +152,7 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect((await screen.findByTestId('echo-side-panel')).contains(await screen.findByTestId('echo-side-panel-toggle'))).toBe(true)
   })
 
-  it('空态主标题与说明为整理事件与待办文案、无 calc 字体缩放，两个快捷按钮分别打开录音与事件和工作区标签', () => {
+  it('空态主标题与说明为整理事件与待办文案、无 calc 字体缩放，不再渲染录音与事件/工作区两个快捷按钮', () => {
     render(<EchoSidePanel />)
     const view = screen.getByTestId('echo-side-session-tasks')
     const title = Array.from(view.querySelectorAll('*')).find(el => el.textContent === '暂无整理事件与待办' && el.children.length === 0) as HTMLElement
@@ -161,17 +161,8 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect(view.textContent).toContain('录音解析完成后，整理卡与待办会自动出现在这里。')
     expect(view.textContent).not.toContain('拆解计划或委派任务')
     expect(view.innerHTML).not.toContain('calc(12px * var(--echo-font-scale')
-
-    fireEvent.click(screen.getByTestId('echo-side-empty-open-events'))
-    let ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.tabs.some(t => t.kind === 'events')).toBe(true)
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('events')
-
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    fireEvent.click(screen.getByTestId('echo-side-empty-open-workspace'))
-    ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.tabs.some(t => t.kind === 'workspace')).toBe(true)
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('workspace')
+    expect(screen.queryByTestId('echo-side-empty-open-events')).toBeNull()
+    expect(screen.queryByTestId('echo-side-empty-open-workspace')).toBeNull()
   })
 
   it('任务与事项首页展示整理卡与待办而非 Codex thread.plan 或 delegation 委派卡', () => {
@@ -199,6 +190,8 @@ describe('方案 A 精工标签栏（D42）', () => {
     expect(home).not.toHaveTextContent('委派核对原话')
     expect(home).not.toHaveTextContent('计划第一步')
     expect(screen.getByTestId('echo-side-task-count').textContent).toContain('1 项待办')
+    expect(screen.queryByTestId('echo-side-empty-open-events')).toBeNull()
+    expect(screen.queryByTestId('echo-side-empty-open-workspace')).toBeNull()
   })
 
   it('标签文字完整不截断（无压缩 minWidth/maxWidth 上限），激活标签与面板底色一致', () => {

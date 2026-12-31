@@ -88,6 +88,43 @@ function sortRoomItems(list: TeamRoomItem[]): TeamRoomItem[] {
   return [...list].sort((a, b) => a.seq - b.seq)
 }
 
+type SetState = (partial: Partial<EchoTeamState>) => void
+type GetState = () => EchoTeamState
+
+let roomUpdateBatch = new Map<string, TeamRoomItem>()
+let roomBatchRafId: number | null = null
+
+function scheduleFrame(cb: () => void): number {
+  if (typeof globalThis.requestAnimationFrame === 'function') return globalThis.requestAnimationFrame(() => cb())
+  return setTimeout(cb, 16) as unknown as number
+}
+
+function cancelFrame(id: number): void {
+  if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(id)
+  else clearTimeout(id)
+}
+
+function applyRoomItems(list: TeamRoomItem[], items: TeamRoomItem[]): TeamRoomItem[] {
+  if (!items.length) return list
+  let next = list
+  for (const item of items) {
+    next = next.some(i => i.id === item.id) ? next.map(i => i.id === item.id ? item : i) : [...next, item]
+  }
+  return sortRoomItems(next)
+}
+
+function cancelRoomUpdateBatch(): void {
+  if (roomBatchRafId !== null) { cancelFrame(roomBatchRafId); roomBatchRafId = null }
+  roomUpdateBatch = new Map()
+}
+
+function flushRoomUpdateBatch(set: SetState, get: GetState): void {
+  if (roomBatchRafId !== null) { cancelFrame(roomBatchRafId); roomBatchRafId = null }
+  const items = [...roomUpdateBatch.values()]
+  roomUpdateBatch = new Map()
+  if (items.length) set({ roomItems: applyRoomItems(get().roomItems, items) })
+}
+
 export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   initialized: false,
   agents: [],
@@ -111,22 +148,29 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   codexStatusCache: null,
 
   init: async () => {
+    cancelRoomUpdateBatch()
     if (!unsubscribe && typeof ipc.echoOnTeamEvent === 'function') {
       unsubscribe = ipc.echoOnTeamEvent((e: EchoTeamStreamEvent) => {
+        // running 流式更新按 rAF 合并为每帧一次 set；其余事件先把挂起批次按到达顺序 flush，保证顺序与终态零延迟
+        if (e.type === 'room_item_update' && e.item.status === 'running') {
+          roomUpdateBatch.set(e.item.id, e.item)
+          if (roomBatchRafId === null) {
+            roomBatchRafId = scheduleFrame(() => {
+              roomBatchRafId = null
+              flushRoomUpdateBatch(set, get)
+            })
+          }
+          return
+        }
+        flushRoomUpdateBatch(set, get)
         const st = get()
         switch (e.type) {
           case 'room_item':
             if (!st.roomItems.some(i => i.id === e.item.id)) set({ roomItems: sortRoomItems([...st.roomItems, e.item]) })
             break
-          case 'room_item_update': {
-            const exists = st.roomItems.some(i => i.id === e.item.id)
-            set({
-              roomItems: sortRoomItems(exists
-                ? st.roomItems.map(i => i.id === e.item.id ? e.item : i)
-                : [...st.roomItems, e.item]),
-            })
+          case 'room_item_update':
+            set({ roomItems: applyRoomItems(st.roomItems, [e.item]) })
             break
-          }
           case 'thread_update':
             if (e.thread.scope === 'private') set({ privateThreads: { ...st.privateThreads, [e.agentId]: e.thread } })
             break
@@ -154,6 +198,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
       try {
         const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
         if (mySnapSeq !== snapshotSeq) return
+        cancelRoomUpdateBatch()
         set({
           agents: snap.agents,
           roomItems: sortRoomItems(snap.roomItems),
@@ -177,6 +222,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
     try {
       const snap: EchoTeamSnapshot = await ipc.echoTeamSnapshot()
       if (mySnapSeq !== snapshotSeq) return
+      cancelRoomUpdateBatch()
       set({
         agents: snap.agents,
         roomItems: sortRoomItems(snap.roomItems),
@@ -221,6 +267,7 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   },
 
   dispose: () => {
+    cancelRoomUpdateBatch()
     if (unsubscribe) { try { unsubscribe() } catch { /* ignore */ } unsubscribe = null }
     snapshotSeq++
     codexCacheSeq++

@@ -22,7 +22,7 @@ verified: 2026-12-30
 
 ### 全局设置与密钥红线
 
-- 模型与推理档沿用 Echo 独立设置，可「使用夜航简报的全局模型」，全局 `activeLlmConfigId` 不被 Echo 私自篡改。LLM 调用元数据 `listModelsWithCredentials` 与模型能力解析见 `electron/lib/echo/model-catalog.ts`。
+- 模型与推理档沿用 Echo 独立设置，固定跟随夜航简报全局模型（`followGlobalModel: true`；12-31 起设置页不再提供 Echo 专属模型卡，独立模型选择仅保留历史数据读取与运行时 `resolveEchoCreds` 兼容），全局 `activeLlmConfigId` 不被 Echo 私自篡改。LLM 调用元数据 `listModelsWithCredentials` 与模型能力解析见 `electron/lib/echo/model-catalog.ts`。
 - ASR Key 用 `safeStorage` 加密存库外 `~/.studyparlor/asr-key.enc`，设置页只回显掩码/状态，完整 Key 不进 `settings.json`。
 
 ### 设置中心现行双外壳结构（2026-12-30）
@@ -56,3 +56,4 @@ verified: 2026-12-30
 | D23 | 12-30 | **侧导与共享设置目录统一无衬线固定 13px（修字体崩坏）**：`EchoTeamSidebar` 菜单/成员按钮与 `SettingsNav` 全部按钮显式 `font-sans` + `"Source Han Sans SC", "Microsoft YaHei", system-ui` 字体栈（`tailwind` `fontFamily.sans` 同步补雅黑），菜单固定 13px（去掉 `calc(13px * var(--echo-font-scale))`），图标 16px，组标题 11px，普通行 400、选中/导入录音 500；表单卡片内部排版不动 | 全局 `<body class="... font-serif">` 继承导致宋体菜单，且字号乘 scale 后与 15px 图标失调；已用无头 Chromium 真实组件截图核对深浅两版与两侧设置 | `tailwind.config.ts`、`Echo.tsx`、`EchoTeamSidebar.tsx`、`SettingsNav.tsx` |
 | D24 | 12-30 | **设置表单内容区整体强制无衬线 + Echo 设置页不挂右栏浮动开关（续 D23 返修）**：`Settings` 根 `settings-page` 加 `font-sans` 与思源黑体/雅黑显式 `fontFamily`，`ProfileSettings` 残留 3 处 `font-serif` 改 `font-sans`，`--settings-ui-scale` 不变；`Echo.tsx` 固定坐标右栏开关 `echo-side-panel-toggle` 仅在 `!isSettingsOpen` 挂载，返回 chat/config 恢复 | 上一轮只给侧导加 font-sans 导致表单标题/标签/select/input 继承 `<body>` 宋体粗体，与无衬线原型反差刺眼；Echo 设置页无右栏资产区，浮动开关压模型卡片边角且点击无效 | `src/pages/Settings.tsx`、`ProfileSettings.tsx`、`Echo.tsx` |
 | D25（已锁定） | 12-30 | **SettingsNav 跟随 Echo 侧导同步放大至 15px/36px**：子项与独立项「卷宗」固定 15px `font-sans` + 无衬线字体栈、`h-9`（36px）行高，组标题按钮 12px `font-normal`；Echo 设置态「‹ 返回灯火」同步 15px（34px 行高） | 承接侧导 D41 全屏 15px 拍板，两侧设置目录字号与主菜单一致（部分更新 D23 中 13px/30px 尺寸约定，D23 无衬线结论保留） | `SettingsNav.tsx`、`Echo.tsx` |
+| D26（部分覆盖 D3、D16 标签文案） | 12-31 | **「模型与语音识别」改名「语音识别」并删除「点亮灯火模型」卡**：`SettingsNav` service 项 label 改「语音识别」（key `'service'`、testid 不变），Echo 左下按钮 `title="设置（语音识别）"`、401 错误文案改「设置 → 语音识别」；`EchoSettings` 删 `echo-model-card`（含 `echo-model-save-btn`/`echo-follow-global`），模型固定跟随全局，旧配置 `followGlobalModel !== true` 在加载时自动 `echoSettingsSave({ followGlobalModel: true, llmConfigId: null, model: null })` 归一；「语音识别」卡百炼说明压缩为一行计费/能力提示（详情并入高级说明），`echo-asr-vocabulary-id` 与 `echo-asr-context-text` 移入 `echo-dashscope-advanced` 折叠区，底部按钮组（`测试连接`/`保存`，`shrink-0 whitespace-nowrap`）与 `echo-asr-status` 分行不重叠、删「保存语音识别设置（不影响模型选择）」冗余行；百炼 API Key 申请弹窗头部改 `items-start justify-between gap-4` + `min-w-0 flex-1` 块级 h3/p 与 `关闭` 单行按钮 | 记事板 `nmyadldoml2mh` 老板反馈「忒乱了……语音识别就好，这个模型块不要也罢」并附截图指出标题/副标题重叠、关闭按钮竖排与底部文案挤压；`EchoSettings` 不再调用 `echoLlmOptions` | `SettingsNav.tsx`、`EchoSettings.tsx`、`Echo.tsx`、`ingest-error.ts` |

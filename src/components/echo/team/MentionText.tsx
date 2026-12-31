@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { EchoMarkdown, echoMarkdownComponents } from '../EchoMarkdown'
 import type { Components } from 'react-markdown'
 import { ECHO_AVATARS } from '../EchoAvatar'
@@ -11,6 +11,11 @@ export function avatarEmojiFor(avatarId?: string): string {
 }
 
 /** 文本中的 @成员名 渲染成醒目暖色胶囊，纯字符串切片不用 innerHTML。 */
+function sameNames(a: string[], b: string[]): boolean {
+  if (a === b) return true
+  return a.length === b.length && a.join('\u0001') === b.join('\u0001')
+}
+
 export const MentionText = memo(function MentionText({ text, names, className = '' }: { text: string; names: string[]; className?: string }) {
   const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
   if (!text) return null
@@ -34,7 +39,7 @@ export const MentionText = memo(function MentionText({ text, names, className = 
   }
   if (last < text.length) out.push(text.slice(last))
   return <span className={`whitespace-pre-wrap ${className}`}>{out}</span>
-})
+}, (prev, next) => prev.text === next.text && prev.className === next.className && sameNames(prev.names, next.names))
 
 export function BigMentionBadge({ name, testId }: { name: string; testId?: string }) {
   return (
@@ -73,27 +78,30 @@ function highlightMentions(children: ReactNode, names: string[], keyPrefix: stri
 }
 
 export const MentionMarkdown = memo(function MentionMarkdown({ text, names, className = '', dark = false }: { text: string; names: string[]; className?: string; dark?: boolean }) {
-  const cleanNames = names.filter(n => n.trim().length > 0).sort((a, b) => b.length - a.length)
-  const wrapInline = (Tag: 'p' | 'li' | 'blockquote') =>
-    function InlineWrap({ children }: { children?: ReactNode }) {
-      const key = Tag
-      const content = highlightMentions(children, cleanNames, key) as ReactNode
-      if (Tag === 'p') return <p className="m-0 mb-2 last:mb-0 leading-relaxed">{content}</p>
-      if (Tag === 'li') return <li className="leading-relaxed [&>p]:mb-1">{content}</li>
-      return <blockquote className="m-0 my-2 pl-3 border-l-2 border-[#c96445]/45 text-[#5f5952]">{content}</blockquote>
+  const cleanNamesKey = names.filter(n => n.trim().length > 0).join('\u0001')
+  // cleanNamesKey 已表达全部有效成员名内容，成员数组引用变化不重建 components
+  const cleanNames = useMemo(() => cleanNamesKey.split('\u0001').filter(Boolean).sort((a, b) => b.length - a.length), [cleanNamesKey])
+  const components: Components = useMemo(() => {
+    const wrapInline = (Tag: 'p' | 'li' | 'blockquote') =>
+      function InlineWrap({ children }: { children?: ReactNode }) {
+        const content = highlightMentions(children, cleanNames, Tag) as ReactNode
+        if (Tag === 'p') return <p className="m-0 mb-2 last:mb-0 leading-relaxed">{content}</p>
+        if (Tag === 'li') return <li className="leading-relaxed [&>p]:mb-1">{content}</li>
+        return <blockquote className="m-0 my-2 pl-3 border-l-2 border-[#c96445]/45 text-[#5f5952]">{content}</blockquote>
+      }
+    return {
+      ...echoMarkdownComponents,
+      p: wrapInline('p'),
+      li: wrapInline('li'),
+      blockquote: wrapInline('blockquote'),
+      h1: ({ children }: { children?: ReactNode }) => <h3 className="text-[15px] font-bold text-[#262421] mt-2 mb-1.5 first:mt-0">{highlightMentions(children, cleanNames, 'h1')}</h3>,
+      h2: ({ children }: { children?: ReactNode }) => <h4 className="text-[14px] font-bold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h2')}</h4>,
+      h3: ({ children }: { children?: ReactNode }) => <h5 className="text-[13.5px] font-semibold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h3')}</h5>,
     }
-  const components: Components = {
-    ...echoMarkdownComponents,
-    p: wrapInline('p'),
-    li: wrapInline('li'),
-    blockquote: wrapInline('blockquote'),
-    h1: ({ children }) => <h3 className="text-[15px] font-bold text-[#262421] mt-2 mb-1.5 first:mt-0">{highlightMentions(children, cleanNames, 'h1')}</h3>,
-    h2: ({ children }) => <h4 className="text-[14px] font-bold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h2')}</h4>,
-    h3: ({ children }) => <h5 className="text-[13.5px] font-semibold text-[#262421] mt-2 mb-1 first:mt-0">{highlightMentions(children, cleanNames, 'h3')}</h5>,
-  }
+  }, [cleanNames])
   return (
     <div className={`text-[13.5px] ${dark ? 'echo-markdown-dark text-[#f3e7d3]' : 'text-[#262421]'} ${className}`}>
       <EchoMarkdown content={text} components={components} />
     </div>
   )
-})
+}, (prev, next) => prev.text === next.text && prev.className === next.className && prev.dark === next.dark && sameNames(prev.names, next.names))

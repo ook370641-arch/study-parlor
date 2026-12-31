@@ -196,15 +196,38 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
   let completed = false
   let plan: EchoSessionPlan | undefined
   let lastError = ''
+  const STREAM_EMIT_INTERVAL_MS = 45
   let lastEmit = 0
+  let dirty = false
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
   let finishResolver!: () => void
   const completionPromise = new Promise<void>(r => { finishResolver = r })
 
-  const emit = (force = true) => {
-    const now = Date.now()
-    if (!force && now - lastEmit < 60) return
-    lastEmit = now
+  const clearFlushTimer = () => {
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null }
+  }
+
+  const pushNow = () => {
+    clearFlushTimer()
+    dirty = false
+    lastEmit = Date.now()
     args.onUpdate(turn, thread)
+  }
+
+  // 非 force 的流式增量：首包立即发出（leading），窗口内后续增量合并到固定节拍定时器统一发出（trailing 尾包必发）。
+  const emit = (force = true) => {
+    if (force) { pushNow(); return }
+    dirty = true
+    if (flushTimer) return
+    const elapsed = Date.now() - lastEmit
+    if (lastEmit === 0 || elapsed >= STREAM_EMIT_INTERVAL_MS) {
+      pushNow()
+      return
+    }
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      if (dirty && !completed) pushNow()
+    }, Math.max(1, STREAM_EMIT_INTERVAL_MS - elapsed))
   }
 
   const handleNotification = (method: string, params: any) => {
@@ -234,7 +257,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
           args: item.type === 'commandExecution' ? { command: item.command, cwd: item.cwd } : item.type === 'mcpToolCall' ? { server: item.server, tool: item.tool } : {},
           startedAt: Date.now(),
         })
-        emit(false)
+        emit(true)
         break
       }
       case 'item/completed': {
@@ -244,7 +267,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
           const full = String(item.text || '')
           const textLen = turn.blocks.filter(b => b.kind === 'assistant_text').reduce((s, b) => s + (b as any).text.length, 0)
           if (full && full.length > textLen) mergeTextBlock(turn.blocks, 'assistant_text', full.slice(textLen))
-          emit(false)
+          emit(true)
           break
         }
         if (item.type === 'reasoning') break
@@ -281,7 +304,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
             existing.humanSummary = `变更 ${Array.isArray(item.changes) ? item.changes.length : 0} 处文件`
           }
         }
-        emit(false)
+        emit(true)
         break
       }
       case 'turn/plan/updated': {
@@ -301,11 +324,13 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
         if (tId && turnId && tId !== turnId) break
         lastError = t?.error?.message || t?.error || ''
         completed = true
+        emit(true)
         finishResolver()
         break
       }
       case 'error': {
         if (params?.error?.message) lastError = String(params.error.message)
+        emit(true)
         break
       }
       default:
@@ -388,6 +413,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
   })
 
   const abortHandler = () => {
+    emit(true)
     try { if (turnId && extThreadId) void args.client.request('turn/interrupt', { threadId: extThreadId, turnId }, 5_000).catch(() => {}) } catch { /* ignore */ }
     setTimeout(() => finishResolver(), 2500).unref?.()
   }
@@ -419,6 +445,7 @@ export async function runCodexTurn(args: RunTurnArgs): Promise<{ turn: EchoTurn;
     args.signal.removeEventListener('abort', abortHandler)
     return { turn, externalThreadId: thread.externalThreadId || extThreadId, finalText: '', plan, status: 'error' }
   } finally {
+    clearFlushTimer()
     args.unregisterServerRequestHandler(extThreadId)
     args.signal.removeEventListener('abort', abortHandler)
   }

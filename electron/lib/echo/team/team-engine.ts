@@ -14,7 +14,7 @@ import { spawnCodexAppServer, type CodexAppServerClient } from './codex-client'
 import { prepareEchoCodexHome, getEchoCodexHomeStatus, readSystemCodexHome } from './codex-home'
 import { listAgents, upsertAgent, deleteAgent, getAgent, MAIN_AGENT_ID } from './agent-store'
 import {
-  appendRoomItem as storageAppendRoomItem, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread as storageSaveTeamThread,
+  writeRoomItemsNow, writeRoomItemsAsync, updateRoomItem, listRoomItems, getTeamThread, saveTeamThread as storageSaveTeamThread,
   toThreadView, listAgentArtifacts, type TeamThreadRecord,
 } from './team-storage'
 import { materializeThreadSkills, teamSkillNamesForAgent, TEAM_CREATE_AGENT_SKILL } from './skills-mounter'
@@ -121,6 +121,8 @@ export function resolveMcpServerScript(): string {
   throw new Error(`找不到 Echo MCP 代理脚本（${local}），请先运行 electron-vite build`)
 }
 
+const ROOM_PERSIST_INTERVAL_MS = 1800
+
 export class EchoTeamEngine {
   private clients = new Map<string, ClientHolder>()
   private clientCreateLocks = new Map<string, Promise<ClientHolder>>()
@@ -136,6 +138,14 @@ export class EchoTeamEngine {
   private eventDrainRunning = false
   private eventIdleWaiters: Array<() => void> = []
   private closed = false
+  // 流式期间 room items 内存缓存与节流 checkpoint：挂在引擎实例上，reset/close 销毁实例即释放，绝不跨实例污染
+  private roomItemsCache: TeamRoomItem[] | null = null
+  private roomDirty = false
+  private roomLastSyncSeq = 0
+  private roomMutateSeq = 0
+  private roomWriteChain: Promise<void> = Promise.resolve()
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private threadDirty = new Map<string, TeamThreadRecord>()
   readonly broker: ApprovalBroker
   readonly bridge: EchoMcpBridge
 
@@ -181,12 +191,86 @@ export class EchoTeamEngine {
 
   private saveTeamThread(libraryPath: string, thread: TeamThreadRecord): TeamThreadRecord {
     if (this.closed) return thread
+    this.threadDirty.delete(thread.id)
     return storageSaveTeamThread(libraryPath, thread)
+  }
+
+  private clearPersistTimer(): void {
+    if (this.persistTimer) { clearTimeout(this.persistTimer); this.persistTimer = null }
+  }
+
+  private schedulePersistTimer(): void {
+    if (this.persistTimer || this.closed) return
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      this.flushPersistAsync()
+    }, ROOM_PERSIST_INTERVAL_MS)
+  }
+
+  private flushPersistNow(): void {
+    this.clearPersistTimer()
+    const items = this.roomItemsCache
+    const startSeq = this.roomMutateSeq
+    if (this.roomDirty && items) {
+      this.roomDirty = false
+      this.roomLastSyncSeq = startSeq
+      writeRoomItemsNow(this.opts.libraryPath, items)
+    }
+    for (const [id, t] of this.threadDirty) {
+      this.threadDirty.delete(id)
+      try { storageSaveTeamThread(this.opts.libraryPath, t) } catch { /* 非关键 checkpoint 忽略单次写失败 */ }
+    }
+  }
+
+  private flushPersistAsync(): void {
+    if (this.closed) return
+    const items = this.roomItemsCache
+    const startSeq = this.roomMutateSeq
+    if (this.roomDirty && items) {
+      this.roomDirty = false
+      this.roomWriteChain = this.roomWriteChain
+        .then(() => writeRoomItemsAsync(this.opts.libraryPath, items))
+        .then(() => {
+          // 若本次异步写期间已有更新的同步落盘，补写最新内存缓存，防止旧 tmp 晚 rename 覆盖新数据
+          if (this.roomLastSyncSeq > startSeq && this.roomItemsCache && !this.closed) {
+            writeRoomItemsNow(this.opts.libraryPath, this.roomItemsCache)
+          }
+        })
+        .catch(() => {})
+    }
+    for (const [id, t] of this.threadDirty) {
+      this.threadDirty.delete(id)
+      try { storageSaveTeamThread(this.opts.libraryPath, t) } catch { /* 忽略单次 checkpoint 失败 */ }
+    }
+  }
+
+  private markRoomDirty(): void {
+    this.roomDirty = true
+    this.roomMutateSeq += 1
+    this.schedulePersistTimer()
+  }
+
+  private markThreadDirty(thread: TeamThreadRecord): void {
+    this.threadDirty.set(thread.id, thread)
+    this.schedulePersistTimer()
+  }
+
+  private readRoomItems(): TeamRoomItem[] {
+    if (!this.roomItemsCache) this.roomItemsCache = listRoomItems(this.opts.libraryPath)
+    return this.roomItemsCache
   }
 
   private appendRoomItem(libraryPath: string, item: Omit<TeamRoomItem, 'seq'>): TeamRoomItem {
     if (this.closed) return { ...item, seq: 0 } as TeamRoomItem
-    return storageAppendRoomItem(libraryPath, item)
+    void libraryPath
+    const list = this.readRoomItems()
+    const seq = list.reduce((m, x) => Math.max(m, x.seq || 0), 0) + 1
+    const full: TeamRoomItem = { ...item, seq }
+    this.roomItemsCache = [...list, full].slice(-1500)
+    this.roomDirty = true
+    this.roomMutateSeq += 1
+    this.flushPersistNow()
+    return full
   }
 
   private emitRoom(item: TeamRoomItem, isNew = true): TeamRoomItem {
@@ -200,21 +284,31 @@ export class EchoTeamEngine {
     return item
   }
 
-  private patchRoom(id: string, patch: Partial<TeamRoomItem>): TeamRoomItem | null {
+  private patchRoom(id: string, patch: Partial<TeamRoomItem>, opts?: { deferPersist?: boolean }): TeamRoomItem | null {
     if (this.closed) return null
-    const item = updateRoomItem(this.opts.libraryPath, id, patch)
-    if (item) {
-      this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
-      this.emitRoom(item, false)
-      if (item.kind === 'event' && item.event?.type === 'recording.ready' && item.event.materialId && item.eventStatus) {
-        try {
-          patchMaterialRecord(this.opts.libraryPath, item.event.materialId, {
-            agentEventStatus: item.eventStatus,
-            agentEventError: item.errorMessage || undefined,
-          })
-          this.opts.onMaterialsChanged?.(readMaterialRecords(this.opts.libraryPath))
-        } catch { /* 素材可能已被删除 */ }
-      }
+    const list = this.readRoomItems()
+    const idx = list.findIndex(x => x.id === id)
+    if (idx < 0) return null
+    const item: TeamRoomItem = { ...list[idx], ...patch, id }
+    const next = list.slice()
+    next[idx] = item
+    this.roomItemsCache = next
+    this.roomMaxSeqCache = Math.max(this.roomMaxSeqCache, item.seq)
+    if (opts?.deferPersist) this.markRoomDirty()
+    else {
+      this.roomDirty = true
+      this.roomMutateSeq += 1
+      this.flushPersistNow()
+    }
+    this.emitRoom(item, false)
+    if (item.kind === 'event' && item.event?.type === 'recording.ready' && item.event.materialId && item.eventStatus) {
+      try {
+        patchMaterialRecord(this.opts.libraryPath, item.event.materialId, {
+          agentEventStatus: item.eventStatus,
+          agentEventError: item.errorMessage || undefined,
+        })
+        this.opts.onMaterialsChanged?.(readMaterialRecords(this.opts.libraryPath))
+      } catch { /* 素材可能已被删除 */ }
     }
     return item
   }
@@ -230,7 +324,7 @@ export class EchoTeamEngine {
     this.resumePendingEvents()
     prepareEchoCodexHome({ libraryPath: this.opts.libraryPath, codexHome: this.opts.codexHomeOverride })
     const agents = listAgents(lib)
-    const items = listRoomItems(lib)
+    const items = this.readRoomItems()
     this.roomMaxSeqCache = items.reduce((m, i) => Math.max(m, i.seq || 0), this.roomMaxSeqCache)
     const privateThreads: EchoTeamSnapshot['privateThreads'] = {}
     for (const a of agents) {
@@ -267,12 +361,12 @@ export class EchoTeamEngine {
     return null
   }
 
-  private upsertThreadTurn(thread: TeamThreadRecord, turn: EchoTurn) {
+  private upsertThreadTurn(thread: TeamThreadRecord, turn: EchoTurn, streaming = false) {
     const idx = thread.turns.findIndex(t => t.id === turn.id)
-    if (idx >= 0) thread.turns[idx] = structuredClone(turn)
-    else thread.turns.push(structuredClone(turn))
+    if (idx >= 0) thread.turns[idx] = turn
+    else thread.turns.push(turn)
     if (thread.turns.length > 400) thread.turns = thread.turns.slice(-400)
-    thread.history = this.rebuildHistoryFromTurns(thread.turns)
+    if (!streaming) thread.history = this.rebuildHistoryFromTurns(thread.turns)
   }
 
   private rebuildHistoryFromTurns(turns: EchoTurn[]): AgentMessage[] {
@@ -551,7 +645,9 @@ export class EchoTeamEngine {
         scopeKey,
         signal: controller.signal,
         onUpdate: (turn, rec) => {
-          this.upsertThreadTurn(threadRecord, turn)
+          const streaming = turn.status === 'running'
+          this.upsertThreadTurn(threadRecord, turn, streaming)
+          if (streaming) this.markThreadDirty(threadRecord)
           opts.callbacks.onUpdate(turn)
         },
         registerServerRequestHandler: (tid, fn) => { holder.serverHandlers.set(tid, fn) },
@@ -583,7 +679,7 @@ export class EchoTeamEngine {
   }
 
   private recentRoomContext(thread: TeamThreadRecord, excludeAgentId: string): string {
-    const items = listRoomItems(this.opts.libraryPath)
+    const items = this.readRoomItems()
     const currentMax = items.reduce((m, i) => Math.max(m, i.seq), 0)
     const sinceSeq = thread.lastRoomSeqDelivered > 0 ? thread.lastRoomSeqDelivered : Math.max(0, currentMax - 20)
     const lines = items
@@ -624,7 +720,7 @@ export class EchoTeamEngine {
 
     void this.runUserTurnWorkflow(input, targetKey, agents, controller).catch(err => {
       this.appendRoomItem(lib, { id: crypto.randomUUID(), createdAt: Date.now(), kind: 'system', authorName: '系统', text: `运行异常：${(err as Error)?.message || err}` })
-      const item = listRoomItems(lib).at(-1)
+      const item = this.readRoomItems().at(-1)
       if (item) this.emitRoom(item, true)
     }).finally(() => {
       this.broker.cancelScope(targetKey)
@@ -740,7 +836,7 @@ export class EchoTeamEngine {
             text, childTurn: turn,
             status: done ? (turn.status === 'error' ? 'error' : 'done') : 'running',
             ...(turn.errorMessage ? { errorMessage: turn.errorMessage } : {}),
-          })
+          }, { deferPersist: !done })
           if (next) item = next
         },
         onDone: (turn, finalText) => {
@@ -790,7 +886,7 @@ export class EchoTeamEngine {
       callbacks: {
         onUpdate: (turn) => {
           const text = turn.blocks.filter(b => b.kind === 'assistant_text').map(b => (b as Extract<TraceBlock, { kind: 'assistant_text' }>).text).join('')
-          item = this.patchRoom(item.id, { text, childTurn: turn, status: turn.status === 'running' ? 'running' : (turn.status === 'error' ? 'error' : 'done') }) || item
+          item = this.patchRoom(item.id, { text, childTurn: turn, status: turn.status === 'running' ? 'running' : (turn.status === 'error' ? 'error' : 'done') }, { deferPersist: turn.status === 'running' }) || item
         },
         onDone: (turn, finalText) => {
           const artifactNames = (this.savedInTurn.get(thread.id) || []).map(p => path.basename(p))
@@ -1032,7 +1128,7 @@ export class EchoTeamEngine {
         this.turnCardIds.set(ctx.threadKey, card.id)
         const evItemId = this.activeEventItemByThread.get(ctx.threadKey)
         if (evItemId) {
-          const fresh = listRoomItems(lib).find(i => i.id === evItemId)
+          const fresh = this.readRoomItems().find(i => i.id === evItemId)
           this.patchRoom(evItemId, {
             resultCardId: card.id,
             ...(fresh?.event ? { event: { ...fresh.event, resultCardId: card.id } } : {}),
@@ -1067,7 +1163,7 @@ export class EchoTeamEngine {
 
   private patchProposalRoomItem(proposal: EchoAgentProposal, status: 'pending' | 'approved' | 'rejected', createdAgentId?: string): void {
     if (!proposal.roomItemId) return
-    const item = listRoomItems(this.opts.libraryPath).find(i => i.id === proposal.roomItemId)
+    const item = this.readRoomItems().find(i => i.id === proposal.roomItemId)
     const base = item?.agentProposal
     this.patchRoom(proposal.roomItemId, {
       agentProposal: {
@@ -1237,7 +1333,7 @@ export class EchoTeamEngine {
 
     const thread = getTeamThread(lib, roomThreadIdFor(target.id), { agentId: target.id, scope: 'room', title: `主群聊 · ${target.name}` })
     // 保存委派前已有的房间最大 seq，随后把主助理刚发出的委派卡也算作已送达上下文（成员本身会看到 task，无需重复读自己的任务卡）
-    const roomItemsNow = listRoomItems(lib)
+    const roomItemsNow = this.readRoomItems()
     const maxSeqBeforeRun = roomItemsNow.reduce((m, i) => Math.max(m, i.seq), 0)
     const sinceSeq = thread.lastRoomSeqDelivered > 0 ? thread.lastRoomSeqDelivered : Math.max(0, maxSeqBeforeRun - 25)
     const recentItems = roomItemsNow.filter(i => i.seq > sinceSeq && i.authorId !== target.id && i.id !== item.id && i.status !== 'running')
@@ -1282,7 +1378,7 @@ export class EchoTeamEngine {
     if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
     if (!input?.eventId?.trim() || !input.title?.trim()) return { ok: false, error: '事件缺少 eventId 或标题' }
     const lib = this.opts.libraryPath
-    const existing = listRoomItems(lib).find(i => i.kind === 'event' && i.event?.eventId === input.eventId)
+    const existing = this.readRoomItems().find(i => i.kind === 'event' && i.event?.eventId === input.eventId)
     if (existing) {
       if (existing.eventStatus === 'error') {
         const r = this.retryAgentEvent(existing.id)
@@ -1308,7 +1404,7 @@ export class EchoTeamEngine {
   }
 
   retryAgentEvent(itemId: string): { ok: boolean; error?: string } {
-    const item = listRoomItems(this.opts.libraryPath).find(i => i.id === itemId)
+    const item = this.readRoomItems().find(i => i.id === itemId)
     if (!item || item.kind !== 'event' || !item.event) return { ok: false, error: '事件卡不存在' }
     if (item.eventStatus === 'running' || this.eventQueue.includes(item.id)) {
       this.scheduleEventDrain()
@@ -1437,7 +1533,7 @@ export class EchoTeamEngine {
         continue
       }
       const itemId = this.eventQueue.shift()!
-      const current = listRoomItems(lib).find(i => i.id === itemId)
+      const current = this.readRoomItems().find(i => i.id === itemId)
       if (!current || current.kind !== 'event' || !current.event || current.eventStatus === 'done') continue
       const agents = listAgents(lib)
       const mainAgent = agents.find(a => a.isMain) || agents[0]
@@ -1555,6 +1651,10 @@ export class EchoTeamEngine {
   /** 中止所有活跃 turn 与待审批请求，阻止关闭后旧回调继续 emit 或落盘。 */
   stopAllForReset(): void {
     this.closed = true
+    this.clearPersistTimer()
+    this.roomItemsCache = null
+    this.roomDirty = false
+    this.threadDirty.clear()
     const scopes = new Set<string>()
     for (const [, entry] of this.activeTurns) {
       scopes.add(entry.scopeKey)
@@ -1568,6 +1668,9 @@ export class EchoTeamEngine {
 
   async close(): Promise<void> {
     if (this.closed) return
+    this.flushPersistNow()
+    await this.roomWriteChain.catch(() => {})
+    this.flushPersistNow()
     this.stopAllForReset()
     const waiters = this.eventIdleWaiters.splice(0)
     for (const w of waiters) w()

@@ -79,7 +79,7 @@ describe('Echo 专属设置入口与外壳', () => {
     expect(screen.queryByTestId('echo-top-settings-btn')).not.toBeInTheDocument()
   })
 
-  it('从左下角进设置：Echo 侧导切为方案 A 全量设置目录（含返回灯火与全分类）、内容定位模型与语音识别', async () => {
+  it('从左下角进设置：Echo 侧导切为方案 A 全量设置目录（含返回灯火与全分类）、内容定位语音识别', async () => {
     render(<Echo />)
     await waitFor(() => expect(ipc.echoListSessions).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByTestId('echo-bottom-settings-btn'))

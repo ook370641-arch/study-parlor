@@ -46,7 +46,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroupDef[] = [
     testId: 'settings-primary-echo',
     firstKey: 'service',
     items: [
-      { key: 'service', label: '模型与语音识别', testId: 'settings-echo-sub-service' },
+      { key: 'service', label: '语音识别', testId: 'settings-echo-sub-service' },
       { key: 'storage', label: '存储与目录', testId: 'settings-echo-sub-storage' },
     ],
   },

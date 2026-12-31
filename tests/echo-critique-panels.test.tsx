@@ -288,7 +288,7 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(screen.queryByTestId('echo-base-prompt-dirty')).toBeNull()
   })
 
-  it('F44 + F45: 本地模型未就绪禁保存且不泄露 node 命令，安装就绪后可保存；显示真实全局模型名并删 hidden input', async () => {
+  it('F44 + F45: 本地模型未就绪禁保存且不泄露 node 命令，安装就绪后可保存；模型块已删且固定跟随全局', async () => {
     render(<div className="echo-embedded-settings"><EchoSettings section="service" /></div>)
     await waitFor(() => expect(screen.getByTestId('echo-local-status-detail')).toHaveTextContent('本地模型文件不完整'))
     expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('本地离线模型尚未就绪，请先安装本地模型，或选择其他语音识别方式后再保存')
@@ -311,11 +311,11 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     fireEvent.click(saveBtn)
     await waitFor(() => expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('配置已保存'))
 
-    expect(screen.getByText(/使用夜航简报的全局模型/)).toHaveTextContent('使用夜航简报的全局模型（当前：kimi-k3.1-pro）')
+    expect(screen.queryByTestId('echo-model-card')).toBeNull()
     expect(screen.queryByTestId('echo-model-input')).toBeNull()
     expect(document.getElementById('echo-model-list')).toBeNull()
-    expect(document.body.textContent).toContain('仅保存上方模型选择')
-    expect(document.body.textContent).toContain('保存语音识别设置')
+    expect(document.body.textContent).not.toContain('仅保存上方模型选择')
+    expect(document.body.textContent).not.toContain('保存语音识别设置（不影响模型选择）')
   })
 
   it('F44: 本地模型就绪时预选提示保持友好文案', async () => {
@@ -325,11 +325,11 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     expect(screen.getByTestId('echo-asr-status')).toHaveTextContent('已为你预选好免费的本地离线转写，点「保存」生效')
   })
 
-  it('F45: 无全局模型配置时回退「跟随全局设置」而非假字面量', async () => {
-    vi.mocked(ipc.echoLlmOptions).mockResolvedValueOnce({ activeId: '', options: [] } as never)
+  it('F45: 历史 followGlobalModel:false 配置在加载时自动归一为跟随全局模型', async () => {
+    vi.mocked(ipc.echoSettingsGet).mockResolvedValueOnce({ ...baseSettings, followGlobalModel: false, llmConfigId: 'c1', model: 'old-x' } as never)
     render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByText(/使用夜航简报的全局模型/)).toHaveTextContent('跟随全局设置'))
-    expect(screen.getByText(/使用夜航简报的全局模型/).textContent).not.toContain('当前默认模型')
+    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith({ followGlobalModel: true, llmConfigId: null, model: null }))
+    expect(screen.queryByTestId('echo-model-card')).toBeNull()
   })
 
   it('F48 + F51: 团队权限档位文案去「参考」、补三档说明与沙箱边界，清理反引号与 Unix 独占路径', () => {

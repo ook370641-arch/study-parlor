@@ -177,20 +177,14 @@ describe('Round-4 Worker C: Q8 / Q9 / Q10 / Q11', () => {
     expect(ok.className).not.toContain('#fff8e8')
   })
 
-  it('Q10 EchoSettings: 保存模型选择按钮保留 testid 与保存行为，去掉硬蓝灰阴影', async () => {
+  it('Q10 EchoSettings: 点亮灯火模型块已删除，语音识别卡正常渲染且固定跟随全局模型', async () => {
     render(<EchoSettings section="service" />)
-    await waitFor(() => expect(screen.getByText(/使用夜航简报的全局模型/)).toBeVisible())
-    const btn = screen.getByTestId('echo-model-save-btn')
-    expect(btn.tagName).toBe('BUTTON')
-    expect(btn).toHaveTextContent('保存模型选择')
-    expect(btn.className).not.toContain('shadow-[3px')
-    expect(btn.className).not.toContain('#3a5a6a')
-    expect(btn.className).toContain('bg-[#a84627]')
-    expect(btn.className).toContain('text-white')
-
-    fireEvent.click(btn)
-    await waitFor(() => expect(ipc.echoSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ followGlobalModel: true, model: null })))
-    await screen.findByText('模型选择已保存（不影响全局激活模型）')
+    await waitFor(() => expect(screen.getByTestId('echo-asr-card')).toBeVisible())
+    expect(screen.queryByTestId('echo-model-card')).toBeNull()
+    expect(screen.queryByTestId('echo-model-save-btn')).toBeNull()
+    expect(screen.queryByTestId('echo-follow-global')).toBeNull()
+    expect(document.body.textContent).not.toContain('仅保存上方模型选择')
+    expect(document.body.textContent).not.toContain('保存语音识别设置（不影响模型选择）')
   })
 
   it('Q11 素材: ready 行挂载按钮调用 store 且不跳页并给反馈，指南含入口提示，失败建议不重复', () => {

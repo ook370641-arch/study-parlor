@@ -133,10 +133,6 @@ export function EchoOrganizedHomeView({ isAcademic, openSpecial }: {
             </div>
             <div className={`text-[14.5px] font-medium leading-normal mb-2 ${titleCls}`}>暂无整理事件与待办</div>
             <div className={`text-[12.5px] leading-[1.7] max-w-[250px] ${subText}`}>录音解析完成后，整理卡与待办会自动出现在这里。</div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-              <button type="button" data-testid="echo-side-empty-open-events" onClick={() => openSpecial('events')} className={`h-8 px-3 rounded-lg border text-[12px] cursor-pointer ${isAcademic ? 'bg-white/[0.05] border-parchment/10 text-[#cbbba4] hover:bg-white/10' : 'bg-black/[0.04] border-black/10 text-[#5d5145] hover:bg-black/[0.07]'}`}>录音与事件</button>
-              <button type="button" data-testid="echo-side-empty-open-workspace" onClick={() => openSpecial('workspace')} className={`h-8 px-3 rounded-lg border text-[12px] cursor-pointer ${isAcademic ? 'bg-white/[0.05] border-parchment/10 text-[#cbbba4] hover:bg-white/10' : 'bg-black/[0.04] border-black/10 text-[#5d5145] hover:bg-black/[0.07]'}`}>工作区</button>
-            </div>
           </div>
         ) : (
           <>
