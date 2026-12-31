@@ -1777,6 +1777,43 @@
       ],
       "resolvedAt": "2026-12-29T16:59:11.909Z",
       "source": "agent"
+    },
+    {
+      "id": "nmyadldoml2mh",
+      "title": "忒乱了",
+      "text": "忒乱了，而且“模型与语音识别” “语音识别就好”，这个模型块不要也罢",
+      "category": "improvement",
+      "createdAt": "2026-12-30T16:55:03.814Z",
+      "images": [
+        "notepad-images/6f4dfd8a57b19dc1.png",
+        "notepad-images/0f3f0bb4111f9ef0.png"
+      ],
+      "resolvedAt": "2026-12-31T11:57:19.986Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyafvlb11d5q",
+      "title": "图片需求",
+      "text": "",
+      "category": "improvement",
+      "createdAt": "2026-12-30T17:58:59.485Z",
+      "images": [
+        "notepad-images/46e2f0bfbe8ba7f3.png"
+      ],
+      "resolvedAt": "2026-12-31T11:57:19.986Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyafvwn88ixq",
+      "title": "流式输出一顿一顿",
+      "text": "流式输出一顿一顿",
+      "category": "bug",
+      "createdAt": "2026-12-30T17:59:14.180Z",
+      "images": [
+        "notepad-images/1aa381c31f6090c9.png"
+      ],
+      "resolvedAt": "2026-12-31T11:57:19.986Z",
+      "source": "agent"
     }
   ]
 }
