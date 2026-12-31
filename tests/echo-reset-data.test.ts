@@ -1,5 +1,6 @@
 ﻿import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { clearEchoWorkspaceData } from '../electron/lib/echo/reset-data'
@@ -161,5 +162,134 @@ describe('点亮灯火测试数据清零（回到首次进入）', () => {
     engine.cancelAll()
     await engine.waitForIdle()
     expect(readJsonSafe(path.join(getEchoDir(lib), 'materials.json'), null)).toEqual([])
+  })
+
+  it('IngestEngine.cancelAll({ keepMaterials: true }) 中止任务但保留 materials.json', () => {
+    const lib = makeLib()
+    writeJsonAtomic(path.join(getEchoDir(lib), 'materials.json'), [{ id: 'm1', title: '保留', status: 'ready' }])
+    const engine = new IngestEngine({
+      libraryPath: lib,
+      convert: async (_s, d) => d,
+      transcribe: async () => ({ text: '', segments: [] }) as never,
+      summarize: async () => ({ title: 't', summary: 's', tags: [] }),
+    } as never)
+    engine.cancelAll({ keepMaterials: true })
+    expect((readJsonSafe(path.join(getEchoDir(lib), 'materials.json'), []) as unknown[]).length).toBe(1)
+  })
+})
+
+describe('analysis-only 重置（清空解析产物、保留录音转写与成员）', () => {
+  it('只清事件卡/待办/事实/对话/Codex 会话与素材事件标记，录音转写哈希、听感、agents、notepad 原封不动', () => {
+    const lib = makeLib()
+    const echoDir = getEchoDir(lib)
+    const touch = (rel: string, content = 'x', base = echoDir) => {
+      const p = path.join(base, rel)
+      fs.mkdirSync(path.dirname(p), { recursive: true })
+      fs.writeFileSync(p, content, 'utf8')
+      return p
+    }
+    const main = ensureMainSession(lib)
+    saveSession(lib, { ...main, history: [{ role: 'user', content: '旧对话', ts: Date.now() } as never] })
+    writeJsonAtomic(path.join(echoDir, 'sessions', 'sess-1234.json'), { id: 'sess-1234', title: '录音会话', isMain: false, createdAt: '1', updatedAt: '1', history: [], turns: [], materialIds: [] })
+    touch('team-threads/room-main.json', '{"id":"room-main"}')
+    touch('rooms/main-items.json', '[{"id":"r1","kind":"event"}]')
+    touch('todos.json', '[{"id":"t1","text":"旧待办"}]')
+    touch('owner-facts.json', '[{"id":"f1","status":"pending","fact":"旧候选"}]')
+    touch('cards/c1.json', '{"id":"c1"}')
+    touch('cards/c1.md', '# c1')
+    touch('drafts/c1-draft.md', '草稿')
+
+    const transcriptObj = { recordingId: 'm-ready', title: '2026年12月23日 12点08分', segments: [{ index: 1, startSec: 0, endSec: 5, text: '第一句原话。' }] }
+    touch('recordings/m-ready/original.m4a', 'ORIGINAL-AUDIO-BYTES-\0\xff')
+    touch('recordings/m-ready/transcript.json', JSON.stringify(transcriptObj))
+    touch('recordings/m-ready/transcript.md', '原话 markdown')
+    touch('recordings/m-ready/asr-raw.json', '{"raw":"dashscope-json"}')
+    touch('recordings/m-ready/runs.json', '[{"id":"run1","status":"ready"}]')
+    touch('audio/m-ready.mp3', 'legacy-audio')
+    touch('transcripts/m-ready.json', JSON.stringify(transcriptObj))
+    touch('audio-insights/m-ready.json', '{"mood":"calm"}')
+    touch('recordings/m-no-transcript/original.mp3', 'NO-TRANSCRIPT-AUDIO')
+
+    const origMatReady = {
+      id: 'm-ready', title: '2026年12月23日 12点08分', fileName: '2026年12月23日 12点08分.m4a', format: 'm4a', sizeBytes: 20,
+      durationSec: 5, sourceType: 'pick', status: 'ready', provider: 'dashscope-filetrans', model: 'm', summary: '旧概览', tags: ['旧标签'],
+      cardIds: ['c1'], agentEventAt: '2026-12-31T00:00:00.000Z', agentEventStatus: 'done', agentEventError: '旧错', summaryError: '旧概要错',
+      audioInsightsStatus: 'ready', createdAt: '2026-12-23T04:08:00.000Z',
+    }
+    const origMatFailed = { id: 'm-no-transcript', title: '未转出', fileName: 'b.mp3', format: 'mp3', sizeBytes: 20, durationSec: 0, sourceType: 'pick', status: 'failed', provider: 'asr', model: '', tags: [], cardIds: [], createdAt: '2026-12-30T00:00:00.000Z', errorMessage: 'ASR 失败' }
+    writeJsonAtomic(path.join(echoDir, 'materials.json'), [origMatReady, origMatFailed])
+
+    touch('runtime/codex-home/sessions/2026/rollout.jsonl', '{}')
+    touch('runtime/codex-home/archived_sessions/old.jsonl', '{}')
+    touch('runtime/codex-home/history.jsonl', '{}')
+    touch('runtime/codex-home/auth.json', '{"token":"keep"}')
+    touch('runtime/codex-home/config.toml', 'model = "keep"')
+
+    upsertAgent(lib, { id: MAIN_AGENT_ID, name: '主助理', soul: '自定义主助理人设' } as never)
+    touch('agents/main-assistant/MEMORY.md', '# 主助理记忆\n- 记住的事实\n')
+    const child = upsertAgent(lib, { name: '小书童', specialty: '整理书摘', skillNames: ['parlor-books'] })
+    touch(`agents/${child.id}/MEMORY.md`, '# 子成员私有记忆\n')
+    touch('skills/my-skill/SKILL.md', 'skill keep')
+    touch('index/skill-stats.json', '{"ingest-recording":3}')
+    writeJsonAtomic(path.join(echoDir, 'settings.json'), { asrProvider: 'dashscope' })
+    touch('notepad.json', '{"notepadItems":[{"id":"n1"}]}', lib)
+    touch('notepad-images/pic.png', 'PNG-BYTES', lib)
+
+    const hashFiles = [
+      'recordings/m-ready/original.m4a', 'recordings/m-ready/transcript.json', 'recordings/m-ready/transcript.md',
+      'recordings/m-ready/asr-raw.json', 'recordings/m-ready/runs.json', 'recordings/m-no-transcript/original.mp3',
+      'audio-insights/m-ready.json', 'audio/m-ready.mp3', 'transcripts/m-ready.json',
+      'agents/main-assistant/MEMORY.md', `agents/${child.id}/MEMORY.md`, 'index/skill-stats.json',
+    ]
+    const hashesBefore = new Map(hashFiles.map(rel => [rel, crypto.createHash('sha256').update(fs.readFileSync(path.join(echoDir, rel))).digest('hex')]))
+
+    const legacyHome = path.join(makeTempDir('echo-analysis-legacy-'), 'echo-codex-home')
+    fs.mkdirSync(path.join(legacyHome, 'sessions'), { recursive: true })
+    fs.writeFileSync(path.join(legacyHome, 'sessions', 'old.jsonl'), '{}')
+    fs.writeFileSync(path.join(legacyHome, 'auth.json'), '{"legacy":"auth"}')
+
+    const summary = clearEchoWorkspaceData(lib, { mode: 'analysis-only', legacyHomeOverride: legacyHome })
+    expect(summary).toMatchObject({ ok: true, mode: 'analysis-only', materialsCleared: 0, materialsKept: 2 })
+
+    expect(fs.readdirSync(path.join(echoDir, 'cards'))).toEqual([])
+    expect(fs.readdirSync(path.join(echoDir, 'drafts'))).toEqual([])
+    expect(fs.readdirSync(path.join(echoDir, 'team-threads'))).toEqual([])
+    expect(readJsonSafe(path.join(echoDir, 'rooms', 'main-items.json'), null)).toEqual([])
+    expect(readJsonSafe(path.join(echoDir, 'todos.json'), null)).toEqual([])
+    expect(readJsonSafe(path.join(echoDir, 'owner-facts.json'), null)).toEqual([])
+    expect(listSessionMetas(lib).filter(s => !s.isMain)).toHaveLength(0)
+    expect(getSession(lib, 'echo-main')?.history).toEqual([])
+
+    expect(fs.existsSync(path.join(echoDir, 'runtime/codex-home/sessions'))).toBe(false)
+    expect(fs.existsSync(path.join(echoDir, 'runtime/codex-home/archived_sessions'))).toBe(false)
+    expect(fs.existsSync(path.join(echoDir, 'runtime/codex-home/history.jsonl'))).toBe(false)
+    expect(fs.readFileSync(path.join(echoDir, 'runtime/codex-home/auth.json'), 'utf8')).toBe('{"token":"keep"}')
+    expect(fs.readFileSync(path.join(echoDir, 'runtime/codex-home/config.toml'), 'utf8')).toBe('model = "keep"')
+    expect(fs.existsSync(path.join(legacyHome, 'sessions'))).toBe(false)
+    expect(fs.readFileSync(path.join(legacyHome, 'auth.json'), 'utf8')).toBe('{"legacy":"auth"}')
+
+    const mats = readJsonSafe<typeof origMatReady[]>(path.join(echoDir, 'materials.json'), [])
+    expect(mats).toHaveLength(2)
+    const ready = mats.find(m => m.id === 'm-ready')!
+    expect(ready.status).toBe('ready')
+    expect(ready.title).toBe('2026年12月23日 12点08分')
+    expect(ready.cardIds).toEqual([])
+    expect(ready.agentEventAt).toBeUndefined()
+    expect(ready.agentEventStatus).toBeUndefined()
+    expect(ready.agentEventError).toBeUndefined()
+    expect(ready.summaryError).toBeUndefined()
+    expect(ready.summary).toBe('')
+    expect(ready.tags).toEqual([])
+    expect(ready.audioInsightsStatus).toBe('ready')
+    const noTr = mats.find(m => m.id === 'm-no-transcript')!
+    expect(noTr).toEqual(origMatFailed)
+
+    for (const [rel, h] of hashesBefore) {
+      expect(crypto.createHash('sha256').update(fs.readFileSync(path.join(echoDir, rel))).digest('hex'), rel).toBe(h)
+    }
+    expect(fs.readFileSync(path.join(lib, 'notepad.json'), 'utf8')).toContain('n1')
+    expect(fs.readFileSync(path.join(lib, 'notepad-images/pic.png'), 'utf8')).toBe('PNG-BYTES')
+    expect(fs.existsSync(path.join(echoDir, 'skills/my-skill/SKILL.md'))).toBe(true)
+    expect(readEchoSettings(lib).asrProvider).toBe('dashscope')
   })
 })

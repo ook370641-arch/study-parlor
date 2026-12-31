@@ -30,7 +30,7 @@ it('录音 ready 后触发一次 onMaterialReady 并持久化 agentEventAt 防�
   await engine.waitForIdle()
   await new Promise(r => setTimeout(r, 20))
   expect(onMaterialReady).toHaveBeenCalledTimes(1)
-  expect(onMaterialReady.mock.calls[0][0]).toMatchObject({ status: 'ready', title: '周三交方案' })
+  expect(onMaterialReady.mock.calls[0][0]).toMatchObject({ status: 'ready', title: 'meeting' })
   expect(onMaterialReady.mock.calls[0][0].agentEventAt).toBeTruthy()
 })
 

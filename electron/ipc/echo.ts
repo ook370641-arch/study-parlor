@@ -160,14 +160,14 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
           return parseSummaryJson(raw)
         },
         emit: list => send('echo:materials-progress', list),
-        onMaterialReady: async material => {
+        onMaterialReady: async (material, _transcript, opts?: { forceNewEventId?: boolean }) => {
           if (readEchoSettings(lib).recordingEventTriggerEnabled === false) return false
-          const isForceRerun = forceRerunIds.delete(material.id)
+          const isForceRerun = opts?.forceNewEventId === true || forceRerunIds.delete(material.id)
           const res = await dispatchBriefingAgentEvent(lib, {
-            eventId: isForceRerun ? `recording:${material.id}:rerun:${Date.now()}` : `recording:${material.id}`,
+            eventId: isForceRerun ? `recording:${material.id}:rerun:${Date.now()}:${Math.random().toString(36).slice(2, 6)}` : `recording:${material.id}`,
             type: 'recording.ready',
             title: isForceRerun ? `重新解析：《${material.title}》` : `录音转写就绪：《${material.title}》`,
-            summary: material.summary || '录音转写与概览已生成，可读取原文做进一步研判。',
+            summary: material.summary || '录音转写已完成，可读取原文做进一步研判。',
             occurredAt: material.agentEventAt || new Date().toISOString(),
             materialId: material.id,
           }) as { ok?: boolean; skipped?: string } | undefined
@@ -278,7 +278,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: () => ensureEchoWorkspace(cfg.libraryPath),
-    echoResetData: async () => {
+    echoResetData: async (modeArg?: unknown) => {
+      const mode: 'all' | 'analysis-only' = modeArg === 'analysis-only' ? 'analysis-only' : 'all'
       const lib = cfg.libraryPath
       beginEchoReset()
       stopScanTimer()
@@ -287,14 +288,21 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         for (const [, ctl] of activeTurns) ctl.abort()
         activeTurns.clear()
         const engine = getEngine()
-        engine.cancelAll()
+        engine.cancelAll({ keepMaterials: mode === 'analysis-only' })
         await Promise.race([
           engine.waitForIdle(),
           new Promise<void>(resolve => setTimeout(resolve, 8000)),
         ])
         // 关闭并移除 Team 引擎缓存（close 内部中止活跃 turn、取消审批并封死旧实例 emit/落盘）
         await closeTeamEngine(lib)
-        const summary = clearEchoWorkspaceData(lib)
+        const summary = clearEchoWorkspaceData(lib, { mode })
+        if (mode === 'analysis-only') {
+          send('echo:materials-progress', getEngine().listMaterials())
+          const agents = listAgents(lib)
+          emitTeam({ type: 'agents', agents })
+          broadcastOrganized({})
+          return summary
+        }
         send('echo:materials-progress', [])
         // 立即重建纯默认主助理并广播 agents 更新
         const agents = listAgents(lib)
@@ -336,12 +344,20 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
         filePaths = res.filePaths
       }
       const report = getEngine().enqueuePathsWithReport(filePaths, 'pick')
-      return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
+      return {
+        materialIds: Array.from(new Set(report.added.map(m => m.id))),
+        ...(report.reusedMaterialIds?.length ? { reusedMaterialIds: report.reusedMaterialIds } : {}),
+        ...(report.failed.length ? { failed: report.failed } : {}),
+      }
     },
     echoIngestPaths: (paths: string[]) => {
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const report = getEngine().enqueuePathsWithReport(Array.isArray(paths) ? paths : [], 'drop')
-      return { materialIds: Array.from(new Set(report.added.map(m => m.id))), ...(report.failed.length ? { failed: report.failed } : {}) }
+      return {
+        materialIds: Array.from(new Set(report.added.map(m => m.id))),
+        ...(report.reusedMaterialIds?.length ? { reusedMaterialIds: report.reusedMaterialIds } : {}),
+        ...(report.failed.length ? { failed: report.failed } : {}),
+      }
     },
     echoIngestBytes: (data: number[], ext: string, title?: string) => {
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)

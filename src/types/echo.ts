@@ -538,11 +538,11 @@ export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool
 
 export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
-  echoResetData: () => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number }>
+  echoResetData: (mode?: 'all' | 'analysis-only') => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number; mode?: 'all' | 'analysis-only'; materialsKept?: number }>
   echoOpenFolder: () => Promise<void>
   echoListMaterials: () => Promise<RecordingMaterial[]>
-  echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
-  echoIngestPaths: (paths: string[]) => Promise<{ materialIds: string[]; failed?: { path: string; reason: string }[] }>
+  echoPickAndIngestAudio: () => Promise<{ materialIds: string[]; reusedMaterialIds?: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  echoIngestPaths: (paths: string[]) => Promise<{ materialIds: string[]; reusedMaterialIds?: string[]; failed?: { path: string; reason: string }[] }>
   echoIngestBytes: (data: number[], ext: string, title?: string) => Promise<{ materialIds: string[] }>
   echoImportTranscriptText: (text: string, title?: string) => Promise<RecordingMaterial>
   echoUseFixture: (kind: 'meeting' | 'cafe') => Promise<RecordingMaterial>

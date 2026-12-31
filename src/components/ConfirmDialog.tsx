@@ -107,7 +107,7 @@ export function ConfirmDialog({
             type="button"
             data-testid="confirm-dialog-cancel"
             onClick={onCancel}
-            className={`px-4 py-2 text-sm rounded border font-sans transition-colors ${isAcademic ? '' : 'bg-[#f5f2ed] text-[#2a2420] border-black/20'}`}
+            className={`px-4 py-2 text-sm rounded border font-sans transition-colors shrink-0 whitespace-nowrap ${isAcademic ? '' : 'bg-[#f5f2ed] text-[#2a2420] border-black/20'}`}
             style={isAcademic ? {
               background: 'transparent',
               borderColor: 'rgba(58,90,106,0.5)',
@@ -130,7 +130,7 @@ export function ConfirmDialog({
             type="button"
             data-testid="confirm-dialog-confirm"
             onClick={onConfirm}
-            className={`px-4 py-2 text-sm rounded font-sans transition-all ${isAcademic ? '' : (confirmVariant === 'danger' ? 'bg-[#b42318] text-white' : 'bg-[#1a1a1a] text-white')}`}
+            className={`px-4 py-2 text-sm rounded font-sans transition-all shrink-0 whitespace-nowrap ${isAcademic ? '' : (confirmVariant === 'danger' ? 'bg-[#b42318] text-white' : 'bg-[#1a1a1a] text-white')}`}
             style={{
               background: confirmBg,
               color: isAcademic ? '#e8d5b7' : '#ffffff',

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { EchoAsrProvider, MaterialStatus, RecordingMaterial, RecordingParseRun, TranscriptData, TranscriptSegment } from '@shared/echo'
-import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readJsonSafe, writeJsonAtomic } from './storage'
+import { assertInsideEchoDir, getEchoDir, ensureEchoWorkspace, readEchoSettings, readJsonSafe, writeJsonAtomic } from './storage'
 import { buildSegmentsFromText, cleanSegments, type RawAsrResult } from './asr'
 import { getFixtureData } from './fixtures'
 import { classifyIngestFailure, isRetryableIngestError } from './ingest-error'
@@ -31,11 +31,12 @@ export type IngestDeps = {
   retryDelaysMs?: number[]
   insightsTimeoutMs?: number
   afterTranscript?: (material: RecordingMaterial, transcript: TranscriptData, signal: AbortSignal) => Promise<void>
-  onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData) => void | boolean | Promise<void | boolean>
+  onMaterialReady?: (material: RecordingMaterial, transcript: TranscriptData, opts?: { forceNewEventId?: boolean }) => void | boolean | Promise<void | boolean>
 }
 
 export const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.webm', '.ogg', '.mp4', '.aac', '.flac'])
 const FINGERPRINT_TTL_MS = 10 * 60_000
+const REUSE_DEBOUNCE_MS = 5_000
 const ACTIVE_MATERIAL_STATUSES = new Set<RecordingMaterial['status']>(['queued', 'transcoding', 'transcribing', 'summarizing'])
 const SUMMARY_FULL_LIMIT = 80_000
 
@@ -102,6 +103,7 @@ export class IngestEngine {
   private working = false
   private waiters: (() => void)[] = []
   private recentFingerprints = new Map<string, { materialId: string; at: number }>()
+  private recentReuseFingerprints = new Map<string, number>()
   private insightsJobs = new Map<string, { ctl: AbortController; timer: ReturnType<typeof setTimeout> }>()
 
   constructor(private deps: IngestDeps) {
@@ -153,7 +155,7 @@ export class IngestEngine {
 
   enqueuePaths(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick'): RecordingMaterial[] {
     const report = this.enqueuePathsWithReport(paths, sourceType)
-    if (paths.length === 1 && !report.added.length && report.failed.length) {
+    if (paths.length === 1 && !report.added.length && !report.reusedMaterialIds?.length && report.failed.length) {
       throw new Error(report.failed[0].reason)
     }
     return report.added
@@ -161,10 +163,13 @@ export class IngestEngine {
 
   enqueuePathsWithReport(paths: string[], sourceType: RecordingMaterial['sourceType'] = 'pick', opts?: { scanDir?: string }): {
     added: RecordingMaterial[]
+    reusedMaterialIds?: string[]
     failed: { path: string; reason: string }[]
     warnings?: string[]
   } {
     const out: RecordingMaterial[] = []
+    const reusedIds: string[] = []
+    const reusedJobs: { material: RecordingMaterial; transcript: TranscriptData }[] = []
     const failed: { path: string; reason: string }[] = []
     const warnings: string[] = []
     const asrProvider = this.currentAsrProvider()
@@ -172,6 +177,9 @@ export class IngestEngine {
     const now = Date.now()
     for (const [key, entry] of this.recentFingerprints) {
       if (now - entry.at > FINGERPRINT_TTL_MS) this.recentFingerprints.delete(key)
+    }
+    for (const [key, at] of this.recentReuseFingerprints) {
+      if (now - at > REUSE_DEBOUNCE_MS) this.recentReuseFingerprints.delete(key)
     }
     const existingMaterials = this.listMaterials()
     const seenPaths = new Set<string>()
@@ -189,8 +197,33 @@ export class IngestEngine {
         const realSrc = fs.realpathSync(src)
         const fingerprint = `${realSrc}|${stat.size}|${Math.round(stat.mtimeMs)}`
         const fileName = path.basename(src)
-        if (seenPaths.has(realSrc) || this.recentFingerprints.has(fingerprint)) continue
+        if (seenPaths.has(realSrc)) continue
         if (existingMaterials.some(m => m.fileName === fileName && m.sizeBytes === stat.size && ACTIVE_MATERIAL_STATUSES.has(m.status))) continue
+        // 已有 ready 同文件名+同大小且本地有非空 transcript.json 时，直接复用本地转写重跑主助理 LLM，不再调 ASR、不新建素材。
+        // 仅对复用做短窗口防抖（防连点排两次重跑），不复用新建素材的 10 分钟指纹 TTL（首次转写完即可立即复用重跑）。
+        const readyMatch = existingMaterials.find(m => m.fileName === fileName && m.sizeBytes === stat.size && m.status === 'ready')
+        if (readyMatch) {
+          if (now - (this.recentReuseFingerprints.get(fingerprint) ?? 0) < REUSE_DEBOUNCE_MS) continue
+          const transcript = readRecordingTranscript(this.deps.libraryPath, readyMatch.id)
+          if (transcript?.segments?.length) {
+            seenPaths.add(realSrc)
+            this.recentReuseFingerprints.set(fingerprint, now)
+            if (!reusedIds.includes(readyMatch.id)) {
+              reusedIds.push(readyMatch.id)
+              reusedJobs.push({ material: readyMatch, transcript })
+            }
+            // 扫描目录内文件复用成功同样移走源文件，避免定时扫描每轮反复触发重跑
+            if (scanDir && isPathInsideDir(scanDir, src)) {
+              try {
+                fs.unlinkSync(src)
+              } catch (err) {
+                warnings.push(`${fileName} 已复用本地转写，但源文件移出失败，请手动删除：${(err as Error)?.message || '文件被占用'}`)
+              }
+            }
+            continue
+          }
+        }
+        if (this.recentFingerprints.has(fingerprint)) continue
         seenPaths.add(realSrc)
         candidates.push({ src, ext, size: stat.size, fileName, fingerprint })
       } catch (err) {
@@ -233,7 +266,36 @@ export class IngestEngine {
       }
     }
     if (candidates.length) this.pump()
-    return { added: out, failed, ...(warnings.length ? { warnings } : {}) }
+    if (reusedJobs.length) this.dispatchReusedMaterials(reusedJobs)
+    return {
+      added: out,
+      ...(reusedIds.length ? { reusedMaterialIds: reusedIds } : {}),
+      failed,
+      ...(warnings.length ? { warnings } : {}),
+    }
+  }
+
+  /** 复用本地逐字稿只重跑主助理 LLM：尊重主动事件开关，传 forceNewEventId 保证不被 recording:<id> 幂等去重吞掉 */
+  private dispatchReusedMaterials(jobs: { material: RecordingMaterial; transcript: TranscriptData }[]): void {
+    if (!this.deps.onMaterialReady || !jobs.length) return
+    if (readEchoSettings(this.deps.libraryPath).recordingEventTriggerEnabled === false) return
+    const epoch = getEchoResetEpoch()
+    void (async () => {
+      for (const { material, transcript } of jobs) {
+        if (epoch !== getEchoResetEpoch()) return
+        const marked = this.patch(material.id, {
+          agentEventAt: new Date().toISOString(), agentEventStatus: 'queued', agentEventError: undefined,
+        }) || material
+        try {
+          const dispatched = await this.deps.onMaterialReady!(marked, transcript, { forceNewEventId: true })
+          if (epoch !== getEchoResetEpoch()) return
+          if (dispatched === false) this.patch(material.id, { agentEventAt: undefined, agentEventStatus: undefined })
+        } catch {
+          if (epoch !== getEchoResetEpoch()) return
+          this.patch(material.id, { agentEventStatus: 'error', agentEventError: '主动事件投递失败，可稍后重试' })
+        }
+      }
+    })().catch(() => {})
   }
 
   enqueueBytes(bytes: Uint8Array, ext: string, title?: string): RecordingMaterial {
@@ -354,14 +416,15 @@ export class IngestEngine {
     if (this.activeId === id && this.activeCtl) this.activeCtl.abort()
   }
 
-  /** 清空待处理队列并中止当前任务（用于临时重置点亮灯火测试数据）。 */
-  cancelAll(): void {
+  /** 清空待处理队列并中止当前任务（用于临时重置点亮灯火测试数据）。keepMaterials 用于保留素材条目的 analysis-only 重置。 */
+  cancelAll(opts?: { keepMaterials?: boolean }): void {
     this.queue = []
     this.meta.clear()
     this.recentFingerprints.clear()
+    this.recentReuseFingerprints.clear()
     for (const id of Array.from(this.insightsJobs.keys())) this.stopInsights(id)
     if (this.activeCtl) this.activeCtl.abort()
-    this.saveMaterials([])
+    if (!opts?.keepMaterials) this.saveMaterials([])
     this.checkIdle()
   }
 
@@ -567,14 +630,22 @@ export class IngestEngine {
         }
       }
 
-      stage = 'summarizing'
-      this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec, ...(job.kind === 'audio' ? { asrTask: undefined } : {}) })
-      const sumRes = await this.buildSummary(m.title, { speakerText, plainText }, epochStale)
-      if (epochStale()) return
-      this.patch(m.id, {
-        status: 'ready', progressText: undefined, title: sumRes.out.title || m.title, summary: sumRes.out.summary, tags: sumRes.out.tags,
-        summaryError: sumRes.error || undefined, errorMessage: undefined, errorDetail: undefined,
-      })
+      if (job.kind === 'audio') {
+        // 音频转写落盘后零额外 LLM 调用：标题保留文件名 stem（含时间信息），简介在写事件卡后回填 brief.oneLiner
+        this.patch(m.id, {
+          status: 'ready', progressText: undefined, title: m.title, summary: '', tags: m.tags || [],
+          provider, model, durationSec, summaryError: undefined, asrTask: undefined, errorMessage: undefined, errorDetail: undefined,
+        })
+      } else {
+        stage = 'summarizing'
+        this.patch(m.id, { status: 'summarizing', progressText: '生成概览摘要中…', provider, model, durationSec })
+        const sumRes = await this.buildSummary(m.title, { speakerText, plainText }, epochStale)
+        if (epochStale()) return
+        this.patch(m.id, {
+          status: 'ready', progressText: undefined, title: sumRes.out.title || m.title, summary: sumRes.out.summary, tags: sumRes.out.tags,
+          summaryError: sumRes.error || undefined, errorMessage: undefined, errorDetail: undefined,
+        })
+      }
 
       // 先立即执行主助理通知，听感报告独立后台生成不阻塞队列
       if (job.kind === 'audio' && this.deps.onMaterialReady) {

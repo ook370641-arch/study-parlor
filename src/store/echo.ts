@@ -226,8 +226,8 @@ export const useEchoStore = create<EchoState & {
   renameSessionAction: (id: string, title: string) => Promise<void>
   deleteSessionAction: (id: string) => Promise<void>
   ingestPaths: (paths: string[]) => Promise<void>
-  pickAudio: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
-  importAudioFromSidebar: () => Promise<{ materialIds: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  pickAudio: () => Promise<{ materialIds: string[]; reusedMaterialIds?: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
+  importAudioFromSidebar: () => Promise<{ materialIds: string[]; reusedMaterialIds?: string[]; canceled?: boolean; failed?: { path: string; reason: string }[] }>
   dismissRecentImport: (id: string) => void
   ingestBytes: (bytes: number[], ext: string, title?: string) => Promise<void>
   importText: (text: string, title?: string) => Promise<void>
@@ -586,14 +586,21 @@ export const useEchoStore = create<EchoState & {
     try {
       const res = await ipc.echoIngestPaths(paths)
       applyMaterials(await ipc.echoListMaterials())
-      const addedCount = new Set(res.materialIds || []).size
+      const addedIds = res.materialIds || []
+      const reusedIds = Array.from(new Set(res.reusedMaterialIds || []))
+      const addedCount = new Set(addedIds).size
       const failed = res.failed || []
-      if (addedCount > 0) {
-        set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, res.materialIds || []) })
+      if (addedCount > 0 || reusedIds.length > 0) {
+        set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, [...addedIds, ...reusedIds]) })
+        const msg = addedCount > 0 && reusedIds.length > 0
+          ? `已加入 ${addedCount} 段新录音转写，并复用 ${reusedIds.length} 段本地转写重新解析`
+          : addedCount > 0
+            ? `已加入 ${addedCount} 段录音，正在后台转写`
+            : `已复用 ${reusedIds.length} 段本地转写重新解析（未重复语音转写）`
         if (failed.length) {
-          useStore.getState().showToast(`已加入 ${addedCount} 段录音，另有 ${failed.length} 个文件未导入：${failed[0].reason}`)
+          useStore.getState().showToast(`${msg}，另有 ${failed.length} 个文件未导入：${failed[0].reason}`)
         } else {
-          useStore.getState().showToast(`已加入 ${addedCount} 段录音，正在后台转写`)
+          useStore.getState().showToast(msg)
         }
       } else if (failed.length) {
         useStore.getState().showToast(`录音导入失败：${failed.slice(0, 2).map(f => f.reason).join('；')}`)
@@ -613,9 +620,16 @@ export const useEchoStore = create<EchoState & {
 
   importAudioFromSidebar: async () => {
     const res = await get().pickAudio()
-    if (res.materialIds?.length) {
-      set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, res.materialIds) })
-      useStore.getState().showToast(`已加入 ${res.materialIds.length} 段录音，正在后台转写`)
+    const addedIds = res.materialIds || []
+    const reusedIds = Array.from(new Set(res.reusedMaterialIds || []))
+    if (addedIds.length || reusedIds.length) {
+      set({ recentImportIds: mergeRecentImportIds(get().recentImportIds, [...addedIds, ...reusedIds]) })
+      const msg = addedIds.length && reusedIds.length
+        ? `已加入 ${addedIds.length} 段新录音转写，复用 ${reusedIds.length} 段本地转写重新解析`
+        : addedIds.length
+          ? `已加入 ${addedIds.length} 段录音，正在后台转写`
+          : `已复用 ${reusedIds.length} 段本地转写重新解析（未重复语音转写）`
+      useStore.getState().showToast(msg)
     } else if (res.failed?.length) {
       useStore.getState().showToast('录音导入失败：' + (res.failed[0].reason || '格式不支持或读取失败'))
     }

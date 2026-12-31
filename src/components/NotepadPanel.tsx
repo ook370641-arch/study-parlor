@@ -82,6 +82,7 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
   const commentWaitingRef = useRef(false)
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null)
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+  const [resetAnalysisConfirmOpen, setResetAnalysisConfirmOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetNotice, setResetNotice] = useState('')
   const [resetError, setResetError] = useState(false)
@@ -174,6 +175,29 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
       await useStore.getState().goto('echo')
       setResetNotice('已清零')
       setResetConfirmOpen(false)
+    } catch (e) {
+      setResetError(true)
+      setResetNotice((e as Error)?.message || '重置失败')
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  const runResetAnalysisOnly = async () => {
+    if (resetting) return
+    setResetting(true)
+    setResetError(false)
+    try {
+      await ipc.echoResetData('analysis-only')
+      await resetEchoClientStores({ resetOnboarding: false })
+      await Promise.all([
+        useEchoStore.getState().refreshMaterials(),
+        useEchoStore.getState().refreshOrganized(),
+      ])
+      useEchoStore.getState().setTab('chat')
+      await useStore.getState().goto('echo')
+      setResetNotice('已清空解析，保留转写')
+      setResetAnalysisConfirmOpen(false)
     } catch (e) {
       setResetError(true)
       setResetNotice((e as Error)?.message || '重置失败')
@@ -985,20 +1009,28 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
       )}
 
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-parchment/10 shrink-0 rounded-b-lg">
-        <span className="text-[11px] text-parchment/40">测试工具（临时）</span>
-        <div className="flex items-center gap-2 min-w-0">
+        <span className="text-[11px] text-parchment/40 shrink-0">测试工具</span>
+        <div className="flex items-center gap-1.5 min-w-0">
           {resetNotice && (
-            <span role="status" data-testid="notepad-echo-reset-status" className={`text-[11px] truncate ${resetError ? 'text-[#e08a86]' : 'text-parchment/70'}`}>
+            <span role="status" data-testid="notepad-echo-reset-status" className={`text-[11px] truncate min-w-0 ${resetError ? 'text-[#e08a86]' : 'text-parchment/70'}`}>
               {resetNotice}
             </span>
           )}
+          <button
+            type="button"
+            data-testid="notepad-echo-reset-analysis"
+            disabled={resetting}
+            title="只清空事件卡、待办与对话解析记录，保留录音、转写与听感；重试不调用语音转写接口"
+            onClick={() => { setResetNotice(''); setResetError(false); setResetAnalysisConfirmOpen(true) }}
+            className="px-2 py-1 rounded border border-parchment/25 text-[11px] text-parchment/75 hover:border-ember/60 hover:text-ember disabled:opacity-40 bg-transparent cursor-pointer shrink-0 whitespace-nowrap"
+          >重试解析留转写</button>
           <button
             type="button"
             data-testid="notepad-echo-reset"
             disabled={resetting}
             title="重置点亮灯火，回到首次进入（清空全部子 Agent 与记忆，保留配置与登录）"
             onClick={() => { setResetNotice(''); setResetConfirmOpen(true) }}
-            className="px-2 py-1 rounded border border-parchment/25 text-[11px] text-parchment/75 hover:border-ember/60 hover:text-ember disabled:opacity-40 bg-transparent cursor-pointer shrink-0"
+            className="px-2 py-1 rounded border border-parchment/25 text-[11px] text-parchment/75 hover:border-ember/60 hover:text-ember disabled:opacity-40 bg-transparent cursor-pointer shrink-0 whitespace-nowrap"
           >重置灯火数据</button>
         </div>
       </div>
@@ -1054,6 +1086,24 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
           <p className="mb-2">所有群聊/私聊、全部子 Agent 与主助理记忆、全部录音与卡片待办、Codex 会话记录</p>
           <p className="mb-1 font-medium">会保留：</p>
           <p className="opacity-70">模型/语音配置、Codex 登录、夜航简报与学习库数据、已安装技能与记事板。此操作不可撤销。</p>
+        </ConfirmDialog>,
+        document.body,
+      )}
+      {resetAnalysisConfirmOpen && createPortal(
+        <ConfirmDialog
+          open
+          title="清空解析结果，保留转写重试？"
+          icon="warning"
+          confirmLabel={resetting ? '正在清空…' : '清空解析重试'}
+          cancelLabel="取消"
+          confirmVariant="danger"
+          onCancel={() => { if (!resetting) setResetAnalysisConfirmOpen(false) }}
+          onConfirm={() => { if (!resetting) void runResetAnalysisOnly() }}
+        >
+          <p className="mb-1 font-medium">会清空：</p>
+          <p className="mb-2">事件卡、待办、老板事实候选、对话与 Codex 会话记录</p>
+          <p className="mb-1 font-medium">会保留：</p>
+          <p className="opacity-70">原始录音文件、逐字稿 transcript.json、原始 ASR 返回、听感报告、配置与记事板。重跑解析不会重新调用语音转写（ASR）。</p>
         </ConfirmDialog>,
         document.body,
       )}
