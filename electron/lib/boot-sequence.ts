@@ -21,6 +21,71 @@ export interface BootSequenceCoreDeps {
   workReadyTimeoutMs?: number
 }
 
+export interface BootProgressTarget {
+  isDestroyed(): boolean
+  send(channel: string, ...args: unknown[]): void
+}
+
+export interface BootControllerDeps<C> {
+  takeConfig: () => C | null
+  run: (
+    cfg: C,
+    sendProgress: (stage: string, progress: number) => void,
+    sendComplete: () => void,
+  ) => Promise<void>
+  onComplete?: () => void
+}
+
+/**
+ * 主进程 boot 生命周期：窗口创建即可提前启动，后续 boot:start 共享同一在途 Promise。
+ * 在途或已完成时向 requester 精准补发最近进度（已完成补发 boot:complete），不重跑序列。
+ */
+export function createBootController<C>(deps: BootControllerDeps<C>) {
+  let inFlight: Promise<void> | null = null
+  let completed = false
+  let lastProgress: { stage: string; progress: number } | null = null
+
+  return {
+    request(broadcast: BootProgressTarget, requester?: BootProgressTarget) {
+      if (completed) {
+        if (requester && !requester.isDestroyed()) {
+          if (lastProgress) requester.send('boot:progress', lastProgress.stage, lastProgress.progress)
+          requester.send('boot:complete')
+        }
+        deps.onComplete?.()
+        return { alreadyCompleted: true, done: Promise.resolve() }
+      }
+
+      const alreadyRunning = inFlight !== null
+      if (!inFlight) {
+        const cfg = deps.takeConfig()
+        if (cfg) {
+          inFlight = deps.run(
+            cfg,
+            (stage, progress) => {
+              lastProgress = { stage, progress }
+              if (!broadcast.isDestroyed()) broadcast.send('boot:progress', stage, progress)
+            },
+            () => {
+              if (!broadcast.isDestroyed()) broadcast.send('boot:complete')
+            },
+          ).then(() => {
+            completed = true
+            deps.onComplete?.()
+          }).finally(() => {
+            inFlight = null
+          })
+        }
+      }
+
+      if (alreadyRunning && inFlight && lastProgress && requester && !requester.isDestroyed()) {
+        requester.send('boot:progress', lastProgress.stage, lastProgress.progress)
+      }
+      return { alreadyCompleted: false, done: inFlight ?? Promise.resolve() }
+    },
+  }
+}
+
 // 分阶段锚点：不阻塞网络探活，按本地初始化真实步骤推进；40~45ms 步进让
 // LoadingScreen 的涟漪环(10/20/30/40)、墨斑(35~65)、神经节点(20~60)、连线(50~85)、EMERGING(>75)
 // 逐层展开，而不是同一拍批处理成 progress=100。

@@ -4,17 +4,206 @@
     <meta charset="UTF-8" />
     <title>学者夜话</title>
     <link rel="stylesheet" href="/loading.css" />
+    <style>
+      html, body { background-color: #1a1410; line-height: 1.5; }
+      #loading-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background-color: #1a1410;
+        overflow: hidden;
+        opacity: 1;
+      }
+      #loading-splash .abs { position: absolute; }
+      #loading-splash, #loading-splash * { box-sizing: border-box; border: 0 solid #e5e7eb; }
+    </style>
   </head>
-  <body class="bg-ink text-parchment font-serif">
-    <!-- Loading Splash: React 挂载前显示，挂载后由 main.tsx 移除 -->
-    <div id="loading-splash">
-      <div class="ink-drop"></div>
-      <div class="emerging-label">EMERGING</div>
-      <div class="stage-label">初始化中...</div>
-      <div class="progress-track"><div class="progress-fill"></div></div>
-      <div class="vignette"></div>
-    </div>
+  <body class="bg-ink text-parchment font-serif" style="background-color:#1a1410">
+    <!-- 原生首帧直接 1:1 渲染原版 LoadingScreen（progress=0），随后随真实 boot:progress 同步推进 -->
+    <div id="loading-splash"></div>
+    <script>
+(function () {
+  var splash = document.getElementById('loading-splash')
+  if (!splash) return
 
+  var NEURAL_NODES = [
+    { x: 30, y: 35 }, { x: 70, y: 30 }, { x: 75, y: 55 },
+    { x: 65, y: 70 }, { x: 35, y: 65 }, { x: 25, y: 50 },
+    { x: 50, y: 25 }, { x: 80, y: 42 }, { x: 55, y: 75 },
+    { x: 40, y: 78 }, { x: 20, y: 40 }, { x: 72, y: 65 },
+  ]
+  var NEURAL_CONNECTIONS = [
+    [0, 5], [5, 1], [1, 2], [2, 3], [3, 4], [4, 0],
+    [5, 7], [7, 8], [8, 4], [0, 6], [6, 1], [2, 7], [3, 8],
+  ]
+  var INK_BLOBS = [
+    { w: 100, h: 70, dx: 4, dy: -4, rotate: 25, blur: 5, threshold: 35 },
+    { w: 80, h: 60, dx: -8, dy: 4, rotate: -30, blur: 6, threshold: 42 },
+    { w: 70, h: 80, dx: -2, dy: -8, rotate: 10, blur: 7, threshold: 50 },
+    { w: 90, h: 50, dx: 8, dy: 8, rotate: -15, blur: 5, threshold: 58 },
+    { w: 60, h: 90, dx: -6, dy: 0, rotate: 40, blur: 8, threshold: 65 },
+  ]
+  var RINGS = [
+    { size: 60, threshold: 10 },
+    { size: 110, threshold: 20 },
+    { size: 160, threshold: 30 },
+    { size: 220, threshold: 40 },
+  ]
+
+  function el(tag, styles, parent) {
+    var node = document.createElement(tag)
+    node.className = 'abs'
+    for (var k in styles) node.style[k] = styles[k]
+    parent.appendChild(node)
+    return node
+  }
+
+  el('div', { inset: '0px', backgroundColor: '#1a1410', opacity: '1' }, splash)
+  var layer = el('div', { inset: '0px', opacity: '1', background: '#1a1410' }, splash)
+  var drop = el('div', {
+    left: '50%', top: '50%', width: '20px', height: '20px',
+    transform: 'translate(-50%, -50%)', borderRadius: '50%',
+    background: 'radial-gradient(circle at 40% 35%, rgba(130,75,40,0.7) 0%, rgba(90,50,28,0.5) 50%, transparent 70%)',
+    filter: 'blur(2px)', transition: 'width 0.3s ease-out, height 0.3s ease-out',
+  }, layer)
+  drop.className = 'abs ink-drop'
+  var rings = RINGS.map(function () {
+    return el('div', {
+      left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
+      borderRadius: '50%', transition: 'all 0.5s ease-out',
+    }, layer)
+  })
+  var blobs = INK_BLOBS.map(function (b) {
+    return el('div', {
+      left: 'calc(50% + ' + b.dx + 'px)', top: 'calc(50% + ' + b.dy + 'px)',
+      width: b.w + 'px', height: b.h + 'px',
+      transform: 'translate(-50%, -50%) rotate(' + b.rotate + 'deg)',
+      borderRadius: '50%',
+      background: 'radial-gradient(ellipse at 30% 30%, rgba(110,65,35,0.25) 0%, transparent 70%)',
+      filter: 'blur(' + b.blur + 'px)', transition: 'opacity 0.8s ease-out',
+    }, layer)
+  })
+  var nodes = NEURAL_NODES.map(function (n, i) {
+    var size = 2 + (i % 3) * 1.2
+    return el('div', {
+      left: n.x + '%', top: n.y + '%', width: size + 'px', height: size + 'px',
+      borderRadius: '50%', transform: 'translate(-50%, -50%)',
+      transition: 'all 0.6s ease-out',
+    }, layer)
+  })
+  var lines = NEURAL_CONNECTIONS.map(function (conn) {
+    var n1 = NEURAL_NODES[conn[0]]
+    var n2 = NEURAL_NODES[conn[1]]
+    var dx = n2.x - n1.x
+    var dy = n2.y - n1.y
+    var len = Math.sqrt(dx * dx + dy * dy)
+    var angle = (Math.atan2(dy, dx) * 180) / Math.PI
+    return el('div', {
+      left: n1.x + '%', top: n1.y + '%', width: len + '%', height: '1.5px',
+      transformOrigin: 'left center', transform: 'rotate(' + angle + 'deg)',
+      transition: 'opacity 0.8s ease-out',
+    }, layer)
+  })
+  var emerging = el('div', {
+    bottom: '44px', left: '50%', transform: 'translateX(-50%)',
+    fontSize: '10px', letterSpacing: '4px', transition: 'color 1s ease-out',
+  }, layer)
+  emerging.textContent = 'EMERGING'
+  var stageLabel = el('div', {
+    bottom: '16px', left: '14px', fontSize: '10px', letterSpacing: '1px',
+    transition: 'color 0.3s ease',
+  }, layer)
+  stageLabel.className = 'abs stage-label'
+  var track = el('div', {
+    bottom: '0px', left: '0px', right: '0px', height: '3px',
+    background: 'rgba(232,213,183,0.05)',
+  }, layer)
+  track.className = 'abs progress-track'
+  var fill = document.createElement('div')
+  fill.className = 'progress-fill'
+  fill.style.height = '100%'
+  fill.style.background = 'linear-gradient(90deg, #d97757, rgba(217,119,87,0.4))'
+  fill.style.transition = 'width 0.1s linear'
+  track.appendChild(fill)
+  el('div', { inset: '0px', boxShadow: 'inset 0 0 100px 30px rgba(0,0,0,0.55)' }, layer)
+
+  function applyProgress(stage, p) {
+    if (typeof p !== 'number' || !isFinite(p)) return
+    var inkCenterSize = 20 + Math.min(1, p / 15) * 40
+    var bgWarmth = p > 10 ? Math.min(0.3, ((p - 10) / 40) * 0.3) : 0
+    layer.style.background = bgWarmth > 0
+      ? 'linear-gradient(to bottom, rgba(35,22,12,' + bgWarmth + '), #1a1410)'
+      : '#1a1410'
+    drop.style.width = inkCenterSize + 'px'
+    drop.style.height = inkCenterSize + 'px'
+
+    RINGS.forEach(function (ring, i) {
+      var active = p > ring.threshold
+      var ringProgress = active ? Math.min(1, (p - ring.threshold) / 30) : 0
+      var r = rings[i].style
+      r.width = (ring.size * ringProgress) + 'px'
+      r.height = (ring.size * ringProgress) + 'px'
+      r.border = '1.5px solid rgba(100,60,30,' + (ringProgress * 0.3) + ')'
+      r.opacity = String(ringProgress * 0.4)
+    })
+    INK_BLOBS.forEach(function (blob, i) {
+      var active = p > blob.threshold
+      var blobProgress = active ? Math.min(1, (p - blob.threshold) / 20) : 0
+      blobs[i].style.opacity = String(blobProgress)
+    })
+    NEURAL_NODES.forEach(function (node, i) {
+      var threshold = 20 + (i / NEURAL_NODES.length) * 40
+      var active = p > threshold
+      var nodeProgress = active ? Math.min(1, (p - threshold) / 25) : 0
+      var ns = nodes[i].style
+      ns.background = 'rgba(217,119,87,' + (nodeProgress * 0.4) + ')'
+      ns.boxShadow = '0 0 8px rgba(217,119,87,' + (nodeProgress * 0.25) + ')'
+    })
+    NEURAL_CONNECTIONS.forEach(function (conn, i) {
+      var threshold = 50 + (i / NEURAL_CONNECTIONS.length) * 35
+      var active = p > threshold
+      var lineProgress = active ? Math.min(0.6, ((p - threshold) / 25) * 0.6) : 0
+      var ls = lines[i].style
+      ls.background = 'linear-gradient(90deg, rgba(217,119,87,0), rgba(217,119,87,' + (lineProgress * 0.3) + '), rgba(217,119,87,0))'
+      ls.opacity = String(lineProgress)
+    })
+    emerging.style.color = 'rgba(232,213,183,' + (p > 75 ? Math.min(0.35, ((p - 75) / 25) * 0.35) : 0) + ')'
+    stageLabel.textContent = stage
+    stageLabel.style.color = p < 100 ? 'rgba(217,119,87,0.7)' : 'rgba(232,213,183,0.4)'
+    fill.style.width = p + '%'
+  }
+
+  applyProgress('初始化', 0)
+
+  var attempts = 0
+  var timer = null
+  function bindBoot() {
+    var api = window.api
+    if (!api || typeof api.onBootProgress !== 'function') return false
+    if (timer !== null) { window.clearInterval(timer); timer = null }
+    if (typeof window.__splashBootUnsub === 'function') {
+      try { window.__splashBootUnsub() } catch (e) {}
+    }
+    window.__splashBootUnsub = api.onBootProgress(function (stage, p) {
+      applyProgress(stage, p)
+    })
+    try {
+      var started = typeof api.bootStart === 'function' && api.bootStart()
+      if (started && typeof started.catch === 'function') started.catch(function () {})
+    } catch (e) {}
+    return true
+  }
+
+  if (!bindBoot()) {
+    timer = window.setInterval(function () {
+      attempts += 1
+      if (bindBoot() || attempts >= 20) {
+        if (timer !== null) { window.clearInterval(timer); timer = null }
+      }
+    }, 50)
+  }
+})()
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
