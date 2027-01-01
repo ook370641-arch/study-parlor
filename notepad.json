@@ -1,28 +1,5 @@
 {
-  "notepadItems": [
-    {
-      "id": "nmyd1dbpiiz9x",
-      "title": "事件源应该是一个点击可展开的区…",
-      "text": "事件源应该是一个点击可展开的区域，不要常显",
-      "category": "feature",
-      "createdAt": "2027-01-01T13:36:11.142Z",
-      "images": [
-        "notepad-images/9a746d8af966c17e.png",
-        "notepad-images/560be83a06e64e5f.png"
-      ]
-    },
-    {
-      "id": "nmyd1g4vz412f",
-      "title": "任务与事项稍微有点乱",
-      "text": "任务与事项稍微有点乱，首先是事件卡、待办事项不太清楚，而且这个事件卡点进去的内容和待办事项的关系也不太清楚。此外这个待确认的关于我的事实很好，但是是不是再分一个标签页“关于我”会比较好？",
-      "category": "feature",
-      "createdAt": "2027-01-01T13:38:22.271Z",
-      "images": [
-        "notepad-images/4910c28d855ed5fd.png",
-        "notepad-images/7084cb333db33aa9.png"
-      ]
-    }
-  ],
+  "notepadItems": [],
   "notepadLog": [
     {
       "id": "nmws2t17rls8b",
@@ -1890,6 +1867,32 @@
       "category": "feature",
       "createdAt": "2027-01-01T13:25:51.919Z",
       "resolvedAt": "2027-01-01T14:59:16.351Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd1dbpiiz9x",
+      "title": "事件源应该是一个点击可展开的区…",
+      "text": "事件源应该是一个点击可展开的区域，不要常显",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:36:11.142Z",
+      "images": [
+        "notepad-images/9a746d8af966c17e.png",
+        "notepad-images/560be83a06e64e5f.png"
+      ],
+      "resolvedAt": "2027-01-01T15:26:28.415Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd1g4vz412f",
+      "title": "任务与事项稍微有点乱",
+      "text": "任务与事项稍微有点乱，首先是事件卡、待办事项不太清楚，而且这个事件卡点进去的内容和待办事项的关系也不太清楚。此外这个待确认的关于我的事实很好，但是是不是再分一个标签页“关于我”会比较好？",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:38:22.271Z",
+      "images": [
+        "notepad-images/4910c28d855ed5fd.png",
+        "notepad-images/7084cb333db33aa9.png"
+      ],
+      "resolvedAt": "2027-01-01T15:26:28.415Z",
       "source": "agent"
     }
   ]
