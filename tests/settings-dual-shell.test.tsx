@@ -68,7 +68,6 @@ vi.mock('@/components/notes/NotesWall', () => ({ NotesWall: () => <div data-test
 vi.mock('@/components/writing-assistant/WritingAssistantPanel', () => ({ WritingAssistantPanel: () => <div data-testid="mock-writing-assistant-panel" /> }))
 vi.mock('@/components/echo/EchoTeamRoomMain', () => ({ EchoTeamRoomMain: () => <div data-testid="mock-echo-room-main" /> }))
 vi.mock('@/components/echo/team/AgentEditorModal', () => ({ AgentEditorModal: () => null }))
-vi.mock('@/components/echo/EchoOnboardingModal', () => ({ EchoOnboardingModal: () => null }))
 
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
