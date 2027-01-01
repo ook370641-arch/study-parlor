@@ -16,6 +16,8 @@ import { addPendingOwnerFactCandidates } from './owner-facts'
 import { normalizeQuoteText, parseMemoryCandidates, validateQuotesAgainstTranscript } from './transcript-quote'
 import { parseEchoPlanArgs } from '../../../src/lib/echo-context'
 import { TOPIC_STATUS_MD_LABELS, formatTopicRange, isEchoTopicStatus } from '../../../src/lib/echo-topic-labels'
+import { listPeople, getSpeakerMap } from './people-store'
+import { normalizeCardPeopleForDisplay } from '../../../src/lib/echo-person-rename-text'
 
 export type ToolRunResult = { modelText: string; humanSummary: string; isError: boolean; structured?: unknown }
 export type ToolExecContext = {
@@ -62,6 +64,40 @@ function readTranscriptData(lib: string, id: string): TranscriptData | null {
 }
 
 const fmtSec = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
+
+/** 事件卡同名 .md 展示副本纯函数模板（save_event_card 与 GUI/MCP 改名共用，模板结构与字段顺序保持不变）。 */
+export function buildEventCardMarkdown(card: EchoEventCard): string {
+  const category = card.category
+  const quoteRefs = card.quoteRefs || []
+  return [
+    `# ${card.title}`, '',
+    `- 类型：${category === 'event' ? '事件卡' : '灵感卡'}`, `- 创建时间：${card.createdAt}`, '',
+    card.summary, '',
+    ...(card.brief ? [`## 概要速览`, `- ${card.brief.oneLiner}`, ...card.brief.keyPoints.map(k => `- ${k}`), '', ''] : []),
+    ...(card.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}`),
+    ...(card.todos?.length ? [''] : []),
+    ...(card.topics ?? []).flatMap(t => {
+      const range = formatTopicRange(t.startSec, t.endSec)
+      const status = isEchoTopicStatus(t.status) ? TOPIC_STATUS_MD_LABELS[t.status] : ''
+      const meta = [
+        range ? `时间段：${range}` : '',
+        status ? `状态：${status}` : '',
+        t.ownerName ? `负责人：@${t.ownerName}` : '',
+        t.collaboratorNames?.length ? `协作：${t.collaboratorNames.map(n => `@${n}`).join('、')}` : '',
+      ].filter(Boolean)
+      return [
+        `## ${t.title}`,
+        ...(meta.length ? [meta.join('｜')] : []),
+        ...(t.conclusions ?? []).map(x => `- 已定结论：${x}`),
+        ...(t.pending ?? []).map(x => `- 待确认：${x}`),
+        ...(t.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}${x.owner ? `（负责人：${x.owner}）` : ''}`),
+        '',
+      ]
+    }),
+    ...(quoteRefs.length ? [`## 原话引用`, ...quoteRefs.map(q => `> ${q.quote}`), ''] : []),
+    ...(card.ignoredSummary ? [`## 忽略说明\n${card.ignoredSummary}`] : []),
+  ].join('\n')
+}
 
 type EchoSearchMatch = {
   field: string
@@ -477,7 +513,7 @@ export async function executeEchoTool(
             }
           : undefined
 
-        const card: EchoEventCard = {
+        const rawCard: EchoEventCard = {
           id: existingForRecording?.id || crypto.randomUUID(),
           title, summary, category,
           createdAt: existingForRecording?.createdAt || nowIso,
@@ -490,35 +526,14 @@ export async function executeEchoTool(
           ...(args.ignoredSummary ? { ignoredSummary: String(args.ignoredSummary) } : {}),
           ...(args.draftMarkdown ? { draftMarkdown: String(args.draftMarkdown) } : {}),
         }
+        // 防退化归一：模型仍写说话人标签/已知误识别名时，展示字段（及下方 .md / todos.json）统一为显示名与规范名；quoteRefs 不动
+        const card: EchoEventCard = normalizeCardPeopleForDisplay(
+          rawCard,
+          listPeople(lib),
+          recordingId ? getSpeakerMap(lib, recordingId) : undefined,
+        )
         writeJsonAtomic(path.join(dir, `${card.id}.json`), card)
-        const md = [
-          `# ${card.title}`, '',
-          `- 类型：${category === 'event' ? '事件卡' : '灵感卡'}`, `- 创建时间：${card.createdAt}`, '',
-          card.summary, '',
-          ...(card.brief ? [`## 概要速览`, `- ${card.brief.oneLiner}`, ...card.brief.keyPoints.map(k => `- ${k}`), '', ''] : []),
-          ...(card.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}`),
-          ...(card.todos?.length ? [''] : []),
-          ...(card.topics ?? []).flatMap(t => {
-            const range = formatTopicRange(t.startSec, t.endSec)
-            const status = isEchoTopicStatus(t.status) ? TOPIC_STATUS_MD_LABELS[t.status] : ''
-            const meta = [
-              range ? `时间段：${range}` : '',
-              status ? `状态：${status}` : '',
-              t.ownerName ? `负责人：@${t.ownerName}` : '',
-              t.collaboratorNames?.length ? `协作：${t.collaboratorNames.map(n => `@${n}`).join('、')}` : '',
-            ].filter(Boolean)
-            return [
-              `## ${t.title}`,
-              ...(meta.length ? [meta.join('｜')] : []),
-              ...(t.conclusions ?? []).map(x => `- 已定结论：${x}`),
-              ...(t.pending ?? []).map(x => `- 待确认：${x}`),
-              ...(t.todos ?? []).map(x => `- 待办：${x.text}${x.due ? `（截止：${x.due}）` : ''}${x.owner ? `（负责人：${x.owner}）` : ''}`),
-              '',
-            ]
-          }),
-          ...(quoteRefs.length ? [`## 原话引用`, ...quoteRefs.map(q => `> ${q.quote}`), ''] : []),
-          ...(card.ignoredSummary ? [`## 忽略说明\n${card.ignoredSummary}`] : []),
-        ].join('\n')
+        const md = buildEventCardMarkdown(card)
         fs.writeFileSync(assertInsideEchoDir(lib, path.join(dir, `${card.id}.md`)), md, 'utf8')
         if (card.draftMarkdown) {
           fs.mkdirSync(assertInsideEchoDir(lib, path.join(getEchoDir(lib), 'drafts')), { recursive: true })
