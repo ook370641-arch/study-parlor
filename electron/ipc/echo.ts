@@ -19,6 +19,8 @@ import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { audioMimeType } from '../../src/lib/echo-recording'
 import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
 import { listOwnerFacts, setOwnerFactStatus, deleteOwnerFact } from '../lib/echo/owner-facts'
+import { listPeople, upsertPeople, removePeople } from '../lib/echo/people-store'
+import { listRecordingSpeakers } from '../lib/echo/person-rename'
 import { clearEchoWorkspaceData } from '../lib/echo/reset-data'
 import {
   beginEchoReset, endEchoReset, isEchoResetting, shouldSuppressEchoAgentEvent,
@@ -47,6 +49,7 @@ import {
   assertOnboardingCompleted, isEchoOnboardingCompleted, getEchoOnboardingSnapshot,
   applyOnboardingUpdate, onEchoOnboardingChanged,
 } from '../lib/echo/onboarding'
+import { listPeople } from '../lib/echo/people-store'
 import { chatNonStream } from '../lib/kimi'
 import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
 import { listBriefingChanges, getBriefingDiff } from '../lib/briefing/change-journal'
@@ -108,7 +111,8 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             // 官方文档 https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api ：
             // parameters.vocabulary_id 为预编译热词词表 ID；input.context 为上下文增强消息数组（单条 user 文本上限 400 字符）。不传任何 language 参数。
             const ctxText = s.asrContextText?.trim()
-            const extraParameters = buildDashScopeExtraParameters(s, deps?.listPeople ? deps.listPeople(lib) : [])
+            const people = deps?.listPeople ? deps.listPeople(lib) : listPeople(lib)
+            const extraParameters = buildDashScopeExtraParameters({ ...s, asrProvider: provider }, people)
             return transcribeDashScopeFile({
               filePath, apiKey: dInfo.key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
@@ -730,6 +734,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     },
     echoTeamApproveAgentProposal: (proposalId: string) => team().approveAgentProposal(String(proposalId || '')),
     echoTeamRejectAgentProposal: (proposalId: string) => team().rejectAgentProposal(String(proposalId || '')),
+    echoListRecordingSpeakers: (materialId: string) => listRecordingSpeakers(cfg.libraryPath, String(materialId || '')),
   }
 
   const toChannel = (methodName: string) => 'echo:' + methodName.slice(4).replace(/[A-Z]/g, m => '-' + m.toLowerCase()).replace(/^-/, '')
@@ -752,5 +757,52 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     return next
   })
 
+  // ===== 共享人名词表与 GUI 快捷人名改名（独立隔离段；people.json 供 onboarding 直接复用） =====
+  ipcMain.handle('echo:people-list', () => listPeople(cfg.libraryPath))
+  ipcMain.handle('echo:people-upsert', (_event, entries: unknown, source?: unknown) => {
+    const safeEntries = Array.isArray(entries)
+      ? entries.filter(e => e && typeof e === 'object' && typeof (e as { name?: unknown }).name === 'string').map(e => {
+          const rec = e as { name: string; aliases?: unknown; note?: unknown }
+          return {
+            name: rec.name,
+            ...(Array.isArray(rec.aliases) ? { aliases: rec.aliases.map(String) } : {}),
+            ...(typeof rec.note === 'string' ? { note: rec.note } : {}),
+          }
+        })
+      : []
+    const next = upsertPeople(cfg.libraryPath, safeEntries, typeof source === 'string' ? source : undefined)
+    broadcastOrganized({})
+    return next
+  })
+  ipcMain.handle('echo:people-remove', (_event, names: unknown) => {
+    const next = removePeople(cfg.libraryPath, Array.isArray(names) ? names.map(n => String(n ?? '')) : [])
+    broadcastOrganized({})
+    return next
+  })
+  ipcMain.handle('echo:rename-person', (_event, input: unknown) => {
+    if (!input || typeof input !== 'object') return { ok: false, error: '参数格式不正确' }
+    const raw = input as Record<string, unknown>
+    if (typeof raw.from !== 'string' || typeof raw.to !== 'string') return { ok: false, error: 'from 与 to 必须为字符串' }
+    const payload = {
+      ...(typeof raw.materialId === 'string' && raw.materialId.trim() ? { materialId: raw.materialId.trim() } : {}),
+      ...(typeof raw.cardId === 'string' && raw.cardId.trim() ? { cardId: raw.cardId.trim() } : {}),
+      from: raw.from,
+      to: raw.to,
+      ...(typeof raw.note === 'string' ? { note: raw.note } : {}),
+      ...(typeof raw.rememberAlias === 'boolean' ? { rememberAlias: raw.rememberAlias } : {}),
+    }
+    try {
+      const result = team().renamePersonDisplay(payload)
+      if (result.ok) {
+        broadcastOrganized({
+          ...(result.card?.id ? { cardId: result.card.id } : {}),
+          ...(result.card?.recordingId ? { recordingId: result.card.recordingId } : {}),
+        })
+      }
+      return result
+    } catch (e) {
+      return { ok: false, error: (e as Error)?.message || String(e) }
+    }
+  })
 
 }

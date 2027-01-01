@@ -1,5 +1,35 @@
 {
-  "notepadItems": [],
+  "notepadItems": [
+    {
+      "id": "nmyd101wv2lix",
+      "title": "做一个onboarding流程…",
+      "text": "做一个onboarding流程去 确认，我的助手叫什么，我叫什么，这个怎么实现，你来看看是skill还是什么比较好？主要是市面agent onboarding的技术方案是什么，一次性应该也不用skill吧？然后你给个方案解决下onboarding可能和导入录音实际冲突的情况，应该是需要先onboarding完。onboarding还需要选助理头像。一套你都看看整体",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:25:51.919Z"
+    },
+    {
+      "id": "nmyd1dbpiiz9x",
+      "title": "事件源应该是一个点击可展开的区…",
+      "text": "事件源应该是一个点击可展开的区域，不要常显",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:36:11.142Z",
+      "images": [
+        "notepad-images/9a746d8af966c17e.png",
+        "notepad-images/560be83a06e64e5f.png"
+      ]
+    },
+    {
+      "id": "nmyd1g4vz412f",
+      "title": "任务与事项稍微有点乱",
+      "text": "任务与事项稍微有点乱，首先是事件卡、待办事项不太清楚，而且这个事件卡点进去的内容和待办事项的关系也不太清楚。此外这个待确认的关于我的事实很好，但是是不是再分一个标签页“关于我”会比较好？",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:38:22.271Z",
+      "images": [
+        "notepad-images/4910c28d855ed5fd.png",
+        "notepad-images/7084cb333db33aa9.png"
+      ]
+    }
+  ],
   "notepadLog": [
     {
       "id": "nmws2t17rls8b",
@@ -1813,6 +1843,51 @@
         "notepad-images/1aa381c31f6090c9.png"
       ],
       "resolvedAt": "2026-12-31T11:57:19.986Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd0xhslw3nu",
+      "title": "我想做一个onboarding…",
+      "text": "我想做一个onboarding流程",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:23:52.533Z",
+      "resolvedAt": "2027-01-01T13:24:02.129Z",
+      "source": "user"
+    },
+    {
+      "id": "nmyd1muldk87d",
+      "title": "我其实不太关心你是怎么判断出事…",
+      "text": "我其实不太关心你是怎么判断出事件的人物关系的，对于用户而言，我关心的只是你读取了哪些事实。这个说话人4什么的我其实也是不懂的",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:43:35.521Z",
+      "images": [
+        "notepad-images/f135b613360e57f9.png"
+      ],
+      "resolvedAt": "2027-01-01T14:35:36.004Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd1nc2hnd6u",
+      "title": "md没渲染",
+      "text": "md没渲染",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:43:58.169Z",
+      "images": [
+        "notepad-images/5a804218f37e2b1e.png"
+      ],
+      "resolvedAt": "2027-01-01T14:35:36.004Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd1o2gg10d2",
+      "title": "名字都是错的",
+      "text": "名字都是错的，必须想想怎么展示，或者允许用户在GUI上快捷修改",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:44:32.368Z",
+      "images": [
+        "notepad-images/c0d6a19c09bd641c.png"
+      ],
+      "resolvedAt": "2027-01-01T14:35:36.004Z",
       "source": "agent"
     }
   ]

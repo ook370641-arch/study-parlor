@@ -118,6 +118,44 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: 'update_people_glossary',
+    description: [
+      '修正人名/说话人身份与共享人名词表（写入点亮灯火/people.json 并同步展示层，绝不改逐字稿 transcript.json 原文与引用原文 quoteRefs）。',
+      '【何时用】用户在对话里纠正人名（如「方迪不对，是方笛」）、指定某说话人是谁（如「说话人4就是我」「说话人1是明叔」）、要求记住某人及别名/人物关系（与老板的关系如「老板的技术合伙人」存 note），或用户引用了一段历史会话（消息中带 <reference_from_local_history> 引用片段）并评论指出其中名字写错时：提取片段里的错名 from 与用户评论里的正确名 to 调用本工具真正落盘。',
+      '【纪律】不要只在口头答应「我记住了」，也不要只调 save_memory_note（私有笔记不会改变后续整理的人名替换与已有卡片展示）。若用户只发了引用片段、完全没说正确名字是什么，先用一句自然的话问清正确写法再调，别瞎猜替换。若未给 material_id/card_id 且当前对话上下文明确在聊最近这段录音，可合理从上下文补 material_id（用户附的引用片段若来自某条录音也可据此补 material_id）。',
+      '【做什么】action="rename"：更新全局规范人名与别名（from 为说话人标签时不进全局别名、只写该录音 speakerMap），并同步更新相关事件卡展示字段、同名 .md、长期待办 todos.json 文本与主群摘要气泡可见文本；action="upsert"：向共享词表 upsert 规范名/别名/关系备注（单条用顶层 name/aliases/note，批量可用 entries 数组）；action="remove"：从词表移除指定名字或别名。action 不传时按参数推断（有 from+to 为 rename、有 name 或 entries 为 upsert、有 names 为 remove）。',
+    ].join(''),
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['rename', 'upsert', 'remove'], description: '可选；不传时按 from+to / name / names 推断' },
+        from: { type: 'string', description: 'rename 必填：写错的旧人名，或「说话人4」这类当前录音原始说话人标签' },
+        to: { type: 'string', description: 'rename 必填：正确人名/称呼；若指老板本人可传「我」' },
+        name: { type: 'string', description: 'upsert 用：正确人名（remove 时也可作单值替代 names）' },
+        aliases: { type: 'array', items: { type: 'string' }, description: 'upsert 选填：易听错/旧写法别名' },
+        note: { type: 'string', description: 'upsert/rename 选填：与老板的关系备注短语（以老板为主体，如「老板的技术合伙人」）' },
+        remember_alias: { type: 'boolean', description: 'rename 选填默认 true：是否把非说话人标签的 from 记为 to 的别名' },
+        material_id: { type: 'string', description: '选填：关联录音素材 ID，给了才精准定位该录音最新卡片与说话人映射' },
+        card_id: { type: 'string', description: '选填：指定事件卡 ID' },
+        names: { type: 'array', items: { type: 'string' }, description: 'remove 用：要移除的名字/别名列表' },
+        entries: {
+          type: 'array',
+          description: 'upsert 批量用：一次写入多个人名条目（单条仍优先用顶层 name/aliases/note）',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              aliases: { type: 'array', items: { type: 'string' } },
+              note: { type: 'string' },
+            },
+            required: ['name'],
+          },
+        },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'save_todos',
     description: '向 Echo 长期待办库新增待办（跨天的真实待办事项；当前会话的执行步骤请用 Codex 原生计划）。',
     inputSchema: {
@@ -317,9 +355,10 @@ const TEAM_TOOL_LABELS: Record<string, string> = {
   invoke_agent: '委派团队成员',
   create_agent: '创建团队成员',
   propose_agent: '提议新成员（提案卡）',
+  update_people_glossary: '修正人名与说话人身份',
 }
 
-const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact', 'tag_recording_areas', 'propose_agent'])
+const TEAM_WRITE_TOOLS = new Set(['save_event_card', 'save_todos', 'save_memory_note', 'save_artifact', 'tag_recording_areas', 'propose_agent', 'update_people_glossary'])
 
 export function getTeamEchoToolDescriptors(disabledTools: string[] = []): EchoToolDescriptor[] {
   return [...ECHO_MCP_BASE_TOOLS, INVOKE_AGENT_TOOL, PROPOSE_AGENT_TOOL].map(t => ({
@@ -346,7 +385,7 @@ export type EchoToolGroupKey = 'retrieval' | 'record' | 'collab'
 
 export const ECHO_TOOL_GROUPS: Array<{ key: EchoToolGroupKey; title: string; tools: string[] }> = [
   { key: 'retrieval', title: '资料检索与读取', tools: ['search_parlor_context', 'read_parlor_items', 'search_echo', 'get_transcript', 'list_briefing_changes', 'get_briefing_diff'] },
-  { key: 'record', title: '记录产物与复听', tools: ['get_audio_insights', 'listen_audio_segment', 'save_event_card', 'save_todos', 'tag_recording_areas', 'save_memory_note', 'save_artifact'] },
+  { key: 'record', title: '记录产物与复听', tools: ['get_audio_insights', 'listen_audio_segment', 'save_event_card', 'save_todos', 'tag_recording_areas', 'save_memory_note', 'save_artifact', 'update_people_glossary'] },
   { key: 'collab', title: '协作与创建', tools: ['invoke_agent', 'create_agent', 'propose_agent'] },
 ]
 

@@ -48,6 +48,7 @@
     { size: 160, threshold: 30 },
     { size: 220, threshold: 40 },
   ]
+  var SANS_STACK = '"Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif'
 
   function el(tag, styles, parent) {
     var node = document.createElement(tag)
@@ -57,89 +58,111 @@
     return node
   }
 
-  el('div', { inset: '0px', backgroundColor: '#1a1410', opacity: '1' }, splash)
-  var layer = el('div', { inset: '0px', opacity: '1', background: '#1a1410' }, splash)
-  var drop = el('div', {
-    left: '50%', top: '50%', width: '20px', height: '20px',
-    transform: 'translate(-50%, -50%)', borderRadius: '50%',
-    background: 'radial-gradient(circle at 40% 35%, rgba(130,75,40,0.7) 0%, rgba(90,50,28,0.5) 50%, transparent 70%)',
-    filter: 'blur(2px)', transition: 'width 0.3s ease-out, height 0.3s ease-out',
-  }, layer)
-  drop.className = 'abs ink-drop'
-  var rings = RINGS.map(function () {
-    return el('div', {
-      left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
-      borderRadius: '50%', transition: 'all 0.5s ease-out',
-    }, layer)
-  })
-  var blobs = INK_BLOBS.map(function (b) {
-    return el('div', {
-      left: 'calc(50% + ' + b.dx + 'px)', top: 'calc(50% + ' + b.dy + 'px)',
-      width: b.w + 'px', height: b.h + 'px',
-      transform: 'translate(-50%, -50%) rotate(' + b.rotate + 'deg)',
-      borderRadius: '50%',
-      background: 'radial-gradient(ellipse at 30% 30%, rgba(110,65,35,0.25) 0%, transparent 70%)',
-      filter: 'blur(' + b.blur + 'px)', transition: 'opacity 0.8s ease-out',
-    }, layer)
-  })
-  var nodes = NEURAL_NODES.map(function (n, i) {
-    var size = 2 + (i % 3) * 1.2
-    return el('div', {
-      left: n.x + '%', top: n.y + '%', width: size + 'px', height: size + 'px',
-      borderRadius: '50%', transform: 'translate(-50%, -50%)',
-      transition: 'all 0.6s ease-out',
-    }, layer)
-  })
-  var lines = NEURAL_CONNECTIONS.map(function (conn) {
-    var n1 = NEURAL_NODES[conn[0]]
-    var n2 = NEURAL_NODES[conn[1]]
-    var dx = n2.x - n1.x
-    var dy = n2.y - n1.y
-    var len = Math.sqrt(dx * dx + dy * dy)
-    var angle = (Math.atan2(dy, dx) * 180) / Math.PI
-    return el('div', {
-      left: n1.x + '%', top: n1.y + '%', width: len + '%', height: '1.5px',
-      transformOrigin: 'left center', transform: 'rotate(' + angle + 'deg)',
-      transition: 'opacity 0.8s ease-out',
-    }, layer)
-  })
-  var emerging = el('div', {
-    bottom: '44px', left: '50%', transform: 'translateX(-50%)',
-    fontSize: '10px', letterSpacing: '4px', transition: 'color 1s ease-out',
-  }, layer)
-  emerging.textContent = 'EMERGING'
-  var stageLabel = el('div', {
-    bottom: '16px', left: '14px', fontSize: '10px', letterSpacing: '1px',
-    transition: 'color 0.3s ease',
-  }, layer)
-  stageLabel.className = 'abs stage-label'
-  var track = el('div', {
-    bottom: '0px', left: '0px', right: '0px', height: '3px',
-    background: 'rgba(232,213,183,0.05)',
-  }, layer)
-  track.className = 'abs progress-track'
-  var fill = document.createElement('div')
-  fill.className = 'progress-fill'
-  fill.style.height = '100%'
-  fill.style.background = 'linear-gradient(90deg, #d97757, rgba(217,119,87,0.4))'
-  fill.style.transition = 'width 0.1s linear'
-  track.appendChild(fill)
-  el('div', { inset: '0px', boxShadow: 'inset 0 0 100px 30px rgba(0,0,0,0.55)' }, layer)
+  function resolveVariant(api) {
+    var v = api && typeof api.bootCarouselVariant === 'number' ? api.bootCarouselVariant : 3
+    return (v === 0 || v === 1 || v === 2) ? v : 3
+  }
 
-  function applyProgress(stage, p) {
-    if (typeof p !== 'number' || !isFinite(p)) return
+  var mode = null
+  var refs = {}
+  var lastStage = '初始化'
+  var lastP = 0
+  var simpleAnimStarted = false
+
+  function clearSplash() {
+    while (splash.firstChild) splash.removeChild(splash.firstChild)
+  }
+
+  function buildOriginal() {
+    mode = 'original'
+    refs = {}
+    clearSplash()
+    el('div', { inset: '0px', backgroundColor: '#1a1410', opacity: '1' }, splash)
+    var layer = el('div', { inset: '0px', opacity: '1', background: '#1a1410' }, splash)
+    var drop = el('div', {
+      left: '50%', top: '50%', width: '20px', height: '20px',
+      transform: 'translate(-50%, -50%)', borderRadius: '50%',
+      background: 'radial-gradient(circle at 40% 35%, rgba(130,75,40,0.7) 0%, rgba(90,50,28,0.5) 50%, transparent 70%)',
+      filter: 'blur(2px)', transition: 'width 0.3s ease-out, height 0.3s ease-out',
+    }, layer)
+    drop.className = 'abs ink-drop'
+    refs.drop = drop
+    refs.rings = RINGS.map(function () {
+      return el('div', {
+        left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
+        borderRadius: '50%', transition: 'all 0.5s ease-out',
+      }, layer)
+    })
+    refs.blobs = INK_BLOBS.map(function (b) {
+      return el('div', {
+        left: 'calc(50% + ' + b.dx + 'px)', top: 'calc(50% + ' + b.dy + 'px)',
+        width: b.w + 'px', height: b.h + 'px',
+        transform: 'translate(-50%, -50%) rotate(' + b.rotate + 'deg)',
+        borderRadius: '50%',
+        background: 'radial-gradient(ellipse at 30% 30%, rgba(110,65,35,0.25) 0%, transparent 70%)',
+        filter: 'blur(' + b.blur + 'px)', transition: 'opacity 0.8s ease-out',
+      }, layer)
+    })
+    refs.nodes = NEURAL_NODES.map(function (n, i) {
+      var size = 2 + (i % 3) * 1.2
+      return el('div', {
+        left: n.x + '%', top: n.y + '%', width: size + 'px', height: size + 'px',
+        borderRadius: '50%', transform: 'translate(-50%, -50%)',
+        transition: 'all 0.6s ease-out',
+      }, layer)
+    })
+    refs.lines = NEURAL_CONNECTIONS.map(function (conn) {
+      var n1 = NEURAL_NODES[conn[0]]
+      var n2 = NEURAL_NODES[conn[1]]
+      var dx = n2.x - n1.x
+      var dy = n2.y - n1.y
+      var len = Math.sqrt(dx * dx + dy * dy)
+      var angle = (Math.atan2(dy, dx) * 180) / Math.PI
+      return el('div', {
+        left: n1.x + '%', top: n1.y + '%', width: len + '%', height: '1.5px',
+        transformOrigin: 'left center', transform: 'rotate(' + angle + 'deg)',
+        transition: 'opacity 0.8s ease-out',
+      }, layer)
+    })
+    refs.layer = layer
+    refs.emerging = el('div', {
+      bottom: '44px', left: '50%', transform: 'translateX(-50%)',
+      fontSize: '10px', letterSpacing: '4px', transition: 'color 1s ease-out',
+    }, layer)
+    refs.emerging.textContent = 'EMERGING'
+    refs.stageLabel = el('div', {
+      bottom: '16px', left: '14px', fontSize: '10px', letterSpacing: '1px',
+      transition: 'color 0.3s ease',
+    }, layer)
+    refs.stageLabel.className = 'abs stage-label'
+    refs.track = el('div', {
+      bottom: '0px', left: '0px', right: '0px', height: '3px',
+      background: 'rgba(232,213,183,0.05)',
+    }, layer)
+    refs.track.className = 'abs progress-track'
+    refs.fill = document.createElement('div')
+    refs.fill.className = 'progress-fill'
+    refs.fill.style.height = '100%'
+    refs.fill.style.background = 'linear-gradient(90deg, #d97757, rgba(217,119,87,0.4))'
+    refs.fill.style.transition = 'width 0.1s linear'
+    refs.track.appendChild(refs.fill)
+    el('div', { inset: '0px', boxShadow: 'inset 0 0 100px 30px rgba(0,0,0,0.55)' }, layer)
+  }
+
+  function applyOriginal(stage, p) {
+    var layer = refs.layer
     var inkCenterSize = 20 + Math.min(1, p / 15) * 40
     var bgWarmth = p > 10 ? Math.min(0.3, ((p - 10) / 40) * 0.3) : 0
     layer.style.background = bgWarmth > 0
       ? 'linear-gradient(to bottom, rgba(35,22,12,' + bgWarmth + '), #1a1410)'
       : '#1a1410'
-    drop.style.width = inkCenterSize + 'px'
-    drop.style.height = inkCenterSize + 'px'
+    refs.drop.style.width = inkCenterSize + 'px'
+    refs.drop.style.height = inkCenterSize + 'px'
 
     RINGS.forEach(function (ring, i) {
       var active = p > ring.threshold
       var ringProgress = active ? Math.min(1, (p - ring.threshold) / 30) : 0
-      var r = rings[i].style
+      var r = refs.rings[i].style
       r.width = (ring.size * ringProgress) + 'px'
       r.height = (ring.size * ringProgress) + 'px'
       r.border = '1.5px solid rgba(100,60,30,' + (ringProgress * 0.3) + ')'
@@ -148,13 +171,13 @@
     INK_BLOBS.forEach(function (blob, i) {
       var active = p > blob.threshold
       var blobProgress = active ? Math.min(1, (p - blob.threshold) / 20) : 0
-      blobs[i].style.opacity = String(blobProgress)
+      refs.blobs[i].style.opacity = String(blobProgress)
     })
     NEURAL_NODES.forEach(function (node, i) {
       var threshold = 20 + (i / NEURAL_NODES.length) * 40
       var active = p > threshold
       var nodeProgress = active ? Math.min(1, (p - threshold) / 25) : 0
-      var ns = nodes[i].style
+      var ns = refs.nodes[i].style
       ns.background = 'rgba(217,119,87,' + (nodeProgress * 0.4) + ')'
       ns.boxShadow = '0 0 8px rgba(217,119,87,' + (nodeProgress * 0.25) + ')'
     })
@@ -162,16 +185,137 @@
       var threshold = 50 + (i / NEURAL_CONNECTIONS.length) * 35
       var active = p > threshold
       var lineProgress = active ? Math.min(0.6, ((p - threshold) / 25) * 0.6) : 0
-      var ls = lines[i].style
+      var ls = refs.lines[i].style
       ls.background = 'linear-gradient(90deg, rgba(217,119,87,0), rgba(217,119,87,' + (lineProgress * 0.3) + '), rgba(217,119,87,0))'
       ls.opacity = String(lineProgress)
     })
-    emerging.style.color = 'rgba(232,213,183,' + (p > 75 ? Math.min(0.35, ((p - 75) / 25) * 0.35) : 0) + ')'
-    stageLabel.textContent = stage
-    stageLabel.style.color = p < 100 ? 'rgba(217,119,87,0.7)' : 'rgba(232,213,183,0.4)'
-    fill.style.width = p + '%'
+    refs.emerging.style.color = 'rgba(232,213,183,' + (p > 75 ? Math.min(0.35, ((p - 75) / 25) * 0.35) : 0) + ')'
+    refs.stageLabel.textContent = stage
+    refs.stageLabel.style.color = p < 100 ? 'rgba(217,119,87,0.7)' : 'rgba(232,213,183,0.4)'
+    refs.fill.style.width = p + '%'
   }
 
+  function startSimpleAnim() {
+    if (simpleAnimStarted) return
+    simpleAnimStarted = true
+    var t0 = Date.now()
+    var tick = function () {
+      if (!document.getElementById('loading-splash')) return
+      if (mode === 'simple' && refs.core && refs.haloStops && refs.emerging) {
+        var t = (Date.now() - t0) / 1000
+        var b = 0.5 + 0.5 * Math.sin((t / 5) * Math.PI * 2 - Math.PI / 2)
+        var coreAlpha = (0.55 + 0.37 * b).toFixed(3)
+        var haloAlpha = 0.10 + 0.12 * b
+        refs.core.setAttribute('opacity', coreAlpha)
+        refs.haloStops[0].setAttribute('stop-opacity', haloAlpha.toFixed(3))
+        refs.haloStops[1].setAttribute('stop-opacity', (haloAlpha * 0.55).toFixed(3))
+        refs.haloStops[2].setAttribute('stop-opacity', (haloAlpha * 0.16).toFixed(3))
+        var eb = 0.5 + 0.5 * Math.sin((t / 5.6) * Math.PI * 2)
+        refs.emerging.style.color = 'rgba(234,216,186,' + (0.32 + eb * 0.08).toFixed(3) + ')'
+      }
+      window.requestAnimationFrame(tick)
+    }
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(tick)
+  }
+
+  function buildSimple() {
+    mode = 'simple'
+    refs = {}
+    clearSplash()
+    el('div', { inset: '0px', backgroundColor: '#1a1410', opacity: '1' }, splash)
+    el('div', {
+      left: '0px', right: '0px', bottom: '0px', height: '64px',
+      background: 'linear-gradient(to top, rgba(16,11,8,0.58) 0%, rgba(16,11,8,0) 100%)',
+    }, splash)
+    refs.stageLabel = el('div', {
+      bottom: '16px', left: '20px', fontSize: '12.5px', letterSpacing: '1.2px',
+      fontFamily: SANS_STACK,
+      textShadow: '0 1px 5px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.6)',
+    }, splash)
+    refs.stageLabel.className = 'abs stage-label'
+    refs.emerging = el('div', {
+      bottom: '44px', left: '50%', transform: 'translateX(-50%)',
+      fontSize: '11px', letterSpacing: '4px', paddingLeft: '4px',
+      fontFamily: SANS_STACK, color: 'rgba(234,216,186,0.36)',
+      textShadow: '0 1px 6px rgba(0,0,0,0.88)', whiteSpace: 'nowrap',
+    }, splash)
+    refs.emerging.textContent = 'EMERGING'
+    refs.track = el('div', {
+      bottom: '0px', left: '0px', right: '0px', height: '3px',
+      background: 'rgba(232,213,183,0.06)',
+    }, splash)
+    refs.track.className = 'abs progress-track'
+    refs.fill = document.createElement('div')
+    refs.fill.className = 'progress-fill'
+    refs.fill.style.height = '100%'
+    refs.fill.style.width = '0%'
+    refs.fill.style.background = 'linear-gradient(90deg, #d97757, rgba(217,119,87,0.4))'
+    refs.track.appendChild(refs.fill)
+
+    // 微光呼吸尘：(50%, 45%)，3.2px #f2d2a8 核心 + r=10 柔晕
+    var dustWrap = el('div', {
+      left: '50%', top: '45%', width: '0px', height: '0px', zIndex: '28',
+    }, splash)
+    var ns = 'http://www.w3.org/2000/svg'
+    var svg = document.createElementNS(ns, 'svg')
+    svg.setAttribute('width', '48')
+    svg.setAttribute('height', '48')
+    svg.setAttribute('viewBox', '-24 -24 48 48')
+    svg.style.position = 'absolute'
+    svg.style.left = '-24px'
+    svg.style.top = '-24px'
+    svg.style.overflow = 'visible'
+    var defs = document.createElementNS(ns, 'defs')
+    var grad = document.createElementNS(ns, 'radialGradient')
+    grad.setAttribute('id', 'splash-dust-grad')
+    grad.setAttribute('cx', '50%')
+    grad.setAttribute('cy', '50%')
+    grad.setAttribute('r', '50%')
+    var stopsSpec = [['0%', '#f6d8ab', '0.1'], ['34%', '#ecc089', '0.055'], ['68%', '#e0a868', '0.016'], ['100%', '#e0a868', '0']]
+    refs.haloStops = stopsSpec.map(function (s) {
+      var st = document.createElementNS(ns, 'stop')
+      st.setAttribute('offset', s[0])
+      st.setAttribute('stop-color', s[1])
+      st.setAttribute('stop-opacity', s[2])
+      grad.appendChild(st)
+      return st
+    })
+    defs.appendChild(grad)
+    svg.appendChild(defs)
+    var halo = document.createElementNS(ns, 'circle')
+    halo.setAttribute('cx', '0'); halo.setAttribute('cy', '0'); halo.setAttribute('r', '10')
+    halo.setAttribute('fill', 'url(#splash-dust-grad)')
+    svg.appendChild(halo)
+    var core = document.createElementNS(ns, 'circle')
+    core.setAttribute('cx', '0'); core.setAttribute('cy', '0'); core.setAttribute('r', '1.6')
+    core.setAttribute('fill', '#f2d2a8'); core.setAttribute('opacity', '0.55')
+    svg.appendChild(core)
+    refs.core = core
+    dustWrap.appendChild(svg)
+    startSimpleAnim()
+  }
+
+  function applySimple(stage, p) {
+    refs.stageLabel.textContent = stage
+    refs.stageLabel.style.color = p < 100 ? 'rgba(228,130,92,0.94)' : 'rgba(232,213,183,0.55)'
+    var clamped = Math.max(0, Math.min(100, p))
+    refs.fill.style.width = clamped + '%'
+  }
+
+  function applyProgress(stage, p) {
+    if (typeof p !== 'number' || !isFinite(p)) return
+    lastStage = stage
+    lastP = p
+    if (mode === 'original') applyOriginal(stage, p)
+    else if (mode === 'simple') applySimple(stage, p)
+  }
+
+  var variant = window.api ? resolveVariant(window.api) : null
+  if (variant === 3) {
+    buildOriginal()
+  } else {
+    buildSimple()
+  }
   applyProgress('初始化', 0)
 
   var attempts = 0
@@ -180,6 +324,16 @@
     var api = window.api
     if (!api || typeof api.onBootProgress !== 'function') return false
     if (timer !== null) { window.clearInterval(timer); timer = null }
+    if (variant === null || variant === undefined) variant = resolveVariant(api)
+    if (variant !== 3 && mode === 'simple') {
+      // 已是 0/1/2 简约首帧介质，保持不重复 append
+    } else if (variant === 3 && mode !== 'original') {
+      buildOriginal()
+      applyProgress(lastStage, lastP)
+    } else if (variant !== 3 && mode !== 'simple') {
+      buildSimple()
+      applyProgress(lastStage, lastP)
+    }
     if (typeof window.__splashBootUnsub === 'function') {
       try { window.__splashBootUnsub() } catch (e) {}
     }

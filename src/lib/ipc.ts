@@ -263,5 +263,10 @@ export const ipc = {
   get echoListOwnerFacts() { return ensure().echoListOwnerFacts },
   get echoSetOwnerFactStatus() { return ensure().echoSetOwnerFactStatus },
   get echoDeleteOwnerFact() { return ensure().echoDeleteOwnerFact },
+  get echoListPeople() { return ensure().echoListPeople },
+  get echoUpsertPeople() { return ensure().echoUpsertPeople },
+  get echoRemovePeople() { return ensure().echoRemovePeople },
+  get echoRenamePerson() { return ensure().echoRenamePerson },
+  get echoListRecordingSpeakers() { return ensure().echoListRecordingSpeakers },
   get onEchoOrganizedChanged() { return ensure().onEchoOrganizedChanged },
 }

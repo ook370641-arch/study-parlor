@@ -1,7 +1,19 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcApi, UnsavedSession } from '@shared/index'
 
+// 在页面内联脚本执行前同步取本次冷启动轮播索引（主进程按进程 memo，刷新/HMR 不递增）
+const bootCarouselVariant = (() => {
+  try {
+    const v = ipcRenderer.sendSync('boot:carousel-variant-sync')
+    return typeof v === 'number' ? v : 3
+  } catch {
+    return 3
+  }
+})()
+
 const api: IpcApi = {
+  bootCarouselVariant,
+  getBootCarouselVariant: () => bootCarouselVariant,
   scanLibrary: () => ipcRenderer.invoke('files:scan'),
   readMd: (p) => ipcRenderer.invoke('files:read', p),
   readAssetAsDataUrl: (mdFilePath, relativePath) => ipcRenderer.invoke('files:readAssetAsDataUrl', mdFilePath, relativePath),
@@ -372,6 +384,11 @@ const api: IpcApi = {
   echoListOwnerFacts: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-list', ...args),
   echoSetOwnerFactStatus: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-set-status', ...args),
   echoDeleteOwnerFact: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-delete', ...args),
+  echoListPeople: (...args: any[]) => ipcRenderer.invoke('echo:people-list', ...args),
+  echoUpsertPeople: (...args: any[]) => ipcRenderer.invoke('echo:people-upsert', ...args),
+  echoRemovePeople: (...args: any[]) => ipcRenderer.invoke('echo:people-remove', ...args),
+  echoRenamePerson: (...args: any[]) => ipcRenderer.invoke('echo:rename-person', ...args),
+  echoListRecordingSpeakers: (...args: any[]) => ipcRenderer.invoke('echo:list-recording-speakers', ...args),
   onEchoOrganizedChanged: (cb: (payload: { cardId?: string; recordingId?: string }) => void) => {
     const handler = (_: unknown, p: { cardId?: string; recordingId?: string }) => cb(p)
     ipcRenderer.on('echo:organized-changed', handler)

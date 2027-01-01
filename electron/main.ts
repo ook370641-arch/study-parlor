@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import dotenv from 'dotenv'
 import { HTML_DELETE_SCRIPT } from '../src/lib/html-delete-script'
-import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath } from './env'
+import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath, getConfigDir } from './env'
+import { getBootCarouselVariantIndex } from './lib/boot-carousel'
 import { registerAllIpc } from './ipc'
 import { probeModelWithCredentials } from './lib/kimi'
 import { createBootController, runBootSequenceCore } from './lib/boot-sequence'
@@ -182,6 +183,10 @@ async function bootstrap() {
     watchdog.onRendererTiming(label, elapsed)
   })
   ipcMain.on('boot:work-ready', () => { bootWorkReady = true })
+  // 同步返回本次冷启动轮播索引（memo 缓存，主进程生命周期内只递增一次）；必须在 loadURL 之前注册
+  ipcMain.on('boot:carousel-variant-sync', (event) => {
+    event.returnValue = getBootCarouselVariantIndex(getConfigDir())
+  })
 
   mainWindow.webContents.on('did-start-loading', () => {
     console.log('[bootstrap] renderer did-start-loading', bootTs())
