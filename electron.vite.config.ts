@@ -122,9 +122,9 @@ export default defineConfig(({ command }) => ({
         '@milkdown/prose/state',
         '@milkdown/prose/keymap',
       ],
-      // 让启动扫描覆盖懒加载页面入口，未来新增的页面级裸依赖也能在
-      // 启动时被发现，而不是运行时触发 re-optimization。
-      entries: ['index.html', 'src/pages/**/*.tsx'],
+      // 只扫描 index.html 首屏依赖；全量扫描 src/pages/**/*.tsx 会在冷启动抢占 esbuild 与磁盘 IO 导致加载卡顿，
+      // 上方 include 已显式覆盖 Milkdown 等懒加载重型裸依赖。
+      entries: ['index.html'],
     },
     build: {
       rollupOptions: { input: 'index.html' },
