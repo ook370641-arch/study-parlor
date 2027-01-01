@@ -348,10 +348,10 @@ export function App() {
         routeFallback={routeFallback}
         onBootComplete={handleBootComplete}
         mainAreaRef={mainAreaRef}
-        renderMain={(handoffProgress) => (
+        renderMain={(handoffProgress, bootVariant, bootProgress) => (
           <ErrorBoundary>
             <Suspense fallback={routeFallback}>
-              {page === 'cover' && <Cover handoffProgress={handoffProgress} />}
+              {page === 'cover' && <Cover handoffProgress={handoffProgress} bootVariant={bootVariant} bootProgress={bootProgress} />}
               {page === 'study' && <Study />}
               {(page === 'briefing' || (page === 'settings' && !echoSettingsPage)) && <Briefing />}
               {(page === 'echo' || echoSettingsPage) && <Echo />}

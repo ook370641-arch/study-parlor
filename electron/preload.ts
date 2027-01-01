@@ -1,7 +1,19 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcApi, UnsavedSession } from '@shared/index'
 
+// 在页面内联脚本执行前同步取本次冷启动轮播索引（主进程按进程 memo，刷新/HMR 不递增）
+const bootCarouselVariant = (() => {
+  try {
+    const v = ipcRenderer.sendSync('boot:carousel-variant-sync')
+    return typeof v === 'number' ? v : 3
+  } catch {
+    return 3
+  }
+})()
+
 const api: IpcApi = {
+  bootCarouselVariant,
+  getBootCarouselVariant: () => bootCarouselVariant,
   scanLibrary: () => ipcRenderer.invoke('files:scan'),
   readMd: (p) => ipcRenderer.invoke('files:read', p),
   readAssetAsDataUrl: (mdFilePath, relativePath) => ipcRenderer.invoke('files:readAssetAsDataUrl', mdFilePath, relativePath),
