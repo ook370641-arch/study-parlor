@@ -5,6 +5,7 @@ import { useEchoTeamStore } from './echo-team'
 import type {
   EchoSession, EchoSessionMeta, RecordingMaterial, EchoSkillMeta, EchoToolDescriptor, EchoEventCard, EchoTodo,
   EchoPromptBundle, EchoSettings, EchoStreamPayload,
+  EchoOnboardingSnapshot,
 } from '@shared/echo'
 import type { EchoDomainKey } from '@shared/echo'
 import { upsertTurn } from '@/lib/echo-context'
@@ -15,7 +16,8 @@ export type EchoQueuedMessage = { id: string; text: string; createdAt: number }
 
 type EchoState = {
   initialized: boolean
-  onboardingOpen: boolean
+  onboardingStatus: 'pending' | 'completed'
+  onboardingSnapshot: EchoOnboardingSnapshot | null
   tab: EchoTab
   configSubTab: EchoConfigSubTab
   sessionsMeta: EchoSessionMeta[]
@@ -212,7 +214,8 @@ export const useEchoStore = create<EchoState & {
   init: () => Promise<void>
   dispose: () => void
   setTab: (t: EchoTab) => void
-  setOnboardingOpen: (v: boolean) => void
+  refreshOnboarding: () => Promise<void>
+  applyOnboardingSnapshot: (snap: EchoOnboardingSnapshot) => void
   setConfigSubTab: (t: EchoConfigSubTab) => void
   selectSession: (id: string) => Promise<void>
   startNewChat: () => Promise<void>
@@ -262,7 +265,8 @@ export const useEchoStore = create<EchoState & {
   }
   return ({
   initialized: false,
-  onboardingOpen: false,
+  onboardingStatus: 'pending',
+  onboardingSnapshot: null,
   tab: 'chat',
   configSubTab: 'context',
   sessionsMeta: [],
@@ -357,7 +361,14 @@ export const useEchoStore = create<EchoState & {
       }
     }
     unsubs.forEach(u => { try { u() } catch { /* ignore */ } })
-    unsubs = [ipc.echoOnStream(onStream), ipc.echoOnMaterials(m => applyMaterials(m))]
+    unsubs = [
+      ipc.echoOnStream(onStream),
+      ipc.echoOnMaterials(m => applyMaterials(m)),
+      ...(typeof ipc.echoOnOnboardingChanged === 'function'
+        ? [ipc.echoOnOnboardingChanged(snap => get().applyOnboardingSnapshot(snap))]
+        : []),
+    ]
+    void get().refreshOnboarding()
     try {
       // 全部互不依赖的 IPC 同一波并发发起；会话正文只依赖 echoListSessions，
       // 不再被慢速 echoListMaterials（首次含 IngestEngine 初始化/恢复扫描）阻塞。
@@ -424,7 +435,21 @@ export const useEchoStore = create<EchoState & {
     set({ tab: t })
     if (t === 'materials') void get().refreshOrganized()
   },
-  setOnboardingOpen: v => set({ onboardingOpen: v }),
+  applyOnboardingSnapshot: snap => {
+    if (!snap?.state) return
+    set({ onboardingStatus: snap.state.status, onboardingSnapshot: snap })
+    if (typeof snap.userName === 'string') {
+      const profile = useStore.getState().profile
+      if (profile.name !== snap.userName) useStore.setState({ profile: { ...profile, name: snap.userName } })
+    }
+  },
+  refreshOnboarding: async () => {
+    if (typeof ipc.echoOnboardingGet !== 'function') return
+    try {
+      const snap = await ipc.echoOnboardingGet()
+      if (snap?.state) get().applyOnboardingSnapshot(snap)
+    } catch { /* 拉取失败保持默认 pending，避免闪开录音门禁 */ }
+  },
   setConfigSubTab: t => set({ configSubTab: t }),
 
   selectSession: async id => {
@@ -582,6 +607,10 @@ export const useEchoStore = create<EchoState & {
   },
 
   ingestPaths: async paths => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return
+    }
     if (!paths.length) return
     try {
       const res = await ipc.echoIngestPaths(paths)
@@ -613,12 +642,20 @@ export const useEchoStore = create<EchoState & {
   },
 
   pickAudio: async () => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return { materialIds: [], canceled: true }
+    }
     const res = await ipc.echoPickAndIngestAudio()
     applyMaterials(await ipc.echoListMaterials())
     return res
   },
 
   importAudioFromSidebar: async () => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return { materialIds: [], canceled: true }
+    }
     const res = await get().pickAudio()
     const addedIds = res.materialIds || []
     const reusedIds = Array.from(new Set(res.reusedMaterialIds || []))
@@ -641,16 +678,28 @@ export const useEchoStore = create<EchoState & {
   },
 
   ingestBytes: async (bytes, ext, title) => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return
+    }
     await ipc.echoIngestBytes(bytes, ext, title)
     applyMaterials(await ipc.echoListMaterials())
   },
 
   importText: async (text, title) => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return
+    }
     await ipc.echoImportTranscriptText(text, title)
     applyMaterials(await ipc.echoListMaterials())
   },
 
   useFixture: async kind => {
+    if (get().onboardingStatus !== 'completed') {
+      useStore.getState().showToast('请完成 onboarding 后导入')
+      return undefined
+    }
     const created = await ipc.echoUseFixture(kind)
     applyMaterials(await ipc.echoListMaterials())
     return created

@@ -68,7 +68,6 @@ vi.mock('@/components/notes/NotesWall', () => ({ NotesWall: () => <div data-test
 vi.mock('@/components/writing-assistant/WritingAssistantPanel', () => ({ WritingAssistantPanel: () => <div data-testid="mock-writing-assistant-panel" /> }))
 vi.mock('@/components/echo/EchoTeamRoomMain', () => ({ EchoTeamRoomMain: () => <div data-testid="mock-echo-room-main" /> }))
 vi.mock('@/components/echo/team/AgentEditorModal', () => ({ AgentEditorModal: () => null }))
-vi.mock('@/components/echo/EchoOnboardingModal', () => ({ EchoOnboardingModal: () => null }))
 
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
@@ -266,7 +265,7 @@ describe('两侧设置共用全量内容 + 各自原生外壳', () => {
     expect(await screen.findByTestId('echo-team-room-btn')).toBeInTheDocument()
     expect(screen.getByTestId('echo-sidebar-import-audio')).toBeInTheDocument()
     expect(screen.queryByTestId('settings-page')).toBeNull()
-    expect(screen.getByTestId('echo-side-panel-toggle')).toBeInTheDocument()
+    expect(await screen.findByTestId('echo-side-panel-toggle')).toBeInTheDocument()
   })
 
   it('同一 settingsSection 在两侧渲染完全相同的表单根与导航高亮', async () => {

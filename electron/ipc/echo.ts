@@ -12,7 +12,7 @@ import {
 import { IngestEngine } from '../lib/echo/ingest'
 import { scanRecordingDirectory } from '../lib/echo/scan-directory'
 import { convertAudioToMp3, splitAudioForAsr, defaultFindFfmpeg } from '../lib/echo/asr'
-import { transcribeDashScopeFile, probeDashScopeApiKey } from '../lib/echo/asr-dashscope'
+import { transcribeDashScopeFile, probeDashScopeApiKey, buildDashScopeExtraParameters } from '../lib/echo/asr-dashscope'
 import { transcribeLocalOffline, getLocalAsrStatus, selfCheckLocalAsr, prepareLocalAsrModel } from '../lib/echo/local-sherpa-asr'
 import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial } from '../lib/echo/audio-service'
 import { findOriginalAudioPath } from '../lib/echo/recording-store'
@@ -46,6 +46,10 @@ import {
 import { listSkills, saveSkillContent, resetSkillOverride, createSkill, toggleSkill } from '../lib/echo/skills'
 import { setAsrApiKey, getAsrApiKey, getAsrApiKeyDetailed, hasAsrApiKey } from '../lib/credentials'
 import { getCurrentState, patchState } from './state'
+import {
+  assertOnboardingCompleted, isEchoOnboardingCompleted, getEchoOnboardingSnapshot,
+  applyOnboardingUpdate, onEchoOnboardingChanged,
+} from '../lib/echo/onboarding'
 import { chatNonStream } from '../lib/kimi'
 import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
 import { listBriefingChanges, getBriefingDiff } from '../lib/briefing/change-journal'
@@ -64,8 +68,9 @@ function parseSummaryJson(raw: string): { title: string; summary: string; tags: 
 }
 
 const isE2E = () => process.env.NODE_ENV === 'test' && Boolean(process.env.E2E_CONFIG_DIR)
+const onboardingBridgeCleanup = new Map<string, () => void>()
 
-export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWindow | null): void {
+export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWindow | null, deps?: { listPeople?: (lib: string) => Array<{ name?: string }> }): void {
   const send = (channel: string, payload: unknown) => {
     const win = getMainWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
@@ -107,13 +112,14 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             const sc = s.asrSpeakerCount
             // 官方文档 https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api ：
             // parameters.vocabulary_id 为预编译热词词表 ID；input.context 为上下文增强消息数组（单条 user 文本上限 400 字符）。不传任何 language 参数。
-            const vocabId = s.asrVocabularyId?.trim()
             const ctxText = s.asrContextText?.trim()
+            const people = deps?.listPeople ? deps.listPeople(lib) : listPeople(lib)
+            const extraParameters = buildDashScopeExtraParameters({ ...s, asrProvider: provider }, people)
             return transcribeDashScopeFile({
               filePath, apiKey: dInfo.key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
               ...(typeof sc === 'number' && sc >= 2 && sc <= 20 ? { speakerCount: Math.floor(sc) } : {}),
-              ...(vocabId ? { extraParameters: { vocabulary_id: vocabId } } : {}),
+              ...(Object.keys(extraParameters).length ? { extraParameters } : {}),
               ...(ctxText ? { extraInput: { context: [{ role: 'user', content: [{ type: 'input_text', text: ctxText.slice(0, 400) }] }] } } : {}),
               ...(extra?.resumeTaskId ? { taskId: extra.resumeTaskId } : {}),
               ...(extra?.onTaskSubmitted ? { onTaskSubmitted: extra.onTaskSubmitted } : {}),
@@ -194,6 +200,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const runScanNow = async (): Promise<RecordingScanReport> => {
     if (scanRunning) return emptyScanReport('上一次扫描尚未完成，请稍候')
     if (isEchoResetting()) return emptyScanReport(ECHO_RESET_BUSY_MESSAGE)
+    if (!isEchoOnboardingCompleted(effectiveLibRoot())) return { ...emptyScanReport('请完成 onboarding 后导入'), code: 'ONBOARDING_REQUIRED' }
     const s = readEchoSettings(cfg.libraryPath)
     if (!s.recordingScanDir?.trim()) return emptyScanReport('未设置录音扫描目录，请先选择录音保存文件夹')
     scanRunning = true
@@ -209,7 +216,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const refreshScanTimer = () => {
     stopScanTimer()
     const s = readEchoSettings(cfg.libraryPath)
-    if (s.recordingScanAutoEnabled === true && s.recordingScanDir?.trim()) {
+    if (s.recordingScanAutoEnabled === true && s.recordingScanDir?.trim() && isEchoOnboardingCompleted(effectiveLibRoot())) {
       scanTimer = setInterval(() => { void runScanNow().catch(() => {}) }, 15_000)
       scanTimer.unref?.()
     }
@@ -224,6 +231,18 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
     return getTeamEngine(effectiveLibRoot(), emitTeam, { onOrganizedChanged: broadcastOrganized, onMaterialsChanged: list => { const wins = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : []; if (wins.length) { for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:materials-progress', list) } else { send('echo:materials-progress', list) } } })
   }
+  onboardingBridgeCleanup.get(cfg.libraryPath)?.()
+  onboardingBridgeCleanup.set(cfg.libraryPath, onEchoOnboardingChanged((snapshot, changedLib) => {
+    if (changedLib !== effectiveLibRoot() && changedLib !== cfg.libraryPath) return
+    const wins: BrowserWindow[] | undefined = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : undefined
+    if (wins && wins.length) {
+      for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:onboarding-changed', snapshot)
+    } else {
+      send('echo:onboarding-changed', snapshot)
+    }
+    emitTeam({ type: 'agents', agents: listAgents(cfg.libraryPath) })
+    try { refreshScanTimer() } catch { /* ignore */ }
+  }))
   configureBriefingSyncRuntime({
     libraryPath: cfg.libraryPath,
     emitAgentEvent: ev => shouldSuppressEchoAgentEvent()
@@ -270,6 +289,9 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     const forceAsr = Boolean(forceAsrArg ?? obj?.forceAsr)
     if (!materialId) return { ok: false, error: '缺少 materialId' }
     if (isEchoResetting()) return { ok: false, error: ECHO_RESET_BUSY_MESSAGE }
+    if (forceAsr) {
+      try { assertOnboardingCompleted(effectiveLibRoot()) } catch (e) { return { ok: false, error: (e as Error)?.message || '请完成 onboarding 后导入' } }
+    }
     try {
       if (forceAsr) {
         // 强制重新转写：清掉 asrTask 与 agentEventAt 走 ASR，完成后由 onMaterialReady 以唯一 rerun eventId 触发解析
@@ -302,6 +324,17 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
 
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: async () => computeEchoWorkspaceInfo(cfg.libraryPath),
+    echoOnboardingGet: () => getEchoOnboardingSnapshot(effectiveLibRoot()),
+    echoEnsureOnboardingOpening: () => isEchoResetting() ? { ok: false, created: false } : team().ensureOnboardingOpening(),
+    echoUploadAssistantAvatar: async () => {
+      const opts = { title: '选择助手头像图片', properties: ['openFile'] as ('openFile')[], filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] }
+      const win = getMainWindow()
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true }
+      const updated = applyOnboardingUpdate(effectiveLibRoot(), { avatarPath: res.filePaths[0] })
+      if (!updated.ok) return { ok: false, error: updated.error || '头像保存失败' }
+      return { ok: true, snapshot: { state: updated.state, userName: updated.userName, assistantName: updated.assistantName, avatarId: updated.avatarId, ...(updated.avatarPath ? { avatarPath: updated.avatarPath } : {}) } }
+    },
     echoStartDemo: async () => {
       stopScanTimer()
       // 首次进入时关闭缓存的正式 Team 引擎（close 内部先把未落盘房间项 flush 回真实根再封死回调），
@@ -368,6 +401,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     },
     echoListMaterials: () => getEngine().listMaterials(),
     echoPickAndIngestAudio: async () => {
+      assertOnboardingCompleted(effectiveLibRoot())
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       if (isE2E() && process.env.E2E_OPEN_DIALOG_CANCEL === '1') return { materialIds: [], canceled: true }
       let filePaths: string[] | undefined
@@ -396,6 +430,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       }
     },
     echoIngestPaths: (paths: string[]) => {
+      assertOnboardingCompleted(effectiveLibRoot())
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const report = getEngine().enqueuePathsWithReport(Array.isArray(paths) ? paths : [], 'drop')
       return {
@@ -405,21 +440,24 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       }
     },
     echoIngestBytes: (data: number[], ext: string, title?: string) => {
+      assertOnboardingCompleted(effectiveLibRoot())
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       const m = getEngine().enqueueBytes(new Uint8Array(data), ext, title)
       return { materialIds: [m.id] }
     },
     echoImportTranscriptText: (text: string, title?: string) => {
+      assertOnboardingCompleted(effectiveLibRoot())
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       return getEngine().importText(text, title)
     },
     echoUseFixture: (kind: 'meeting' | 'cafe') => {
+      assertOnboardingCompleted(effectiveLibRoot())
       if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
       return getEngine().useFixture(kind)
     },
     echoCancelIngest: (materialId: string) => { getEngine().cancel(materialId) },
     echoDeleteMaterial: (materialId: string) => getEngine().deleteMaterial(materialId),
-    echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => { getEngine().retry(materialId, asrProvider) },
+    echoRetryIngest: (materialId: string, asrProvider?: EchoAsrProvider) => { assertOnboardingCompleted(effectiveLibRoot()); getEngine().retry(materialId, asrProvider) },
     echoGetTranscript: (materialId: string) => getEngine().getTranscript(materialId),
     echoGetMaterialAudioData: (materialId: string) => {
       const m = getEngine().listMaterials().find(x => x.id === materialId)

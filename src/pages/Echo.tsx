@@ -14,7 +14,6 @@ import { ACADEMIC_BODY_STYLES, BRIEFING_FONT_SIZES } from '@/lib/briefing-font-s
 
 // 弹窗/设置/配置页/右侧栏按需懒加载，不堵主聊天首屏静态模块树。
 const AgentEditorModal = lazy(() => preloadAgentEditorModal().then(m => ({ default: m.AgentEditorModal })))
-const EchoOnboardingModal = lazy(() => import('@/components/echo/EchoOnboardingModal').then(m => ({ default: m.EchoOnboardingModal })))
 const EchoAgentConfigPage = lazy(() => preloadEchoAgentConfigPage().then(m => ({ default: m.EchoAgentConfigPage })))
 const EchoSidePanel = lazy(() => import('@/components/echo/team/EchoSidePanel').then(m => ({ default: m.EchoSidePanel })))
 const EchoConfigPanel = lazy(() => import('@/components/echo/EchoConfigPanel').then(m => ({ default: m.EchoConfigPanel })))
@@ -22,24 +21,6 @@ const Settings = lazy(() => import('@/pages/Settings').then(m => ({ default: m.S
 const SettingsNav = lazy(() => import('@/components/settings/SettingsNav').then(m => ({ default: m.SettingsNav })))
 
 const LEFT_SIDEBAR_STORAGE_KEY = 'studyparlor.echo.leftSidebarCollapsed'
-const ONBOARDING_STORAGE_KEY = 'studyparlor.echo.onboarding.v1'
-
-export function shouldMountEchoOnboarding(opts: {
-  editorOpen: boolean
-  onboardingOpen: boolean
-  teamReady: boolean
-  storage?: Pick<Storage, 'getItem'> | null
-}): boolean {
-  if (opts.editorOpen) return false
-  if (opts.onboardingOpen) return true
-  let done = false
-  try {
-    const s = opts.storage !== undefined ? opts.storage : globalThis.localStorage
-    done = s?.getItem(ONBOARDING_STORAGE_KEY) === '1'
-  } catch { done = false }
-  return !done && opts.teamReady
-}
-
 function readInitialLeftSidebarCollapsed(): boolean {
   try { return globalThis.localStorage?.getItem(LEFT_SIDEBAR_STORAGE_KEY) === '1' } catch { return false }
 }
@@ -54,14 +35,14 @@ export function Echo() {
   const tab = useEchoStore(s => s.tab)
   const agentConfigPage = useEchoTeamStore(s => s.agentConfigPage)
   const editorOpen = useEchoTeamStore(s => s.editorOpen)
-  const teamReady = useEchoTeamStore(s => s.initialized || s.agents.length > 0)
   const sidePanelOpen = useEchoTeamStore(s => s.sidePanelOpen)
   const setSidePanelOpen = useEchoTeamStore(s => s.setSidePanelOpen)
-  const onboardingOpen = useEchoStore(s => s.onboardingOpen)
+  const onboardingStatus = useEchoStore(s => s.onboardingStatus)
   const sourceDrawer = useEchoStore(s => s.sourceDrawer)
   const closeSource = useEchoStore(s => s.closeSource)
   const gotoSettingsSection = useEchoStore(s => s.gotoSettingsSection)
   const [dragOver, setDragOver] = useState(false)
+  const [ingestGateHint, setIngestGateHint] = useState(false)
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(readInitialLeftSidebarCollapsed)
   const sourceCloseBtnRef = useRef<HTMLButtonElement | null>(null)
   const sourcePrevFocusRef = useRef<HTMLElement | null>(null)
@@ -77,6 +58,12 @@ export function Echo() {
       void ipc.echoBriefingEntrySync().catch(() => {})
     }
   }, [])
+
+  useEffect(() => {
+    if (!ingestGateHint) return
+    const timer = window.setTimeout(() => setIngestGateHint(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [ingestGateHint])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -183,11 +170,15 @@ export function Echo() {
   return (
     <div
       className="relative h-full w-full overflow-hidden text-[#262421]"
-      onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setDragOver(true) } }}
+      onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setDragOver(onboardingStatus === 'completed') } }}
       onDragLeave={e => { if (e.currentTarget === e.target) setDragOver(false) }}
       onDrop={e => {
         e.preventDefault()
         setDragOver(false)
+        if (useEchoStore.getState().onboardingStatus !== 'completed') {
+          setIngestGateHint(true)
+          return
+        }
         const paths = Array.from(e.dataTransfer.files).map(f => ipc.getPathForFile(f)).filter(Boolean)
         if (paths.length) void useEchoStore.getState().ingestPaths(paths)
       }}
@@ -200,10 +191,8 @@ export function Echo() {
           <AgentEditorModal />
         </Suspense>
       )}
-      {shouldMountEchoOnboarding({ editorOpen: Boolean(editorOpen), onboardingOpen, teamReady }) && (
-        <Suspense fallback={null}>
-          <EchoOnboardingModal />
-        </Suspense>
+      {ingestGateHint && (
+        <div role="status" data-testid="echo-onboarding-ingest-toast" className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] rounded-full px-4 py-2 text-xs font-sans shadow-lg pointer-events-none ${isAcademic ? 'bg-[#2b2018] text-[#f3e7d3] border border-parchment/15' : 'bg-white text-[#3d342c] border border-black/10'}`}>请完成 onboarding 后导入</div>
       )}
       <div className={`relative z-[5] flex h-full gap-0 p-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`} style={panelStyle} data-testid="echo-page">
         {!leftSidebarCollapsed && (

@@ -281,6 +281,14 @@ const api: IpcApi = {
   paintingsCanEdit: () => ipcRenderer.invoke('paintings:canEdit'),
   paintingsSetFocus: (a) => ipcRenderer.invoke('paintings:setFocus', a),
   echoWorkspaceInfo: (...args: any[]) => ipcRenderer.invoke('echo:workspace-info', ...args),
+  echoOnboardingGet: (...args: any[]) => ipcRenderer.invoke('echo:onboarding-get', ...args),
+  echoEnsureOnboardingOpening: (...args: any[]) => ipcRenderer.invoke('echo:ensure-onboarding-opening', ...args),
+  echoUploadAssistantAvatar: (...args: any[]) => ipcRenderer.invoke('echo:upload-assistant-avatar', ...args),
+  echoOnOnboardingChanged: (cb: (snapshot: import('../src/types/echo').EchoOnboardingSnapshot) => void) => {
+    const handler = (_: unknown, payload: unknown) => cb(payload as import('../src/types/echo').EchoOnboardingSnapshot)
+    ipcRenderer.on('echo:onboarding-changed', handler)
+    return () => { ipcRenderer.removeListener('echo:onboarding-changed', handler) }
+  },
   echoStartDemo: () => ipcRenderer.invoke('echo:start-demo'),
   echoStopDemo: () => ipcRenderer.invoke('echo:stop-demo'),
   echoResetData: (...args: any[]) => ipcRenderer.invoke('echo:reset-data', ...args),

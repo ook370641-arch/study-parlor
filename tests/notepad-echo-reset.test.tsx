@@ -89,7 +89,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('记事板内重置点亮灯火按钮', () => {
-  it('确认弹窗说明新边界；确认后调用重置、清前端缓存与引导标记并跳回 Echo 对话页', async () => {
+  it('确认弹窗说明新边界；确认后调用重置、清前端缓存并跳回 Echo 对话页进入 pending 开灯状态', async () => {
     const gotoSpy = vi.spyOn(useStore.getState(), 'goto')
     localStorage.setItem('studyparlor.echo.onboarding.v1', '1')
     const onClose = vi.fn()
@@ -117,8 +117,9 @@ describe('记事板内重置点亮灯火按钮', () => {
     expect(useEchoStore.getState().configSubTab).toBe('context')
     expect(useEchoStore.getState().composerDraft).toBeNull()
     expect(useEchoStore.getState().session?.id).toBe('echo-main')
-    expect(localStorage.getItem('studyparlor.echo.onboarding.v1')).toBeNull()
-    expect(useEchoStore.getState().onboardingOpen).toBe(true)
+    // 旧 localStorage 键不再被读取或清理，身份由后端 onboarding.json 的 pending 状态决定
+    expect(localStorage.getItem('studyparlor.echo.onboarding.v1')).toBe('1')
+    expect(useEchoStore.getState().onboardingStatus).toBe('pending')
     expect(gotoSpy).toHaveBeenCalledWith('echo')
     expect(useStore.getState().notepadItems).toHaveLength(1)
   })
@@ -137,7 +138,7 @@ describe('记事板内重置点亮灯火按钮', () => {
     expect(useStore.getState().currentPage).toBe('cover')
   })
 
-  it('重试解析留转写按钮：弹窗说明清理解析保留转写，确认后调 echoResetData(analysis-only) 且不打开 onboarding', async () => {
+  it('重试解析留转写按钮：弹窗说明清理解析保留转写，确认后调 echoResetData(analysis-only) 且保留已完成 onboarding 状态', async () => {
     localStorage.setItem('studyparlor.echo.onboarding.v1', '1')
     const gotoSpy = vi.spyOn(useStore.getState(), 'goto')
     const keptMat = { id: 'm-kept', title: '2026年12月23日 12点08分', status: 'ready', summary: '' }
@@ -159,10 +160,11 @@ describe('记事板内重置点亮灯火按钮', () => {
     expect(dialog.textContent).toContain('不会重新调用语音转写')
     expect(screen.getByTestId('confirm-dialog-confirm').textContent).toBe('清空解析重试')
 
+    useEchoStore.setState({ onboardingStatus: 'completed' })
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'))
     await waitFor(() => expect(screen.getByTestId('notepad-echo-reset-status').textContent).toBe('已清空解析，保留转写'))
     expect(ipc.echoResetData).toHaveBeenCalledWith('analysis-only')
-    expect(useEchoStore.getState().onboardingOpen).toBe(false)
+    expect(useEchoStore.getState().onboardingStatus).toBe('completed')
     expect(localStorage.getItem('studyparlor.echo.onboarding.v1')).toBe('1')
     expect(useEchoStore.getState().materials.map(m => m.id)).toContain('m-kept')
     expect(useEchoTeamStore.getState().roomItems).toEqual([])

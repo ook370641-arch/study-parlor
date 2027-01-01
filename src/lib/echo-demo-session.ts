@@ -142,7 +142,8 @@ export function resetEchoSessionState(opts?: { restoreStorageSnapshot?: boolean 
   useEchoStore.getState().dispose()
   useEchoStore.setState({
     initialized: false,
-    onboardingOpen: false,
+    onboardingStatus: 'pending',
+    onboardingSnapshot: null,
     tab: 'chat',
     configSubTab: 'context',
     sessionsMeta: [],

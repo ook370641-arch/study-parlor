@@ -100,7 +100,7 @@ describe('Echo demo 渲染层会话重置与退出钩子', () => {
       materials: [{ id: 'm1' } as never],
       session: { id: 's1' } as never,
       composerDraft: '草稿',
-      onboardingOpen: true,
+      onboardingStatus: 'pending',
       streaming: true,
     })
 

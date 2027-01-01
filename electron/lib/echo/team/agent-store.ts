@@ -9,6 +9,7 @@ export { MAIN_AGENT_ID }
 
 const defaultSoul = buildDefaultSoul
 const NAME_MAX = 20
+const MAIN_NAME_MAX = 24
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{1,60}$/
 
 export function ensureAgentDirs(libraryPath: string, agent: EchoAgentProfile): void {
@@ -51,6 +52,7 @@ function normalizeProfile(raw: Partial<EchoAgentProfile>): EchoAgentProfile {
     id,
     name,
     avatarId: String(raw.avatarId || 'yier'),
+    ...(typeof raw.avatarPath === 'string' && raw.avatarPath ? { avatarPath: raw.avatarPath } : {}),
     specialty: String(raw.specialty || '').trim(),
     ...(raw.isMain ? { isMain: true } : {}),
     harness: raw.harness || 'codex',
@@ -103,7 +105,8 @@ export function upsertAgent(libraryPath: string, input: Partial<EchoAgentProfile
     if (input.isMain === false) throw new Error('主助理身份不可移除')
   }
   const name = input.name.trim().replace(/\s+/g, ' ')
-  if (!name || name.length > NAME_MAX) throw new Error(`成员名字需为 1–${NAME_MAX} 个字符`)
+  const maxName = existing?.isMain || id === MAIN_AGENT_ID ? MAIN_NAME_MAX : NAME_MAX
+  if (!name || name.length > maxName) throw new Error(`成员名字需为 1–${maxName} 个字符`)
   const dup = agents.find(a => a.id !== id && a.name.trim().toLowerCase() === name.toLowerCase())
   if (dup) throw new Error(`名字「${name}」已被成员「${dup.name}」使用，请换一个不重复的名字（避免 @ 歧义）`)
   const harness = input.harness ?? existing?.harness ?? 'codex'
