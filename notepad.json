@@ -1,13 +1,6 @@
 {
   "notepadItems": [
     {
-      "id": "nmyd101wv2lix",
-      "title": "做一个onboarding流程…",
-      "text": "做一个onboarding流程去 确认，我的助手叫什么，我叫什么，这个怎么实现，你来看看是skill还是什么比较好？主要是市面agent onboarding的技术方案是什么，一次性应该也不用skill吧？然后你给个方案解决下onboarding可能和导入录音实际冲突的情况，应该是需要先onboarding完。onboarding还需要选助理头像。一套你都看看整体",
-      "category": "feature",
-      "createdAt": "2027-01-01T13:25:51.919Z"
-    },
-    {
       "id": "nmyd1dbpiiz9x",
       "title": "事件源应该是一个点击可展开的区…",
       "text": "事件源应该是一个点击可展开的区域，不要常显",
@@ -1888,6 +1881,15 @@
         "notepad-images/c0d6a19c09bd641c.png"
       ],
       "resolvedAt": "2027-01-01T14:35:36.004Z",
+      "source": "agent"
+    },
+    {
+      "id": "nmyd101wv2lix",
+      "title": "做一个onboarding流程…",
+      "text": "做一个onboarding流程去 确认，我的助手叫什么，我叫什么，这个怎么实现，你来看看是skill还是什么比较好？主要是市面agent onboarding的技术方案是什么，一次性应该也不用skill吧？然后你给个方案解决下onboarding可能和导入录音实际冲突的情况，应该是需要先onboarding完。onboarding还需要选助理头像。一套你都看看整体",
+      "category": "feature",
+      "createdAt": "2027-01-01T13:25:51.919Z",
+      "resolvedAt": "2027-01-01T14:59:16.351Z",
       "source": "agent"
     }
   ]
