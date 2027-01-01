@@ -869,6 +869,8 @@ export type IpcApi = import('./echo').EchoIpcMethods & {
   /** 本次冷启动轮播索引 0..3（A 墨池 / B 晕染 / C 散景 / D 原版），preload 同步暴露 */
   bootCarouselVariant?: number
   getBootCarouselVariant?: () => number
+  /** preload 缓存的最新 boot:progress/boot:complete 快照（同步返回副本，未收到事件时为 null） */
+  getCachedBootProgress?: () => { stage: string; progress: number; completed: boolean } | null
   bootWorkReady?: () => void
   onBootProgress: (cb: (stage: string, progress: number) => void) => () => void
   onBootComplete: (cb: () => void) => () => void

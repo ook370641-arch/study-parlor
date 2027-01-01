@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ie } from './media-math'
+import { Ie, lerp } from './media-math'
 
 export const CORE = { x: 960, y: 486 }
 
@@ -216,8 +216,8 @@ export function StarMap({
           )
         })}
 
-        {/* 原版慢呼吸涟漪圈 */}
-        <g opacity={Ie(4, 24, p) * 0.5}>
+        {/* 慢呼吸涟漪圈：p≈0 保留柔和可见的暖色涟漪底光（不变拓扑，仅避免开场全暗） */}
+        <g opacity={lerp(0.3, 0.5, Ie(4, 24, p))}>
           {[0, 1, 2, 3].map(i => (
             <circle
               key={`rip-${i}`}
@@ -276,6 +276,11 @@ export function StarMap({
           )
         })}
 
+        {/* coreScale=0（A 案）时不画墨核圆球，但保留不缩放的暖琥珀环境光晕，开场即有温度 */}
+        {coreScale < 0.5 && (
+          <circle className="core-breathe-anim" cx={CORE.x} cy={CORE.y} r={460} fill={`url(#core-glow-${uid})`} opacity={0.72} />
+        )}
+
         {/* 呼吸墨核 */}
         <g transform={`translate(${CORE.x} ${CORE.y}) scale(${dropScale.toFixed(4)})`}>
           <circle className="core-breathe-anim" cx={0} cy={0} r={195} fill={`url(#core-glow-${uid})`} />
@@ -284,12 +289,12 @@ export function StarMap({
           <circle cx={0} cy={0} r={3.2} fill="#fbe3ba" opacity={0.95} />
         </g>
 
-        {/* 微尘星点与短丝连线（主节点未亮前已有星尘呼吸感） */}
+        {/* 微尘星点与短丝连线（p=0 起即有柔和星尘星云底，随进度增亮） */}
         {DUST_MOTES.links.map(([ia, ib], k) => {
           const pa = DUST_MOTES.pts[ia]
           const pb = DUST_MOTES.pts[ib]
           const t0 = 8 + ((k * 7) % 13) * 1.4
-          const a = Ie(t0, t0 + 14, p) * (bright ? 0.3 : 0.22)
+          const a = (0.3 + 0.7 * Ie(t0, t0 + 14, p)) * (bright ? 0.3 : 0.22)
           if (a <= 0.01) return null
           return (
             <line
@@ -307,7 +312,7 @@ export function StarMap({
         })}
         {DUST_MOTES.pts.map((m, k) => {
           const t0 = 4 + m.phase * 24
-          const a = Ie(t0, t0 + 12, p) * 0.62
+          const a = (0.34 + 0.66 * Ie(t0, t0 + 12, p)) * 0.62
           if (a <= 0.01) return null
           return (
             <circle

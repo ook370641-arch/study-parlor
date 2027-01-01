@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { clamp } from './media-math'
+import { formatBootStageLabel } from '@/lib/boot-stage-label'
 
 export function breath5(time: number, period = 5): number {
   return 0.5 + 0.5 * Math.sin((time / period) * Math.PI * 2 - Math.PI / 2)
@@ -97,7 +98,7 @@ export function BootBottomFields({
           textShadow: '0 1px 5px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.6)',
         }}
       >
-        {stage}
+        {formatBootStageLabel(p, stage)}
       </div>
       <div
         data-testid="boot-emerging-label"

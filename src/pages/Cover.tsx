@@ -30,13 +30,28 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
   const paintingDeleteEnabled = useStore(s => s.paintingDeleteEnabled)
   const [name, setName] = useState('')
   const isNewVariantBoot = bootVariant !== undefined && bootVariant !== 'original'
-  const [liveBootProgress, setLiveBootProgress] = useState(0)
+  const readCachedBootP = () => {
+    if (typeof window === 'undefined') return 0
+    const c = window.api?.getCachedBootProgress?.()
+    return c ? (c.completed ? 100 : c.progress) : 0
+  }
+  const [liveBootProgress, setLiveBootProgress] = useState(readCachedBootP)
 
   useEffect(() => {
     if (!isNewVariantBoot || bootProgress !== undefined) return
     const api = typeof window !== 'undefined' ? window.api : undefined
-    if (!api?.onBootProgress) return
-    return api.onBootProgress((_stage, p) => setLiveBootProgress(p))
+    if (!api) return
+    const syncFromCache = () => {
+      const c = api.getCachedBootProgress?.()
+      if (c) setLiveBootProgress(c.completed ? 100 : c.progress)
+    }
+    syncFromCache()
+    const unsubProgress = api.onBootProgress?.((_stage, p) => setLiveBootProgress(p))
+    const unsubComplete = api.onBootComplete?.(() => setLiveBootProgress(100))
+    return () => {
+      unsubProgress?.()
+      unsubComplete?.()
+    }
   }, [isNewVariantBoot, bootProgress])
 
   const effProgress = bootProgress ?? liveBootProgress

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { smoothstep01 } from '@/lib/handoff-curve'
 import { bootCarouselVariantFromIndex, type BootCarouselVariantId } from '@/lib/boot-carousel'
+import { formatBootStageLabel } from '@/lib/boot-stage-label'
+import { stepVisualProgress } from '@/lib/boot-visual-progress'
 import { BootMediaVisual } from '@/components/boot/BootMediaVisual'
 
 // 12 个神经节点的相对位置（百分比）
@@ -37,13 +39,9 @@ const RINGS = [
 
 const HANDOFF_DURATION_MS = 1100
 
-function stageForProgress(p: number): string {
-  if (p < 2) return '初始化'
-  if (p < 15) return '注册服务'
-  if (p < 50) return '探活模型'
-  if (p < 75) return '扫描学习库'
-  if (p < 95) return '初始化状态'
-  return '就绪'
+function cachedBootSnapshot() {
+  if (typeof window === 'undefined') return null
+  return window.api?.getCachedBootProgress?.() ?? null
 }
 
 interface LoadingScreenProps {
@@ -63,13 +61,15 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
   const resolvedVariant: BootCarouselVariantId =
     variant ?? bootCarouselVariantFromIndex(typeof window !== 'undefined' ? window.api?.bootCarouselVariant : undefined)
   const isNonOriginal = resolvedVariant !== 'original'
-  const [progress, setProgress] = useState(0)
-  const [stage, setStage] = useState('初始化')
+  const [progress, setProgress] = useState(() => cachedBootSnapshot()?.progress ?? 0)
+  const [stage, setStage] = useState(() => cachedBootSnapshot()?.stage ?? '初始化')
   const [visible, setVisible] = useState(true)
-  const [bootDone, setBootDone] = useState(false)
+  const [bootDone, setBootDone] = useState(() => cachedBootSnapshot()?.completed ?? false)
   const [handoffOpacity, setHandoffOpacity] = useState<number | null>(null)
   const [handoffLinear, setHandoffLinear] = useState<number | null>(null)
-  const [elapsedTime, setElapsedTime] = useState(0)
+  const [motion, setMotion] = useState(() => ({ time: 0, visualP: cachedBootSnapshot()?.progress ?? 0 }))
+  const rawProgressRef = useRef(cachedBootSnapshot()?.progress ?? 0)
+  const lastRawAdvanceRef = useRef(Date.now())
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
   const onHandoffProgressRef = useRef(onHandoffProgress)
@@ -84,16 +84,21 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
     const finish = () => {
       if (signaled) return
       signaled = true
+      rawProgressRef.current = 100
       setProgress(100)
       setStage('就绪')
       setBootDone(true)
     }
     const unsubProgress = window.api.onBootProgress((s, p) => {
+      if (p !== rawProgressRef.current) {
+        rawProgressRef.current = p
+        lastRawAdvanceRef.current = Date.now()
+      }
       setStage(s)
       setProgress(p)
     })
     const unsubComplete = window.api.onBootComplete(finish)
-    // Signal main process that we're ready to receive boot events
+    if (window.api.getCachedBootProgress?.()?.completed) finish()
     window.api.bootStart().then((result) => {
       // If boot already completed before this renderer mounted (e.g. after reload),
       // trigger completion locally to avoid relying on a race-prone event.
@@ -143,15 +148,23 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
     }
   }, [bootDone, readyToExit, testOverride])
 
-  // 新案介质呼吸/散景/晕染的连续时间轴（秒）：按真实 elapsed 计算，后台恢复不跳帧；定格/原版/离场不启动
+  // 单一 rAF 同时驱动新案介质呼吸时间 time 与视觉显影进度 visualP（单调微爬升不冻结、完成收敛 100、离场即停）
   useEffect(() => {
     if (!isNonOriginal || testOverride || !visible) return
     let rafId = 0
     let cancelled = false
     const startTime = Date.now()
+    let lastTick = startTime
     const tick = () => {
       if (cancelled) return
-      setElapsedTime((Date.now() - startTime) / 1000)
+      const now = Date.now()
+      const dtSec = Math.max(0, (now - lastTick) / 1000)
+      lastTick = now
+      const secSinceAdvance = (now - lastRawAdvanceRef.current) / 1000
+      setMotion(prev => ({
+        time: (now - startTime) / 1000,
+        visualP: stepVisualProgress(prev.visualP, rawProgressRef.current, dtSec, secSinceAdvance),
+      }))
       rafId = requestAnimationFrame(tick)
     }
     rafId = requestAnimationFrame(tick)
@@ -165,26 +178,27 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
 
   // 计算各视觉元素的激活状态（testOverride 供精确像素帧对比）
   const effectiveProgress = testOverride ? testOverride.progress : progress
-  const effectiveStage = testOverride
-    ? (testOverride.stage ?? (testOverride.progress >= 99.5 ? '就绪' : stageForProgress(testOverride.progress)))
-    : stage
+  const effectiveVisualProgress = testOverride ? testOverride.progress : motion.visualP
+  const rootProgress = isNonOriginal ? effectiveVisualProgress : effectiveProgress
+  const effectiveStage = formatBootStageLabel(rootProgress, testOverride?.stage ?? stage)
   const veilOpacity = testOverride
     ? 1 - smoothstep01(testOverride.handoff)
     : handoffOpacity === null ? 1 : handoffOpacity
 
   if (isNonOriginal) {
     const handoff = testOverride ? testOverride.handoff : (handoffLinear ?? 0)
-    const time = testOverride ? (testOverride.time ?? testOverride.progress * 0.12) : elapsedTime
+    const time = testOverride ? (testOverride.time ?? testOverride.progress * 0.12) : motion.time
     const node = (
       <div
         className={overlayHost ? 'absolute inset-0 pointer-events-none' : 'fixed inset-0 z-50 pointer-events-none'}
         data-testid="loading-screen-root"
         data-variant={resolvedVariant}
+        data-progress={effectiveVisualProgress.toFixed(1)}
         style={{ background: 'transparent', opacity: 1 }}
       >
         <BootMediaVisual
           variant={resolvedVariant}
-          progress={effectiveProgress}
+          progress={effectiveVisualProgress}
           stage={effectiveStage}
           time={time}
           handoff={handoff}
@@ -201,6 +215,7 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
     <div
       className="fixed inset-0 z-50"
       data-testid="loading-screen-root"
+      data-progress={effectiveProgress.toFixed(1)}
       style={{
         background: 'transparent',
         opacity: 1,

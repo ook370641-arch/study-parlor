@@ -49,3 +49,6 @@ resources/models/local-asr/*.onnx
 resources/models/local-asr/tokens.txt
 resources/asr-bin/*
 !resources/asr-bin/.gitkeep
+
+# 冷启动轮播本机计数状态
+boot-carousel.json
