@@ -8,11 +8,10 @@ import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import dotenv from 'dotenv'
 import { HTML_DELETE_SCRIPT } from '../src/lib/html-delete-script'
-import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath, getConfigDir } from './env'
-import { getBootCarouselVariantIndex } from './lib/boot-carousel'
+import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath } from './env'
 import { registerAllIpc } from './ipc'
 import { probeModelWithCredentials } from './lib/kimi'
-import { createBootController, runBootSequenceCore } from './lib/boot-sequence'
+import { runBootSequenceCore } from './lib/boot-sequence'
 import { patchState, getCurrentState } from './ipc/state'
 import { resolveAppPaths } from './lib/app-paths'
 import { createStartupWatchdog } from './lib/startup-watchdog'
@@ -74,8 +73,11 @@ process.on('unhandledRejection', (reason) => {
 let mainWindow: BrowserWindow | null = null
 let fatalError: string | null = null
 let pendingBootCfg: ReturnType<typeof loadEnv> | null = null
+let bootCompleted = false
 let bootWorkReady = false
 let demoJanitorScheduled = false
+let bootInFlight: Promise<void> | null = null
+let lastBootProgress: { stage: string; progress: number } | null = null
 let bootT0 = 0
 function bootTs(): string {
   if (!bootT0) bootT0 = Date.now()
@@ -161,8 +163,7 @@ async function bootstrap() {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false
+      nodeIntegration: false
     }
   })
   applyMainWindowChrome(mainWindow)
@@ -186,10 +187,6 @@ async function bootstrap() {
     watchdog.onRendererTiming(label, elapsed)
   })
   ipcMain.on('boot:work-ready', () => { bootWorkReady = true })
-  // 同步返回本次冷启动轮播索引（memo 缓存，主进程生命周期内只递增一次）；必须在 loadURL 之前注册
-  ipcMain.on('boot:carousel-variant-sync', (event) => {
-    event.returnValue = getBootCarouselVariantIndex(getConfigDir())
-  })
 
   mainWindow.webContents.on('did-start-loading', () => {
     console.log('[bootstrap] renderer did-start-loading', bootTs())
@@ -239,21 +236,6 @@ async function bootstrap() {
     }
   })
 
-  // 原生 splash 使用与 LoadingScreen 1:1 的内联脚本；打包后 CSP script-src 'self' 需放行其精确 sha256。
-  // 直接读取构建产物中的 <script> 原文计算哈希，避免 HTML 压缩或源码改动后白名单漂移。
-  let splashScriptCsp = ''
-  if (!isDev) {
-    try {
-      const builtHtml = fs.readFileSync(path.join(__dirname, '../renderer/index.html'), 'utf8')
-      const splashScript = builtHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1]
-      if (splashScript !== undefined) {
-        splashScriptCsp = ` 'sha256-${createHash('sha256').update(splashScript, 'utf8').digest('base64')}'`
-      }
-    } catch (err) {
-      console.warn('[bootstrap] failed to compute splash script CSP hash:', err)
-    }
-  }
-  const htmlDeleteScriptCsp = `'sha256-${createHash('sha256').update(HTML_DELETE_SCRIPT, 'utf8').digest('base64')}'`
   mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
     // sp-report:// 响应自带报告专属 CSP（见 lib/report-protocol.ts），不要覆盖
     if (details.url.startsWith('sp-report://')) {
@@ -262,13 +244,14 @@ async function bootstrap() {
     }
     // HTML 删除模式的 srcdoc 内联脚本（html-srcdoc.ts 注入）被生产 CSP script-src 'self' 拦截；
     // 以 sha256 白名单放行，哈希运行时从同一常量计算，杜绝脚本改了忘同步 CSP 的漂移
+    const htmlDeleteScriptCsp = `'sha256-${createHash('sha256').update(HTML_DELETE_SCRIPT, 'utf8').digest('base64')}'`
     callback({
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           isDev
             ? "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https: file: sp-notepad-img: sp-echo-avatar:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:"
-            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}${splashScriptCsp}; img-src 'self' data: https: file: sp-notepad-img: sp-echo-avatar:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
+            : `default-src 'self'; script-src 'self' ${htmlDeleteScriptCsp}; img-src 'self' data: https: file: sp-notepad-img: sp-echo-avatar:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kimi.com; frame-src 'self' sp-report:`
         ]
       }
     })
@@ -357,54 +340,50 @@ async function bootstrap() {
 
   if (fatalError) return
 
-  const bootController = createBootController<ReturnType<typeof loadEnv>>({
-    takeConfig: () => {
-      const cfg = pendingBootCfg
-      pendingBootCfg = null
-      return cfg
-    },
-    run: async (cfg, sendProgress, sendComplete) => {
-      console.log('[bootstrap] boot sequence start', bootTs())
-      await runBootSequence(cfg, sendProgress, sendComplete)
-      console.log('[bootstrap] boot sequence complete', bootTs())
-    },
-    onComplete: () => watchdog.onBootComplete(),
-  })
-
-  // Renderer 或首屏内联 splash 调用：幂等共享在途序列并补发最近一次真实进度。
-  ipcMain.handle('boot:start', async (event) => {
+  // Renderer calls this when LoadingScreen mounts and is ready to receive events
+  ipcMain.handle('boot:start', async () => {
     console.log('[bootstrap] boot:start invoked', bootTs())
     if (!mainWindow || mainWindow.isDestroyed()) return { alreadyCompleted: false }
-    const { alreadyCompleted, done } = bootController.request(mainWindow.webContents, event.sender)
-    if (alreadyCompleted) {
+    if (bootCompleted) {
       console.log('[bootstrap] boot already completed, sending boot:complete on reload', bootTs())
+      if (lastBootProgress) mainWindow.webContents.send('boot:progress', lastBootProgress.stage, lastBootProgress.progress)
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send('boot:complete')
+      watchdog.onBootComplete()
+      return { alreadyCompleted: true }
     }
-    await done
-    return { alreadyCompleted }
+    // reload 或重复调用共享同一在途 boot Promise；补发最近一次进度避免新监听器卡在 0%。
+    if (!bootInFlight) {
+      const cfg = pendingBootCfg
+      if (!cfg) return { alreadyCompleted: false }
+      pendingBootCfg = null
+      console.log('[bootstrap] boot sequence start', bootTs())
+      bootInFlight = runBootSequence(cfg, mainWindow)
+        .then(() => {
+          bootCompleted = true
+          console.log('[bootstrap] boot sequence complete', bootTs())
+          watchdog.onBootComplete()
+        })
+        .finally(() => { bootInFlight = null })
+    } else if (lastBootProgress && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('boot:progress', lastBootProgress.stage, lastBootProgress.progress)
+    }
+    await bootInFlight
+    return { alreadyCompleted: false }
   })
 
-  if (!needsSetup && !fatalError) {
+  if (!needsSetup) {
     pendingBootCfg = cfg!
-    // 窗口创建并发起 loadURL 后立即并行启动（不等 did-finish-load / React 挂载），
-    // 原生 splash 与稍后挂载的 LoadingScreen 通过进度事件与 bootStart 无缝接上。
-    // 先让出 120ms 给主进程 webRequest 响应头钩子与 HTML 首绘，再进入同步 registerAllIpc，
-    // 避免主进程同步 IPC 注册把首批网络响应堵在窗口 show 之后数秒（纯黑窗口）。
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        void bootController.request(mainWindow.webContents).done.catch(err => {
-          console.error('[bootstrap] early boot sequence failed:', err, bootTs())
-        })
-      }
-    }, 120)
   }
   // needsSetup: wait for setup:writeConfig to trigger boot
 }
 
-async function runBootSequence(
-  cfg: ReturnType<typeof loadEnv>,
-  sendProgress: (stage: string, progress: number) => void,
-  sendComplete: () => void,
-) {
+async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWindow) {
+  // 等待 renderer 页面加载完成，确保 IPC 监听器已注册
+  if (win.webContents.isLoading()) {
+    await new Promise<void>(resolve => {
+      win.webContents.once('did-finish-load', resolve)
+    })
+  }
   const bootSeqStart = Date.now()
 
   // 关键路径只做「LLM 配置归一 + IPC 注册 → 分阶段本地编舞 → boot:complete」，
@@ -421,8 +400,13 @@ async function runBootSequence(
       registerAllIpc(cfg, () => mainWindow)
       console.log('[bootstrap] stage: register IPC done', bootTs())
     },
-    sendProgress,
-    sendComplete,
+    sendProgress: (stage, progress) => {
+      lastBootProgress = { stage, progress }
+      if (!win.isDestroyed()) win.webContents.send('boot:progress', stage, progress)
+    },
+    sendComplete: () => {
+      if (!win.isDestroyed()) win.webContents.send('boot:complete')
+    },
     // 宪法可视化报告 → 学习库同步移出 boot:complete 之前，失败不影响启动。
     syncNonCriticalReport: () => {
       const bundledDir = resolveBundledReportDir(app.getAppPath(), __dirname)
@@ -440,7 +424,7 @@ async function runBootSequence(
       console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
     },
     isWorkReady: () => bootWorkReady,
-    workReadyTimeoutMs: 9000,
+    workReadyTimeoutMs: 7000,
   })
   console.log('[bootstrap] boot sequence total:', Date.now() - bootSeqStart, 'ms', bootTs())
 }

@@ -85,7 +85,7 @@ export default defineConfig(({ command }) => ({
       // 预转换入口模块图：dev server 启动后立即并行转换 main.tsx
       // 及其全部 eager import 依赖链。避免浏览器串行请求→发现→再请求
       // 的级联延迟。Windows 上 esbuild 管线慢 3-5×，预转换收益尤为明显。
-      // 只预热入口首帧链路，避免重型懒加载页与不存在的旧页面抢占转换队列。
+      // 仅预热首屏轻量入口链路，不在启动瞬间预热 Briefing/Settings 等重型懒加载页抢占 esbuild。
       warmup: {
         clientFiles: [
           './src/main.tsx',
@@ -122,10 +122,9 @@ export default defineConfig(({ command }) => ({
         '@milkdown/prose/state',
         '@milkdown/prose/keymap',
       ],
-      // 冷启动只扫描 index.html 首屏依赖；全量扫描 src/pages/**/*.tsx 会与
-      // HTML/入口转换抢占 esbuild 与磁盘 IO。上方 include 已显式覆盖 Milkdown 等
-      // 懒加载重型裸依赖（已验证动态加载 WritingEditor 不触发 re-optimization/reload）。
-      entries: ['index.html'],
+      // 让启动扫描覆盖懒加载页面入口，未来新增的页面级裸依赖也能在
+      // 启动时被发现，而不是运行时触发 re-optimization。
+      entries: ['index.html', 'src/pages/**/*.tsx'],
     },
     build: {
       rollupOptions: { input: 'index.html' },

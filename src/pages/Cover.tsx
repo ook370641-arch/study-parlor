@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useStore } from '@/store'
 import { Input } from '@/components/Input'
 import { Button } from '@/components/Button'
@@ -9,77 +9,20 @@ import { PaintingCropButton } from '@/components/PaintingCropButton'
 import { Quote } from '@/components/Quote'
 import { preloadBriefingPage, preloadEchoPage } from '@/lib/page-preload'
 import { enterFormalEchoFromCover, startEchoDemoFlow } from '@/lib/echo-demo-session'
-import { leftOpacityForHandoff, quoteOpacityForHandoff, smoothstep01 } from '@/lib/handoff-curve'
-import { Ie, lerp } from '@/components/boot/media-math'
-import type { BootCarouselVariantId } from '@/lib/boot-carousel'
+import { leftOpacityForHandoff, quoteOpacityForHandoff } from '@/lib/handoff-curve'
 
 interface CoverProps {
   /** handoff 过渡中的线性进度 h（0→1）；不传（undefined）为正常封面态，渲染与交互完全不变 */
   handoffProgress?: number
-  /** 四案轮播变体：三个新案使用原型显影语录/左下曲线并在交接期间隐藏右上按钮；'original'/缺省保持 baseline */
-  bootVariant?: BootCarouselVariantId
-  /** 新案 boot 进度 p（定格预览传入；正常模式由 onBootProgress 本地订阅） */
-  bootProgress?: number
-  /** 可选介质覆盖层（渲染在 SurfaceBackground 之后、语录与按钮之前） */
-  bootOverlay?: ReactNode
 }
 
-export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay }: CoverProps) {
+export function Cover({ handoffProgress }: CoverProps) {
   const profile = useStore(s => s.profile)
   const patchProfile = useStore(s => s.patchProfile)
   const goto = useStore(s => s.goto)
   const paintingDeleteEnabled = useStore(s => s.paintingDeleteEnabled)
   const [name, setName] = useState('')
   const [demoStarting, setDemoStarting] = useState(false)
-  const isNewVariantBoot = bootVariant !== undefined && bootVariant !== 'original'
-  const readCachedBootP = () => {
-    if (typeof window === 'undefined') return 0
-    const c = window.api?.getCachedBootProgress?.()
-    return c ? (c.completed ? 100 : c.progress) : 0
-  }
-  const [liveBootProgress, setLiveBootProgress] = useState(readCachedBootP)
-
-  useEffect(() => {
-    if (!isNewVariantBoot || bootProgress !== undefined) return
-    const api = typeof window !== 'undefined' ? window.api : undefined
-    if (!api) return
-    const syncFromCache = () => {
-      const c = api.getCachedBootProgress?.()
-      if (c) setLiveBootProgress(c.completed ? 100 : c.progress)
-    }
-    syncFromCache()
-    const unsubProgress = api.onBootProgress?.((_stage, p) => setLiveBootProgress(p))
-    const unsubComplete = api.onBootComplete?.(() => setLiveBootProgress(100))
-    return () => {
-      unsubProgress?.()
-      unsubComplete?.()
-    }
-  }, [isNewVariantBoot, bootProgress])
-
-  const effProgress = bootProgress ?? liveBootProgress
-  const u = smoothstep01(handoffProgress ?? 0)
-
-  const leftStyle: CSSProperties = {
-    textShadow: '0 1px 8px rgba(0,0,0,0.6)',
-    ...(handoffProgress !== undefined
-      ? isNewVariantBoot
-        ? {
-            opacity: Ie(0.25, 0.95, u),
-            pointerEvents: handoffProgress >= 1 ? ('auto' as const) : ('none' as const),
-          }
-        : { opacity: leftOpacityForHandoff(handoffProgress), pointerEvents: handoffProgress >= 1 ? 'auto' : 'none' }
-      : {}),
-  }
-
-  const quoteStyle: CSSProperties | undefined =
-    handoffProgress === undefined
-      ? undefined
-      : isNewVariantBoot
-        ? {
-            opacity: lerp(Ie(4, 22, effProgress) * 0.92, 1, u),
-            ...(handoffProgress >= 1 ? {} : { transform: `translateY(${((1 - u) * 4).toFixed(2)}px)` }),
-          }
-        : { opacity: quoteOpacityForHandoff(handoffProgress) }
 
   const briefingButtonClass = `bg-parchment text-ink shadow-[3px_3px_0_0_#d97757]
     hover:shadow-[2px_2px_0_0_#d97757]
@@ -96,22 +39,24 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
   return (
     <div className="relative h-full w-full overflow-hidden">
       <SurfaceBackground surface="cover" />
-      {bootOverlay}
 
       <div className="absolute inset-0 pointer-events-none
                       shadow-[inset_0_0_120px_rgba(0,0,0,0.55)]" />
 
-      {(!isNewVariantBoot || handoffProgress === undefined) && (
       <div className="absolute top-4 right-4 flex items-center gap-2">
         <SwapPaintingButton surface="cover" />
         {paintingDeleteEnabled && <DeletePaintingButton surface="cover" />}
         <PaintingCropButton />
       </div>
-      )}
 
       <div className="absolute bottom-12 left-12 right-12 z-[5] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
         <div className="flex flex-col items-start gap-4 max-w-[380px]"
-             style={leftStyle}>
+             style={{
+               textShadow: '0 1px 8px rgba(0,0,0,0.6)',
+               ...(handoffProgress !== undefined
+                 ? { opacity: leftOpacityForHandoff(handoffProgress), pointerEvents: handoffProgress >= 1 ? 'auto' : 'none' }
+                 : {}),
+             }}>
         {profile.name ? (
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
@@ -172,7 +117,7 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
         <div
           className="max-w-[420px]"
           data-testid="cover-quote-wrap"
-          style={quoteStyle}
+          style={handoffProgress === undefined ? undefined : { opacity: quoteOpacityForHandoff(handoffProgress) }}
         >
           <Quote surface="cover" />
         </div>
