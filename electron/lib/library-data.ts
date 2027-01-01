@@ -4,6 +4,7 @@ import path from 'node:path'
 import { safeReadJson, safeWriteJson } from './safe-json'
 import type { Profile, AnthropicBlogCache, ContentPins } from '@shared/index'
 import { normalizeContentPins } from '../../src/lib/content-pins'
+import { getActiveDemoSandboxLibRoot, assertDemoWriteAllowed } from './echo/demo-sandbox'
 
 export const DEFAULT_PROFILE: Profile = { name: '', profile_text: '', preferred_topics: [] }
 
@@ -17,7 +18,9 @@ type BlogCacheFile = {
 }
 
 export function profilePathFor(lib: string): string {
-  return path.join(lib, '.profile.json')
+  // 演示沙盒期间（含 closing）老板称呼/.profile.json（及 .bak）全部读写沙盒根，真实学习库根零写入。
+  const demoRoot = getActiveDemoSandboxLibRoot()
+  return path.join(demoRoot ?? lib, '.profile.json')
 }
 export function blogCachePathFor(lib: string): string {
   return path.join(lib, 'Anthropic博客', '.cache.json')
@@ -44,7 +47,9 @@ export function loadProfile(lib: string): Profile {
 }
 
 export function saveProfile(lib: string, profile: Profile): void {
-  safeWriteJson(profilePathFor(lib), profile)
+  const target = profilePathFor(lib)
+  assertDemoWriteAllowed(target)
+  safeWriteJson(target, profile)
 }
 
 export function loadBlogCache(lib: string): { cache: AnthropicBlogCache; lastSeenAt: string | null } {

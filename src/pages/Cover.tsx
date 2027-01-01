@@ -8,6 +8,7 @@ import { DeletePaintingButton } from '@/components/DeletePaintingButton'
 import { PaintingCropButton } from '@/components/PaintingCropButton'
 import { Quote } from '@/components/Quote'
 import { preloadBriefingPage, preloadEchoPage } from '@/lib/page-preload'
+import { enterFormalEchoFromCover, startEchoDemoFlow } from '@/lib/echo-demo-session'
 import { leftOpacityForHandoff, quoteOpacityForHandoff } from '@/lib/handoff-curve'
 
 interface CoverProps {
@@ -21,6 +22,7 @@ export function Cover({ handoffProgress }: CoverProps) {
   const goto = useStore(s => s.goto)
   const paintingDeleteEnabled = useStore(s => s.paintingDeleteEnabled)
   const [name, setName] = useState('')
+  const [demoStarting, setDemoStarting] = useState(false)
 
   const briefingButtonClass = `bg-parchment text-ink shadow-[3px_3px_0_0_#d97757]
     hover:shadow-[2px_2px_0_0_#d97757]
@@ -59,10 +61,24 @@ export function Cover({ handoffProgress }: CoverProps) {
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
             <Button
+              data-testid="echo-demo-entry"
+              disabled={demoStarting}
+              onClick={() => {
+                if (demoStarting) return
+                setDemoStarting(true)
+                void startEchoDemoFlow().catch(err => {
+                  console.warn('[echo-demo] 启动演示失败:', err)
+                }).finally(() => setDemoStarting(false))
+              }}
+              className="bg-[#241a13]/75 text-parchment/90 border border-parchment/30 shadow-[3px_3px_0_0_rgba(15,10,8,0.45)]
+                         hover:bg-[#241a13]/90 hover:text-parchment hover:border-parchment/50 hover:shadow-[2px_2px_0_0_rgba(15,10,8,0.45)]
+                         active:shadow-none backdrop-blur-sm"
+            >点亮灯火（测试）</Button>
+            <Button
               data-testid="cover-light-button"
               onMouseEnter={() => { void preloadEchoPage() }}
               onFocus={() => { void preloadEchoPage() }}
-              onClick={() => void goto('echo')}
+              onClick={() => void enterFormalEchoFromCover()}
             >点亮灯火</Button>
             <Button
               data-testid="cover-briefing-button"

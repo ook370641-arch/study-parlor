@@ -8,6 +8,7 @@ import { AppTitleBar } from '@/components/AppTitleBar'
 import { BriefingLoadSkeleton, CoverLoadSkeleton, EchoLoadSkeleton, StudyLoadSkeleton } from '@/components/PageLoadSkeleton'
 import { ipc } from '@/lib/ipc'
 import { preloadBriefingPage, preloadEchoPage, preloadStudyPage } from '@/lib/page-preload'
+import { useEchoSessionEpoch } from '@/lib/echo-demo-session'
 
 // Lazy-load pages to reduce Vite dev-server first-page transform cost.
 // All 7 pages + their dependency trees were eagerly parsed on startup, but the
@@ -24,6 +25,7 @@ const SetupWizard = lazy(() => import('@/components/SetupWizard').then(m => ({ d
 
 export function App() {
   const page = useStore(s => s.currentPage)
+  const echoSessionEpoch = useEchoSessionEpoch()
   const briefingTheme = useStore(s => s.briefingTheme)
   const settingsReturnTo = useStore(s => s.settingsReturnTo)
   const echoSettingsPage = page === 'settings' && settingsReturnTo === 'echo'
@@ -354,7 +356,7 @@ export function App() {
               {page === 'cover' && <Cover handoffProgress={handoffProgress} />}
               {page === 'study' && <Study />}
               {(page === 'briefing' || (page === 'settings' && !echoSettingsPage)) && <Briefing />}
-              {(page === 'echo' || echoSettingsPage) && <Echo />}
+              {(page === 'echo' || echoSettingsPage) && <Echo key={echoSessionEpoch} />}
             </Suspense>
           </ErrorBoundary>
         )}

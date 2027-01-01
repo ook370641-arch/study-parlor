@@ -1,0 +1,291 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+
+import {
+  getEchoDir,
+  assertInsideEchoDir,
+  writeJsonAtomic,
+  readEchoSettings,
+} from '../electron/lib/echo/storage'
+import { loadProfile, saveProfile, profilePathFor, DEFAULT_PROFILE } from '../electron/lib/library-data'
+import { getEchoCodexHome } from '../electron/lib/echo/team/codex-home'
+import { getRuntimeBaseDir } from '../electron/lib/echo/team/skills-mounter'
+import {
+  startEchoDemo,
+  stopEchoDemo,
+  getActiveDemoSession,
+  isEchoDemoActive,
+  isEchoDemoClosing,
+  deleteDemoSandboxDir,
+  cleanupStaleDemoSandboxes,
+} from '../electron/lib/echo/demo-sandbox'
+
+let workRoot = ''
+let tmpRoot = ''
+let realLib = ''
+let realEchoDir = ''
+let realProfileHash = ''
+
+const sha256 = (p: string) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+const rmQuiet = (p: string) => { try { fs.rmSync(p, { recursive: true, force: true }) } catch { /* ignore */ } }
+
+function writeReal(file: string, content: string) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, content, 'utf8')
+}
+
+beforeEach(() => {
+  workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-demo-test-'))
+  tmpRoot = path.join(workRoot, 'tmp')
+  fs.mkdirSync(tmpRoot, { recursive: true })
+  realLib = path.join(workRoot, 'real-library')
+  realEchoDir = path.join(realLib, '点亮灯火')
+
+  writeReal(path.join(realLib, '.profile.json'), JSON.stringify({ name: '真实老板', profile_text: '真实卷宗', preferred_topics: ['产品'] }))
+  writeReal(path.join(realLib, '.profile.json.bak'), JSON.stringify({ name: '旧真实老板', profile_text: '', preferred_topics: [] }))
+  writeReal(path.join(realEchoDir, 'settings.json'), JSON.stringify({
+    followGlobalModel: false,
+    llmConfigId: 'cfg-demo',
+    model: 'kimi-k3.2-demo',
+    reasoningEffort: 'medium',
+    asrProvider: 'dashscope',
+    asrModel: 'qwen-audio-3.1-asr-flash-filetrans',
+    asrBaseUrl: 'https://dashscope.example.com/api/v1',
+    teamCodexCommand: '/custom/codex',
+    recordingScanDir: 'C:/Users/real/Scans',
+    recordingScanAutoEnabled: true,
+    briefingDailySyncEnabled: true,
+    briefingDailySyncCatchUp: true,
+    briefingDailyTriggerEnabled: true,
+    recordingEventTriggerEnabled: true,
+  }))
+  writeReal(path.join(realEchoDir, 'owner-facts.json'), JSON.stringify([{ id: 'f1', fact: '老板真实事实', status: 'confirmed' }]))
+  writeReal(path.join(realEchoDir, 'people.json'), JSON.stringify([{ name: '真实熟人' }]))
+  writeReal(path.join(realEchoDir, 'rooms', 'main-items.json'), JSON.stringify([{ id: 'm1', text: '真实消息' }]))
+  writeReal(path.join(realEchoDir, 'cards', 'c1.json'), JSON.stringify({ id: 'c1', title: '真实卡' }))
+  writeReal(path.join(realEchoDir, 'todos.json'), JSON.stringify([{ id: 't1', text: '真实待办' }]))
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'auth.json'), JSON.stringify({ token: 'fake-auth-token' }))
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'config.toml'), '[model]\nmodel = "gpt-test"\n[windows]\nsandbox = "elevated"\n')
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'installation_id'), 'inst-123')
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'sessions', 'rollout.jsonl'), '{"real":"session"}')
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'state_5.sqlite'), 'sqlite-bytes')
+  writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'memories', 'raw.json'), '{"real":"memory"}')
+  realProfileHash = sha256(path.join(realLib, '.profile.json'))
+})
+
+afterEach(async () => {
+  await stopEchoDemo({ tmpDir: tmpRoot })
+  rmQuiet(workRoot)
+})
+
+describe('Echo demo sandbox 主进程隔离与清空契约', () => {
+  it('start 后 getEchoDir / profilePathFor / assertInsideEchoDir / codex-home / runtime 全部指向沙盒，stop 后字节级恢复', async () => {
+    const startRes = await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    expect(startRes.ok).toBe(true)
+    const session = getActiveDemoSession()
+    expect(session).not.toBeNull()
+    expect(isEchoDemoActive()).toBe(true)
+
+    const sandboxLib = session!.sandboxLibRoot
+    const sandboxEcho = session!.sandboxEchoDir
+    expect(path.dirname(sandboxLib)).toBe(path.resolve(tmpRoot))
+    expect(path.basename(sandboxLib)).toMatch(/^studyparlor-echo-demo-[A-Za-z0-9_-]+$/)
+
+    expect(getEchoDir(realLib)).toBe(sandboxEcho)
+    expect(getEchoDir('/any/other/library')).toBe(sandboxEcho)
+    expect(assertInsideEchoDir(realLib, path.join(sandboxEcho, 'cards', 'a.json'))).toBe(path.resolve(sandboxEcho, 'cards', 'a.json'))
+    expect(profilePathFor(realLib)).toBe(path.join(sandboxLib, '.profile.json'))
+    expect(profilePathFor('/any/other/library')).toBe(path.join(sandboxLib, '.profile.json'))
+    expect(getEchoCodexHome(realLib)).toBe(path.join(sandboxEcho, 'runtime', 'codex-home'))
+    expect(getRuntimeBaseDir(realLib)).toBe(path.join(sandboxEcho, 'runtime'))
+
+    // 沙盒 profile 初始为空默认，老板称呼不泄漏
+    expect(loadProfile(realLib)).toEqual(DEFAULT_PROFILE)
+    expect(fs.existsSync(path.join(sandboxLib, '.profile.json'))).toBe(false)
+
+    // 模拟完整业务落盘
+    const filesToWrite: Record<string, unknown> = {
+      'onboarding.json': { status: 'done', userConfirmed: true },
+      'people.json': [{ name: '演示熟人' }],
+      'recordings/r1/transcript.json': { segments: [{ text: '演示逐字稿' }] },
+      'cards/x.json': { id: 'x', title: '演示卡' },
+      'todos.json': [{ id: 'dt1', text: '演示待办' }],
+      'owner-facts.json': [{ id: 'of1', fact: '演示事实' }],
+      'rooms/main.json': { id: 'main' },
+      'team-threads/t1.json': { id: 't1' },
+    }
+    for (const [rel, val] of Object.entries(filesToWrite)) {
+      writeJsonAtomic(path.join(getEchoDir(realLib), rel), val)
+    }
+    saveProfile(realLib, { name: '演示访客', profile_text: '演示卷宗', preferred_topics: ['演示'] })
+    saveProfile(realLib, { name: '演示访客2', profile_text: '演示卷宗', preferred_topics: ['演示'] })
+
+    for (const rel of Object.keys(filesToWrite)) {
+      expect(fs.existsSync(path.join(sandboxEcho, rel))).toBe(true)
+    }
+    expect(fs.existsSync(path.join(sandboxLib, '.profile.json'))).toBe(true)
+    expect(fs.existsSync(path.join(sandboxLib, '.profile.json.bak'))).toBe(true)
+    expect(loadProfile(realLib).name).toBe('演示访客2')
+
+    // 老板真实文件哈希不变
+    expect(sha256(path.join(realLib, '.profile.json'))).toBe(realProfileHash)
+
+    await stopEchoDemo({ tmpDir: tmpRoot })
+    expect(fs.existsSync(sandboxLib)).toBe(false)
+    expect(getActiveDemoSession()).toBeNull()
+    expect(isEchoDemoActive()).toBe(false)
+    expect(getEchoDir(realLib)).toBe(realEchoDir)
+    expect(profilePathFor(realLib)).toBe(path.join(realLib, '.profile.json'))
+    expect(sha256(path.join(realLib, '.profile.json'))).toBe(realProfileHash)
+    expect(fs.existsSync(path.join(realEchoDir, 'onboarding.json'))).toBe(false)
+    expect(fs.existsSync(path.join(realEchoDir, 'late.json'))).toBe(false)
+    expect(loadProfile(realLib).name).toBe('真实老板')
+  })
+
+  it('再次 start 是全新空沙盒，且上一轮沙盒被清理；无 activeDemo 时 stop 幂等不动盘', async () => {
+    const r1 = await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const first = getActiveDemoSession()!
+    expect(r1.ok).toBe(true)
+    saveProfile(realLib, { name: '第一轮名字', profile_text: '', preferred_topics: [] })
+    writeJsonAtomic(path.join(first.sandboxEchoDir, 'onboarding.json'), { status: 'done' })
+
+    const r2 = await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    expect(r2.ok).toBe(true)
+    const second = getActiveDemoSession()!
+    expect(second.sandboxLibRoot).not.toBe(first.sandboxLibRoot)
+    expect(fs.existsSync(first.sandboxLibRoot)).toBe(false)
+    expect(fs.existsSync(path.join(second.sandboxEchoDir, 'onboarding.json'))).toBe(false)
+    expect(fs.existsSync(path.join(second.sandboxLibRoot, '.profile.json'))).toBe(false)
+    expect(loadProfile(realLib).name).toBe('')
+
+    // 停掉后再 stop 幂等
+    await stopEchoDemo({ tmpDir: tmpRoot })
+    const r3 = await stopEchoDemo({ tmpDir: tmpRoot })
+    expect(r3).toEqual({ ok: true, stopped: false })
+    expect(sha256(path.join(realLib, '.profile.json'))).toBe(realProfileHash)
+  })
+
+  it('沙盒 settings.json 关闭无人值守后台开关但保留模型/ASR 配置与手动录音事件链路', async () => {
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const s = readEchoSettings(realLib)
+    const sandboxLib = getActiveDemoSession()!.sandboxLibRoot
+    expect(s.recordingScanAutoEnabled).toBe(false)
+    expect(s.recordingScanDir).toBe(path.join(sandboxLib, 'scan-inbox'))
+    expect(s.recordingScanDir.startsWith(sandboxLib + path.sep)).toBe(true)
+    expect(s.recordingScanDir).not.toContain(realLib)
+    expect(fs.existsSync(s.recordingScanDir)).toBe(true)
+    expect(fs.readdirSync(s.recordingScanDir)).toEqual([])
+    expect(s.briefingDailySyncEnabled).toBe(false)
+    expect(s.briefingDailySyncCatchUp).toBe(false)
+    expect(s.briefingDailyTriggerEnabled).toBe(false)
+    // 手动上传录音后生成事件卡/主助理研判的开关必须保留开启
+    expect(s.recordingEventTriggerEnabled).toBe(true)
+    // 模型与 ASR 连接配置白名单继承
+    expect(s.asrProvider).toBe('dashscope')
+    expect(s.asrModel).toBe('qwen-audio-3.1-asr-flash-filetrans')
+    expect(s.followGlobalModel).toBe(false)
+    expect(s.model).toBe('kimi-k3.2-demo')
+    expect(s.llmConfigId).toBe('cfg-demo')
+    expect(s.teamCodexCommand).toBe('/custom/codex')
+  })
+
+  it('Codex home 种子只复制凭证与配置，强制 unelevated，绝不复制 sessions/sqlite/memories，真实目录不动', async () => {
+    const realTomlBefore = fs.readFileSync(path.join(realEchoDir, 'runtime', 'codex-home', 'config.toml'), 'utf8')
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const ch = path.join(getEchoDir(realLib), 'runtime', 'codex-home')
+    expect(JSON.parse(fs.readFileSync(path.join(ch, 'auth.json'), 'utf8'))).toEqual({ token: 'fake-auth-token' })
+    const toml = fs.readFileSync(path.join(ch, 'config.toml'), 'utf8')
+    expect(toml).toContain('sandbox = "unelevated"')
+    expect(toml).not.toContain('sandbox = "elevated"')
+    expect(fs.existsSync(path.join(ch, 'installation_id'))).toBe(true)
+    expect(fs.existsSync(path.join(ch, 'sessions'))).toBe(false)
+    expect(fs.existsSync(path.join(ch, 'state_5.sqlite'))).toBe(false)
+    expect(fs.existsSync(path.join(ch, 'memories'))).toBe(false)
+    expect(fs.readFileSync(path.join(realEchoDir, 'runtime', 'codex-home', 'config.toml'), 'utf8')).toBe(realTomlBefore)
+  })
+
+  it('closing 阶段迟到的 demo 写操作只落沙盒/被拦截，绝不写进真实点亮灯火与真实 .profile.json', async () => {
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const sandboxLib = getActiveDemoSession()!.sandboxLibRoot
+    let closingChecked = false
+    await stopEchoDemo({
+      tmpDir: tmpRoot,
+      onClosing: async () => {
+        closingChecked = true
+        expect(isEchoDemoClosing()).toBe(true)
+        // closing 期间路径仍指向沙盒：迟到写入进沙盒而非真实库
+        expect(getEchoDir(realLib)).not.toBe(realEchoDir)
+        saveProfile(realLib, { name: '迟到老板名', profile_text: '', preferred_topics: [] })
+        writeJsonAtomic(path.join(getEchoDir(realLib), 'late.json'), { late: true })
+      },
+    })
+    expect(closingChecked).toBe(true)
+    expect(fs.existsSync(sandboxLib)).toBe(false)
+    expect(fs.existsSync(path.join(realLib, '.profile.json.bak'))).toBe(true)
+    expect(sha256(path.join(realLib, '.profile.json'))).toBe(realProfileHash)
+    expect(loadProfile(realLib).name).toBe('真实老板')
+    expect(fs.existsSync(path.join(realEchoDir, 'late.json'))).toBe(false)
+  })
+
+  it('安全删除硬边界：学习库、tmpdir 本身、home、空串、非法名、非直接子目录一律拒绝且不删任何文件', async () => {
+    const fakeKeep = path.join(tmpRoot, 'non-demo-parent-folder')
+    const nestedDemo = path.join(fakeKeep, 'studyparlor-echo-demo-child')
+    writeReal(path.join(nestedDemo, 'keep.txt'), 'keep')
+    writeReal(path.join(tmpRoot, 'studyparlor-other-keep', 'keep.txt'), 'keep')
+    writeReal(path.join(tmpRoot, 'studyparlor-echo-demo-bad.name', 'keep.txt'), 'keep')
+
+    const badTargets = [
+      realLib,
+      realEchoDir,
+      tmpRoot,
+      os.tmpdir(),
+      os.homedir(),
+      '',
+      fakeKeep,
+      nestedDemo,
+      path.join(tmpRoot, 'studyparlor-other-keep'),
+      path.join(tmpRoot, 'studyparlor-echo-demo-bad.name'),
+    ]
+    for (const target of badTargets) {
+      await expect(deleteDemoSandboxDir(target, tmpRoot)).rejects.toThrow()
+    }
+    expect(fs.existsSync(path.join(nestedDemo, 'keep.txt'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpRoot, 'studyparlor-other-keep', 'keep.txt'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpRoot, 'studyparlor-echo-demo-bad.name', 'keep.txt'))).toBe(true)
+    expect(sha256(path.join(realLib, '.profile.json'))).toBe(realProfileHash)
+  })
+
+  it('janitor 只清严格匹配前缀且非活跃沙盒的直接子目录，跳过无关目录与活跃目录', async () => {
+    const old1 = path.join(tmpRoot, 'studyparlor-echo-demo-old1')
+    const old2 = path.join(tmpRoot, 'studyparlor-echo-demo-abc_123')
+    const keepA = path.join(tmpRoot, 'studyparlor-other-keep')
+    const keepB = path.join(tmpRoot, 'studyparlor-echo-demo-with.dot')
+    for (const d of [old1, old2, keepA, keepB]) writeReal(path.join(d, 'x.txt'), 'x')
+
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const activeSandbox = getActiveDemoSession()!.sandboxLibRoot
+
+    const removed = await cleanupStaleDemoSandboxes({ tmpDir: tmpRoot })
+    expect(removed.map(p => path.basename(p)).sort()).toEqual(['studyparlor-echo-demo-abc_123', 'studyparlor-echo-demo-old1'])
+    expect(fs.existsSync(old1)).toBe(false)
+    expect(fs.existsSync(old2)).toBe(false)
+    expect(fs.existsSync(keepA)).toBe(true)
+    expect(fs.existsSync(keepB)).toBe(true)
+    expect(fs.existsSync(activeSandbox)).toBe(true)
+  })
+
+  it('start 中途失败时清理半成品且 activeDemo 保持 null', async () => {
+    await expect(startEchoDemo({
+      realLibraryPath: realLib,
+      tmpDir: tmpRoot,
+      teardownRuntime: () => { throw new Error('模拟启动前清理失败') },
+    })).rejects.toThrow('模拟启动前清理失败')
+    expect(getActiveDemoSession()).toBeNull()
+    expect(getEchoDir(realLib)).toBe(realEchoDir)
+    const leftovers = fs.readdirSync(tmpRoot).filter(f => f.startsWith('studyparlor-echo-demo-'))
+    expect(leftovers).toEqual([])
+  })
+})
