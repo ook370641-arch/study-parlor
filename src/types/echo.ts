@@ -600,6 +600,8 @@ export type EchoLocalSearchResponse = {
 export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool'; text: string; ts?: string }
 
 export interface EchoIpcMethods {
+  echoStartDemo: () => Promise<{ ok: boolean; started?: boolean }>
+  echoStopDemo: () => Promise<{ ok: boolean; stopped: boolean }>
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
   echoOnboardingGet: () => Promise<EchoOnboardingSnapshot>
   echoEnsureOnboardingOpening: () => Promise<{ ok: boolean; created: boolean; item?: TeamRoomItem }>

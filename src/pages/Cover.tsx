@@ -8,6 +8,7 @@ import { DeletePaintingButton } from '@/components/DeletePaintingButton'
 import { PaintingCropButton } from '@/components/PaintingCropButton'
 import { Quote } from '@/components/Quote'
 import { preloadBriefingPage, preloadEchoPage } from '@/lib/page-preload'
+import { enterFormalEchoFromCover, startEchoDemoFlow } from '@/lib/echo-demo-session'
 import { leftOpacityForHandoff, quoteOpacityForHandoff, smoothstep01 } from '@/lib/handoff-curve'
 import { Ie, lerp } from '@/components/boot/media-math'
 import type { BootCarouselVariantId } from '@/lib/boot-carousel'
@@ -29,6 +30,7 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
   const goto = useStore(s => s.goto)
   const paintingDeleteEnabled = useStore(s => s.paintingDeleteEnabled)
   const [name, setName] = useState('')
+  const [demoStarting, setDemoStarting] = useState(false)
   const isNewVariantBoot = bootVariant !== undefined && bootVariant !== 'original'
   const [liveBootProgress, setLiveBootProgress] = useState(0)
 
@@ -98,11 +100,28 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
         {profile.name ? (
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
+            <button
+              type="button"
+              data-testid="echo-demo-entry"
+              disabled={demoStarting}
+              onClick={() => {
+                if (demoStarting) return
+                setDemoStarting(true)
+                void startEchoDemoFlow().catch(err => {
+                  console.warn('[echo-demo] 启动演示失败:', err)
+                }).finally(() => setDemoStarting(false))
+              }}
+              className="relative inline-block px-6 py-2 font-sans text-base transition-shadow duration-100
+                         bg-[#241a13]/80 text-parchment/95 border border-parchment/35
+                         shadow-[3px_3px_0_0_#3a5a6a] backdrop-blur-sm
+                         hover:bg-[#241a13]/95 hover:text-parchment hover:border-parchment/55 hover:shadow-[2px_2px_0_0_#3a5a6a]
+                         active:shadow-none disabled:opacity-60"
+            >点亮灯火（测试）</button>
             <Button
               data-testid="cover-light-button"
               onMouseEnter={() => { void preloadEchoPage() }}
               onFocus={() => { void preloadEchoPage() }}
-              onClick={() => void goto('echo')}
+              onClick={() => void enterFormalEchoFromCover(goto)}
             >点亮灯火</Button>
             <Button
               data-testid="cover-briefing-button"

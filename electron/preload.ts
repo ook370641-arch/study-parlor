@@ -289,6 +289,8 @@ const api: IpcApi = {
     ipcRenderer.on('echo:onboarding-changed', handler)
     return () => { ipcRenderer.removeListener('echo:onboarding-changed', handler) }
   },
+  echoStartDemo: () => ipcRenderer.invoke('echo:start-demo'),
+  echoStopDemo: () => ipcRenderer.invoke('echo:stop-demo'),
   echoResetData: (...args: any[]) => ipcRenderer.invoke('echo:reset-data', ...args),
   echoOpenFolder: (...args: any[]) => ipcRenderer.invoke('echo:open-folder', ...args),
   echoListMaterials: (...args: any[]) => ipcRenderer.invoke('echo:list-materials', ...args),

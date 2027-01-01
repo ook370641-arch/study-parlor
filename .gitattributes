@@ -2,3 +2,5 @@
 tests/fixtures/*.xlsx binary
 tests/fixtures/*.pdf binary
 tests/fixtures/*.docx binary
+# 学习库 README 模板跨平台字节一致（Mac/Windows 生成的 README 完全相同）
+electron/lib/library-readme.md text eol=lf

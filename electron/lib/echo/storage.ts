@@ -3,6 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import type { EchoAsrProvider, EchoSettings, EchoWorkspaceInfo } from '@shared/echo'
 import { ECHO_DOMAIN_OPTIONS, DASHSCOPE_DEFAULT_API_BASE, DASHSCOPE_DEFAULT_ASR_MODEL, DASHSCOPE_DEFAULT_AUDIO_MODEL } from '../../../src/types/echo'
+import { getActiveDemoSandboxEchoDir, assertDemoWriteAllowed } from './demo-sandbox'
 
 const SUBDIRS = ['recordings', 'audio', 'transcripts', 'audio-insights', 'cards', 'drafts', 'skills', 'prompts', 'sessions', 'index']
 const ensuredDirRoots = new Set<string>()
@@ -35,6 +36,9 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
 }
 
 export function getEchoDir(libraryPath: string): string {
+  // 封面演示沙盒激活（含退出 closing）期间统一指向沙盒 Echo 目录，退出恢复后分毫不变。
+  const demoEchoDir = getActiveDemoSandboxEchoDir()
+  if (demoEchoDir) return demoEchoDir
   return path.join(libraryPath, '点亮灯火')
 }
 
@@ -66,6 +70,7 @@ const RENAME_RETRY_MS = [10, 20, 30, 50, 80, 120, 150]
 const RENAME_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4))
 
 export function writeJsonAtomic(filePath: string, value: unknown): void {
+  assertDemoWriteAllowed(filePath)
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
   const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
   try {

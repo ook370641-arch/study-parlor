@@ -167,4 +167,28 @@ describe('Echo 开灯对话 onboarding.json 状态与身份写入', () => {
     expect(reset.userConfirmed).toBe(false)
     expect(fs.existsSync(path.join(getEchoDir(lib), 'people.json'))).toBe(true)
   })
+
+  it('封面演示沙盒激活时 onboarding.json、agent 与 .profile.json 全写沙盒，退出删除沙盒不污染真实库', async () => {
+    const lib = makeLib()
+    saveProfile(lib, { name: '真实老板', profile_text: '真实画像', preferred_topics: ['A'] })
+    const tmpDir = makeLib()
+    const { startEchoDemo, stopEchoDemo, getActiveDemoSandboxLibRoot } = await import('@electron/lib/echo/demo-sandbox')
+    await startEchoDemo({ realLibraryPath: lib, tmpDir, teardownDemoRuntime: async () => {} })
+    try {
+      const sandboxRoot = getActiveDemoSandboxLibRoot()
+      expect(sandboxRoot).toBeTruthy()
+      const r = applyOnboardingUpdate(lib, { userName: '演示称呼', assistantName: '演示灯', avatarId: 'bubu' }, { convertAvatar: fakeAvatarConverter })
+      expect(r.ok).toBe(true)
+      expect(JSON.parse(fs.readFileSync(path.join(sandboxRoot!, '点亮灯火', 'onboarding.json'), 'utf8')).userConfirmed).toBe(true)
+      expect(JSON.parse(fs.readFileSync(path.join(sandboxRoot!, '.profile.json'), 'utf8')).name).toBe('演示称呼')
+      expect(getAgent(sandboxRoot!, 'main-assistant')?.name).toBe('演示灯')
+      expect(JSON.parse(fs.readFileSync(path.join(lib, '.profile.json'), 'utf8')).name).toBe('真实老板')
+      expect(fs.existsSync(path.join(lib, '点亮灯火', 'onboarding.json'))).toBe(false)
+    } finally {
+      await stopEchoDemo({ tmpDir, teardownRuntime: async () => {} })
+    }
+    expect(getActiveDemoSandboxLibRoot()).toBeNull()
+    expect(loadProfile(lib).name).toBe('真实老板')
+    expect(readEchoOnboarding(lib).status).toBe('pending')
+  })
 })

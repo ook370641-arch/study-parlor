@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { closeAllTeamEngines } from './lib/echo/team/team-engine'
+import { cleanupActiveDemoOnQuitSync, cleanupStaleDemoSandboxes } from './lib/echo/demo-sandbox'
 import { closeAllBriefingSyncServices } from './lib/briefing/runtime'
 import path from 'node:path'
 import os from 'node:os'
@@ -21,6 +22,7 @@ import { registerEchoAvatarSchemePrivileges, registerEchoAvatarProtocol } from '
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
+import { ensureLibraryReadme } from './lib/library-readme'
 import {
   applyMainWindowChrome, mainWindowChromeOptions, mainWindowVisibilityOptions,
   titleBarOverlayForTheme,
@@ -73,6 +75,7 @@ let mainWindow: BrowserWindow | null = null
 let fatalError: string | null = null
 let pendingBootCfg: ReturnType<typeof loadEnv> | null = null
 let bootWorkReady = false
+let demoJanitorScheduled = false
 let bootT0 = 0
 function bootTs(): string {
   if (!bootT0) bootT0 = Date.now()
@@ -195,6 +198,13 @@ async function bootstrap() {
   mainWindow.webContents.on('did-finish-load', () => {
     console.log('[bootstrap] renderer did-finish-load', bootTs())
     watchdog.onDidFinishLoad()
+    // 首屏加载完成后再异步清理上次进程异常退出残留的演示沙盒（绝不同步扫描 tmpdir，绝不动活跃沙盒）
+    if (!demoJanitorScheduled) {
+      demoJanitorScheduled = true
+      setImmediate(() => {
+        void cleanupStaleDemoSandboxes().catch(err => console.warn('[echo-demo] 启动 janitor 失败:', (err as Error)?.message))
+      })
+    }
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -308,6 +318,7 @@ async function bootstrap() {
       ? path.join(process.resourcesPath, 'default-books')
       : path.join(app.getAppPath(), 'resources', 'default-books')
     seedDefaultBooks(libraryPath, defaultBooksDir)
+    await ensureLibraryReadme(libraryPath)
 
     // Mark setup as done BEFORE writing .env, because Vite dev server watches
     // .env and triggers a full-reload of the renderer — the reloaded page will
@@ -453,6 +464,7 @@ app.on('window-all-closed', () => {
 })
 app.on('before-quit', () => {
   console.log('[bootstrap] app before-quit')
+  cleanupActiveDemoOnQuitSync()
   closeAllBriefingSyncServices()
   void closeAllTeamEngines()
 })

@@ -180,6 +180,8 @@ export const ipc = {
   get echoEnsureOnboardingOpening() { return ensure().echoEnsureOnboardingOpening },
   get echoUploadAssistantAvatar() { return ensure().echoUploadAssistantAvatar },
   get echoOnOnboardingChanged() { return ensure().echoOnOnboardingChanged },
+  get echoStartDemo() { return ensure().echoStartDemo },
+  get echoStopDemo() { return ensure().echoStopDemo },
   get echoResetData() { return ensure().echoResetData },
   get echoOpenFolder() { return ensure().echoOpenFolder },
   get echoListMaterials() { return ensure().echoListMaterials },
