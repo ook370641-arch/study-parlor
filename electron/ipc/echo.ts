@@ -287,6 +287,19 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     }
   }
 
+  const teardownActiveDemoRuntime = async () => {
+    for (const [, ctl] of activeTurns) ctl.abort()
+    activeTurns.clear()
+    const lib = effectiveLibRoot()
+    const e = engines.get(lib)
+    if (e) {
+      engines.delete(lib)
+      e.cancelAll({ keepMaterials: true })
+      await Promise.race([e.waitForIdle(), new Promise<void>(resolve => setTimeout(resolve, 3000))])
+    }
+    await closeTeamEngine(lib)
+  }
+
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: async () => computeEchoWorkspaceInfo(cfg.libraryPath),
     echoStartDemo: async () => {
@@ -295,27 +308,17 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
       // 防止正式引擎在 demo 期间向重定向后的 getEchoDir 继续写消息；demo 结束后重新从真实盘懒加载。
       return startEchoDemo({
         realLibraryPath: cfg.libraryPath,
-        teardownRuntime: async () => {
+        onBeforeStart: async () => {
           for (const [, ctl] of activeTurns) ctl.abort()
           activeTurns.clear()
           await closeTeamEngine(cfg.libraryPath)
         },
+        teardownDemoRuntime: teardownActiveDemoRuntime,
       })
     },
     echoStopDemo: async () => {
       const r = await stopEchoDemo({
-        teardownRuntime: async () => {
-          for (const [, ctl] of activeTurns) ctl.abort()
-          activeTurns.clear()
-          const lib = effectiveLibRoot()
-          const e = engines.get(lib)
-          if (e) {
-            engines.delete(lib)
-            e.cancelAll({ keepMaterials: true })
-            await Promise.race([e.waitForIdle(), new Promise<void>(resolve => setTimeout(resolve, 3000))])
-          }
-          await closeTeamEngine(lib)
-        },
+        teardownRuntime: teardownActiveDemoRuntime,
       })
       try { refreshScanTimer() } catch { /* ignore */ }
       return r

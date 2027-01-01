@@ -183,12 +183,14 @@ describe('Echo demo 渲染层会话重置与退出钩子', () => {
     await useStore.getState().goto('cover')
     expect(ipcMocks.echoStopDemo).not.toHaveBeenCalled()
 
-    // 正式封面按钮：即使渲染层不知道 demo 残留，也先调 stopEchoDemo 兜底再 goto('echo')
+    // 正式封面按钮：即便渲染层不知道 demo 残留，也先调 stopEchoDemo 兜底再 goto('echo')
+    window.api = { echoStopDemo: ipcMocks.echoStopDemo } as unknown as Window['api']
     ipcMocks.echoStopDemo.mockResolvedValueOnce({ ok: true, stopped: true })
-    await enterFormalEchoFromCover()
+    await enterFormalEchoFromCover(useStore.getState().goto)
     expect(ipcMocks.echoStopDemo).toHaveBeenCalledTimes(1)
     expect(useStore.getState().currentPage).toBe('echo')
     expect(isEchoDemoSessionActive()).toBe(false)
+    delete (window as { api?: unknown }).api
   })
 
   it('Cover 在「点亮灯火」正上方渲染「点亮灯火（测试）」次级按钮，点击后进入演示 Echo', async () => {

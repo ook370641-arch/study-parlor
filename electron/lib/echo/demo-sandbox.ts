@@ -229,16 +229,18 @@ async function _stopInternal(opts: {
 async function _startInternal(opts: {
   realLibraryPath: string
   tmpDir?: string
-  teardownRuntime?: () => Promise<void> | void
+  onBeforeStart?: () => Promise<void> | void
+  teardownDemoRuntime?: () => Promise<void> | void
 }): Promise<{ ok: true; started: boolean }> {
   if (!opts.realLibraryPath || !opts.realLibraryPath.trim()) {
     throw new Error('缺少正式学习库路径，无法启动演示沙盒')
   }
-  if (activeDemo) await _stopInternal(opts)
-  else if (opts.teardownRuntime) {
-    // 首次进入 demo 前也先关闭缓存的正式 Team 引擎（其 close 会把未落盘内存 flush 到真实根并封死回调），
+  if (activeDemo) {
+    await _stopInternal({ tmpDir: opts.tmpDir, teardownRuntime: opts.teardownDemoRuntime })
+  } else if (opts.onBeforeStart) {
+    // 首次进入 demo 前关闭缓存的正式 Team 引擎（其 close 会把未落盘内存 flush 到真实根并封死回调），
     // 避免正式引擎在 demo 期间继续向被重定向的 getEchoDir 写房间消息。
-    await opts.teardownRuntime()
+    await opts.onBeforeStart()
   }
 
   const baseTmp = path.resolve(opts.tmpDir || os.tmpdir())
@@ -274,7 +276,8 @@ async function _startInternal(opts: {
 export async function startEchoDemo(opts: {
   realLibraryPath: string
   tmpDir?: string
-  teardownRuntime?: () => Promise<void> | void
+  onBeforeStart?: () => Promise<void> | void
+  teardownDemoRuntime?: () => Promise<void> | void
 }): Promise<{ ok: true; started: boolean }> {
   return runExclusive(() => _startInternal(opts))
 }

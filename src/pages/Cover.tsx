@@ -100,7 +100,8 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
         {profile.name ? (
           <>
             <div className="text-2xl">迷路了吗，{profile.name}</div>
-            <Button
+            <button
+              type="button"
               data-testid="echo-demo-entry"
               disabled={demoStarting}
               onClick={() => {
@@ -110,15 +111,17 @@ export function Cover({ handoffProgress, bootVariant, bootProgress, bootOverlay 
                   console.warn('[echo-demo] 启动演示失败:', err)
                 }).finally(() => setDemoStarting(false))
               }}
-              className="bg-[#241a13]/75 text-parchment/90 border border-parchment/30 shadow-[3px_3px_0_0_rgba(15,10,8,0.45)]
-                         hover:bg-[#241a13]/90 hover:text-parchment hover:border-parchment/50 hover:shadow-[2px_2px_0_0_rgba(15,10,8,0.45)]
-                         active:shadow-none backdrop-blur-sm"
-            >点亮灯火（测试）</Button>
+              className="relative inline-block px-6 py-2 font-sans text-base transition-shadow duration-100
+                         bg-[#241a13]/80 text-parchment/95 border border-parchment/35
+                         shadow-[3px_3px_0_0_#3a5a6a] backdrop-blur-sm
+                         hover:bg-[#241a13]/95 hover:text-parchment hover:border-parchment/55 hover:shadow-[2px_2px_0_0_#3a5a6a]
+                         active:shadow-none disabled:opacity-60"
+            >点亮灯火（测试）</button>
             <Button
               data-testid="cover-light-button"
               onMouseEnter={() => { void preloadEchoPage() }}
               onFocus={() => { void preloadEchoPage() }}
-              onClick={() => void enterFormalEchoFromCover()}
+              onClick={() => void enterFormalEchoFromCover(goto)}
             >点亮灯火</Button>
             <Button
               data-testid="cover-briefing-button"

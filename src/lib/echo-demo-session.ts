@@ -256,15 +256,27 @@ export function exitEchoDemoFlow(): Promise<void> {
 }
 
 /** 封面正式「点亮灯火」入口：若仍在 demo 或主进程有残留沙盒，先停 demo 再进正式 Echo，保证永不串沙盒。 */
-export async function enterFormalEchoFromCover(): Promise<void> {
+export async function enterFormalEchoFromCover(gotoFn?: (p: 'echo') => unknown): Promise<void> {
+  const go = async () => {
+    if (gotoFn) await gotoFn('echo')
+    else await useStore.getState().goto('echo')
+  }
   if (demoSessionActive) {
     await exitEchoDemoFlow()
-  } else {
-    const r = await ipc.echoStopDemo().catch(() => null)
+    await go()
+    return
+  }
+  const stopDemo = typeof window !== 'undefined' ? window.api?.echoStopDemo : undefined
+  if (typeof stopDemo !== 'function') {
+    await go()
+    return
+  }
+  try {
+    const r = await stopDemo()
     if (r?.stopped) {
       resetEchoSessionState()
       useEchoDemoUiStore.setState(s => ({ epoch: s.epoch + 1 }))
     }
-  }
-  await useStore.getState().goto('echo')
+  } catch { /* 主进程无残留或查询失败不阻塞正常进入 */ }
+  await go()
 }

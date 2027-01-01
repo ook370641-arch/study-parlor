@@ -13,6 +13,9 @@ import {
 import { loadProfile, saveProfile, profilePathFor, DEFAULT_PROFILE } from '../electron/lib/library-data'
 import { getEchoCodexHome } from '../electron/lib/echo/team/codex-home'
 import { getRuntimeBaseDir } from '../electron/lib/echo/team/skills-mounter'
+import { listPeople } from '../electron/lib/echo/people-store'
+import { renamePersonInLibrary } from '../electron/lib/echo/person-rename'
+import { scanRecordingDirectory, validateScanDirectory } from '../electron/lib/echo/scan-directory'
 import {
   startEchoDemo,
   stopEchoDemo,
@@ -220,6 +223,9 @@ describe('Echo demo sandbox 主进程隔离与清空契约', () => {
         expect(getEchoDir(realLib)).not.toBe(realEchoDir)
         saveProfile(realLib, { name: '迟到老板名', profile_text: '', preferred_topics: [] })
         writeJsonAtomic(path.join(getEchoDir(realLib), 'late.json'), { late: true })
+        // 若某个迟到回调直接拼真实路径写文件（绕过 getEchoDir），writeJsonAtomic/saveProfile 硬拒绝
+        expect(() => writeJsonAtomic(path.join(realEchoDir, 'direct-late.json'), { bad: 1 })).toThrow()
+        expect(() => writeJsonAtomic(path.join(realLib, '.profile.json'), { name: '污染' })).toThrow()
       },
     })
     expect(closingChecked).toBe(true)
@@ -277,11 +283,83 @@ describe('Echo demo sandbox 主进程隔离与清空契约', () => {
     expect(fs.existsSync(activeSandbox)).toBe(true)
   })
 
+  it('人名库快捷改名真实函数 renamePersonInLibrary 与自动扫描全部落在沙盒内，不碰真实学习库与真实扫描目录', async () => {
+    // 真实库也放同名文件与候选音频，用来哈希比对绝不串写
+    const realCard = { id: 'card-r1', recordingId: 'm-real', title: 'Harver 真实会议卡', summary: 'Harver 真实摘要', category: 'event', createdAt: '2026-12-31T10:00:00.000Z' }
+    writeReal(path.join(realEchoDir, 'cards', 'card-r1.json'), JSON.stringify(realCard))
+    const realScanDir = path.join(workRoot, 'boss-scan-source')
+    writeReal(path.join(realScanDir, 'meeting.wav'), 'FAKE_REAL_AUDIO_BYTES')
+    const oldTime = new Date(Date.now() - 120_000)
+    fs.utimesSync(path.join(realScanDir, 'meeting.wav'), oldTime, oldTime)
+    const realCardHash = sha256(path.join(realEchoDir, 'cards', 'card-r1.json'))
+    const realPeopleHash = sha256(path.join(realEchoDir, 'people.json'))
+    const realTodosHash = sha256(path.join(realEchoDir, 'todos.json'))
+    const realRoomsHash = sha256(path.join(realEchoDir, 'rooms', 'main-items.json'))
+    const audioHashBefore = sha256(path.join(realScanDir, 'meeting.wav'))
+
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const s = readEchoSettings(realLib)
+    const sandboxLib = getActiveDemoSession()!.sandboxLibRoot
+    const sandboxEcho = getEchoDir(realLib)
+
+    // 沙盒内种子一份带 Harver 的卡、todos、room item、thread
+    const card = {
+      id: 'card-1', recordingId: 'm1', title: 'Harver 的方案讨论', summary: 'Harver 提出方向', category: 'event',
+      createdAt: '2026-12-31T10:00:00.000Z',
+      topics: [{ title: 'Harver 方案', conclusions: ['Harver 认为要简化'], ownerName: 'Harver', todos: [{ text: 'Harver 出初稿', owner: 'Harver' }] }],
+      quoteRefs: [{ quote: 'Harver 原话', startSec: 12 }],
+    }
+    writeJsonAtomic(path.join(sandboxEcho, 'cards', 'card-1.json'), card)
+    writeJsonAtomic(path.join(sandboxEcho, 'todos.json'), [{ id: 'td1', card_id: 'card-1', text: 'Harver 出初稿', owner: 'Harver', done: false }])
+    writeJsonAtomic(path.join(sandboxEcho, 'rooms', 'main-items.json'), [
+      {
+        id: 'agent-1', seq: 2, createdAt: 1, kind: 'agent', authorName: '主助理', text: 'Harver 今天讲了卡片方向', status: 'done',
+        resultCardId: 'card-1',
+        childTurn: { id: 'turn-1', userMessage: 'u', startedAt: 1, status: 'done', blocks: [{ kind: 'assistant_text', text: 'Harver 今天讲了卡片方向' }] },
+      },
+    ])
+    writeJsonAtomic(path.join(sandboxEcho, 'team-threads', 'room-main-assistant.json'), {
+      id: 'room-main-assistant', agentId: 'main-assistant', scope: 'room', title: '群聊',
+      createdAt: '2026-12-31T10:00:00.000Z', updatedAt: '2026-12-31T10:00:00.000Z', lastRoomSeqDelivered: 2, history: [],
+      turns: [{ id: 'turn-1', userMessage: 'u', startedAt: 1, status: 'done', blocks: [{ kind: 'assistant_text', text: 'Harver 今天讲了卡片方向' }] }],
+    })
+
+    // 直接传真实 libraryPath（模拟团队工具上下文仍传原 lib 参数），验证内部收口自动重定向
+    const res = renamePersonInLibrary(realLib, { cardId: 'card-1', materialId: 'm1', from: 'Harver', to: '哈珀' })
+    expect(res.ok).toBe(true)
+    expect(listPeople(realLib).some(p => p.name === '哈珀' && p.aliases?.includes('Harver'))).toBe(true)
+    expect(fs.existsSync(path.join(sandboxEcho, 'cards', 'card-1.md'))).toBe(true)
+    expect(JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'cards', 'card-1.json'), 'utf8')).summary).toContain('哈珀')
+    expect(JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'todos.json'), 'utf8'))[0].text).toBe('哈珀 出初稿')
+    expect(JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'rooms', 'main-items.json'), 'utf8'))[0].text).toContain('哈珀')
+    expect(JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'team-threads', 'room-main-assistant.json'), 'utf8')).turns[0].blocks[0].text).toContain('哈珀')
+
+    // 自动扫描：沙盒 scanDir 是沙盒内空目录，跑扫描找不到/移走任何真实文件
+    expect(s.recordingScanDir).toBe(path.join(sandboxLib, 'scan-inbox'))
+    expect(s.recordingScanAutoEnabled).toBe(false)
+    const stubEngine = { listMaterials: () => [], enqueuePathsWithReport: () => ({ materialIds: [], failed: [] }) }
+    const report = await scanRecordingDirectory(stubEngine as never, { libraryPath: realLib, scanDir: s.recordingScanDir })
+    expect(report.ingested).toBe(0)
+    expect(report.moved).toBe(0)
+    expect(validateScanDirectory(realLib, realScanDir).ok).toBe(true) // 真实扫描目录本身合法但沙盒从不指向它
+    expect(fs.existsSync(path.join(realScanDir, 'meeting.wav'))).toBe(true)
+    expect(sha256(path.join(realScanDir, 'meeting.wav'))).toBe(audioHashBefore)
+
+    // 真实库所有对应文件哈希不变、没有新增 card-1 / thread
+    expect(sha256(path.join(realEchoDir, 'cards', 'card-r1.json'))).toBe(realCardHash)
+    expect(sha256(path.join(realEchoDir, 'people.json'))).toBe(realPeopleHash)
+    expect(sha256(path.join(realEchoDir, 'todos.json'))).toBe(realTodosHash)
+    expect(sha256(path.join(realEchoDir, 'rooms', 'main-items.json'))).toBe(realRoomsHash)
+    expect(fs.existsSync(path.join(realEchoDir, 'cards', 'card-1.json'))).toBe(false)
+    expect(fs.existsSync(path.join(realEchoDir, 'cards', 'card-1.md'))).toBe(false)
+    expect(fs.existsSync(path.join(realEchoDir, 'team-threads', 'room-main-assistant.json'))).toBe(false)
+  })
+
   it('start 中途失败时清理半成品且 activeDemo 保持 null', async () => {
     await expect(startEchoDemo({
       realLibraryPath: realLib,
       tmpDir: tmpRoot,
-      teardownRuntime: () => { throw new Error('模拟启动前清理失败') },
+      onBeforeStart: () => { throw new Error('模拟启动前清理失败') },
     })).rejects.toThrow('模拟启动前清理失败')
     expect(getActiveDemoSession()).toBeNull()
     expect(getEchoDir(realLib)).toBe(realEchoDir)
