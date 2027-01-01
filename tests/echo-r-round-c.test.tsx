@@ -116,7 +116,7 @@ describe('Round-3 Worker C: 素材 / 配置 / 内嵌设置 critique 修复', () 
 
   it('R22 + R23: 行操作按钮 ≥30px 点击区、录音中按钮高对比背景、动作区别说明默认折叠', async () => {
     useStore.setState({ briefingTheme: 'newspaper' } as never)
-    useEchoStore.setState({ materials: [mkMat({ id: 'm1' })] } as never)
+  useEchoStore.setState({ materials: [mkMat({ id: 'm1' })], onboardingStatus: 'completed' } as never)
     render(<EchoMaterialsPanel />)
     for (const id of ['echo-material-open-m1', 'echo-material-organize-m1', 'echo-material-chat-m1', 'echo-material-delete-m1']) {
       const btn = screen.getByTestId(id)

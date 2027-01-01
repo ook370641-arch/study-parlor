@@ -74,6 +74,7 @@ export type RecordingMaterial = {
 export type RecordingScanReport = {
   ok: boolean
   error?: string
+  code?: string
   found: number
   ingested: number
   moved: number
@@ -401,6 +402,8 @@ export type EchoAgentProfile = {
   id: string
   name: string
   avatarId: string
+  /** 自定义头像文件路径（仅指向 agents/<agentId>/avatar.webp），为空时使用内置玩偶 avatarId */
+  avatarPath?: string
   specialty: string
   isMain?: boolean
   harness: EchoHarnessKind
@@ -414,6 +417,43 @@ export type EchoAgentProfile = {
   disabledTools?: string[] | null
   createdAt: string
   updatedAt: string
+}
+
+export interface EchoOnboardingState {
+  version: 1
+  status: 'pending' | 'completed'
+  userConfirmed: boolean
+  assistantConfirmed: boolean
+  avatarConfirmed: boolean
+  peopleOffered: boolean
+  openingMessageId?: string
+  startedAt: string
+  completedAt?: string
+}
+
+export interface EchoOnboardingSnapshot {
+  state: EchoOnboardingState
+  userName: string
+  assistantName: string
+  avatarId: string
+  avatarPath?: string
+}
+
+export interface EchoOnboardingUpdateInput {
+  userName?: string
+  assistantName?: string
+  avatarId?: string
+  avatarPath?: string
+  avatarConfirmed?: boolean
+  peopleOffered?: boolean
+  complete?: boolean
+}
+
+export interface EchoOnboardingUpdateResult extends EchoOnboardingSnapshot {
+  ok: boolean
+  completed: boolean
+  missing: string[]
+  error?: string
 }
 
 export type TeamRoomItem = {
@@ -538,6 +578,10 @@ export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool
 
 export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
+  echoOnboardingGet: () => Promise<EchoOnboardingSnapshot>
+  echoEnsureOnboardingOpening: () => Promise<{ ok: boolean; created: boolean; item?: TeamRoomItem }>
+  echoUploadAssistantAvatar: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; snapshot?: EchoOnboardingSnapshot }>
+  echoOnOnboardingChanged: (cb: (snapshot: EchoOnboardingSnapshot) => void) => () => void
   echoResetData: (mode?: 'all' | 'analysis-only') => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number; mode?: 'all' | 'analysis-only'; materialsKept?: number }>
   echoOpenFolder: () => Promise<void>
   echoListMaterials: () => Promise<RecordingMaterial[]>

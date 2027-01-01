@@ -59,11 +59,11 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
   beforeEach(() => {
     cleanup()
     localStorage.clear()
-    localStorage.setItem('studyparlor.echo.onboarding.v1', '1')
+    localStorage.setItem('studyparlor.echo.onboarding.v1', '0')
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'academic', currentPage: 'echo' } as never)
     useEchoStore.setState({
-      initialized: true, onboardingOpen: false, tab: 'chat', materials: [], recentImportIds: [],
+      initialized: true, onboardingStatus: 'completed', tab: 'chat', materials: [], recentImportIds: [],
       session: null, sessionsMeta: [], sourceDrawer: null, mountedMaterialId: null, mountedMaterialTitle: '',
       mountedByTarget: {}, streaming: false, cards: [], todos: [],
     } as never)
