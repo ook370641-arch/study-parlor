@@ -12,6 +12,16 @@ import {
 
 export type TeamPrivateTab = 'chat' | 'work' | 'artifacts' | 'memory'
 
+/** Muse 式单例详情浮卡：同一时刻全屏最多一张，内部历史栈支持浮卡内切换不叠窗。 */
+export type EchoAssetModalItem = {
+  kind: 'card' | 'todo' | 'material'
+  id: string
+  focusTopicIndex?: number
+  materialId?: string
+  seekSec?: number
+  view?: 'detail' | 'transcript'
+}
+
 type CodexStatusInfo = { installed: boolean; authPresent?: boolean; error?: string; codexHome?: string; resolvedCommand?: string }
 
 type EchoTeamState = {
@@ -34,6 +44,12 @@ type EchoTeamState = {
   agentConfigPage: { agentId: string; returnTarget: string; draftOverride?: Partial<EchoAgentProfile> } | null
   sidePanelOpen: boolean
   sideTabsByTarget: EchoSideTabsByTarget
+  assetModal: EchoAssetModalItem | null
+  assetModalHistory: EchoAssetModalItem[]
+  openAssetModal: (item: EchoAssetModalItem) => void
+  pushAssetModal: (item: EchoAssetModalItem) => void
+  backAssetModal: () => void
+  closeAssetModal: () => void
   codexStatusCache: { at: number; value: CodexStatusInfo } | null
 
   init: () => Promise<void>
@@ -145,6 +161,22 @@ export const useEchoTeamStore = create<EchoTeamState>((set, get) => ({
   agentConfigPage: null,
   sidePanelOpen: readInitialSidePanelOpen(),
   sideTabsByTarget: {},
+  assetModal: null,
+  assetModalHistory: [],
+  openAssetModal: (item) => {
+    try { globalThis.localStorage?.setItem(SIDE_PANEL_STORAGE_KEY, '1') } catch { /* ignore */ }
+    set({ assetModal: item, assetModalHistory: [], sidePanelOpen: true })
+  },
+  pushAssetModal: (item) => set(s => ({
+    assetModal: item,
+    assetModalHistory: s.assetModal ? [...s.assetModalHistory, s.assetModal] : [...s.assetModalHistory],
+  })),
+  backAssetModal: () => set(s => {
+    if (!s.assetModalHistory.length) return s
+    const nextHistory = s.assetModalHistory.slice(0, -1)
+    return { assetModal: s.assetModalHistory[s.assetModalHistory.length - 1], assetModalHistory: nextHistory }
+  }),
+  closeAssetModal: () => set({ assetModal: null, assetModalHistory: [] }),
   codexStatusCache: null,
 
   init: async () => {

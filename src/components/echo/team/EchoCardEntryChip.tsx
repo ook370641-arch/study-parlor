@@ -2,15 +2,13 @@ import { useEffect } from 'react'
 import type { TeamRoomItem } from '@shared/echo'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
-import { makeDigestSideTab } from '@/lib/echo-side-tabs'
 import { getResultCardId, todoMatchesCard } from '@/lib/echo-digest-helpers'
 import { subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
 
 export { getResultCardId }
 
-export function openDigestCardInSide(cardId: string, title?: string) {
-  const team = useEchoTeamStore.getState()
-  team.openSideTab(team.activeTarget || 'room', makeDigestSideTab(cardId, title || '整理卡详情'))
+export function openDigestCardInSide(cardId: string, _title?: string) {
+  useEchoTeamStore.getState().openAssetModal({ kind: 'card', id: cardId })
 }
 
 // 多个入口 chip 共享同一份 organized-changed 订阅，节流刷新卡片/待办与群聊 room items（回写 resultCardId 后同步到气泡）。

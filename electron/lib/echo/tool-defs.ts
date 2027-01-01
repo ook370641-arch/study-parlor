@@ -1,4 +1,5 @@
 import type { EchoToolDescriptor } from '@shared/echo'
+import { CARD_TITLE_DESC, TOPIC_TITLE_DESC, TODO_TEXT_DESC, ONE_LINER_DESC, CONCLUSION_ITEM_DESC } from '../../../src/lib/echo-tool-length-spec'
 
 type RawTool = Omit<EchoToolDescriptor, 'enabled'>
 
@@ -71,7 +72,7 @@ const RAW_TOOLS: RawTool[] = [
       type: 'object',
       properties: {
         recording_id: { type: 'string' },
-        title: { type: 'string' },
+        title: { type: 'string', description: CARD_TITLE_DESC },
         summary: { type: 'string' },
         category: { type: 'string', enum: ['event', 'inspiration'] },
         topics: {
@@ -79,7 +80,7 @@ const RAW_TOOLS: RawTool[] = [
           items: {
             type: 'object',
             properties: {
-              title: { type: 'string' },
+              title: { type: 'string', description: TOPIC_TITLE_DESC },
               startSec: { type: 'number' },
               endSec: { type: 'number' },
               status: { type: 'string', enum: ['needs_user', 'in_progress', 'done', 'daily_echo'] },
@@ -87,19 +88,19 @@ const RAW_TOOLS: RawTool[] = [
               ownerName: { type: 'string' },
               collaboratorIds: { type: 'array', items: { type: 'string' } },
               collaboratorNames: { type: 'array', items: { type: 'string' } },
-              conclusions: { type: 'array', items: { type: 'string' } },
+              conclusions: { type: 'array', items: { type: 'string', description: CONCLUSION_ITEM_DESC } },
               pending: { type: 'array', items: { type: 'string' } },
-              todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+              todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: TODO_TEXT_DESC }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
             },
             required: ['title'],
           },
         },
-        todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+        todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: TODO_TEXT_DESC }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
         quote_refs: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, startSec: { type: 'number' } }, required: ['quote'] } },
         brief: {
           type: 'object',
           properties: {
-            oneLiner: { type: 'string' }, keyPoints: { type: 'array', items: { type: 'string' } },
+            oneLiner: { type: 'string', description: ONE_LINER_DESC }, keyPoints: { type: 'array', items: { type: 'string' } },
             decisionsNeeded: { type: 'array', items: { type: 'string' } }, suggestedNextStep: { type: 'string' },
           },
           required: ['oneLiner', 'keyPoints'],

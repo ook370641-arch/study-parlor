@@ -1,8 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react'
 import type { EchoEventCard, EchoTodo, RecordingMaterial, TeamRoomItem } from '@shared/echo'
 import type { EchoOwnerFact } from '@/lib/echo-owner-facts'
 import { createEchoSideTabSet } from '@/lib/echo-side-tabs'
+import { EchoDigestCardView } from '@/components/echo/team/EchoDigestCardView'
 
 vi.mock('@/components/article-assistant/BrowserPanel', () => ({
   BrowserPanel: () => <div data-testid="mock-browser-panel" />,
@@ -123,14 +124,17 @@ beforeEach(() => {
   } as never)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent], activeTarget: 'room', sidePanelOpen: true,
-    roomItems: [], privateThreads: {}, sideTabsByTarget: {}, agentConfigPage: null,
+    roomItems: [], privateThreads: {}, sideTabsByTarget: { room: createEchoSideTabSet() }, agentConfigPage: null, assetModal: null, assetModalHistory: [],
   } as never)
 })
 
 afterEach(() => { cleanup() })
 
-describe('Echo 右栏资产区改版：整理事件卡 + 待办 + digest 详情 + 长期事实确认', () => {
-  it('首页展示整理卡（brief 概要/待拍板/话题/待办徽标）、旧卡 summary 兜底、待办列表与已完成折叠、长期事实区，且不含 thread.plan/delegation', async () => {
+describe('Echo 右栏资产区：Muse 式轻行列表 + 单例详情浮卡 + 关于我 + 引用', () => {
+  const getModal = () => screen.getByTestId('echo-asset-modal')
+  const tabsOfRoom = () => useEchoTeamStore.getState().sideTabsByTarget.room!.tabs
+
+  it('首页展示 Muse 式轻行整理卡与待办（去 4 胶囊堆叠、去假 tab 大标题、不再混长期事实区），不含 thread.plan/delegation', async () => {
     useEchoTeamStore.setState({
       roomItems: [{ id: 'd1', seq: 1, createdAt: 1, kind: 'delegation', authorName: '主助理', task: '委派旧卡内容', status: 'running' } as TeamRoomItem],
       privateThreads: { r1: { id: 'r1', agentId: 'main-assistant', scope: 'room', title: 'r', turns: [], updatedAt: '2026-12-30T00:00:00Z', plan: { updatedAt: 1, items: [{ id: 'p1', text: 'Codex 原生计划项', status: 'pending' }] } } as never },
@@ -143,120 +147,156 @@ describe('Echo 右栏资产区改版：整理事件卡 + 待办 + digest 详情 
     expect(card6).toHaveTextContent('午餐长聊：录音上下文 Agent、引用卡片与订阅方案分歧')
     expect(card6).toHaveTextContent('午间饭局定下了录音 Agent 原型方向')
     expect(card6).toHaveTextContent('1 项待拍板')
-    expect(card6).toHaveTextContent('6 话题')
-    expect(card6).toHaveTextContent('2026年12月23日 午餐长聊')
-
+    expect(card6).toHaveTextContent('6 个话题')
     expect(screen.getByTestId('echo-home-card-card-old')).toHaveTextContent('这是没有 brief 字段的旧卡摘要')
     expect(home).toHaveTextContent('明确录音上下文 Agent MVP 原型')
     expect(home).toHaveTextContent('截止：1月4日前')
     expect(home).toHaveTextContent('4 项待办')
+    expect(home).not.toHaveTextContent('事件与待办') // 旧假 tab 胶囊已删
     expect(home).not.toHaveTextContent('Codex 原生计划项')
     expect(home).not.toHaveTextContent('委派旧卡内容')
+    expect(within(home).queryByTestId('echo-owner-facts-section')).toBeNull()
+
+    // 首页可折叠分组与「展开其余」
+    expect(screen.getByTestId('echo-home-todos-group-toggle')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId('echo-home-cards-group-toggle')).toHaveAttribute('aria-expanded', 'true')
 
     // 已完成默认折叠
     expect(screen.queryByText('已完成的旧待办')).toBeNull()
     fireEvent.click(screen.getByTestId('echo-home-completed-todos-toggle'))
     expect(screen.getByText('已完成的旧待办')).toBeTruthy()
 
-    // 长期事实候选区
-    expect(screen.getByTestId('echo-owner-fact-f-p1')).toHaveTextContent('「我可以处理我的录音上下文」')
-    expect(screen.getByTestId('echo-owner-facts-confirmed-toggle')).toHaveTextContent('已记住 1 条关于你的事实')
+    // 顶部两个固定标签与「关于我」角标
+    expect(screen.getByTestId('echo-side-tab-home')).toBeTruthy()
+    expect(screen.getByTestId('echo-side-tab-about')).toHaveTextContent('关于我')
+    expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('2')
   })
 
-  it('点击首页卡片打开去重的 digest 详情标签（home 保留可来回切），详情展示完整 brief、话题置顶、引用、勾选待办与来源跳转', async () => {
+  it('点击首页事件卡原地弹出单例事件卡浮卡：不新增顶部标签、不替换列表，展示 brief/话题置顶/原话折叠/待办勾选，来源逐字稿在浮卡内子视图打开', async () => {
     render(<EchoSidePanel />)
-    const cardBtn = await screen.findByTestId('echo-home-card-card-6')
-    fireEvent.click(cardBtn)
+    const beforeTabs = tabsOfRoom().map(t => t.key)
+    fireEvent.click(await screen.findByTestId('echo-home-card-card-6'))
 
-    let ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.activeKey).toBe('digest:card-6')
-    expect(ts.tabs.some(t => t.key === 'home' && t.kind === 'home')).toBe(true)
+    expect(tabsOfRoom().map(t => t.key)).toEqual(beforeTabs)
+    expect(useEchoTeamStore.getState().assetModal).toMatchObject({ kind: 'card', id: 'card-6' })
+    expect(screen.getByTestId('echo-side-home')).toBeTruthy() // 背后列表仍在
 
-    const view = await screen.findByTestId('echo-digest-card-view')
-    expect(view).toHaveAttribute('data-card-id', 'card-6')
+    const view = await screen.findByTestId('echo-asset-modal')
+    expect(view).toHaveAttribute('data-kind', 'card')
     expect(view).toHaveTextContent('午间饭局定下了录音 Agent 原型方向')
-    expect(screen.getByTestId('echo-digest-decisions')).toHaveTextContent('订阅引导方案选 A 还是选 B？')
-    expect(view).toHaveTextContent('建议下一步：')
+    expect(within(view).getByTestId('echo-digest-decisions')).toHaveTextContent('订阅引导方案选 A 还是选 B？')
+    expect(view).toHaveTextContent('建议：')
     expect(view).toHaveTextContent('先确认订阅引导方向')
+    expect(within(view).getByTestId('echo-asset-modal-close')).toBeTruthy()
 
-    // needs_user 话题置顶
-    const topic0 = screen.getByTestId('echo-digest-topic-0')
+    // needs_user 话题置顶 + 原话默认折叠（点击展开可见）
+    const topic0 = within(view).getByTestId('echo-digest-topic-0')
     expect(topic0).toHaveAttribute('data-topic-status', 'needs_user')
     expect(topic0).toHaveTextContent('订阅引导方案分歧')
     expect(topic0.textContent).toContain('30:39–32:05')
-    // 原话引用按时间段归到对应话题
+    expect(topic0).not.toHaveTextContent('订阅这个事咱们得再商量一下')
+    fireEvent.click(within(topic0).getByText('原话 1 条'))
     expect(topic0).toHaveTextContent('订阅这个事咱们得再商量一下')
-    expect(screen.getByTestId('echo-digest-more-quotes')).toHaveTextContent('这段超过所有话题区间的闲聊原话')
-    expect(screen.getByTestId('echo-digest-ignored')).toHaveTextContent('被过滤的日常闲聊')
+    expect(view).not.toHaveTextContent('跟进助理：')
 
-    // 关联待办勾选
-    const cb = screen.getByTestId('echo-digest-todo-td-1') as HTMLInputElement
+    // 未归属话题的 todo 只进「其他待办」一次，底部不再有全量重复关联待办
+    expect(within(view).queryByTestId('echo-digest-todos')).toBeNull()
+    expect(within(view).getAllByTestId('echo-digest-todo-td-1')).toHaveLength(1)
+    const cb = within(view).getByTestId('echo-digest-todo-td-1') as HTMLInputElement
     expect(cb.checked).toBe(false)
     fireEvent.click(cb)
     await waitFor(() => expect((window.api as unknown as Record<string, ReturnType<typeof vi.fn>>).echoToggleTodo).toHaveBeenCalledWith('td-1', true))
-    await waitFor(() => expect((screen.getByTestId('echo-digest-todo-td-1') as HTMLInputElement).checked).toBe(true))
+    await waitFor(() => expect((within(screen.getByTestId('echo-asset-modal')).getByTestId('echo-digest-todo-td-1') as HTMLInputElement).checked).toBe(true))
 
-    // 切回首页再点一次同一张卡：按 digest:<id> 去重聚焦
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    fireEvent.click(await screen.findByTestId('echo-home-card-card-6'))
-    ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.tabs.filter(t => t.kind === 'digest' && t.refId === 'card-6')).toHaveLength(1)
-    expect(ts.activeKey).toBe('digest:card-6')
+    // 来源逐字稿在浮卡内切子视图（不叠新浮卡、不新建 material 标签）
+    fireEvent.click(within(view).getByTestId('echo-card-modal-open-transcript'))
+    const transcriptModal = await screen.findByTestId('echo-asset-modal')
+    expect(transcriptModal).toHaveAttribute('data-view', 'transcript')
+    expect(screen.getAllByTestId('echo-asset-modal')).toHaveLength(1)
+    expect(within(transcriptModal).getByTestId('echo-asset-modal-back')).toHaveTextContent('返回事件卡')
+    expect(transcriptModal).toHaveTextContent('开场逐字稿内容')
 
-    // 来源录音跳 material 标签
-    fireEvent.click(screen.getByTestId('echo-digest-source-material'))
-    ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.tabs.find(t => t.key === ts.activeKey)?.kind).toBe('material')
+    // 点左上后退回到事件卡视图，再 Esc 关闭浮卡
+    fireEvent.click(within(transcriptModal).getByTestId('echo-asset-modal-back'))
+    await waitFor(() => expect(screen.getByTestId('echo-asset-modal')).toHaveAttribute('data-view', 'detail'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('echo-asset-modal')).toBeNull())
+    expect(tabsOfRoom().map(t => t.key)).toEqual(beforeTabs)
 
-    // 旧卡（无 brief）在 digest 详情里展示 summary 兜底
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
+    // 旧卡（无 brief）浮卡内展示 summary 兜底
     fireEvent.click(await screen.findByTestId('echo-home-card-card-old'))
-    expect(await screen.findByTestId('echo-digest-fallback-summary')).toHaveTextContent('这是没有 brief 字段的旧卡摘要')
-    expect(screen.queryByTestId('echo-digest-brief')).toBeNull()
+    const oldModal = await screen.findByTestId('echo-asset-modal')
+    expect(within(oldModal).getByTestId('echo-digest-fallback-summary')).toHaveTextContent('这是没有 brief 字段的旧卡摘要')
   })
 
-  it('todo 带 card_id 时点击待办文字跳转对应 digest 详情；勾选 checkbox 只切换完成不跳标签', async () => {
+  it('点待办文字弹出待办浮卡，「所属事件卡/话题」在浮卡内切卡详情并支持「‹ 返回待办」；勾选只切完成不开浮卡', async () => {
     render(<EchoSidePanel />)
     const openBtn = await screen.findByTestId('echo-home-todo-open-card-td-2')
     fireEvent.click(openBtn)
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('digest:card-6')
 
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    const cb = await screen.findByTestId('echo-home-todo-toggle-td-2')
-    fireEvent.click(cb)
+    const todoModal = await screen.findByTestId('echo-asset-modal')
+    expect(todoModal).toHaveAttribute('data-kind', 'todo')
+    expect(todoModal).toHaveTextContent('订阅引导拍板并同步杨海洋')
+    expect(tabsOfRoom()).toHaveLength(2)
+    expect(useEchoTeamStore.getState().assetModal?.kind).toBe('todo')
+
+    // 在待办浮卡内点所属事件卡 → 原地切到事件卡浮卡并带 ‹ 返回待办
+    fireEvent.click(within(todoModal).getByTestId('echo-todo-modal-open-card'))
+    const cardModal = await screen.findByTestId('echo-asset-modal')
+    expect(cardModal).toHaveAttribute('data-kind', 'card')
+    expect(screen.getAllByTestId('echo-asset-modal')).toHaveLength(1)
+    fireEvent.click(within(cardModal).getByTestId('echo-asset-modal-back'))
+    await waitFor(() => expect(screen.getByTestId('echo-asset-modal')).toHaveAttribute('data-kind', 'todo'))
+
+    // 关闭浮卡后勾选 checkbox 只切完成不开新弹窗/浮卡
+    fireEvent.click(screen.getByTestId('echo-asset-modal-close'))
+    await waitFor(() => expect(screen.queryByTestId('echo-asset-modal')).toBeNull())
+    fireEvent.click(screen.getByTestId('echo-home-todo-toggle-td-2'))
     await waitFor(() => expect(db.todos.find(t => t.id === 'td-2')?.done).toBe(true))
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('home')
+    expect(screen.queryByTestId('echo-asset-modal')).toBeNull()
+    expect(tabsOfRoom()).toHaveLength(2)
   })
 
-  it('digest 标签指向不存在的卡时提示不存在并可一键返回任务与事项', async () => {
-    useEchoTeamStore.setState({
-      sideTabsByTarget: { room: { activeKey: 'digest:missing-card', tabs: [...createEchoSideTabSet().tabs, { key: 'digest:missing-card', kind: 'digest', title: '整理卡详情', refId: 'missing-card' }] } },
-    } as never)
+  it('每张卡浮卡底部无全量关联待办重复；卡级原话与闲聊过滤默认折叠；旧 EchoDigestCardView 兼容壳可返回', async () => {
     render(<EchoSidePanel />)
-    expect(await screen.findByTestId('echo-digest-card-missing')).toHaveTextContent('这张整理卡不存在或已被更新')
-    fireEvent.click(screen.getByTestId('echo-digest-back-home'))
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('home')
+    fireEvent.click(await screen.findByTestId('echo-home-card-card-6'))
+    const view = await screen.findByTestId('echo-asset-modal')
+    expect(within(view).getByTestId('echo-digest-more-quotes')).toHaveTextContent('其他原话')
+    expect(within(view).getByTestId('echo-digest-more-quotes')).not.toHaveTextContent('这段超过所有话题区间的闲聊原话')
+    fireEvent.click(within(within(view).getByTestId('echo-digest-more-quotes')).getByRole('button'))
+    expect(within(view).getByTestId('echo-digest-more-quotes')).toHaveTextContent('这段超过所有话题区间的闲聊原话')
+    expect(within(view).getByTestId('echo-digest-ignored')).toHaveTextContent('过滤掉的闲聊')
+    expect(within(view).queryByTestId('echo-digest-todos')).toBeNull()
+
+    cleanup()
+    render(<EchoDigestCardView cardId="missing-card" isAcademic={true} openSpecial={() => {}} />)
+    await waitFor(() => expect(screen.getByTestId('echo-digest-card-missing')).toHaveTextContent('这张整理卡不存在或已被更新'))
   })
 
-  it('长期事实候选支持确认、忽略与已确认删除，事实清空后不占用空间', async () => {
+  it('关于我标签承载长期事实候选确认/忽略/已记住删除与角标联动，清空后显示安静空态；首页不再渲染事实', async () => {
     render(<EchoSidePanel />)
+    expect(screen.getByTestId('echo-side-tab-home').parentElement).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-side-tab-about'))
+    await screen.findByTestId('echo-about-me-view')
     await screen.findByTestId('echo-owner-fact-f-p1')
+    expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('2')
 
     fireEvent.click(screen.getByTestId('echo-owner-fact-confirm-f-p1'))
     await waitFor(() => expect(screen.queryByTestId('echo-owner-fact-f-p1')).toBeNull())
-    expect(window.api && (window.api as unknown as Record<string, ReturnType<typeof vi.fn>>).echoSetOwnerFactStatus).toHaveBeenCalledWith('f-p1', 'confirmed')
-    expect(screen.getByTestId('echo-owner-facts-confirmed-toggle')).toHaveTextContent('已记住 2 条关于你的事实')
+    expect((window.api as unknown as Record<string, ReturnType<typeof vi.fn>>).echoSetOwnerFactStatus).toHaveBeenCalledWith('f-p1', 'confirmed')
+    await waitFor(() => expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('1'))
+    expect(screen.getByTestId('echo-owner-facts-confirmed-toggle')).toHaveTextContent('已记住 (2)')
 
     fireEvent.click(screen.getByTestId('echo-owner-fact-reject-f-p2'))
     await waitFor(() => expect(screen.queryByTestId('echo-owner-fact-f-p2')).toBeNull())
-    // 现在没有任何 pending，但仍有 confirmed
-    expect(screen.getByTestId('echo-owner-facts-section')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('echo-about-tab-badge')).toBeNull())
 
     fireEvent.click(screen.getByTestId('echo-owner-facts-confirmed-toggle'))
     fireEvent.click(await screen.findByTestId('echo-owner-fact-delete-f-c1'))
     await waitFor(() => expect(screen.queryByTestId('echo-owner-fact-confirmed-f-c1')).toBeNull())
     fireEvent.click(await screen.findByTestId('echo-owner-fact-delete-f-p1'))
-    await waitFor(() => expect(screen.queryByTestId('echo-owner-facts-section')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('echo-about-me-empty')).toHaveTextContent('暂无待确认的事实'))
+    expect(screen.queryByTestId('echo-about-tab-badge')).toBeNull()
   })
 
   it('后端广播 echo:organized-changed 后首页自动刷新出新整理卡与待办', async () => {
@@ -270,29 +310,28 @@ describe('Echo 右栏资产区改版：整理事件卡 + 待办 + digest 详情 
     expect(await screen.findByTestId('echo-home-card-card-6')).toBeTruthy()
   })
 
-  it('素材详情把话题整理区提到顶部显眼处（状态卡与逐字稿之前），浅色版式同样正常渲染首页与 digest 详情', async () => {
+  it('素材详情通过单例浮卡打开：分段「话题与待办｜逐字稿」，话题与事件卡同源，管理区折叠；浅色首页与卡片浮卡正常', async () => {
     useStore.setState({ briefingTheme: 'newspaper' } as never)
-    useEchoStore.setState({
-      cards: [makeBigCard()],
-    } as never)
-    useEchoTeamStore.setState({
-      sideTabsByTarget: { room: { activeKey: 'special:material:m-1', tabs: [...createEchoSideTabSet().tabs, { key: 'special:material:m-1', kind: 'material', title: material1.title, refId: 'm-1' }] } },
-    } as never)
+    useEchoStore.setState({ cards: [makeBigCard()], todos: db.todos } as never)
     render(<EchoSidePanel />)
-    const detail = await screen.findByTestId('echo-side-material-detail')
-    const topicSec = await within(detail).findByTestId('echo-material-topic-section')
-    const statusCard = within(detail).getByTestId('echo-material-status-card')
-    expect(topicSec.compareDocumentPosition(statusCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await screen.findByTestId('echo-organized-home')
+    // 从聊天侧等价的 openAssetModal 打开录音详情浮卡
+    act(() => { useEchoTeamStore.getState().openAssetModal({ kind: 'material', id: 'm-1' }) })
+    const modal = await screen.findByTestId('echo-asset-modal')
+    expect(modal).toHaveAttribute('data-kind', 'material')
+    expect(within(modal).getByTestId('echo-material-seg-topics')).toHaveAttribute('aria-selected', 'true')
+    expect(within(modal).queryByTestId('echo-material-status-card')).toBeNull() // 管理区默认收起
 
-    // 切浅色首页与 digest 详情各看一眼渲染
-    fireEvent.click(screen.getByTestId('echo-side-tab-home'))
-    const home = await screen.findByTestId('echo-organized-home')
-    expect(home).toBeTruthy()
+    fireEvent.click(within(modal).getByTestId('echo-material-seg-transcript'))
+    expect(await within(modal).findByText('开场逐字稿内容')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('echo-asset-modal-close'))
+    await waitFor(() => expect(screen.queryByTestId('echo-asset-modal')).toBeNull())
+
     fireEvent.click(await screen.findByTestId('echo-home-card-card-6'))
-    expect(await screen.findByTestId('echo-digest-card-view')).toHaveAttribute('data-card-id', 'card-6')
+    expect(await screen.findByTestId('echo-asset-modal')).toHaveAttribute('data-kind', 'card')
   })
 
-  it('D37/D42 标签栏外壳不变：+ 紧跟滚动标签条且无 ml-auto，最右仍是收起钮，openSpecial digest key 与聊天侧一致', async () => {
+  it('D37/D42 标签栏外壳不变：+ 紧跟滚动标签条且无 ml-auto，最右仍是收起钮；点卡弹浮卡而不弹顶部新标签', async () => {
     render(<EchoSidePanel />)
     const plus = screen.getByTestId('echo-side-panel-new-tab')
     const strip = screen.getByRole('tablist', { name: '聊天标签' })
@@ -302,6 +341,8 @@ describe('Echo 右栏资产区改版：整理事件卡 + 待办 + digest 详情 
     expect(header.lastElementChild).toBe(screen.getByTestId('echo-side-panel-toggle'))
 
     fireEvent.click(await screen.findByTestId('echo-home-card-card-6'))
-    expect(screen.getByTestId('echo-side-tab-digest:card-6')).toBeTruthy()
+    await screen.findByTestId('echo-asset-modal')
+    expect(screen.queryByTestId('echo-side-tab-digest:card-6')).toBeNull()
+    expect(tabsOfRoom()).toHaveLength(2)
   })
 })

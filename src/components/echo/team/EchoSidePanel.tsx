@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   EchoAgentProfile, EchoLocalSearchPreviewMessage, EchoLocalSearchResultItem, EchoLocalSearchSource,
-  EchoPlanItem, EchoSettings, EchoWorkspaceTreeNode, MaterialStatus, TranscriptData,
+  EchoPlanItem, EchoSettings, EchoWorkspaceTreeNode, MaterialStatus,
 } from '@shared/echo'
 import { ipc } from '@/lib/ipc'
 import { useStore } from '@/store'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
-import { getTargetTabSet, makeDigestSideTab, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
-import { subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
+import { getTargetTabSet, getAvailableNewtabTools, type EchoSideTab, type EchoSideTabKind } from '@/lib/echo-side-tabs'
+import { listOwnerFacts, subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { MentionMarkdown } from './MentionText'
 import { ToolTraceSummary } from './TraceBlocksView'
 import { BrowserPanel } from '../../article-assistant/BrowserPanel'
-import { MaterialTopicSection } from './TopicCardsView'
 import { EchoOrganizedHomeView } from './EchoOrganizedHomeView'
-import { EchoDigestCardView } from './EchoDigestCardView'
+import { EchoAboutMeView, OWNER_FACTS_CHANGED_EVENT } from './EchoAboutMeView'
+import { EchoAssetModalHost } from './EchoAssetModal'
+import { EchoQuoteFeedbackContext } from './EchoQuoteRefButton'
+import { MATERIAL_ACTIVE_STATUSES, MATERIAL_STATUS_LABEL } from './EchoMaterialSections'
 
 const PANEL_SVG: Record<string, string> = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
@@ -31,6 +33,7 @@ const PANEL_SVG: Record<string, string> = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z"/>',
   spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
@@ -40,21 +43,15 @@ function Svg({ name, size = 15 }: { name: string; size?: number }) {
 }
 
 const KIND_ICONS: Record<EchoSideTabKind, string> = {
-  home: 'check', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
+  home: 'check', about: 'user', newtab: 'spark', artifact: 'file', memory: 'brain', work: 'clock', plan: 'check',
   workspace: 'folder', search: 'search',
   'search-result': 'search', material: 'mic', browser: 'globe', events: 'mic', digest: 'file',
 }
 const SHORT_SPECIAL_TITLES: Partial<Record<EchoSideTabKind, string>> = {
-  plan: '任务清单', workspace: '工作区', search: '历史检索', browser: '浏览器', events: '录音与事件', digest: '整理卡详情',
+  about: '关于我', plan: '任务清单', workspace: '工作区', search: '历史检索', browser: '浏览器', events: '录音与事件', digest: '整理卡详情',
 }
 
 type ToolOption = { kind: EchoSideTabKind; label: string; desc: string; meta: string; icon: string; testId: string }
-
-const HOME_SPACE_TOOLS: Omit<ToolOption, 'testId'>[] = [
-  { kind: 'home', label: '任务与事项', desc: '查看当前会话的任务与负责人', meta: '', icon: 'check' },
-  { kind: 'events', label: '录音与事件', desc: '录音导入解析记录与主动触发事件源', meta: '', icon: 'mic' },
-  { kind: 'workspace', label: 'Agent 工作区', desc: '浏览成员工作区文件树并预览文件', meta: '', icon: 'folder' },
-]
 
 function ToolOptionList({ options, onOpen, isAcademic, testId }: {
   options: ToolOption[]; onOpen: (opt: ToolOption) => void; isAcademic: boolean; testId?: string
@@ -235,6 +232,41 @@ export function EchoSidePanel() {
   const overflowMenuRef = useRef<HTMLDivElement | null>(null)
   const widthRef = useRef(panelWidth)
   const focusTimerRef = useRef<number | null>(null)
+  const [pendingFactCount, setPendingFactCount] = useState(0)
+  const [quoteFeedback, setQuoteFeedback] = useState<{ text: string } | null>(null)
+  const quoteTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    const load = () => {
+      void listOwnerFacts().then(list => {
+        if (alive) setPendingFactCount(list.filter(f => f.status === 'pending').length)
+      })
+    }
+    load()
+    const unsub = subscribeOrganizedChanged(load)
+    window.addEventListener(OWNER_FACTS_CHANGED_EVENT, onFactLocalChange)
+    function onFactLocalChange() { load() }
+    return () => { alive = false; unsub(); window.removeEventListener(OWNER_FACTS_CHANGED_EVENT, onFactLocalChange) }
+  }, [])
+
+  const handleQuoteFeedback = useCallback((added: boolean) => {
+    const st = useEchoTeamStore.getState()
+    const at = st.activeTarget
+    const targetLabel = !at || at === 'room' ? '主群聊' : (st.agents.find(a => a.id === at)?.name || at)
+    const count = (st.quotedRefsByTarget[at] || []).length
+    setQuoteFeedback({
+      text: added
+        ? `已加入引用到「${targetLabel}」（本对话共 ${count} 条引用）`
+        : `已取消引用 · 「${targetLabel}」剩 ${count} 条引用`,
+    })
+    if (quoteTimerRef.current != null) window.clearTimeout(quoteTimerRef.current)
+    quoteTimerRef.current = window.setTimeout(() => { quoteTimerRef.current = null; setQuoteFeedback(null) }, 5000)
+  }, [])
+
+  useEffect(() => () => {
+    if (quoteTimerRef.current != null) window.clearTimeout(quoteTimerRef.current)
+  }, [])
 
   const scheduleFocusFallback = (task: () => void) => {
     if (focusTimerRef.current != null) window.clearTimeout(focusTimerRef.current)
@@ -400,8 +432,22 @@ export function EchoSidePanel() {
   }, [openTab, target])
 
   const openSpecial = useCallback((kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => {
-    if (kind === 'home') { activateTab(target, 'home'); return }
-    if (kind === 'digest' && refId) { openTab(target, makeDigestSideTab(refId, title)); return }
+    if (kind === 'home') { activateTab(target, 'home'); useEchoTeamStore.getState().setSidePanelOpen(true); return }
+    if (kind === 'about') { activateTab(target, 'about'); useEchoTeamStore.getState().setSidePanelOpen(true); return }
+    if (kind === 'digest' && refId) {
+      useEchoTeamStore.getState().openAssetModal({
+        kind: 'card', id: refId,
+        ...(typeof meta?.focusTopicIndex === 'number' ? { focusTopicIndex: meta.focusTopicIndex } : {}),
+      })
+      return
+    }
+    if (kind === 'material' && refId) {
+      useEchoTeamStore.getState().openAssetModal({
+        kind: 'material', id: refId,
+        ...(typeof meta?.seekSec === 'number' ? { seekSec: meta.seekSec } : {}),
+      })
+      return
+    }
     const key = kind === 'search-result'
         ? `search-result:${String(meta?.filePath || refId || Date.now())}`
         : `special:${kind}${refId ? `:${refId}` : ''}`
@@ -409,11 +455,18 @@ export function EchoSidePanel() {
   }, [openTab, activateTab, target])
 
   const openToolOption = (opt: { kind: EchoSideTabKind; label: string }) => {
-    if (opt.kind === 'home') { activateTab(target, 'home'); return }
+    const cur = getTargetTabSet(useEchoTeamStore.getState().sideTabsByTarget, target)
+    const existing = cur.tabs.find(t => t.kind === opt.kind)
+    if (existing) {
+      activateTab(target, existing.key)
+      useEchoTeamStore.getState().setSidePanelOpen(true)
+      return
+    }
     openSpecial(opt.kind)
   }
 
-  const newtabToolOptions: ToolOption[] = HOME_SPACE_TOOLS.map(o => ({ ...o, testId: `echo-side-newtab-tool-${o.kind}` }))
+  const newtabToolOptions: ToolOption[] = getAvailableNewtabTools(tabSet.tabs)
+    .map(o => ({ ...o, testId: `echo-side-newtab-tool-${o.kind}` }))
 
   const body = (() => {
     if (activeTab.kind === 'home') {
@@ -423,10 +476,18 @@ export function EchoSidePanel() {
         </div>
       )
     }
+    if (activeTab.kind === 'about') {
+      return <EchoAboutMeView isAcademic={isAcademic} />
+    }
     if (activeTab.kind === 'newtab') {
       return (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4" data-testid="echo-side-newtab-page">
-          <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
+          <div className={`text-[15px] font-semibold mb-3 px-0.5 ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>添加工具标签</div>
+          {newtabToolOptions.length > 0 ? (
+            <ToolOptionList options={newtabToolOptions} onOpen={openToolOption} isAcademic={isAcademic} testId="echo-side-newtab-tool-list" />
+          ) : (
+            <div data-testid="echo-side-newtab-empty" className={`py-8 text-center text-[12px] ${isAcademic ? 'text-[#9c8c77]' : 'text-[#7a6d5e]'}`}>这些工具已在上方标签中打开</div>
+          )}
         </div>
       )
     }
@@ -439,7 +500,7 @@ export function EchoSidePanel() {
   const hairlineColor = isAcademic ? 'rgba(232,213,183,0.10)' : 'rgba(42,31,26,0.10)'
   const renderTab = (tab: EchoSideTab) => {
     const active = tab.key === activeTab.key
-    const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'workspace' ? '工作区'
+    const label = tab.kind === 'home' ? '任务与事项' : tab.kind === 'about' ? '关于我' : tab.kind === 'workspace' ? '工作区'
       : tab.kind === 'digest' && tab.title.length > 10 ? `${tab.title.slice(0, 10)}…` : tab.title
     return (
       <div
@@ -452,8 +513,13 @@ export function EchoSidePanel() {
           borderColor: active ? hairlineColor : 'transparent',
         }}
       >
-        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.kind === 'digest' ? tab.title : label} onClick={() => activateTab(target, tab.key)} className={`h-full bg-transparent border-none cursor-pointer flex items-center gap-1 pl-2 ${tab.pinned ? 'pr-2' : 'pr-4'} text-left text-[12.5px] leading-none font-medium text-inherit shrink-0`}>
+        <button type="button" role="tab" aria-selected={active} data-testid={`echo-side-tab-${tab.key}`} title={tab.kind === 'about' && pendingFactCount > 0 ? `有 ${pendingFactCount} 条事实待你确认` : label} aria-label={tab.kind === 'about' && pendingFactCount > 0 ? `有 ${pendingFactCount} 条事实待你确认` : undefined} onClick={() => activateTab(target, tab.key)} className={`h-full bg-transparent border-none cursor-pointer flex items-center gap-1 ${tab.pinned ? 'pl-2 pr-2' : 'pl-2 pr-4'} text-left text-[12.5px] leading-none font-medium text-inherit shrink-0 whitespace-nowrap`}>
           <span className={`inline-flex shrink-0 ${active ? 'text-[#e07c58]' : 'opacity-85'}`}><Svg name={KIND_ICONS[tab.kind]} size={14} /></span><span className="truncate whitespace-nowrap">{label}</span>
+          {tab.kind === 'about' && pendingFactCount > 0 && (
+            <span data-testid="echo-about-tab-badge" aria-label={`有 ${pendingFactCount} 条事实待你确认`} className={`ml-0.5 inline-flex items-center justify-center w-[15px] h-[15px] rounded-full ${isAcademic ? 'bg-[#e07c58]/22 text-[#f2a487]' : 'bg-[#b04a27]/14 text-[#b04a27]'}`}>
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 2v5" /><circle cx="6" cy="9.4" r="0.8" fill="currentColor" stroke="none" /></svg>
+            </span>
+          )}
         </button>
         {!tab.pinned && (
           <button
@@ -489,7 +555,7 @@ export function EchoSidePanel() {
       >
         <div
           ref={tabsHeaderRef}
-          className={`flex items-end gap-[2px] pl-2 pr-2.5 shrink-0 relative ${isAcademic ? 'bg-black/[0.12]' : 'bg-[#2a1f1a]/[0.025]'}`}
+          className={`flex items-end gap-[2px] pl-1.5 pr-2 shrink-0 relative ${isAcademic ? 'bg-black/[0.12]' : 'bg-[#2a1f1a]/[0.025]'}`}
           style={{ height: 48, paddingTop: 6, borderBottom: `1px solid ${isAcademic ? 'rgba(232,213,183,0.085)' : 'rgba(42,31,26,0.085)'}` }}
         >
           <div role="tablist" aria-label="固定标签" className="flex items-end gap-[2px] shrink-0">
@@ -498,7 +564,7 @@ export function EchoSidePanel() {
           <div ref={tabsRef} role="tablist" aria-label="聊天标签" className="flex items-end gap-[2px] overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ flex: '0 1 auto', scrollbarWidth: 'none' }}>
             {normalTabs.map(renderTab)}
           </div>
-          <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 mb-1 w-[30px] h-[30px] rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}><Svg name="plus" size={16} /></button>
+          <button type="button" data-testid="echo-side-panel-new-tab" aria-label="新标签页" title="新标签页" onClick={() => newTab(target)} className={`app-no-drag ml-0 mb-1 w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}><Svg name="plus" size={16} /></button>
           <div className="flex-1 min-w-0 self-stretch" aria-hidden="true" />
           {tabsOverflow && normalTabs.length > 0 && (
             <div ref={overflowRef} className="relative shrink-0 mb-1 mr-[2px]" onKeyDown={onOverflowKeyDown}>
@@ -558,10 +624,36 @@ export function EchoSidePanel() {
           <button
             type="button" data-testid="echo-side-panel-toggle" aria-label="收起侧栏" aria-expanded={true} title="收起侧栏"
             onClick={() => useEchoTeamStore.getState().setSidePanelOpen(false)}
-            className={`app-no-drag mb-1 w-[30px] h-[30px] rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}
+            className={`app-no-drag mb-1 w-7 h-7 rounded-lg flex items-center justify-center border-none cursor-pointer shrink-0 ${isAcademic ? 'bg-transparent text-[#cbbba4] hover:bg-white/[0.07] hover:text-[#f1e7d7]' : 'bg-transparent text-[#5d5145] hover:bg-black/[0.05] hover:text-[#2d261f]'}`}
           ><Svg name="panel" size={17} /></button>
         </div>
-        <div className="flex-1 min-h-0 flex flex-col">{body}</div>
+        <EchoQuoteFeedbackContext.Provider value={handleQuoteFeedback}>
+          {quoteFeedback && (
+            <div
+              data-testid="echo-quote-feedback-bar"
+              className={`shrink-0 mx-3 mt-2 mb-0.5 px-2.5 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-[11.5px] leading-[1.4] font-sans ${isAcademic ? 'bg-[#e07c58]/[0.14] text-[#f5c5ab] border border-[#e07c58]/25' : 'bg-[#fdf2ec] text-[#9e4226] border border-[#c96445]/20'}`}
+            >
+              <span className="min-w-0 flex-1 break-words">{quoteFeedback.text}</span>
+              <button
+                type="button"
+                data-testid="echo-quote-goto-chat"
+                onClick={() => {
+                  useEchoStore.getState().setTab('chat')
+                  window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-testid="echo-team-composer-input"]')?.focus(), 80)
+                }}
+                className={`shrink-0 bg-transparent border-none cursor-pointer font-medium text-[11.5px] px-1 py-0.5 hover:underline ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}
+              >去对话 →</button>
+              <button
+                type="button"
+                aria-label="关闭引用提示"
+                onClick={() => setQuoteFeedback(null)}
+                className={`shrink-0 bg-transparent border-none cursor-pointer text-[13px] leading-none px-1 py-0.5 ${isAcademic ? 'text-parchment/60 hover:text-parchment' : 'text-[#857768] hover:text-[#2d261f]'}`}
+              >×</button>
+            </div>
+          )}
+          <div className="flex-1 min-h-0 flex flex-col">{body}</div>
+          <EchoAssetModalHost />
+        </EchoQuoteFeedbackContext.Provider>
       </div>
       <div
         data-testid="echo-side-resize-handle" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabIndex={0}
@@ -590,8 +682,27 @@ type ContentProps = {
   openSpecial: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
 }
 
+function LegacyAssetModalBridge({ kind, refId, title, isAcademic }: { kind: 'card' | 'material'; refId?: string; title: string; isAcademic: boolean }) {
+  useEffect(() => {
+    if (refId) useEchoTeamStore.getState().openAssetModal({ kind, id: refId })
+  }, [kind, refId])
+  return (
+    <div className={`flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>
+      <div className="text-[12.5px]">详情已改为浮卡展示，不在顶部多开标签</div>
+      {refId && (
+        <button
+          type="button"
+          onClick={() => useEchoTeamStore.getState().openAssetModal({ kind, id: refId })}
+          className={`px-3 py-1.5 rounded-lg border-none cursor-pointer text-[12px] ${isAcademic ? 'bg-[#e07c58]/20 text-[#f2a487]' : 'bg-[#c96445]/12 text-[#a84627]'}`}
+        >打开「{title || '详情'}」浮卡</button>
+      )}
+    </div>
+  )
+}
+
 function SideTabContent(props: ContentProps) {
   const { tab } = props
+  if (tab.kind === 'about') return <EchoAboutMeView isAcademic={props.isAcademic} />
   if (tab.kind === 'artifact' || tab.kind === 'memory') {
     const agentId = String(tab.meta?.agentId || props.currentAgent?.id || 'main-assistant')
     const isIndex = Boolean(tab.meta?.isIndex)
@@ -599,12 +710,12 @@ function SideTabContent(props: ContentProps) {
     const name = tab.kind === 'memory' && isIndex ? 'MEMORY.md' : (tab.refId || tab.title)
     return <ReadSpaceFileView key={`${subdir}:${agentId}:${name}`} agentId={agentId} subdir={subdir} name={name} label={tab.kind === 'artifact' ? '产物' : '记忆'} isAcademic={props.isAcademic} />
   }
-  if (tab.kind === 'material') return <MaterialDetailView tab={tab} isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
+  if (tab.kind === 'material') return <LegacyAssetModalBridge kind="material" refId={tab.refId} title={tab.title} isAcademic={props.isAcademic} />
   if (tab.kind === 'work') return <WorkView tab={tab} target={props.target} isAcademic={props.isAcademic} openArtifact={props.openArtifact} />
   if (tab.kind === 'plan') return <PlanView target={props.target} isRoom={props.target === 'room'} isAcademic={props.isAcademic} />
   if (tab.kind === 'workspace') return <WorkspaceFilesToolView key={props.target} target={props.target} currentAgent={props.currentAgent} isAcademic={props.isAcademic} initialAgentId={typeof tab.meta?.agentId === 'string' ? tab.meta.agentId : undefined} />
   if (tab.kind === 'events') return <RecordingsEventsView isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
-  if (tab.kind === 'digest') return <EchoDigestCardView cardId={tab.refId} isAcademic={props.isAcademic} openSpecial={props.openSpecial} />
+  if (tab.kind === 'digest') return <LegacyAssetModalBridge kind="card" refId={tab.refId} title={tab.title} isAcademic={props.isAcademic} />
   if (tab.kind === 'browser') return (
     <div data-testid="echo-side-browser-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <BrowserPanel theme={props.isAcademic ? 'academic' : 'newspaper'} />
@@ -647,216 +758,6 @@ function ReadSpaceFileView({ agentId, subdir, name, label, isAcademic }: { agent
         {!state.loading && !state.error && (state.content
           ? <div className={`text-[13px] leading-relaxed ${isAcademic ? 'echo-side-markdown-dark' : 'text-[#2d261f]'}`} style={{ fontSize: 'calc(13px * var(--echo-font-scale, 1))' }}><EchoMarkdown content={state.content} /></div>
           : <div className={`text-xs ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>文件为空</div>)}
-      </div>
-    </div>
-  )
-}
-
-const MATERIAL_STATUS_LABEL: Record<MaterialStatus, string> = {
-  queued: '排队中', transcoding: '转码中', transcribing: '转写中', summarizing: '总结中',
-  ready: '已完成', failed: '失败', canceled: '已取消',
-}
-
-const MATERIAL_ACTIVE_STATUSES: MaterialStatus[] = ['queued', 'transcoding', 'transcribing', 'summarizing']
-const AGENT_EVENT_STATUS_LABEL: Record<NonNullable<import('@shared/echo').RecordingMaterial['agentEventStatus']>, string> = {
-  queued: '主助理处理排队中',
-  running: '主助理正在分析',
-  done: '主助理已完成研判',
-  error: '主助理研判投递/执行失败',
-}
-
-function formatAudioClock(sec?: number): string {
-  const n = Math.max(0, Math.floor(sec || 0))
-  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
-}
-
-function MaterialDetailView({ tab, isAcademic, openSpecial }: {
-  tab: EchoSideTab
-  isAcademic: boolean
-  openSpecial: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
-}) {
-  const [tr, setTr] = useState<TranscriptData | null>(null)
-  const materials = useEchoStore(s => s.materials)
-  const activeTarget = useEchoTeamStore(s => s.activeTarget)
-  const agents = useEchoTeamStore(s => s.agents)
-  const m = materials.find(x => x.id === tab.refId)
-  const targetLabel = !activeTarget || activeTarget === 'room' ? '主群聊' : (agents.find(a => a.id === activeTarget)?.name ?? activeTarget)
-  const mountable = Boolean(m && m.status === 'ready' && tab.refId)
-  const [retryAsr, setRetryAsr] = useState<'' | 'dashscope' | 'local'>('')
-  const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [actionMsg, setActionMsg] = useState<{ text: string; error?: boolean } | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  useEffect(() => {
-    let alive = true
-    if (tab.refId && typeof ipc.echoGetTranscript === 'function') void ipc.echoGetTranscript(tab.refId).then(r => { if (alive) setTr(r) }).catch(() => {})
-    return () => { alive = false }
-  }, [tab.refId])
-
-  const isActive = Boolean(m && MATERIAL_ACTIVE_STATUSES.includes(m.status))
-  const channelLabel = !m ? '' : (m.sourceType === 'text' || m.provider === 'text' ? '文字导入' : m.asrProvider === 'local' ? '本地离线' : '阿里云百炼')
-  const insightsLabel = !m ? '' : m.audioInsightsStatus === 'pending'
-    ? '听感报告：后台生成中'
-    : m.audioInsightsStatus === 'ready'
-      ? '听感报告：已就绪'
-      : m.audioInsightsStatus === 'failed'
-        ? `听感报告：生成失败${m.audioInsightsError ? `（${m.audioInsightsError.slice(0, 60)}）` : ''}`
-        : '听感报告：未生成'
-  const agentLabel = !m ? '' : m.agentEventStatus
-    ? AGENT_EVENT_STATUS_LABEL[m.agentEventStatus]
-    : m.status === 'ready' ? '尚未推送主助理' : '主助理事件：转写就绪后触发'
-
-  const runAction = async (key: string, fn: () => Promise<void>) => {
-    if (busyKey) return
-    setBusyKey(key)
-    try { await fn() }
-    catch (e) { setActionMsg({ text: (e as Error)?.message || '操作失败，请稍后重试', error: true }) }
-    finally { setBusyKey(null) }
-  }
-
-  const secondaryBtn = `px-2.5 py-1.5 rounded-lg text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isAcademic ? 'bg-white/[0.08] text-parchment/90 hover:bg-white/[0.14]' : 'bg-[#efeae2] text-[#3f3932] hover:bg-[#e7e0d5]'}`
-  const selectCls = `text-xs rounded-lg px-1.5 py-1.5 ${isAcademic ? 'bg-[#2b2018] text-parchment border border-parchment/20' : 'bg-white text-[#3f3932] border border-black/15'}`
-
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-6" data-testid="echo-side-material-detail">
-      <PageHead badge="录音素材" isAcademic={isAcademic} />
-      <h3 className={`text-sm font-semibold mt-1 mb-3 break-words ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{m?.title || tab.title}</h3>
-
-      {tab.refId && (
-        <div className={`mx-[-14px] mb-3 border-b ${isAcademic ? 'border-white/[0.07]' : 'border-black/[0.07]'}`}>
-          <MaterialTopicSection materialId={tab.refId} isAcademic={isAcademic} />
-        </div>
-      )}
-
-      {m && (
-        <div
-          data-testid="echo-material-status-card"
-          className={`rounded-xl px-3 py-2.5 mb-3 space-y-1 text-[11px] leading-relaxed ${isAcademic ? 'bg-white/[0.05] text-parchment/85' : 'bg-white text-[#4a4238] border border-black/10'}`}
-        >
-          <div>
-            <span>解析状态：{MATERIAL_STATUS_LABEL[m.status] || m.status}</span>
-            <span> · 通道：{channelLabel}</span>
-            {m.model && channelLabel !== '文字导入' ? <span>（{m.model}）</span> : null}
-            <span> · 时长：{formatAudioClock(m.durationSec)}</span>
-          </div>
-          <div>{insightsLabel}</div>
-          <div>{agentLabel}</div>
-          {m.status === 'failed' && (
-            <div className={`mt-2 rounded-lg px-2.5 py-2 text-xs ${isAcademic ? 'bg-[#e07c58]/15 text-[#ffb4a2] border border-[#e07c58]/35' : 'bg-[#fdf0ec] text-[#a53d24] border border-[#e5b4a4]'}`}>
-              <div className="break-words">{m.errorMessage || m.progressText || '解析失败'}</div>
-              {m.errorDetail && (
-                <details className="mt-1">
-                  <summary className="cursor-pointer select-none text-[11px] opacity-90">查看错误详情</summary>
-                  <div className="mt-1 whitespace-pre-wrap break-words text-[11px] opacity-85">{m.errorDetail}</div>
-                </details>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {m && (
-          <>
-            <button
-              type="button" data-testid="echo-material-retry-btn"
-              disabled={isActive || busyKey !== null}
-              onClick={() => { void runAction('retry', async () => {
-                await useEchoStore.getState().retryMaterial(m.id, retryAsr || undefined)
-                setActionMsg({ text: '已重新加入转写队列' })
-              }) }}
-              className={m.status === 'ready' ? secondaryBtn : 'px-3 py-1.5 rounded-lg border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-[#a84627] text-white text-xs'}
-            >重试解析</button>
-            <select aria-label="重试通道" data-testid="echo-material-retry-asr" value={retryAsr} onChange={e => setRetryAsr(e.target.value as '' | 'dashscope' | 'local')} className={selectCls}>
-              <option value="">默认通道</option>
-              <option value="dashscope">阿里云百炼</option>
-              <option value="local">本地离线</option>
-            </select>
-          </>
-        )}
-        {m && isActive && (
-          <button
-            type="button" data-testid="echo-material-cancel-btn"
-            disabled={busyKey !== null}
-            onClick={() => { void runAction('cancel', async () => {
-              await useEchoStore.getState().cancelMaterial(m.id)
-              setActionMsg({ text: '已取消该任务' })
-            }) }}
-            className={secondaryBtn}
-          >取消任务</button>
-        )}
-        {m?.status === 'ready' && (
-          <button
-            type="button" data-testid="echo-material-notify-agent-btn"
-            disabled={busyKey !== null}
-            onClick={() => { void runAction('notify', async () => {
-              const r = await ipc.echoTeamRetryMaterialEvent(m.id)
-              if (r?.ok) {
-                setActionMsg({ text: '已交给主助理，请到主群聊查看研判进展' })
-                try { await useEchoStore.getState().refreshMaterials() } catch { /* ignore */ }
-              } else {
-                setActionMsg({ text: r?.error || '让主助理分析失败，请稍后重试', error: true })
-              }
-            }) }}
-            className={secondaryBtn}
-          >{busyKey === 'notify' ? '正在交给主助理…' : '让主助理分析这段录音'}</button>
-        )}
-        <button
-          type="button" disabled={!mountable}
-          title={mountable ? `挂载到：${targetLabel}` : '素材不存在或尚未转写完成'}
-          onClick={() => {
-            if (mountable && tab.refId) {
-              useEchoStore.getState().mountMaterial?.(tab.refId)
-              setActionMsg({ text: '已挂载到主对话输入框上方，发送消息时主助理即可读取' })
-            }
-          }}
-          className={mountable ? 'px-3 py-1.5 rounded-lg border-none cursor-pointer bg-[#a84627] text-white text-xs hover:brightness-105' : secondaryBtn + ' opacity-50 cursor-not-allowed'}
-        >挂载到当前对话</button>
-        {m && (
-          confirmDelete ? (
-            <span className={`inline-flex items-center gap-1.5 text-xs ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
-              <span>确认删除？</span>
-              <button
-                type="button" data-testid="echo-material-delete-confirm"
-                disabled={busyKey !== null}
-                onClick={() => { void runAction('delete', async () => {
-                  const st = useEchoStore.getState()
-                  const r = st.deleteMaterial
-                    ? await st.deleteMaterial(m.id)
-                    : await ipc.echoDeleteMaterial(m.id)
-                  if (!r || r.ok === false) {
-                    setConfirmDelete(false)
-                    setActionMsg({ text: r?.error || '删除失败，请稍后重试', error: true })
-                    return
-                  }
-                  try { await useEchoStore.getState().refreshMaterials() } catch { /* ignore */ }
-                  setConfirmDelete(false)
-                  openSpecial('events', '录音与事件')
-                }) }}
-                className="px-2.5 py-1.5 rounded-lg border-none cursor-pointer bg-[#b04a3a] text-white text-xs disabled:opacity-50"
-              >确认删除</button>
-              <button type="button" data-testid="echo-material-delete-cancel" onClick={() => setConfirmDelete(false)} className={secondaryBtn}>取消</button>
-            </span>
-          ) : (
-            <button type="button" data-testid="echo-material-delete-btn" onClick={() => { setConfirmDelete(true); setActionMsg(null) }} className={secondaryBtn}>删除记录</button>
-          )
-        )}
-      </div>
-      {actionMsg && (
-        <div
-          data-testid="echo-material-action-msg" role="status"
-          className={`mt-2 text-[11px] leading-relaxed ${actionMsg.error ? (isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]') : (isAcademic ? 'text-[#9ed1b1]' : 'text-[#4d7f62]')}`}
-        >{actionMsg.text}</div>
-      )}
-
-      {tr && <div className={`mt-4 text-[11px] ${isAcademic ? 'text-parchment/75' : 'text-[#6f6a62]'}`}>共 {(tr.segments || []).length} 句</div>}
-      <div className="mt-4 space-y-2">
-        {(tr?.segments || []).map(seg => (
-          <div key={seg.index} className={`leading-relaxed p-2 rounded-lg ${isAcademic ? 'bg-white/[0.04] text-parchment/90' : 'bg-white text-[#3f3932]'}`} style={{ fontSize: 'calc(12px * var(--echo-font-scale, 1))' }}>
-            <span className={`text-[11px] mr-2 ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>{Math.floor(seg.startSec / 60)}:{String(Math.floor(seg.startSec % 60)).padStart(2, '0')}</span>{seg.text}
-          </div>
-        ))}
-        {!tr && <div className={`text-xs ${isAcademic ? 'text-parchment/70' : 'text-[#6f6a62]'}`}>逐字稿读取中或尚未生成</div>}
       </div>
     </div>
   )
@@ -926,6 +827,8 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
   const cards = useEchoStore(s => s.cards) || []
   const settings = useEchoStore(s => s.settings)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+  const assetModal = useEchoTeamStore(s => s.assetModal)
 
   useEffect(() => {
     void useEchoStore.getState().refreshOrganized?.()
@@ -992,8 +895,12 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
                 setBusyIds(prev => { const next = new Set(prev); next.delete(m.id); return next })
               })
           }
+          const isRowSelected = Boolean(assetModal && (
+            (assetModal.kind === 'material' && assetModal.id === m.id)
+            || (assetModal.kind === 'card' && matCards.some(c => c.id === assetModal.id))
+          ))
           return (
-            <div key={m.id} className={`w-full px-2.5 py-2 mb-0.5 rounded-xl ${isAcademic ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]'}`}>
+            <div key={m.id} className={`w-full px-2.5 py-2 mb-0.5 rounded-xl transition-colors ${isRowSelected ? (isAcademic ? 'bg-[#e07c58]/[0.12]' : 'bg-[#c96445]/[0.09]') : (isAcademic ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]')}`}>
               <div className="w-full flex items-center gap-1.5">
               <button
                 type="button" data-testid={`echo-events-material-${m.id}`}
@@ -1032,7 +939,7 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
                 <div className="pl-12 pt-1">
                   <button
                     type="button" data-testid={`echo-events-card-badge-${m.id}`}
-                    onClick={() => openSpecial('digest', latestCard.title, latestCard.id)}
+                    onClick={e => { e.stopPropagation(); openSpecial('digest', latestCard.title, latestCard.id) }}
                     className={`inline-flex items-center gap-1 bg-transparent border-none p-0 cursor-pointer text-[11.5px] font-medium hover:underline ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}
                   >已整理 · {(latestCard.topics || []).length} 话题 ›</button>
                 </div>
@@ -1042,23 +949,37 @@ function RecordingsEventsView({ isAcademic, openSpecial }: {
         })}
       </section>
       <section className="pt-0.5">
-        <div className={`px-0.5 pb-2.5 text-[11.5px] font-medium tracking-[0.03em] ${mutedText}`}>主动触发事件源</div>
-        <div className={`rounded-[14px] border px-3.5 ${isAcademic ? 'bg-[#271e17] border-parchment/[0.08]' : 'bg-[#f5f0e7] border-black/[0.07]'}`}>
-          <div className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0">
-              <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>简报轮询有变更 → 主群聊</div>
-              <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>简报轮询发现新内容时自动通知主群聊</div>
+        <button
+          type="button"
+          data-testid="echo-event-source-toggle"
+          aria-expanded={sourcesOpen}
+          onClick={() => setSourcesOpen(v => !v)}
+          className={`w-full flex items-center justify-between px-1 py-1.5 bg-transparent border-none cursor-pointer text-[12px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}
+        >
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={`text-[11px] transition-transform inline-block ${sourcesOpen ? 'rotate-90' : ''} ${mutedText}`}>›</span>
+            <span>主动触发事件源</span>
+          </span>
+          <span className={`text-[11.5px] font-normal ${mutedText}`}>已开启 {(briefingChecked ? 1 : 0) + (recordingChecked ? 1 : 0)} 项</span>
+        </button>
+        {sourcesOpen && (
+          <div className={`mt-1.5 rounded-[14px] border px-3.5 ${isAcademic ? 'bg-[#271e17] border-parchment/[0.08]' : 'bg-[#f5f0e7] border-black/[0.07]'}`}>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>简报轮询有变更 → 主群聊</div>
+                <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>简报轮询发现新内容时自动通知主群聊</div>
+              </div>
+              {renderSwitch(briefingChecked, 'echo-event-source-briefing-switch', '简报轮询事件开关', () => { void saveTrigger({ briefingDailyTriggerEnabled: !briefingChecked }) })}
             </div>
-            {renderSwitch(briefingChecked, 'echo-event-source-briefing-switch', '简报轮询事件开关', () => { void saveTrigger({ briefingDailyTriggerEnabled: !briefingChecked }) })}
-          </div>
-          <div className={`flex items-center justify-between gap-3 py-3 border-t ${isAcademic ? 'border-parchment/[0.07]' : 'border-black/[0.06]'}`}>
-            <div className="min-w-0">
-              <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>录音解析就绪 → 主群聊</div>
-              <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>录音解析完成就绪后自动通知主群聊</div>
+            <div className={`flex items-center justify-between gap-3 py-3 border-t ${isAcademic ? 'border-parchment/[0.07]' : 'border-black/[0.06]'}`}>
+              <div className="min-w-0">
+                <div className={`text-[12.5px] font-medium ${isAcademic ? 'text-[#f1e7d7]' : 'text-[#2d261f]'}`}>录音解析就绪 → 主群聊</div>
+                <div className={`text-[11px] leading-[1.45] mt-1 ${mutedText}`}>录音解析完成就绪后自动通知主群聊</div>
+              </div>
+              {renderSwitch(recordingChecked, 'echo-event-source-recording-switch', '录音事件开关', () => { void saveTrigger({ recordingEventTriggerEnabled: !recordingChecked }) })}
             </div>
-            {renderSwitch(recordingChecked, 'echo-event-source-recording-switch', '录音事件开关', () => { void saveTrigger({ recordingEventTriggerEnabled: !recordingChecked }) })}
           </div>
-        </div>
+        )}
       </section>
     </div>
   )

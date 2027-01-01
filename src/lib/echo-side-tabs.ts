@@ -1,5 +1,5 @@
 export type EchoSideTabKind =
-  | 'home' | 'newtab' | 'artifact' | 'memory' | 'work' | 'plan'
+  | 'home' | 'about' | 'newtab' | 'artifact' | 'memory' | 'work' | 'plan'
   | 'workspace' | 'search' | 'search-result'
   | 'material' | 'browser' | 'events' | 'digest'
 
@@ -15,9 +15,16 @@ export type EchoSideTab = {
 export type EchoSideTabSet = { tabs: EchoSideTab[]; activeKey: string }
 export type EchoSideTabsByTarget = Record<string, EchoSideTabSet>
 
+export function createHomeSideTab(): EchoSideTab {
+  return { key: 'home', kind: 'home', title: '任务与事项', pinned: true }
+}
+
+export function createAboutSideTab(): EchoSideTab {
+  return { key: 'about', kind: 'about', title: '关于我', pinned: true }
+}
+
 export function createEchoSideTabSet(): EchoSideTabSet {
-  const home: EchoSideTab = { key: 'home', kind: 'home', title: '任务与事项', pinned: true }
-  return { tabs: [home], activeKey: 'home' }
+  return { tabs: [createHomeSideTab(), createAboutSideTab()], activeKey: 'home' }
 }
 
 function nextNewTabKey(tabs: EchoSideTab[]): string {
@@ -52,8 +59,10 @@ export function closeSideTabInSet(set: EchoSideTabSet, key: string): EchoSideTab
   const idx = set.tabs.findIndex(t => t.key === key)
   if (idx < 0 || set.tabs[idx].pinned) return set
   const tabs = set.tabs.filter(t => t.key !== key)
+  const homeFallback = tabs.some(t => t.key === 'home') ? 'home' : (tabs[0]?.key || 'home')
+  const left = tabs[Math.max(0, idx - 1)]
   const activeKey = set.activeKey === key
-    ? (tabs[Math.max(0, idx - 1)] || tabs[0]).key
+    ? (left && left.key !== 'about' ? left.key : homeFallback)
     : set.activeKey
   return { tabs, activeKey }
 }
@@ -78,14 +87,60 @@ export function makeDigestSideTab(cardId: string, title?: string): EchoSideTab {
 export function getTargetTabSet(map: EchoSideTabsByTarget, target: string): EchoSideTabSet {
   const set = map[target]
   if (!set) return createEchoSideTabSet()
-  // 过滤内存里遗留的已下线标签 kind（如旧的成员内联编辑标签），activeKey 被滤掉时回落到剩余首个标签或 home
+  // 过滤内存里遗留的已下线标签 kind（如旧的成员内联编辑标签），并补齐 pinned「关于我」
   const validKinds: ReadonlySet<string> = new Set<EchoSideTabKind>([
-    'home', 'newtab', 'artifact', 'memory', 'work', 'plan', 'workspace',
+    'home', 'about', 'newtab', 'artifact', 'memory', 'work', 'plan', 'workspace',
     'search', 'search-result', 'material', 'browser', 'events', 'digest',
   ])
-  const tabs = set.tabs.filter(t => validKinds.has(t.kind as string))
-  if (tabs.length === set.tabs.length) return set
-  if (!tabs.length) return createEchoSideTabSet()
-  const activeKey = tabs.some(t => t.key === set.activeKey) ? set.activeKey : tabs[0].key
-  return { tabs, activeKey }
+  const filtered = set.tabs.filter(t => validKinds.has(t.kind as string))
+  if (!filtered.length) return createEchoSideTabSet()
+
+  // home / about 各自只保留第一个 pinned 实例，防止旧内存重复
+  const seen = { home: false, about: false }
+  const unique = filtered.filter(t => {
+    if (t.key === 'home' || t.kind === 'home') {
+      if (seen.home) return false
+      seen.home = true
+    } else if (t.key === 'about' || t.kind === 'about') {
+      if (seen.about) return false
+      seen.about = true
+    }
+    return true
+  })
+  const survivingFirstKey = unique[0]?.key || 'home'
+  const tabs = [...unique]
+  const homeIdx = tabs.findIndex(t => t.key === 'home' || t.kind === 'home')
+  const aboutIdx = tabs.findIndex(t => t.key === 'about' || t.kind === 'about')
+  if (aboutIdx === -1) {
+    if (homeIdx >= 0) tabs.splice(homeIdx + 1, 0, createAboutSideTab())
+    else {
+      const lastPinnedIdx = tabs.reduce((acc, t, i) => (t.pinned ? i : acc), -1)
+      tabs.splice(lastPinnedIdx + 1, 0, createAboutSideTab())
+    }
+  } else if (homeIdx >= 0 && aboutIdx !== homeIdx + 1) {
+    const [aboutTab] = tabs.splice(aboutIdx, 1)
+    const insertIdx = tabs.findIndex(t => t.key === 'home' || t.kind === 'home') + 1
+    tabs.splice(insertIdx, 0, aboutTab)
+  }
+  const activeKey = tabs.some(t => t.key === set.activeKey)
+    ? set.activeKey
+    : (tabs.some(t => t.key === survivingFirstKey) ? survivingFirstKey : tabs[0].key)
+
+  const unchanged = tabs.length === set.tabs.length
+    && activeKey === set.activeKey
+    && tabs.every((t, i) => t === set.tabs[i])
+  return unchanged ? set : { tabs, activeKey }
+}
+
+export type EchoNewtabToolOption = { kind: 'events' | 'workspace'; label: string; desc: string; meta: string; icon: string }
+
+const NEWTAB_TOOLS: EchoNewtabToolOption[] = [
+  { kind: 'events', label: '录音与事件', desc: '录音导入解析记录与事件源开关', meta: '', icon: 'mic' },
+  { kind: 'workspace', label: 'Agent 工作区', desc: '浏览成员工作区文件树并预览文件', meta: '', icon: 'folder' },
+]
+
+/** `+` 新标签页工具列表：只列非固定工具，并隐藏当前已经打开在标签栏里的工具。 */
+export function getAvailableNewtabTools(openTabs: EchoSideTab[]): EchoNewtabToolOption[] {
+  const openKinds = new Set(openTabs.map(t => t.kind))
+  return NEWTAB_TOOLS.filter(o => !openKinds.has(o.kind))
 }

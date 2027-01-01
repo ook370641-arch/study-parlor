@@ -1,4 +1,5 @@
 import type { EchoToolDescriptor } from '@shared/echo'
+import { CARD_TITLE_DESC, TOPIC_TITLE_DESC, TODO_TEXT_DESC, ONE_LINER_DESC, CONCLUSION_ITEM_DESC } from './echo-tool-length-spec'
 
 export type McpToolDef = {
   name: string
@@ -59,15 +60,15 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string' },
+        title: { type: 'string', description: CARD_TITLE_DESC },
         summary: { type: 'string', description: '卡片详情摘要，可写清来龙去脉、结论与分歧（与主群聊口语摘要互补）' },
         category: { type: 'string', enum: ['event', 'inspiration'] },
         recording_id: { type: 'string' },
         brief: {
           type: 'object',
-          description: '可选卡片头部速览：一句话研判、核心要点、待老板拍板事项与建议下一步（不设字数上限）',
+          description: '可选卡片头部速览：一句话研判、核心要点、待老板拍板事项与建议下一步（按精炼规范书写，不硬截断）',
           properties: {
-            oneLiner: { type: 'string', description: '一句话核心研判' },
+            oneLiner: { type: 'string', description: ONE_LINER_DESC },
             keyPoints: { type: 'array', items: { type: 'string' }, description: '最有信息量的核心要点' },
             decisionsNeeded: { type: 'array', items: { type: 'string' }, description: '需要老板关注或拍板的事（没有就不传，别硬凑）' },
             suggestedNextStep: { type: 'string', description: '建议的下一步或最值得确认的一个问题' },
@@ -95,7 +96,7 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
           items: {
             type: 'object',
             properties: {
-              title: { type: 'string' },
+              title: { type: 'string', description: TOPIC_TITLE_DESC },
               startSec: { type: 'number' },
               endSec: { type: 'number' },
               status: { type: 'string', enum: ['needs_user', 'in_progress', 'done', 'daily_echo'] },
@@ -103,14 +104,14 @@ export const ECHO_MCP_BASE_TOOLS: McpToolDef[] = [
               ownerName: { type: 'string' },
               collaboratorIds: { type: 'array', items: { type: 'string' } },
               collaboratorNames: { type: 'array', items: { type: 'string' } },
-              conclusions: { type: 'array', items: { type: 'string' } },
+              conclusions: { type: 'array', items: { type: 'string', description: CONCLUSION_ITEM_DESC } },
               pending: { type: 'array', items: { type: 'string' } },
-              todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+              todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: TODO_TEXT_DESC }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
             },
             required: ['title'],
           },
         },
-        todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
+        todos: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: TODO_TEXT_DESC }, due: { type: 'string' }, owner: { type: 'string' } }, required: ['text'] } },
         ignoredSummary: { type: 'string', description: '一句话说明过滤掉的寒暄、闲聊或环境噪音' },
         draftMarkdown: { type: 'string', description: '可选：用户要求把灵感扩写成文章时使用的长文草稿，会另存到 drafts/' },
       },
