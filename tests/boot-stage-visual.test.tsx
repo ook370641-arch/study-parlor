@@ -116,6 +116,13 @@ describe('启动返工：阶段文案、visualP 单调爬升、preload 缓存初
     vi.restoreAllMocks()
   })
 
+  it('index.html 第一个 <script> 标签无任何属性（保 electron/main.ts CSP sha256 正则匹配）', () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8')
+    const firstScriptOpen = html.match(/<script\b[^>]*>/)?.[0]
+    expect(firstScriptOpen).toBe('<script>')
+    expect(html.match(/<script>([\s\S]*?)<\/script>/)?.[1]).toBeTruthy()
+  })
+
   it('formatBootStageLabel 阈值规则正确且与原生内联 formatStageLabel 逐点一致', () => {
     const cases: Array<[number, string]> = [
       [0, '注册服务'], [14.9, '注册服务'], [15, '探活模型'], [30, '探活模型'], [44.9, '探活模型'],

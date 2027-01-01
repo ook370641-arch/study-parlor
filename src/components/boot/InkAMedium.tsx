@@ -91,7 +91,7 @@ export default function InkAMedium({ p, u, painting, time, coreScale = 0, hideSt
         <div
           className="absolute inset-0"
           style={{
-            background: 'radial-gradient(ellipse 980px 680px at 50% 45%, rgba(88,52,28,0.34) 0%, rgba(56,33,19,0.2) 52%, transparent 80%)',
+            background: 'radial-gradient(ellipse 1320px 900px at 50% 45%, rgba(110,64,34,0.44) 0%, rgba(70,41,23,0.28) 52%, rgba(40,25,15,0.12) 74%, transparent 88%)',
             opacity: lerp(1, 0, Ie(25, 75, p)),
           }}
         />

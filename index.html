@@ -510,12 +510,12 @@
   }
 
   var BLOOM_DEFS = [
-    { x: 960, y: 470, w: 1150, h: 820, grow0: 0.56, ph: 0.0, drift: 30, bg: 'radial-gradient(ellipse at center, rgba(120,78,44,0.56) 0%, rgba(80,51,30,0.34) 44%, rgba(52,32,20,0.12) 66%, transparent 80%)' },
-    { x: 590, y: 390, w: 880, h: 650, grow0: 0.48, ph: 1.3, drift: 36, bg: 'radial-gradient(ellipse at center, rgba(108,70,40,0.46) 0%, rgba(70,44,26,0.28) 46%, transparent 78%)' },
-    { x: 1390, y: 600, w: 940, h: 700, grow0: 0.5, ph: 2.5, drift: 34, bg: 'radial-gradient(ellipse at center, rgba(134,84,48,0.44) 0%, rgba(86,53,31,0.26) 48%, transparent 80%)' },
-    { x: 740, y: 760, w: 820, h: 580, grow0: 0.52, ph: 3.7, drift: 28, bg: 'radial-gradient(ellipse at center, rgba(94,61,37,0.44) 0%, transparent 76%)' },
-    { x: 1290, y: 290, w: 780, h: 560, grow0: 0.5, ph: 4.6, drift: 32, bg: 'radial-gradient(ellipse at center, rgba(196,152,100,0.26) 0%, rgba(140,100,62,0.14) 46%, transparent 76%)' },
-    { x: 420, y: 640, w: 720, h: 540, grow0: 0.46, ph: 5.5, drift: 30, bg: 'radial-gradient(ellipse at center, rgba(154,104,62,0.34) 0%, rgba(92,58,34,0.2) 48%, transparent 78%)' },
+    { x: 960, y: 470, w: 1150, h: 820, grow0: 0.46, ph: 0.0, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(146,96,52,0.72) 0%, rgba(100,64,36,0.48) 38%, rgba(64,40,23,0.22) 62%, transparent 80%)' },
+    { x: 590, y: 390, w: 880, h: 650, grow0: 0.42, ph: 1.3, drift: 32, bg: 'radial-gradient(ellipse at center, rgba(126,82,46,0.62) 0%, rgba(82,52,30,0.38) 45%, transparent 78%)' },
+    { x: 1390, y: 600, w: 940, h: 700, grow0: 0.44, ph: 2.5, drift: 30, bg: 'radial-gradient(ellipse at center, rgba(152,98,54,0.60) 0%, rgba(98,60,34,0.36) 46%, transparent 80%)' },
+    { x: 740, y: 760, w: 820, h: 580, grow0: 0.45, ph: 3.7, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(114,72,42,0.58) 0%, rgba(70,44,26,0.3) 48%, transparent 76%)' },
+    { x: 1290, y: 290, w: 780, h: 560, grow0: 0.44, ph: 4.6, drift: 28, bg: 'radial-gradient(ellipse at center, rgba(216,176,122,0.34) 0%, rgba(150,108,66,0.18) 46%, transparent 76%)' },
+    { x: 420, y: 640, w: 720, h: 540, grow0: 0.40, ph: 5.5, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(172,114,68,0.48) 0%, rgba(108,68,40,0.28) 48%, transparent 78%)' },
   ]
 
   function buildBleedBMedia() {
@@ -536,19 +536,20 @@
   }
 
   function drawBleedB(p, timeSec) {
+    var spread = ie(0, 88, p)
     refs.blooms.forEach(function (node, i) {
       var b = BLOOM_DEFS[i]
-      var grow = b.grow0 + (1 - b.grow0) * ie(0, 92, p) * 0.75 + 0.05 * ie(0, 80, p)
-      var dx = Math.sin(timeSec * 0.23 + b.ph) * b.drift
-      var dy = Math.cos(timeSec * 0.19 + b.ph) * (b.drift * 0.7)
+      var grow = b.grow0 + (1.24 - b.grow0) * ie(0, 82, p)
+      var dx = (b.x - 960) * 0.16 * spread + Math.sin(timeSec * 0.23 + b.ph) * b.drift
+      var dy = (b.y - 486) * 0.16 * spread + Math.cos(timeSec * 0.19 + b.ph) * (b.drift * 0.7)
       node.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + grow.toFixed(4) + ')'
       node.style.opacity = (0.88 + 0.12 * Math.sin(timeSec * 0.9 + b.ph)).toFixed(3)
     })
     refs.bleedRings.forEach(function (node, i) {
-      var ph = ((timeSec * 0.16) + i / 3) % 1
-      var s = 0.55 + ph * 1.55
+      var ph = ((timeSec * 0.2) + i / 3) % 1
+      var s = 0.45 + ph * 1.7
       node.style.transform = 'scale(' + s.toFixed(4) + ')'
-      node.style.opacity = ((1 - ph) * 0.5).toFixed(3)
+      node.style.opacity = ((1 - ph) * 0.6).toFixed(3)
     })
   }
 
@@ -609,13 +610,13 @@
     activeVariant = variantIdx
     refs = {}
     clearSplash()
-    el('div', { inset: '0px', backgroundColor: '#1a1410' }, splash)
+    el('div', { inset: '0px', backgroundColor: variantIdx === 1 ? '#261b12' : '#1a1410' }, splash)
     refs.mediaRoot = el('div', { inset: '0px', overflow: 'hidden' }, splash)
     if (variantIdx === 0) {
       buildStageWrapper()
       refs.poolGlow = el('div', {
         inset: '0px', zIndex: '1',
-        background: 'radial-gradient(ellipse 980px 680px at 50% 45%, rgba(88,52,28,0.34) 0%, rgba(56,33,19,0.2) 52%, transparent 80%)',
+        background: 'radial-gradient(ellipse 1320px 900px at 50% 45%, rgba(110,64,34,0.44) 0%, rgba(70,41,23,0.28) 52%, rgba(40,25,15,0.12) 74%, transparent 88%)',
       }, refs.stage)
       refs.mistGlow = el('div', {
         inset: '0px', zIndex: '1',
