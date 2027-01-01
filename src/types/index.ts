@@ -379,6 +379,8 @@ export type Profile = {
   name: string
   profile_text: string
   preferred_topics: string[]
+  /** 录音里别人怎么称呼老板（外号/称呼），区别于助理日常称呼 name */
+  aliases?: string[]
 }
 
 export type Frontmatter = {

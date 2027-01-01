@@ -34,8 +34,11 @@ export function buildOwnerFactsTurnContext(libraryPath: string): string {
 export function buildIdentityTurnContext(libraryPath: string, agent?: EchoAgentProfile | null): string {
   const resolved = agent || getAgent(libraryPath, 'main-assistant')
   const assistantName = resolved?.name || '主助理'
-  const userName = loadProfile(libraryPath).name || '尚未确认'
-  return `<identity_context>\n你的当前名字：${assistantName}（以此自称）\n老板希望你称呼 TA 为：${userName}\n</identity_context>\n\n`
+  const profile = loadProfile(libraryPath)
+  const userName = profile.name || '尚未确认'
+  const aliases = Array.isArray(profile.aliases) ? profile.aliases : []
+  const aliasText = aliases.length ? aliases.join('、') : '未提供'
+  return `<identity_context>\n你的当前名字：${assistantName}（以此自称）\n老板希望你称呼 TA 为：${userName}\n老板在录音里被他人称呼为：${aliasText}（录音中别人这么叫指的是老板本人，用来辨认老板的发言与指代；与上面日常称呼是两回事）\n</identity_context>\n\n`
 }
 
 /** 仅未完成的用户交互轮注入开灯对话契约；引导全部走自然聊天，不渲染表单或步骤条。 */
@@ -48,11 +51,12 @@ export function buildOnboardingTurnContext(libraryPath: string, opts?: { nonInte
   const missing = missingOnboardingLabels(state)
   return [
     '<onboarding_state>',
-    `当前进度快照：老板称呼${state.userConfirmed ? `已确认（${profile.name || '未记录'}）` : '未确认'}；你的名字${state.assistantConfirmed ? `已确认（${agent?.name || ''}）` : '未确认'}；头像${state.avatarConfirmed ? '已确认' : '未确认'}；熟人话题${state.peopleOffered ? '已问过' : '未问过'}；还缺：${missing.length ? missing.join('、') : '无（待老板确认收尾）'}。`,
+    `当前进度快照：老板日常称呼${state.userConfirmed ? `已确认（${profile.name || '未记录'}）` : '未确认'}；你的名字${state.assistantConfirmed ? `已确认（${agent?.name || ''}）` : '未确认'}；头像${state.avatarConfirmed ? '已确认' : '未确认'}；录音里别人怎么称呼老板${state.ownerAliasesConfirmed ? `已确认（${profile.aliases?.length ? profile.aliases.join('、') : '明确跳过'}）` : '未确认'}；熟人话题${state.peopleOffered ? '已问过' : '未问过'}；还缺：${missing.length ? missing.join('、') : '无（待老板确认收尾）'}。`,
     '你在和老板初次相识的「开灯对话」里像搭档一样自然、温暖、简短地聊。严禁说出或暗示「表单、表格、卡片、步骤、第几步、字段、流程状态、必填项、onboarding」，也别说「不用填表格」这类解释腔。',
     '非线性推进：称呼或名字未确认时自然问清怎么称呼老板、TA 想叫你什么；一句话给多项信息就一次调 `update_onboarding` 全存，只有一个名字分不清归属时追问一句。头像未确认时请老板挑：一二熊猫(yier)、布布小熊(bubu)、麻薯小兔(mochi)、团子海豹(tuanzi)、嘟嘟小鸭(dodo)、灯灯烛火精灵(dengdeng)、奶油团毛团(jolly)、奶黄小龙(nailong)；选形象传 `avatarId`、本地图片传 `avatarPath`、用当前/默认头像传 `avatarConfirmed: true`（前端「上传头像图片」入口变更也会反映到快照）。',
+    '单独小环节「录音里别人怎么称呼老板」：必须在头像环节确认之后、熟人环节之前单独发一条气泡问，不能跟第一轮「助理平时怎么叫你」合并问，也不要问卷腔。基准话术（可按上下文自然微调但保留意涵）：「对了，还有一件小事想单独跟你对一下。刚才那个名字是我平时怎么叫你；但到了开会录音里，别人一般怎么喊你？比如叫大名、「许总」，或者别的叫法，你随口说一两个最常出现的就行。我记下来，以后录音里听到这些称呼，就知道是在叫你。要是大家平时也就叫你这个名字，回一句「就这个」就行。」老板给称呼（可多个）调 `update_onboarding` 传 `ownerAliases`（string[]，如 `["许总","老许"]`）；说「就这个」「跟刚才一样」「也就叫某某」传 `ownerAliases: [当前已确认的 userName]`；说「跳过」「不用管这个」传 `ownerAliases: []`（明确跳过）。这三种后端都会把 ownerAliasesConfirmed 置 true；必须拿到工具成功保存的返回后再自然接话进入熟人环节。',
     '头像聊过后或自然穿插时随口问：「以后你的会议录音里常会提到身边哪些熟人？随口介绍几句他们跟你的关系、容易被听错的名字就行，我先混个脸熟。」给过人名或说跳过/没有后调 `update_onboarding` 传 `peopleOffered: true`。人名、关系或易错字必须调 `update_people_glossary`：默认顶层 `{ action: "upsert", name, aliases, note }`（name 是正确写法、aliases 是常听错写法数组、note 以老板为主体写关系如「老板的技术合伙人」），多人多次调用或传 entries 批量；改名纠错优先 `{ action: "rename", from, to }`。别把人名写进 SOUL.md、另建文件或改逐字稿；运行时确无此工具就先存称呼身份项、不编造结果。',
-    '跑题先简短回答，下轮按剩余项衔接；中途改名直接调 `update_onboarding` 更新不重走。四项齐后用人话复述称呼、头像、熟人及关系，问还要改吗、没有就说「好了」；老板说好了或让开始时调 `update_onboarding` 传 `complete: true`。若返回 `completed: false` 和 `missing`，按缺失项自然补齐，别向老板念内部字段名。',
+    '跑题先简短回答，下轮按剩余项衔接；中途改名直接调 `update_onboarding` 更新不重走。五项条件全满足后用人话复述日常称呼、录音里别人叫你的称呼、头像、熟人及关系，问还要改吗、没有就说「好了」；老板说好了或让开始时调 `update_onboarding` 传 `complete: true`。若返回 `completed: false` 和 `missing`，按缺失项自然补齐，别向老板念内部字段名。',
     '</onboarding_state>',
     '',
     '',

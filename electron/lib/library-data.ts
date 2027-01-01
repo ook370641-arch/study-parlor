@@ -37,19 +37,43 @@ export function saveContentPins(lib: string, pins: ContentPins): void {
   safeWriteJson(contentPinsPathFor(lib), normalizeContentPins(pins))
 }
 
+/** 清洗老板录音称呼：字符串 trim、1–20 字、去重、最多 10 个；非字符串/空/超长项丢弃。 */
+export function cleanProfileAliases(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const s = item.trim()
+    if (!s || s.length > 20 || out.includes(s)) continue
+    out.push(s)
+    if (out.length >= 10) break
+  }
+  return out
+}
+
 export function loadProfile(lib: string): Profile {
   const raw = safeReadJson<Partial<Profile>>(profilePathFor(lib), { fallback: {} })
-  return {
+  const profile: Profile = {
     name: typeof raw.name === 'string' ? raw.name : '',
     profile_text: typeof raw.profile_text === 'string' ? raw.profile_text : '',
     preferred_topics: Array.isArray(raw.preferred_topics) ? raw.preferred_topics : [],
   }
+  if (Array.isArray(raw.aliases)) profile.aliases = cleanProfileAliases(raw.aliases)
+  return profile
 }
 
 export function saveProfile(lib: string, profile: Profile): void {
   const target = profilePathFor(lib)
   assertDemoWriteAllowed(target)
-  safeWriteJson(target, profile)
+  const prev = safeReadJson<Partial<Profile>>(target, { fallback: {} })
+  const next: Profile = {
+    name: typeof profile?.name === 'string' ? profile.name : (typeof prev.name === 'string' ? prev.name : ''),
+    profile_text: typeof profile?.profile_text === 'string' ? profile.profile_text : (typeof prev.profile_text === 'string' ? prev.profile_text : ''),
+    preferred_topics: Array.isArray(profile?.preferred_topics) ? profile.preferred_topics : (Array.isArray(prev.preferred_topics) ? prev.preferred_topics : []),
+  }
+  if (profile && profile.aliases !== undefined) next.aliases = cleanProfileAliases(profile.aliases)
+  else if (Array.isArray(prev.aliases)) next.aliases = cleanProfileAliases(prev.aliases)
+  safeWriteJson(target, next)
 }
 
 export function loadBlogCache(lib: string): { cache: AnthropicBlogCache; lastSeenAt: string | null } {
