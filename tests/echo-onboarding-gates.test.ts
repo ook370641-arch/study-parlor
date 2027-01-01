@@ -19,6 +19,9 @@ const fakeEngine = vi.hoisted(() => ({
   updateMaterialMeta: vi.fn(),
 }))
 const dialogMock = vi.hoisted(() => vi.fn(async () => ({ canceled: true, filePaths: [] as string[] })))
+const ingestOptsList = vi.hoisted(() => [] as Array<Record<string, any>>)
+const dashTranscribeMock = vi.hoisted(() => vi.fn(async () => ({ segments: [], rawText: '', durationSec: 1 })))
+const localTranscribeMock = vi.hoisted(() => vi.fn(async () => ({ segments: [], rawText: '', durationSec: 1 })))
 
 vi.mock('electron', () => ({
   BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }),
@@ -39,8 +42,20 @@ vi.mock('electron', () => ({
 }))
 vi.mock('@electron/lib/echo/ingest', () => ({
   IngestEngine: class {
-    constructor(opts: Record<string, unknown>) { void opts; return fakeEngine }
+    constructor(opts: Record<string, any>) { ingestOptsList.push(opts); return fakeEngine }
   },
+}))
+vi.mock('@electron/lib/echo/asr-dashscope', async importOriginal => ({
+  ...(await importOriginal<typeof import('@electron/lib/echo/asr-dashscope')>()),
+  transcribeDashScopeFile: dashTranscribeMock,
+}))
+vi.mock('@electron/lib/echo/local-sherpa-asr', async importOriginal => ({
+  ...(await importOriginal<typeof import('@electron/lib/echo/local-sherpa-asr')>()),
+  transcribeLocalOffline: localTranscribeMock,
+}))
+vi.mock('@electron/lib/credentials', async importOriginal => ({
+  ...(await importOriginal<typeof import('@electron/lib/credentials')>()),
+  getAsrApiKeyDetailed: vi.fn(async () => ({ key: 'test-dummy-key', status: 'configured' })),
 }))
 vi.mock('@electron/ipc/state', () => ({
   getCurrentState: () => ({ llmConfigs: [], activeLlmConfigId: null }),
@@ -121,5 +136,33 @@ describe('未完成开灯录音硬门禁与头像上传通道', () => {
     expect(uploaded.ok).toBe(true)
     expect(uploaded.snapshot?.avatarPath?.endsWith('avatar.webp')).toBe(true)
     expect(getAgent(lib, MAIN_AGENT_ID)?.avatarPath).toBe(uploaded.snapshot?.avatarPath)
+  })
+
+  it('IPC dashscope 转写参数从真实 listPeople(libraryPath) 组装即时热词，local 与预编译词表不混传', async () => {
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-onb-vocab-lib-'))
+    tempDirs.push(lib)
+    const { upsertPeople } = await import('@electron/lib/echo/people-store')
+    upsertPeople(lib, [{ name: '洛柯', aliases: ['罗柯'] }, { name: '方笛' }])
+    dialogMock.mockResolvedValue({ canceled: true, filePaths: [] })
+    registerEchoIpc({ apiKey: 'k', baseUrl: 'https://x', model: 'm', libraryPath: lib } as never, () => null)
+    await capturedIpc.get('echo:list-materials')!({})
+    const opts = ingestOptsList.filter(o => o.libraryPath === lib).at(-1)!
+    const transcribe = opts.transcribe as (file: string, signal: AbortSignal, cb: () => void, provider: string) => Promise<unknown>
+    const signal = new AbortController().signal
+
+    await transcribe('a.mp3', signal, () => {}, 'dashscope')
+    expect(dashTranscribeMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      extraParameters: { vocabulary: { 洛柯: 4, 方笛: 4 } },
+    })
+
+    const { readEchoSettings, saveEchoSettings } = await import('@electron/lib/echo/storage')
+    saveEchoSettings(lib, { ...readEchoSettings(lib), asrVocabularyId: 'vocab-pre-1' })
+    await transcribe('a.mp3', signal, () => {}, 'dashscope')
+    expect(dashTranscribeMock.mock.calls.at(-1)?.[0]).toMatchObject({ extraParameters: { vocabulary_id: 'vocab-pre-1' } })
+
+    dashTranscribeMock.mockClear()
+    await transcribe('a.mp3', signal, () => {}, 'local')
+    expect(dashTranscribeMock).not.toHaveBeenCalled()
+    expect(localTranscribeMock).toHaveBeenCalled()
   })
 })

@@ -107,6 +107,10 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
     })
     expect(useEchoStore.getState().onboardingStatus).toBe('completed')
     expect(useStore.getState().profile).toMatchObject({ name: '阿澈', profile_text: '保留' })
+    await useStore.getState().patchProfile({ profile_text: '更新后的画像' })
+    expect(ipc.patchState).toHaveBeenCalledWith(expect.objectContaining({
+      profile: expect.objectContaining({ name: '阿澈', profile_text: '更新后的画像' }),
+    }))
     await useEchoStore.getState().importAudioFromSidebar()
     expect(mocks.echoPickAndIngestAudio).toHaveBeenCalledTimes(1)
   })
@@ -128,6 +132,9 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
     expect(uploadItem.disabled).toBe(true)
     expect(screen.getByTestId('echo-plus-upload-onboarding-hint').textContent).toBe('请完成 onboarding 后导入')
     expect(screen.getByTestId('echo-composer-plus-upload-avatar').textContent).toContain('上传头像图片')
+    mocks.echoUploadAssistantAvatar.mockResolvedValueOnce({ ok: true, snapshot: undefined as never })
+    fireEvent.click(screen.getByTestId('echo-composer-plus-upload-avatar'))
+    await waitFor(() => expect(mocks.echoTeamSend).toHaveBeenCalledWith(expect.objectContaining({ target: 'room' })))
 
     expect((screen.getByTestId('echo-materials-pick-audio') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByTestId('echo-materials-mic-btn') as HTMLButtonElement).disabled).toBe(true)
@@ -137,8 +144,13 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
 
     act(() => {
       useEchoStore.setState({ onboardingStatus: 'completed' })
-      useEchoTeamStore.setState({ agents: [{ ...mainAgent, name: '灯芯', avatarPath: 'C:/lib/点亮灯火/agents/main-assistant/avatar.webp' }] })
+      useEchoTeamStore.setState({
+        agents: [{ ...mainAgent, name: '灯芯', avatarPath: 'C:/lib/点亮灯火/agents/main-assistant/avatar.webp' }],
+        roomItems: [{ id: 'dlg1', seq: 1, createdAt: 1, kind: 'delegation', authorName: '主助理', targetAgentName: '小书童', task: '查资料', status: 'done' } as never],
+      })
     })
+    expect(screen.getByTestId('echo-team-delegation-card').textContent).toContain('灯芯请')
+    expect(document.querySelector('img[data-custom-avatar="1"]')?.getAttribute('src')).toBe('sp-echo-avatar://local/main-assistant/avatar.webp')
     expect((screen.getByTestId('echo-sidebar-import-audio') as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByTestId('echo-sidebar-import-onboarding-hint')).toBeNull()
     expect(screen.queryByTestId('echo-composer-onboarding-hint')).toBeNull()

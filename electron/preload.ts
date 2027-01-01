@@ -284,8 +284,8 @@ const api: IpcApi = {
   echoOnboardingGet: (...args: any[]) => ipcRenderer.invoke('echo:onboarding-get', ...args),
   echoEnsureOnboardingOpening: (...args: any[]) => ipcRenderer.invoke('echo:ensure-onboarding-opening', ...args),
   echoUploadAssistantAvatar: (...args: any[]) => ipcRenderer.invoke('echo:upload-assistant-avatar', ...args),
-  echoOnOnboardingChanged: (cb: (snapshot: unknown) => void) => {
-    const handler = (_: unknown, payload: unknown) => cb(payload)
+  echoOnOnboardingChanged: (cb: (snapshot: import('../src/types/echo').EchoOnboardingSnapshot) => void) => {
+    const handler = (_: unknown, payload: unknown) => cb(payload as import('../src/types/echo').EchoOnboardingSnapshot)
     ipcRenderer.on('echo:onboarding-changed', handler)
     return () => { ipcRenderer.removeListener('echo:onboarding-changed', handler) }
   },

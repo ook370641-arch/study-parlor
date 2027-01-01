@@ -6,8 +6,8 @@ import type {
   EchoOnboardingSnapshot,
   EchoOnboardingUpdateInput,
   EchoOnboardingUpdateResult,
-  Profile,
-} from '@shared/index'
+} from '@shared/echo'
+import type { Profile } from '@shared/index'
 import { loadProfile, saveProfile } from '../library-data'
 import { getEchoDir, readJsonSafe, writeJsonAtomic } from './storage'
 import { getAgent, upsertAgent, MAIN_AGENT_ID } from './team/agent-store'
@@ -140,7 +140,14 @@ export function updateSoulIdentityBlock(currentSoul: string, assistantName: stri
 }
 
 function defaultConvertAvatarToWebp(sourcePath: string, destPath: string): void {
-  const nativeImage = (electron as unknown as { nativeImage?: Electron.NativeImageConstructor }).nativeImage
+  type NativeImageLike = {
+    isEmpty(): boolean
+    getSize(): { width: number; height: number }
+    crop(rect: { x: number; y: number; width: number; height: number }): NativeImageLike
+    resize(opts: { width: number; height: number; quality?: 'good' | 'better' | 'best' }): NativeImageLike
+    toPNG(): Buffer
+  }
+  const nativeImage = (electron as unknown as { nativeImage?: { createFromPath(p: string): NativeImageLike } }).nativeImage
   if (!nativeImage) throw new Error('当前运行环境不支持 nativeImage 头像处理')
   let img = nativeImage.createFromPath(sourcePath)
   if (img.isEmpty()) throw new Error('无法读取所选头像图片')
@@ -186,7 +193,7 @@ export function applyOnboardingUpdate(
     if (!INPUT_KEYS.has(k)) return failResult(libraryPath, `不支持的参数：${k}`)
   }
 
-  const cleanName = (value: unknown, label: string): string | undefined | null => {
+  const cleanName = (value: unknown): string | undefined | null => {
     if (value === undefined || value === null) return undefined
     if (typeof value !== 'string') return null
     const trimmed = value.trim()
@@ -194,9 +201,9 @@ export function applyOnboardingUpdate(
     if (trimmed.length > 24) return null
     return trimmed
   }
-  const userName = cleanName(input.userName, '老板称呼')
+  const userName = cleanName(input.userName)
   if (userName === null) return failResult(libraryPath, '老板称呼须为 1–24 个字符')
-  const assistantName = cleanName(input.assistantName, '助手名字')
+  const assistantName = cleanName(input.assistantName)
   if (assistantName === null) return failResult(libraryPath, '助手名字须为 1–24 个字符')
   if ((input.userName !== undefined && typeof input.userName !== 'string') || (input.assistantName !== undefined && typeof input.assistantName !== 'string')) {
     return failResult(libraryPath, '名字参数必须是字符串')

@@ -183,7 +183,7 @@ describe('Echo Codex 轻菜单侧导 + 撤录音 tab + 左栏导入录音', () =
     expect(useEchoStore.getState().tab).toBe('config')
     const toolbar = screen.getByTestId('echo-secondary-toolbar')
     expect(toolbar).toBeTruthy()
-    expect(screen.getByTestId('mock-config-panel')).toBeTruthy()
+    expect(await screen.findByTestId('mock-config-panel')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-panel')).toBeNull()
     const expandBtn = screen.getByTestId('echo-side-panel-toggle')
     expect(expandBtn.getAttribute('aria-label')).toBe('展开侧栏')

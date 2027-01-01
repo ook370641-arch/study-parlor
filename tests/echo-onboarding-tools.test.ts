@@ -61,6 +61,50 @@ afterEach(async () => {
 })
 
 describe('update_onboarding MCP 工具注册与门控', () => {
+  it('onboarding_state 提示词引用的 update_people_glossary 字段在真实 schema 中存在', () => {
+    const glossaryTool = toolsForRole('main').find(t => t.name === 'update_people_glossary')!
+    expect(glossaryTool).toBeTruthy()
+    const props = Object.keys(glossaryTool.inputSchema.properties as object)
+    for (const field of ['action', 'name', 'aliases', 'note', 'entries', 'from', 'to']) expect(props).toContain(field)
+  })
+
+  it('合并后 update_onboarding 与 update_people_glossary 分支互不覆盖，三类前缀并存且各一次', async () => {
+    const lib = makeLib()
+    const { engine } = makeEngine(lib)
+    const call = (name: string, args: Record<string, unknown>) =>
+      (engine as unknown as { handleMcpCall: (c: McpSessionContext, n: string, a: Record<string, unknown>) => Promise<{ content: { text: string }[] }> }).handleMcpCall(ctx(), name, args)
+
+    const onb = await call('update_onboarding', { userName: '阿澈', assistantName: '灯芯' })
+    expect(JSON.parse(onb.content[0].text).ok).toBe(true)
+    const p1 = await call('update_people_glossary', { action: 'upsert', name: '洛柯', aliases: ['罗柯'], note: '老板的技术合伙人' })
+    expect(JSON.parse(p1.content[0].text).ok).toBe(true)
+    await call('update_onboarding', { peopleOffered: true })
+
+    expect(readEchoOnboarding(lib).userConfirmed).toBe(true)
+    expect(readEchoOnboarding(lib).peopleOffered).toBe(true)
+    const { listPeople } = await import('@electron/lib/echo/people-store')
+    expect(listPeople(lib).some(p => p.name === '洛柯' && p.note === '老板的技术合伙人' && p.aliases?.includes('罗柯'))).toBe(true)
+
+    const prompt = await (async () => {
+      const agent = getAgent(lib, MAIN_AGENT_ID)!
+      const threadRecord = getTeamThread(lib, 'room-people', { agentId: MAIN_AGENT_ID, scope: 'room', title: '主群' })
+      ;(engine as unknown as { getClientHolder: unknown }).getClientHolder = async () => ({
+        client: { close: () => {} }, runningCount: 0, lastUsedAt: Date.now(), skillRoot: lib, serverHandlers: new Map(),
+      })
+      ;(engine as unknown as { bridge: { start: () => Promise<string> } }).bridge.start = async () => 'http://127.0.0.1:1'
+      await (engine as unknown as { runThreadTurn: (o: unknown) => Promise<unknown> }).runThreadTurn({
+        threadRecord, agent, scopeKey: 'room', displayText: '聊熟人', promptText: '聊熟人',
+        callbacks: { onUpdate: () => {} }, nonInteractive: false,
+      })
+      return String((runCodexTurnMock.mock.calls.at(-1)?.[0] as { promptText: string }).promptText)
+    })()
+    for (const tag of ['<identity_context>', '<onboarding_state>', '<people_glossary>']) {
+      expect(prompt.split(tag)).toHaveLength(2)
+    }
+    expect(prompt).toContain('洛柯')
+    expect(prompt).toContain('老板的技术合伙人')
+  })
+
   it('仅对 main 常驻且恰好一个，schema additionalProperties=false 且字段精确', () => {
     for (const tools of [toolsForRole('main', []), toolsForRole('main', ['invoke_agent'])]) {
       const found = tools.filter(t => t.name === 'update_onboarding')

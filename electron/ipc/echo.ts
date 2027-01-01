@@ -49,7 +49,6 @@ import {
   assertOnboardingCompleted, isEchoOnboardingCompleted, getEchoOnboardingSnapshot,
   applyOnboardingUpdate, onEchoOnboardingChanged,
 } from '../lib/echo/onboarding'
-import { listPeople } from '../lib/echo/people-store'
 import { chatNonStream } from '../lib/kimi'
 import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
 import { listBriefingChanges, getBriefingDiff } from '../lib/briefing/change-journal'
@@ -288,7 +287,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     if (!materialId) return { ok: false, error: '缺少 materialId' }
     if (isEchoResetting()) return { ok: false, error: ECHO_RESET_BUSY_MESSAGE }
     if (forceAsr) {
-      try { assertOnboardingCompleted(lib) } catch (e) { return { ok: false, error: (e as Error)?.message || '请完成 onboarding 后导入' } }
+      try { assertOnboardingCompleted(cfg.libraryPath) } catch (e) { return { ok: false, error: (e as Error)?.message || '请完成 onboarding 后导入' } }
     }
     try {
       if (forceAsr) {
