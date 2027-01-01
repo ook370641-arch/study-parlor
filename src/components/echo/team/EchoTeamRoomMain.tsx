@@ -125,6 +125,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const quotedRefs = quotedRefsSlice ?? []
   const hasSendableContent = Boolean(draft.trim() || mentionIds.length || quotedRefs.length)
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
+  const onboardingDone = useEchoStore(s => s.onboardingStatus === 'completed')
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
   const mountedDurationText = fmtDurText(materials.find(m => m.id === mountedMaterialId)?.durationSec)
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
@@ -146,6 +147,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     return () => { alive = false; window.clearTimeout(timer) }
   }, [currentTab])
 
+  useEffect(() => {
+    if (!isRoom || !teamInitialized || onboardingDone || typeof ipc.echoEnsureOnboardingOpening !== 'function') return
+    void ipc.echoEnsureOnboardingOpening().catch(() => {})
+  }, [isRoom, teamInitialized, onboardingDone])
   useEffect(() => {
     setPlusOpen(false)
     setPlusPage('root')
@@ -315,13 +320,25 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     focusComposerNow()
   }
   const runUploadAudio = () => {
+    if (!onboardingDone) return
     closeComposerMenus()
     void useEchoStore.getState().importAudioFromSidebar?.()
   }
+  const runUploadAvatar = async () => {
+    closeComposerMenus()
+    if (typeof ipc.echoUploadAssistantAvatar !== 'function') return
+    const res = await ipc.echoUploadAssistantAvatar().catch(() => null)
+    if (res?.ok) {
+      void ipc.echoTeamSend({ target: 'room', text: '我用这张图片当头像了，看看怎么样？' }).catch(() => {})
+    } else if (res?.error) {
+      useStore.getState().showToast(res.error)
+    }
+  }
   const rootMenuActions = [
     ...(isRoom ? [{ key: 'mention', testId: 'echo-composer-plus-mention-entry', label: '点名成员', icon: AT_SIGN_ICON, right: 'chevron', run: () => { setMentionQuery(null); setPlusPage('mention'); setMenuIndex(0) } }] : []),
-    { key: 'material', testId: 'echo-composer-plus-material-entry', label: '挂载已有录音转写', icon: WAVE_ICON, right: 'chevron', run: () => { setPlusPage('material'); setMenuIndex(0) } },
-    { key: 'upload', testId: 'echo-composer-plus-upload', label: '上传音频文件…', icon: FOLDER_ICON, right: 'local', run: runUploadAudio },
+  { key: 'material', testId: 'echo-composer-plus-material-entry', label: '挂载已有录音转写', icon: WAVE_ICON, right: 'chevron', run: () => { setPlusPage('material'); setMenuIndex(0) } },
+  { key: 'upload', testId: 'echo-composer-plus-upload', label: '上传音频文件…', icon: FOLDER_ICON, right: 'local', run: runUploadAudio, disabled: !onboardingDone, hint: onboardingDone ? undefined : '请完成 onboarding 后导入' },
+  ...(!onboardingDone ? [{ key: 'avatar', testId: 'echo-composer-plus-upload-avatar', label: '上传头像图片', icon: FOLDER_ICON, right: 'local', run: () => { void runUploadAvatar() } }] : []),
   ]
 
   const handleComposerMenuKeyDown = (e: React.KeyboardEvent, opts?: { openFromClosed?: boolean }): boolean => {
@@ -350,7 +367,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
       e.preventDefault()
       e.stopPropagation()
       if (count > 0) {
-        if (plusPage === 'root') rootMenuActions[idx]?.run()
+        if (plusPage === 'root') { const item = rootMenuActions[idx]; if (item && !('disabled' in item && item.disabled)) item.run() }
         else if (plusPage === 'mention') { const t = mentionMenuAgents[idx]; if (t) pickMentionMember(t.id) }
         else { const m = readyMaterials[idx]; if (m) mountMaterialById(m.id) }
       }
@@ -434,7 +451,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     <div key={item.id} className="pl-[42px]" data-testid="echo-team-delegation-card" data-item-id={item.id}>
       <button type="button" onClick={() => openWorkInSide(item)} data-testid={`echo-delegation-open-${item.id}`} title="在右侧侧栏查看任务、工具轨迹与完整结果" className={`max-w-full inline-flex items-center gap-2 rounded-md py-1 px-1.5 text-xs bg-transparent border-none cursor-pointer text-left ${isAcademic ? 'text-parchment/75 hover:bg-white/[0.06] hover:text-parchment' : 'text-[#5f5348] hover:bg-black/[0.04]'}`}>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>↳</span>
-        <span className="truncate">主助理请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 24)}</span>
+        <span className="truncate">{mainAgent?.name || '主助理'}请 <span data-testid={`echo-delegation-mention-${item.id}`} className={`font-semibold ${isAcademic ? 'text-[#f2a487]' : 'text-[#a84627]'}`}>@{item.targetAgentName || item.authorName}</span> · {(item.task || '').slice(0, 24)}</span>
         <span className={`shrink-0 ${item.status === 'done' ? (isAcademic ? 'text-[#91c49f]' : 'text-[#356346]') : (isAcademic ? 'text-[#f0a082]' : 'text-[#8a4a2e]')}`}>{item.status === 'running' ? '正在处理' : item.status === 'error' ? '出错' : '已完成'}</span>
         <span className={`shrink-0 ${isAcademic ? 'text-[#f2a487]' : 'text-[#8a4a2e]'}`}>详情 ›</span>
       </button>
@@ -446,7 +463,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     return (
       <div key={item.id} className="group flex items-start gap-3" data-testid={`echo-room-item-${item.id}`}>
         <div className="pt-0.5 shrink-0" data-testid="echo-sender-avatar">
-          <EchoAvatar id={senderAgent?.avatarId || item.authorAvatarId || mainAgent?.avatarId} size={36} animated={false} state="idle" />
+          <EchoAvatar id={senderAgent?.avatarId || item.authorAvatarId || mainAgent?.avatarId} avatarPath={senderAgent?.avatarPath} size={36} animated={false} state="idle" />
         </div>
         <div className="flex-1 min-w-0 flex flex-col items-start gap-1.5">
           <div className="flex items-center gap-2 px-1">
@@ -576,7 +593,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               <div className="flex justify-end"><div className="max-w-[68%] px-4 py-2.5 leading-relaxed whitespace-pre-wrap" style={{ ...userBubbleStyle(), fontSize: 'calc(14px * var(--echo-body-scale, 1))' }}>{turn.userMessage}</div></div>
               <div className="flex items-start gap-3">
                 <div className="pt-0.5 shrink-0" data-testid="echo-sender-avatar">
-                  <EchoAvatar id={currentAgent?.avatarId} size={36} animated={false} state="idle" />
+                  <EchoAvatar id={currentAgent?.avatarId} avatarPath={currentAgent?.avatarPath} size={36} animated={false} state="idle" />
                 </div>
                 <div className="flex-1 min-w-0 flex flex-col items-start gap-1.5">
                   <div className={`text-[12px] font-semibold px-1 ${isAcademic ? 'text-parchment/90' : 'text-[#3f3932]'}`}>{currentAgent?.name || '成员'}</div>
@@ -620,7 +637,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
               >
                 {clusterMembers.map((a, idx) => (
                   <span key={a.id} className="relative inline-flex rounded-full" style={{ marginLeft: idx === 0 ? 0 : -6, zIndex: idx === 0 ? 5 : 4 - idx, boxShadow: `0 0 0 2px ${isAcademic ? '#2a2018' : '#f5f1e9'}`, ...(idx === 0 ? { outline: '1.5px solid rgba(224,124,88,0.85)', outlineOffset: 1 } : {}) }} title={a.name}>
-                    <EchoAvatar id={a.avatarId} size={36} animated={false} state="idle" />
+                    <EchoAvatar id={a.avatarId} avatarPath={a.avatarPath} size={36} animated={false} state="idle" />
                   </span>
                 ))}
                 {overflowCount > 0 && <span className={`min-w-[28px] h-[28px] -ml-2 rounded-full text-xs flex items-center justify-center font-semibold z-10 ${isAcademic ? 'bg-[#3b2d22] text-[#f3e7d3]' : 'bg-[#e3d8c9] text-[#4a3b2e]'}`}>+{overflowCount}</span>}
@@ -645,7 +662,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                   onClick={() => { setMemberMenuOpen(false); useEchoTeamStore.getState().openEditor(a) }}
                   className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left border-none cursor-pointer font-sans ${isAcademic ? 'bg-transparent text-parchment hover:bg-white/[0.06]' : 'bg-transparent text-[#2d261f] hover:bg-black/[0.04]'}`}
                 >
-                  <EchoAvatar id={a.avatarId} size={30} />
+                  <EchoAvatar id={a.avatarId} avatarPath={a.avatarPath} size={30} />
                   <span className="flex-1 min-w-0 block">
                     <span className="block text-xs font-semibold truncate font-sans">{a.name}{a.isMain && <span className="ml-1.5 text-[10px] font-normal text-[#f0a082]">掌管</span>}</span>
                     <span className={`block text-[11px] font-normal truncate font-sans ${isAcademic ? 'text-parchment/65' : 'text-[#6f6a62]'}`}>{a.specialty}</span>
@@ -672,7 +689,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           style={{ top: 10, textShadow: isAcademic ? '0 1px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.75)' : '0 1px 8px rgba(255,250,240,0.95), 0 0 14px rgba(255,250,240,0.9)' }}
         >
           <div data-testid="echo-doll-companion-resident" className="flex flex-col items-center select-none z-20" title="当前助理实时陪伴状态">
-            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} size={56} state={companionStage.dollState} />
+            <EchoAvatar id={isRoom ? (mainAgent?.avatarId || currentAgent?.avatarId) : currentAgent?.avatarId} avatarPath={isRoom ? (mainAgent?.avatarPath || currentAgent?.avatarPath) : currentAgent?.avatarPath} size={56} state={companionStage.dollState} />
             <span data-testid="echo-doll-companion-label" className={`mt-0.5 text-[12px] font-semibold leading-4 ${isAcademic ? 'text-[#f2a487]' : 'text-[#c2522f]'}`}>{companionStage.label}</span>
             <span data-testid="echo-doll-companion-name" className={`text-[12px] font-semibold leading-4 ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>{isRoom ? (mainAgent?.name || '主助理') : (currentAgent?.name || '成员')}</span>
           </div>
@@ -713,14 +730,6 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                 <div className={`text-center py-20 px-4 ${isAcademic ? 'text-parchment/65' : 'text-[#7c7064]'}`} data-testid="echo-room-empty-hint">
                   <div className={`text-lg font-serif mb-2 ${isAcademic ? 'text-parchment/90' : 'text-[#2d261f]'}`}>今晚想聊点什么？</div>
                   <div className="text-xs">直接说话默认主助理答，或用输入框旁的 <code className="text-ember">@</code> 点名成员。</div>
-                  <div className="mt-2">
-                    <button
-                      type="button"
-                      data-testid="echo-open-onboarding"
-                      onClick={() => useEchoStore.getState().setOnboardingOpen(true)}
-                      className="text-xs text-ember bg-transparent border-none cursor-pointer hover:underline p-0"
-                    >新手三步</button>
-                  </div>
                 </div>
               )}
               {roomItems.map((item, idx) => (
@@ -748,6 +757,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
             <div data-testid="echo-send-busy-hint" role="status" className={`max-w-[860px] mx-auto mb-2 rounded-xl text-xs px-3 py-2 ${isAcademic ? 'bg-[#d97757]/15 text-[#f3c4ae]' : 'bg-[#fff3e8] text-[#8a3b22]'}`}>
               {sendBusyHint}
             </div>
+          )}
+          {!onboardingDone && (
+            <div data-testid="echo-composer-onboarding-hint" className={`max-w-[860px] mx-auto mb-2 px-1 text-[11.5px] font-sans ${isAcademic ? 'text-parchment/70' : 'text-[#6f6256]'}`}>完成开灯设置后即可导入录音 · 直接在下面跟我聊就行</div>
           )}
           <div
             data-testid="echo-team-composer-capsule"
@@ -840,11 +852,15 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                                 data-highlighted={active ? 'true' : undefined}
                                 onMouseEnter={() => setMenuIndex(idx)}
                                 onMouseDown={e => e.preventDefault()}
-                                onClick={item.run}
-                                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[12.5px] font-sans text-left border-none cursor-pointer ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment/90' : 'bg-transparent text-[#3f3932]')}`}
+                                disabled={'disabled' in item ? item.disabled : undefined}
+                                onClick={() => { if (!('disabled' in item && item.disabled)) item.run() }}
+                                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[12.5px] font-sans text-left border-none ${'disabled' in item && item.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment/90' : 'bg-transparent text-[#3f3932]')}`}
                               >
                                 <span className={`w-4 flex justify-center ${isAcademic ? 'text-parchment/70' : 'text-[#7c7064]'}`}>{item.icon}</span>
-                                <span className="flex-1 text-left">{item.label}</span>
+                                <span className="flex-1 min-w-0 text-left">
+                                  <span className="block">{item.label}</span>
+                                  {'hint' in item && item.hint && <span data-testid="echo-plus-upload-onboarding-hint" className={`block text-[10.5px] leading-4 ${isAcademic ? 'text-parchment/60' : 'text-[#7c7064]'}`}>{item.hint}</span>}
+                                </span>
                                 {item.right === 'local'
                                   ? <span className={`shrink-0 text-[10.5px] font-sans px-1.5 py-0.5 rounded ${isAcademic ? 'bg-white/[0.06] text-parchment/55' : 'bg-black/[0.05] text-[#8b7f72]'}`}>本地</span>
                                   : <span className={`shrink-0 ${isAcademic ? 'text-parchment/45' : 'text-[#8b7f72]'}`}>{CHEVRON_RIGHT_ICON}</span>}
@@ -878,7 +894,7 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                                 onClick={() => pickMentionMember(a.id)}
                                 className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-left border-none cursor-pointer font-sans ${active ? (isAcademic ? 'bg-white/[0.11] text-parchment' : 'bg-[#f5ede3] text-[#262421]') : (isAcademic ? 'bg-transparent text-parchment' : 'bg-transparent text-[#262421]')}`}
                               >
-                                <EchoAvatar id={a.avatarId} size={28} animated={false} />
+                              <EchoAvatar id={a.avatarId} avatarPath={a.avatarPath} size={28} animated={false} />
                                 <span className="flex-1 min-w-0 block">
                                   <span className="block text-[12.5px] font-semibold leading-4 truncate font-sans">{mentionQuery ? '@' + a.name : a.name}</span>
                                   <span className={`block text-[11px] font-normal leading-4 truncate font-sans mt-0.5 ${isAcademic ? 'text-parchment/55' : 'text-[#7c7064]'}`}>{a.specialty}</span>
@@ -927,10 +943,11 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                         <div className={`mt-1 pt-1 border-t ${isAcademic ? 'border-white/[0.08]' : 'border-black/[0.08]'}`}>
                           <button
                             type="button" data-testid="echo-composer-material-upload"
+                            disabled={!onboardingDone}
                             onMouseDown={e => e.preventDefault()}
-                            onClick={runUploadAudio}
-                            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-sans text-left border-none cursor-pointer bg-transparent ${isAcademic ? 'text-[#f2a487] hover:bg-white/[0.08]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
-                          >{FOLDER_ICON}<span>上传本地音频文件…</span></button>
+                            onClick={() => { if (onboardingDone) runUploadAudio() }}
+                            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-sans text-left border-none bg-transparent ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${isAcademic ? 'text-[#f2a487] hover:bg-white/[0.08]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
+                          >{FOLDER_ICON}<span className="flex flex-col"><span>上传本地音频文件…</span>{!onboardingDone && <span className={`text-[10.5px] ${isAcademic ? 'text-parchment/55' : 'text-[#8b7f72]'}`}>请完成 onboarding 后导入</span>}</span></button>
                         </div>
                       </div>
                     )}

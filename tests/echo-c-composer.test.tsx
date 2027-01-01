@@ -48,7 +48,7 @@ describe('C 单加号胶囊 + B 成员浮层统一设置', () => {
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'academic', showToast: vi.fn() } as never)
     useEchoStore.setState({
-      tab: 'chat', materials: [
+      tab: 'chat', onboardingStatus: 'completed', materials: [
         { id: 'mat-1', title: '周二复盘录音', status: 'ready', durationSec: 75 },
         { id: 'mat-busy', title: '转写中', status: 'transcribing' },
       ], mountedMaterialId: null, mountedMaterialTitle: null,

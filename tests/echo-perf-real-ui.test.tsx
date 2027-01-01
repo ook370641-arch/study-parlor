@@ -37,7 +37,6 @@ vi.mock('@/lib/ipc', () => ({
 
 // Replace lazy-loaded leaves with observable sentinels to verify mount conditions.
 vi.mock('@/components/echo/team/AgentEditorModal', () => ({ AgentEditorModal: () => <div data-testid="lazy-agent-editor" /> }))
-vi.mock('@/components/echo/EchoOnboardingModal', () => ({ EchoOnboardingModal: () => <div data-testid="lazy-onboarding" /> }))
 vi.mock('@/components/echo/team/EchoAgentConfigPage', () => ({ EchoAgentConfigPage: () => <div data-testid="lazy-agent-config-page" /> }))
 vi.mock('@/components/echo/EchoConfigPanel', () => ({ EchoConfigPanel: () => <div data-testid="lazy-echo-config" /> }))
 vi.mock('@/pages/Settings', () => ({ Settings: () => <div data-testid="lazy-settings" /> }))
@@ -48,7 +47,7 @@ vi.mock('@/components/echo/team/EchoTeamRoomMain', () => ({
 }))
 vi.mock('@/components/echo/team/EchoTeamSidebar', () => ({ EchoTeamSidebar: () => <div data-testid="echo-team-sidebar" /> }))
 
-import { Echo, shouldMountEchoOnboarding } from '@/pages/Echo'
+import { Echo } from '@/pages/Echo'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { useStore } from '@/store'
@@ -90,7 +89,7 @@ describe('Echo 按需懒加载挂载条件与头像预热', () => {
     useStore.setState({ currentPage: 'echo', briefingTheme: 'academic', settingsReturnTo: null } as never)
     useEchoTeamStore.getState().dispose()
     useEchoTeamStore.setState({ initialized: true, editorOpen: null, agentConfigPage: null, sidePanelOpen: false } as never)
-    useEchoStore.setState({ tab: 'chat', onboardingOpen: false, sourceDrawer: null } as never)
+    useEchoStore.setState({ tab: 'chat', onboardingStatus: 'completed', sourceDrawer: null } as never)
   })
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -135,19 +134,12 @@ describe('Echo 按需懒加载挂载条件与头像预热', () => {
     expect(await screen.findByTestId('lazy-side-panel')).toBeTruthy()
   })
 
-  it('新手引导判定：已看标记不预挂载，未看且 teamReady 或 onboardingOpen 时挂载，editorOpen 时不抢弹', () => {
-    const store = { getItem: () => '1' }
-    expect(shouldMountEchoOnboarding({ editorOpen: false, onboardingOpen: false, teamReady: true, storage: store })).toBe(false)
-    expect(shouldMountEchoOnboarding({ editorOpen: false, onboardingOpen: true, teamReady: true, storage: store })).toBe(true)
-    const fresh = { getItem: () => null }
-    expect(shouldMountEchoOnboarding({ editorOpen: false, onboardingOpen: false, teamReady: false, storage: fresh })).toBe(false)
-    expect(shouldMountEchoOnboarding({ editorOpen: false, onboardingOpen: false, teamReady: true, storage: fresh })).toBe(true)
-    expect(shouldMountEchoOnboarding({ editorOpen: true, onboardingOpen: true, teamReady: true, storage: fresh })).toBe(false)
-
-    // 未看标记进入 Echo 时确实会懒挂载引导（不因为 lazy 永远不弹）
+  it('不再懒加载或挂载旧 onboarding 弹窗，localStorage 标记与缺省状态都不触发弹窗', async () => {
     lsData.delete('studyparlor.echo.onboarding.v1')
     render(<Echo />)
-    return waitFor(() => expect(screen.getByTestId('lazy-onboarding')).toBeTruthy())
+    expect(await screen.findByTestId('room-main-sentinel')).toBeTruthy()
+    expect(screen.queryByTestId('lazy-onboarding')).toBeNull()
+    expect(screen.queryByTestId('echo-onboarding-modal')).toBeNull()
   })
 
   it('头像预热覆盖主助理 dengdeng 与成员 yier 等静态 anchor 图并调用 Image.decode', async () => {

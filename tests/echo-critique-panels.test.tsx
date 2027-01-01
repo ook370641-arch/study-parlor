@@ -60,7 +60,7 @@ describe('Echo 素材/配置/内嵌设置 critique 修复', () => {
     vi.clearAllMocks()
     useStore.setState({ briefingTheme: 'academic', currentPage: 'echo', settingsTarget: null } as never)
     useEchoStore.setState({
-      tab: 'materials', configSubTab: 'skills', materials: [], skills: [skillA],
+      tab: 'materials', configSubTab: 'skills', materials: [], skills: [skillA], onboardingStatus: 'completed',
       tools: [{ name: 'get_transcript', label: '读取录音转写', description: 'd', risk: 'read', parameters: {}, enabled: true }] as never,
       settings: { ...baseSettings, briefingDailySyncEnabled: true, briefingDailyTriggerEnabled: true } as never,
       promptBundle: {

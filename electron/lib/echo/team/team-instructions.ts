@@ -2,8 +2,9 @@ import type { EchoAgentProfile } from '@shared/echo'
 import { withProfilePrompt } from '../../profile-prompt'
 import { loadProfile } from '../../library-data'
 import { SAFETY_PROMPT, readBasePromptOverride } from '../prompt-builder'
-import { getAgentMemoryBundle } from './agent-store'
+import { getAgentMemoryBundle, getAgent } from './agent-store'
 import { listOwnerFacts } from '../owner-facts'
+import { readEchoOnboarding, missingOnboardingLabels } from '../onboarding'
 
 /** 已确认老板长期事实注入预算（整条约，不在句中截断） */
 const OWNER_FACTS_BUDGET_CHARS = 8000
@@ -27,6 +28,35 @@ export function buildOwnerFactsTurnContext(libraryPath: string): string {
   const block = buildConfirmedOwnerFactsBlock(libraryPath)
   if (!block) return ''
   return `<owner_facts_confirmed>\n${block}\n说明：以上是老板本人已逐条确认的长期事实，回答关于老板的偏好、习惯、身份或目标时直接以此为准；未出现在这里的记忆候选或已忽略项都不是已确认事实。查询这类信息直接参考本块，不需要调用 exec_command 翻查目录或文件。\n</owner_facts_confirmed>\n\n`
+}
+
+/** 每轮注入最新身份快照，规避 Codex thread/resume 复用旧 developer 人设导致改名不生效。 */
+export function buildIdentityTurnContext(libraryPath: string, agent?: EchoAgentProfile | null): string {
+  const resolved = agent || getAgent(libraryPath, 'main-assistant')
+  const assistantName = resolved?.name || '主助理'
+  const userName = loadProfile(libraryPath).name || '尚未确认'
+  return `<identity_context>\n你的当前名字：${assistantName}（以此自称）\n老板希望你称呼 TA 为：${userName}\n</identity_context>\n\n`
+}
+
+/** 仅未完成的用户交互轮注入开灯对话契约；引导全部走自然聊天，不渲染表单或步骤条。 */
+export function buildOnboardingTurnContext(libraryPath: string, opts?: { nonInteractive?: boolean; isMain?: boolean }): string {
+  if (opts?.nonInteractive || opts?.isMain === false) return ''
+  const state = readEchoOnboarding(libraryPath)
+  if (state.status === 'completed') return ''
+  const profile = loadProfile(libraryPath)
+  const agent = getAgent(libraryPath, 'main-assistant')
+  const missing = missingOnboardingLabels(state)
+  return [
+    '<onboarding_state>',
+    `当前进度快照：老板称呼${state.userConfirmed ? `已确认（${profile.name || '未记录'}）` : '未确认'}；你的名字${state.assistantConfirmed ? `已确认（${agent?.name || ''}）` : '未确认'}；头像${state.avatarConfirmed ? '已确认' : '未确认'}；熟人话题${state.peopleOffered ? '已问过' : '未问过'}；还缺：${missing.length ? missing.join('、') : '无（待老板确认收尾）'}。`,
+    '你在和老板初次相识的「开灯对话」里像搭档一样自然、温暖、简短地聊。严禁说出或暗示「表单、表格、卡片、步骤、第几步、字段、流程状态、必填项、onboarding」，也别说「不用填表格」这类解释腔。',
+    '非线性推进：称呼或名字未确认时自然问清怎么称呼老板、TA 想叫你什么；一句话给多项信息就一次调 `update_onboarding` 全存，只有一个名字分不清归属时追问一句。头像未确认时请老板挑：一二熊猫(yier)、布布小熊(bubu)、麻薯小兔(mochi)、团子海豹(tuanzi)、嘟嘟小鸭(dodo)、灯灯烛火精灵(dengdeng)、奶油团毛团(jolly)、奶黄小龙(nailong)；选形象传 `avatarId`、本地图片传 `avatarPath`、用当前/默认头像传 `avatarConfirmed: true`（前端「上传头像图片」入口变更也会反映到快照）。',
+    '头像聊过后或自然穿插时随口问：「以后你的会议录音里常会提到身边哪些熟人？随口介绍几句他们跟你的关系、容易被听错的名字就行，我先混个脸熟。」给过人名或说跳过/没有后调 `update_onboarding` 传 `peopleOffered: true`。人名、关系或易错字必须调 `update_people_glossary`：默认顶层 `{ action: "upsert", name, aliases, note }`（name 是正确写法、aliases 是常听错写法数组、note 以老板为主体写关系如「老板的技术合伙人」），多人多次调用或传 entries 批量；改名纠错优先 `{ action: "rename", from, to }`。别把人名写进 SOUL.md、另建文件或改逐字稿；运行时确无此工具就先存称呼身份项、不编造结果。',
+    '跑题先简短回答，下轮按剩余项衔接；中途改名直接调 `update_onboarding` 更新不重走。四项齐后用人话复述称呼、头像、熟人及关系，问还要改吗、没有就说「好了」；老板说好了或让开始时调 `update_onboarding` 传 `complete: true`。若返回 `completed: false` 和 `missing`，按缺失项自然补齐，别向老板念内部字段名。',
+    '</onboarding_state>',
+    '',
+    '',
+  ].join('\n')
 }
 
 export type InstructionScope = 'private' | 'room'

@@ -1,5 +1,8 @@
 import { ECHO_DOLL_ANIMATIONS, ECHO_DOLL_ANCHORS, type EchoDollId } from '@/lib/echo-doll-assets'
 import type { EchoDollState } from '@/lib/echo-doll-state'
+import { echoAvatarDisplayUrl } from '@/lib/echo-avatar-url'
+
+export { echoAvatarDisplayUrl } from '@/lib/echo-avatar-url'
 
 export type { EchoDollState } from '@/lib/echo-doll-state'
 
@@ -37,16 +40,36 @@ export function EchoAvatar({
   size = 56,
   state = 'idle',
   animated = true,
+  avatarPath,
 }: {
   id?: string | null
   size?: number
   state?: EchoDollState
   animated?: boolean
+  avatarPath?: string | null
 }) {
   const avatar = getEchoAvatar(id)
   const dollId = (avatar.id in ECHO_DOLL_ANIMATIONS ? avatar.id : 'yier') as EchoDollId
   const useAnimated = animated !== false && !prefersReducedMotion()
   const src = useAnimated ? ECHO_DOLL_ANIMATIONS[dollId][state] : ECHO_DOLL_ANCHORS[dollId]
+  const customSrc = echoAvatarDisplayUrl(avatarPath)
+
+  if (customSrc) {
+    return (
+      <img
+        src={customSrc}
+        width={size}
+        height={size}
+        draggable={false}
+        alt=""
+        aria-hidden="true"
+        data-testid="echo-avatar"
+        data-custom-avatar="1"
+        className="shrink-0 rounded-full"
+        style={{ width: size, height: size, objectFit: 'cover' }}
+      />
+    )
+  }
 
   return (
     <img

@@ -228,7 +228,7 @@ describe('复用本地转写的前端 toast 提示', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useStore.setState({ toast: null } as never)
-    useEchoStore.setState({ recentImportIds: [] })
+    useEchoStore.setState({ recentImportIds: [], onboardingStatus: 'completed' })
     ipcMock.echoListMaterials.mockResolvedValue([])
   })
 

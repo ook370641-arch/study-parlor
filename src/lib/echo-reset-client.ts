@@ -2,18 +2,12 @@
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 
-export const ECHO_ONBOARDING_STORAGE_KEY = 'studyparlor.echo.onboarding.v1'
-
 let resetSeq = 0
 
 /** 主进程清零完成后，同步清空渲染进程内 Echo 相关缓存，并重新拉取干净的首次进入状态。 */
 export async function resetEchoClientStores(opts?: { resetOnboarding?: boolean }): Promise<void> {
   const resetOnboarding = opts?.resetOnboarding !== false
   const mySeq = ++resetSeq
-  if (resetOnboarding) {
-    try { globalThis.localStorage?.removeItem(ECHO_ONBOARDING_STORAGE_KEY) } catch { /* ignore */ }
-  }
-
   useEchoTeamStore.setState({
     initialized: false,
     agents: [],
@@ -35,7 +29,8 @@ export async function resetEchoClientStores(opts?: { resetOnboarding?: boolean }
   })
   useEchoStore.setState({
     initialized: false,
-    onboardingOpen: resetOnboarding,
+    onboardingStatus: resetOnboarding ? 'pending' : useEchoStore.getState().onboardingStatus,
+    onboardingSnapshot: resetOnboarding ? null : useEchoStore.getState().onboardingSnapshot,
     tab: 'chat',
     configSubTab: 'context',
     composerDraft: null,
@@ -61,6 +56,7 @@ export async function resetEchoClientStores(opts?: { resetOnboarding?: boolean }
     useEchoTeamStore.getState().init(),
     useEchoStore.getState().init(),
   ])
+  if (resetOnboarding) await useEchoStore.getState().refreshOnboarding()
 
   if (mySeq !== resetSeq) return
   try {

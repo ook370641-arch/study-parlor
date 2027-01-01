@@ -128,6 +128,7 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const isSettingsOpen = currentPage === 'settings'
   const tab = useEchoStore(s => s.tab)
   const setTab = useEchoStore(s => s.setTab)
+  const onboardingDone = useEchoStore(s => s.onboardingStatus === 'completed')
 
   useEffect(() => {
     void init()
@@ -146,16 +147,22 @@ export function EchoTeamSidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div style={{ fontFamily: SIDEBAR_SANS_FONT }} className="font-sans group/side flex-1 min-h-0 flex flex-col overflow-y-auto" data-testid="echo-team-sidebar">
       <div className="flex flex-col gap-0.5 px-1">
-        <button
-          type="button"
-          data-testid="echo-sidebar-import-audio"
-          onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
-          style={{ fontSize: '15px', fontFamily: SIDEBAR_SANS_FONT }}
-          className={`font-sans h-9 rounded-lg px-2.5 flex items-center gap-2.5 w-full text-left border-none cursor-pointer transition-colors font-medium bg-transparent ${isAcademic ? 'text-[#f0a486] hover:bg-white/[0.05]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
-        >
-          <MenuIcon><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></MenuIcon>
-          <span>导入录音</span>
-        </button>
+        <div title={onboardingDone ? undefined : '请完成 onboarding 后导入'}>
+          <button
+            type="button"
+            data-testid="echo-sidebar-import-audio"
+            disabled={!onboardingDone}
+            onClick={() => { void useEchoStore.getState().importAudioFromSidebar() }}
+            style={{ fontSize: '15px', fontFamily: SIDEBAR_SANS_FONT }}
+            className={`font-sans h-9 rounded-lg px-2.5 flex items-center gap-2.5 w-full text-left border-none transition-colors font-medium bg-transparent ${onboardingDone ? 'cursor-pointer' : 'cursor-not-allowed opacity-45'} ${isAcademic ? 'text-[#f0a486] hover:bg-white/[0.05]' : 'text-[#a84627] hover:bg-black/[0.04]'}`}
+          >
+            <MenuIcon><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></MenuIcon>
+            <span>导入录音</span>
+          </button>
+          {!onboardingDone && (
+            <div data-testid="echo-sidebar-import-onboarding-hint" className={`px-2.5 pb-1 text-[11px] leading-4 font-sans ${isAcademic ? 'text-parchment/65' : 'text-[#7c7064]'}`}>请完成 onboarding 后导入</div>
+          )}
+        </div>
 
         <RecentImports isAcademic={isAcademic} onNavigate={onNavigate} />
 
