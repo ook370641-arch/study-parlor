@@ -16,6 +16,11 @@ import { getRuntimeBaseDir } from '../electron/lib/echo/team/skills-mounter'
 import { listPeople } from '../electron/lib/echo/people-store'
 import { renamePersonInLibrary } from '../electron/lib/echo/person-rename'
 import { scanRecordingDirectory, validateScanDirectory } from '../electron/lib/echo/scan-directory'
+import { listAgents, getAgent, getAgentMemoryBundle } from '../electron/lib/echo/team/agent-store'
+import { getAgentPaths } from '../electron/lib/echo/team/paths'
+import { buildAgentDeveloperInstructions, buildOwnerFactsTurnContext } from '../electron/lib/echo/team/team-instructions'
+import { buildPeopleTurnContext } from '../electron/lib/echo/people-store'
+import { listOwnerFacts } from '../electron/lib/echo/owner-facts'
 import {
   startEchoDemo,
   stopEchoDemo,
@@ -353,6 +358,132 @@ describe('Echo demo sandbox 主进程隔离与清空契约', () => {
     expect(fs.existsSync(path.join(realEchoDir, 'cards', 'card-1.json'))).toBe(false)
     expect(fs.existsSync(path.join(realEchoDir, 'cards', 'card-1.md'))).toBe(false)
     expect(fs.existsSync(path.join(realEchoDir, 'team-threads', 'room-main-assistant.json'))).toBe(false)
+  })
+
+  it('完全的新助理硬口径：预置全套老板非默认痕迹后，初始化助理/记忆/prompt/profile/词表/事实均零泄漏且真实库 100% 不变', async () => {
+    const MARKERS = [
+      '旧人设标记XYZ', '旧记忆标记ABC', '旧助理名老王', '旧称呼老板甲', '旧卷宗背景标记QWE',
+      '旧偏好话题', '旧熟人丙', '旧事实标记', '旧自定义基础提示标记PROMPT', 'thread-boss-external-OLD',
+    ]
+    const mainDir = path.join(realEchoDir, 'agents', 'main-assistant')
+    writeReal(path.join(mainDir, 'agent.json'), JSON.stringify({
+      id: 'main-assistant', name: '旧助理名老王', avatarId: 'nailong', avatarPath: `${realLib}/custom-avatar.png`,
+      specialty: '老板定制领域', isMain: true, harness: 'codex', model: null, reasoningEffort: null,
+      soul: '旧人设标记XYZ', skillNames: [], permissionPreset: 'workspace', includeGlobalProfile: true, createdAt: '1', updatedAt: '1',
+    }))
+    writeReal(path.join(mainDir, 'SOUL.md'), '旧人设标记XYZ 专属人格描述')
+    writeReal(path.join(mainDir, 'MEMORY.md'), '# 记忆\n旧记忆标记ABC')
+    writeReal(path.join(mainDir, 'memory', 'note1.md'), '旧记忆标记ABC 详细笔记')
+    writeReal(path.join(mainDir, 'workspace', '旧产物.txt'), '老板旧工作区文件')
+    writeReal(path.join(mainDir, 'artifacts', 'old-artifact.md'), '旧产物文档')
+    writeReal(path.join(realLib, '.profile.json'), JSON.stringify({ name: '旧称呼老板甲', profile_text: '旧卷宗背景标记QWE', preferred_topics: ['旧偏好话题'] }))
+    writeReal(path.join(realEchoDir, 'people.json'), JSON.stringify({ version: 1, people: [{ name: '旧熟人丙', updatedAt: '2026-01-01' }], speakerMap: {} }))
+    writeReal(path.join(realEchoDir, 'owner-facts.json'), JSON.stringify([{ id: 'f-old', topicKey: 'name', fact: '旧事实标记', status: 'confirmed', createdAt: '2026-01-01', updatedAt: '2026-01-01' }]))
+    writeReal(path.join(realEchoDir, 'rooms', 'main-items.json'), JSON.stringify([{ id: 'old-msg', text: '旧群消息' }]))
+    writeReal(path.join(realEchoDir, 'team-threads', 'room-main-assistant.json'), JSON.stringify({ id: 'room-main-assistant', externalThreadId: 'thread-boss-external-OLD', turns: [] }))
+    writeReal(path.join(realEchoDir, 'sessions', 'old.json'), JSON.stringify({ id: 'old' }))
+    writeReal(path.join(realEchoDir, 'onboarding.json'), JSON.stringify({ status: 'done', userConfirmed: true }))
+    writeReal(path.join(realEchoDir, 'materials.json'), JSON.stringify([{ id: 'old-mat' }]))
+    writeReal(path.join(realEchoDir, 'prompts', 'base.md'), '旧自定义基础提示标记PROMPT')
+    writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'memories_1.sqlite'), 'codex-memory-db')
+    writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'state_3.sqlite'), 'codex-state-db')
+    writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'thread_history_1.sqlite'), 'codex-thread-db')
+    writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'logs_1.sqlite'), 'codex-log-db')
+    writeReal(path.join(realEchoDir, 'runtime', 'codex-home', 'lockfile.lock'), 'lock')
+    // settings 加非默认停用列表
+    const realSettingsPath = path.join(realEchoDir, 'settings.json')
+    const realSettings = JSON.parse(fs.readFileSync(realSettingsPath, 'utf8'))
+    fs.writeFileSync(realSettingsPath, JSON.stringify({ ...realSettings, disabledTools: ['save_event_card'], disabledDomains: ['writing'], disabledSkills: ['ingest-recording'] }), 'utf8')
+
+    // 记录真实库全树相对路径 → sha256 清单
+    const snapshotTree = (root: string): Map<string, string> => {
+      const out = new Map<string, string>()
+      const walk = (dir: string) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          const p = path.join(dir, e.name)
+          if (e.isDirectory()) walk(p)
+          else if (e.isFile()) out.set(path.relative(root, p), sha256(p))
+        }
+      }
+      walk(root)
+      return out
+    }
+    const beforeTree = snapshotTree(realLib)
+
+    await startEchoDemo({ realLibraryPath: realLib, tmpDir: tmpRoot })
+    const sandboxLib = getActiveDemoSession()!.sandboxLibRoot
+    const sandboxEcho = getEchoDir(realLib)
+
+    // 1-3. 触发真实团队初始化并读取主助理 agent.json / SOUL.md / MEMORY.md / memory / workspace / artifacts
+    const agents = listAgents(realLib)
+    expect(agents).toHaveLength(1)
+    const main = getAgent(realLib, 'main-assistant')!
+    const p = getAgentPaths(realLib, 'main-assistant')
+    expect(main.name).toBe('主助理')
+    expect(main.avatarId).toBe('dengdeng')
+    expect((main as { avatarPath?: string }).avatarPath).toBeUndefined()
+    expect(main.name).not.toBe('旧助理名老王')
+    const soulText = fs.readFileSync(p.soulPath, 'utf8')
+    const memoryBundle = getAgentMemoryBundle(realLib, 'main-assistant')
+    expect(fs.readFileSync(p.memoryIndexPath, 'utf8').trim()).toBe('# 主助理 的长期记忆')
+    expect(fs.readdirSync(p.memoryDir)).toEqual([])
+    expect(fs.readdirSync(p.workspaceDir)).toEqual([])
+    expect(fs.readdirSync(p.artifactsDir)).toEqual([])
+    expect(memoryBundle).not.toContain('旧记忆标记ABC')
+
+    // 4. codex-home / runtime 都是真实目录（非 junction/symlink），无任何 sqlite 记忆库/sessions/lock 与旧 externalThreadId
+    expect(fs.lstatSync(path.join(sandboxEcho, 'runtime')).isSymbolicLink()).toBe(false)
+    expect(fs.lstatSync(path.join(sandboxEcho, 'runtime', 'codex-home')).isSymbolicLink()).toBe(false)
+    const ch = path.join(sandboxEcho, 'runtime', 'codex-home')
+    for (const entry of fs.readdirSync(ch)) {
+      expect(fs.lstatSync(path.join(ch, entry)).isSymbolicLink()).toBe(false)
+    }
+    for (const forbidden of ['memories_1.sqlite', 'state_3.sqlite', 'thread_history_1.sqlite', 'logs_1.sqlite', 'sessions', 'memories', 'lockfile.lock']) {
+      expect(fs.existsSync(path.join(ch, forbidden))).toBe(false)
+    }
+    const threadsDir = path.join(sandboxEcho, 'team-threads')
+    expect(!fs.existsSync(threadsDir) || fs.readdirSync(threadsDir).length === 0).toBe(true)
+
+    // 6-8. profile / people / owner-facts / 对话卡片待办引导初始全空
+    expect(fs.existsSync(path.join(sandboxLib, '.profile.json'))).toBe(false)
+    expect(loadProfile(realLib)).toEqual({ name: '', profile_text: '', preferred_topics: [] })
+    expect(listPeople(realLib)).toEqual([])
+    expect(listOwnerFacts(realLib)).toEqual([])
+    expect(fs.existsSync(path.join(sandboxEcho, 'onboarding.json'))).toBe(false)
+    expect(!fs.existsSync(path.join(sandboxEcho, 'cards')) || fs.readdirSync(path.join(sandboxEcho, 'cards')).length === 0).toBe(true)
+    expect(!fs.existsSync(path.join(sandboxEcho, 'rooms')) || fs.readdirSync(path.join(sandboxEcho, 'rooms')).length === 0).toBe(true)
+    expect(!fs.existsSync(path.join(sandboxEcho, 'sessions')) || fs.readdirSync(path.join(sandboxEcho, 'sessions')).length === 0).toBe(true)
+    expect(!fs.existsSync(path.join(sandboxEcho, 'todos.json')) || JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'todos.json'), 'utf8')).length === 0).toBe(true)
+    expect(!fs.existsSync(path.join(sandboxEcho, 'materials.json')) || JSON.parse(fs.readFileSync(path.join(sandboxEcho, 'materials.json'), 'utf8')).length === 0).toBe(true)
+
+    // settings 不继承老板个性化停用列表，使用代码默认空数组
+    const s = readEchoSettings(realLib)
+    expect(s.disabledTools).toEqual([])
+    expect(s.disabledDomains).toEqual([])
+    expect(s.disabledSkills).toEqual([])
+
+    // 拼真实 developer instructions + 熟人上下文 + 长期事实上下文：零标记
+    const assembled = [
+      buildAgentDeveloperInstructions(realLib, main, { scope: 'room', allAgents: agents }),
+      buildPeopleTurnContext(realLib),
+      buildOwnerFactsTurnContext(realLib),
+      soulText,
+      memoryBundle,
+    ].join('\n')
+    for (const marker of MARKERS) expect(assembled).not.toContain(marker)
+
+    // 兜底全树扫描：沙盒内所有文本/字节内容均不含任何一个标记字符串
+    const afterTree = snapshotTree(sandboxLib)
+    for (const rel of afterTree.keys()) {
+      const content = fs.readFileSync(path.join(sandboxLib, rel), 'utf8')
+      for (const marker of MARKERS) expect(content).not.toContain(marker)
+    }
+
+    // 退出后真实库全树文件集合与每个文件 sha256 100% 不变
+    await stopEchoDemo({ tmpDir: tmpRoot })
+    const realAfter = snapshotTree(realLib)
+    expect([...realAfter.keys()].sort()).toEqual([...beforeTree.keys()].sort())
+    for (const [rel, hash] of beforeTree) expect(realAfter.get(rel)).toBe(hash)
   })
 
   it('start 中途失败时清理半成品且 activeDemo 保持 null', async () => {
