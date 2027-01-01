@@ -7,6 +7,7 @@ import { clearAllSessions } from './session-store'
 import { ensureRoomMeta } from './team/team-storage'
 import { getAgentsRoot } from './team/paths'
 import { getEchoCodexHome } from './team/codex-home'
+import { resetEchoOnboarding } from './onboarding'
 
 export type EchoResetMode = 'all' | 'analysis-only'
 
@@ -111,6 +112,8 @@ export function clearEchoWorkspaceData(
 
   // 整棵清空 agents/，不在这里手动重建（ensureTeamSeed 在下次读取时生成纯默认主助理）
   fs.rmSync(getAgentsRoot(libraryPath), { recursive: true, force: true })
+  // 全量重置回到开灯前：清 openingMessageId 等状态，但不动共享人名 people.json 与老板画像 .profile.json。
+  resetEchoOnboarding(libraryPath)
 
   return { ok: true, sessionsCleared, materialsCleared, mode: 'all' }
 }

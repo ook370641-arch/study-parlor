@@ -171,7 +171,6 @@ export function NotepadPanel({ open, onClose, placement = 'right' }: {
       await ipc.echoResetData()
       await resetEchoClientStores()
       useEchoStore.getState().setTab('chat')
-      useEchoStore.getState().setOnboardingOpen(true)
       await useStore.getState().goto('echo')
       setResetNotice('已清零')
       setResetConfirmOpen(false)

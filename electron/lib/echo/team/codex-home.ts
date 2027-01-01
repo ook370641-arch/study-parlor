@@ -1,10 +1,12 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { getEchoDir } from '../storage'
+import { isEchoDemoActive } from '../demo-sandbox'
 
 export function getEchoCodexHome(libraryPath?: string, override?: string): string {
   return override?.trim() || process.env.ECHO_CODEX_HOME?.trim() || (libraryPath
-    ? path.join(libraryPath, '点亮灯火', 'runtime', 'codex-home')
+    ? path.join(getEchoDir(libraryPath), 'runtime', 'codex-home')
     : path.join(os.homedir(), '.studyparlor', 'echo-codex-home'))
 }
 
@@ -136,7 +138,8 @@ export function prepareEchoCodexHome(opts?: { libraryPath?: string; codexHome?: 
   const home = getEchoCodexHome(opts?.libraryPath, opts?.codexHome)
   const usingLibraryDefault = !!opts?.libraryPath && !opts?.codexHome?.trim() && !process.env.ECHO_CODEX_HOME?.trim()
   const legacyHome = opts?.legacyHomeOverride || path.join(os.homedir(), '.studyparlor', 'echo-codex-home')
-  if (usingLibraryDefault && fs.existsSync(legacyHome) && path.resolve(legacyHome) !== path.resolve(home)) {
+  // demo 沙盒期间绝不把旧 legacy home 的 sessions/archived_sessions 会话历史迁入沙盒
+  if (usingLibraryDefault && !isEchoDemoActive() && fs.existsSync(legacyHome) && path.resolve(legacyHome) !== path.resolve(home)) {
     fs.mkdirSync(home, { recursive: true, mode: 0o700 })
     for (const rel of ['auth.json', 'config.toml', 'sessions', 'archived_sessions']) {
       const from = path.join(legacyHome, rel)

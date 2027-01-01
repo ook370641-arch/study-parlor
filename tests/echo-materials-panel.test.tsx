@@ -57,7 +57,7 @@ describe('Echo 素材页（默认不自动整理、引擎进度展示）', () =>
       { id: 'todo-1', text: '确认场地投影', done: false, source_recording_id: 'm-1', created_at: '2026-12-22T12:00:00Z' },
     ])
     vi.mocked(ipc.echoToggleTodo).mockImplementation(async (id, done) => [{ id, text: '确认场地投影', done, source_recording_id: 'm-1', created_at: '2026-12-22T12:00:00Z' }])
-    useEchoStore.setState({ materials: mats } as never)
+    useEchoStore.setState({ materials: mats, onboardingStatus: 'completed' } as never)
   })
   afterEach(() => { cleanup(); useEchoStore.setState({ session: null, tab: 'chat', mountedMaterialId: null, cards: [], todos: [] }); useEchoTeamStore.setState({ activeTarget: 'room', runningByKey: {}, draftsByTarget: {} }) })
 

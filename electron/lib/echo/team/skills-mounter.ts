@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { listSkills } from '../skills'
+import { getEchoDir } from '../storage'
 
 export function getRuntimeBaseDir(libraryPath?: string): string {
   return process.env.ECHO_TEAM_RUNTIME_DIR?.trim() || (libraryPath
-    ? path.join(libraryPath, '点亮灯火', 'runtime')
+    ? path.join(getEchoDir(libraryPath), 'runtime')
     : path.join(os.homedir(), '.studyparlor', 'echo-team-runtime'))
 }
 
@@ -30,7 +31,7 @@ export function materializeThreadSkills(libraryPath: string, threadId: string, s
     fs.writeFileSync(path.join(dest, 'SKILL.md'), s.content, 'utf8')
     // 同步可能存在的技能附属资源目录（如果该技能在自定义 skills/ 下有对应目录）
     const candidates = [
-      path.join(libraryPath, '点亮灯火', 'skills', s.name),
+      path.join(getEchoDir(libraryPath), 'skills', s.name),
     ]
     for (const src of candidates) {
       if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) continue

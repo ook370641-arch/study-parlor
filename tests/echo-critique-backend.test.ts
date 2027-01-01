@@ -228,6 +228,8 @@ describe('F3/F4/F35 录音导入幂等、容错报告与删除', () => {
 
   it('IPC echoIngestPaths 返回 materialIds 与 failed 明细', async () => {
     const lib = tempDir('echo-ipc-ingest-lib-')
+    const { applyOnboardingUpdate } = await import('@electron/lib/echo/onboarding')
+    applyOnboardingUpdate(lib, { userName: '老板', assistantName: '灯芯', avatarId: 'yier', peopleOffered: true, complete: true })
     registerEchoIpc({ apiKey: 'k', baseUrl: 'https://x', model: 'm', libraryPath: lib } as any, () => null)
     const spy = vi.spyOn(IngestEngine.prototype, 'enqueuePathsWithReport').mockReturnValue({
       added: [makeMaterial('m-ok')],
@@ -318,6 +320,7 @@ describe('F4/F15/F46 store ingestPaths、send 布尔返回与 organizeMaterial',
   })
 
   it('ingestPaths 成功留在当前页并记入 recentImportIds、保留 Team 草稿，部分失败与全部失败提示具体原因', async () => {
+    useEchoStore.setState({ onboardingStatus: 'completed' })
     vi.mocked(ipc.echoIngestPaths).mockResolvedValueOnce({ materialIds: ['m1', 'm2'] })
     await useEchoStore.getState().ingestPaths(['/a.wav', '/b.wav'])
     expect(useEchoStore.getState().tab).toBe('chat')

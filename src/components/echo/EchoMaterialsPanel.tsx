@@ -444,6 +444,7 @@ export function EchoMaterialsPanel() {
   const useFixture = useEchoStore(s => s.useFixture)
   const importText = useEchoStore(s => s.importText)
   const ingestBytes = useEchoStore(s => s.ingestBytes)
+  const onboardingDone = useEchoStore(s => s.onboardingStatus === 'completed')
   const [textOpen, setTextOpen] = useState(false)
   const [txt, setTxt] = useState('')
   const [title, setTitle] = useState('')
@@ -456,6 +457,7 @@ export function EchoMaterialsPanel() {
   const recRef = useRef<MediaRecorder | null>(null)
 
   const startMic = async () => {
+    if (!onboardingDone) return
     setMicError('')
     if (recording) { recRef.current?.stop(); setRecording(false); return }
     try {
@@ -516,7 +518,7 @@ export function EchoMaterialsPanel() {
             <h2 className={`text-xl font-semibold m-0 ${isAcademic ? 'text-parchment' : 'text-[#262421]'}`}>录音</h2>
             <p className={`text-xs mt-1 mb-4 ${isAcademic ? 'text-parchment/80' : 'text-[#6f6a62]'}`}>原声、逐字稿、听感洞察与每次解析记录都保存在学习库的独立录音目录；转好后可自动交给主助理研判。</p>
           </div>
-          <button type="button" data-testid="echo-materials-import-text-btn" onClick={() => { setSubTab('library'); setTextOpen(v => !v) }} className={`text-xs rounded-full px-3 py-1.5 border cursor-pointer ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#5f5952] bg-[#faf8f4] border-black/10'}`}>导入转写文字</button>
+          <button type="button" data-testid="echo-materials-import-text-btn" disabled={!onboardingDone} onClick={() => { if (!onboardingDone) return; setSubTab('library'); setTextOpen(v => !v) }} className={`text-xs rounded-full px-3 py-1.5 border ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${isAcademic ? `${surf.secondaryBtn} border-white/15` : 'text-[#5f5952] bg-[#faf8f4] border-black/10'}`}>导入转写文字</button>
         </div>
 
         <div className="flex items-center gap-2 mb-4" role="tablist" aria-label="录音页子标签">
@@ -547,10 +549,13 @@ export function EchoMaterialsPanel() {
           </div>
         </details>
 
+        {!onboardingDone && (
+          <div data-testid="echo-materials-onboarding-hint" className={`mb-2 text-xs ${surf.muted}`}>请完成 onboarding 后导入</div>
+        )}
         <div
           data-testid="echo-materials-dropzone"
           onDragOver={e => e.preventDefault()}
-          onDrop={e => { e.preventDefault(); e.stopPropagation(); const paths = Array.from(e.dataTransfer.files).map(f => ipc.getPathForFile(f)).filter(Boolean); if (paths.length) void useEchoStore.getState().ingestPaths(paths) }}
+          onDrop={e => { e.preventDefault(); e.stopPropagation(); if (!onboardingDone) return; const paths = Array.from(e.dataTransfer.files).map(f => ipc.getPathForFile(f)).filter(Boolean); if (paths.length) void useEchoStore.getState().ingestPaths(paths) }}
           style={surf.cardStyle}
           className={`rounded-2xl border-[1.5px] border-dashed ${isAcademic ? '' : 'border-black/15 bg-[#faf8f4]'} ${hasMaterials ? "py-3.5 px-5 mb-5" : "py-7 text-center mb-7"}`}
         >
@@ -559,10 +564,10 @@ export function EchoMaterialsPanel() {
             <div className={`text-xs ${surf.muted}`}>支持 mp3 / m4a / wav / webm · {hasMaterials ? '直接拖进窗口即可批量导入' : '可多选批量排队 · 直接拖到窗口任意位置也可以'}</div>
           </div>
           <div className={`flex flex-wrap items-center justify-start gap-2 ${hasMaterials ? '' : 'mt-4'}`}>
-            <button type="button" data-testid="echo-materials-pick-audio" onClick={() => void pickAudio()} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.primaryBtn} border-none cursor-pointer`}>选择音频文件</button>
-            <button type="button" data-testid="echo-materials-mic-btn" onClick={() => void startMic()} className={`${hasMaterials ? 'text-xs px-3 py-1.5' : 'text-xs px-4 py-2'} rounded-full border-none cursor-pointer ${recording ? 'bg-[#a84627] text-white' : surf.secondaryBtn}`}>{recording ? '■ 结束并转写' : '录一段录音'}</button>
-            <button type="button" data-testid="echo-materials-fixture" onClick={() => void useFixture('meeting')} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none cursor-pointer`}>载入示例会议</button>
-            <button type="button" data-testid="echo-materials-fixture-cafe" onClick={() => void useFixture('cafe')} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none cursor-pointer`}>载入示例咖啡馆</button>
+            <button type="button" data-testid="echo-materials-pick-audio" disabled={!onboardingDone} onClick={() => { if (onboardingDone) void pickAudio() }} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.primaryBtn} border-none ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}>选择音频文件</button>
+            <button type="button" data-testid="echo-materials-mic-btn" disabled={!onboardingDone} onClick={() => { if (onboardingDone) void startMic() }} className={`${hasMaterials ? 'text-xs px-3 py-1.5' : 'text-xs px-4 py-2'} rounded-full border-none ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${recording ? 'bg-[#a84627] text-white' : surf.secondaryBtn}`}>{recording ? '■ 结束并转写' : '录一段录音'}</button>
+            <button type="button" data-testid="echo-materials-fixture" disabled={!onboardingDone} onClick={() => { if (onboardingDone) void useFixture('meeting') }} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}>载入示例会议</button>
+            <button type="button" data-testid="echo-materials-fixture-cafe" disabled={!onboardingDone} onClick={() => { if (onboardingDone) void useFixture('cafe') }} className={`${hasMaterials ? "text-xs px-3 py-1.5" : "text-xs px-4 py-2"} rounded-full ${surf.secondaryBtn} border-none ${!onboardingDone ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}>载入示例咖啡馆</button>
           </div>
         </div>
         {micError && <div data-testid="echo-materials-mic-hint" className={`text-xs mb-4 -mt-3 ${isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]'}`}>{micError}</div>}
@@ -572,7 +577,7 @@ export function EchoMaterialsPanel() {
             <input data-testid="echo-materials-import-title" value={title} onChange={e => setTitle(e.target.value)} placeholder="给这段转写起个标题（可选）" className={`w-full text-sm rounded-md px-2.5 py-2 mb-2 outline-none focus:border-[#c96445]/50 focus:ring-0 ${surf.inputClass}`} />
             <textarea data-testid="echo-materials-import-textarea" value={txt} onChange={e => setTxt(e.target.value)} rows={4} placeholder="粘贴转写文字…" className={`w-full text-sm rounded-lg p-2.5 outline-none focus:border-[#c96445]/50 focus:ring-0 ${surf.inputClass}`} />
             <div className="flex items-center gap-3 mt-2">
-              <button type="button" data-testid="echo-materials-import-save" disabled={!txt.trim()} onClick={async () => { await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className={`text-xs px-3 py-1.5 rounded-full disabled:opacity-40 border-none cursor-pointer ${surf.primaryBtn}`}>保存为素材</button>
+              <button type="button" data-testid="echo-materials-import-save" disabled={!onboardingDone || !txt.trim()} onClick={async () => { if (!onboardingDone) return; await importText(txt, title || undefined); setTxt(''); setTextOpen(false) }} className={`text-xs px-3 py-1.5 rounded-full disabled:opacity-40 border-none cursor-pointer ${surf.primaryBtn}`}>保存为素材</button>
               <button type="button" onClick={() => setTextOpen(false)} className={`text-xs px-2 py-1 bg-transparent border-none cursor-pointer ${surf.sub}`}>取消</button>
             </div>
           </div>

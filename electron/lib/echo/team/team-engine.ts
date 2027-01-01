@@ -20,7 +20,10 @@ import {
 } from './team-storage'
 import { materializeThreadSkills, teamSkillNamesForAgent, TEAM_CREATE_AGENT_SKILL } from './skills-mounter'
 import { extractTextMentionIds } from './mention-parser'
-import { buildAgentDeveloperInstructions, buildOwnerFactsTurnContext } from './team-instructions'
+import { buildAgentDeveloperInstructions, buildOwnerFactsTurnContext, buildIdentityTurnContext, buildOnboardingTurnContext } from './team-instructions'
+import {
+  applyOnboardingUpdate, readEchoOnboarding, markEchoOnboardingOpeningMessage, ECHO_ONBOARDING_OPENING_TEXT,
+} from '../onboarding'
 import { buildPeopleTurnContext, formatSpeakerMapBlock, upsertPeople, removePeople } from '../people-store'
 import { renamePersonInLibrary } from '../person-rename'
 import { ApprovalBroker, mapApprovalLabelToDecision } from './approval-broker'
@@ -405,6 +408,36 @@ export class EchoTeamEngine {
     }
   }
 
+  /** 首次进入主群幂等写一条本地开场白（不调模型、不清空历史），StrictMode/重复 IPC 均只写一条。 */
+  ensureOnboardingOpening(): { ok: boolean; created: boolean; item?: TeamRoomItem } {
+    if (this.closed) return { ok: false, created: false }
+    const lib = this.opts.libraryPath
+    const state = readEchoOnboarding(lib)
+    if (state.status === 'completed') return { ok: true, created: false }
+    const items = this.readRoomItems()
+    const byId = state.openingMessageId ? items.find(i => i.id === state.openingMessageId) : undefined
+    if (byId) return { ok: true, created: false, item: byId }
+    const existingOpening = items.find(i => i.kind === 'agent' && i.text === ECHO_ONBOARDING_OPENING_TEXT)
+    if (existingOpening) {
+      markEchoOnboardingOpeningMessage(lib, existingOpening.id)
+      return { ok: true, created: false, item: existingOpening }
+    }
+    const mainAgent = getAgent(lib, MAIN_AGENT_ID)
+    const item = this.appendRoomItem(lib, {
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      kind: 'agent',
+      authorId: MAIN_AGENT_ID,
+      authorName: mainAgent?.name || '主助理',
+      authorAvatarId: mainAgent?.avatarId || 'dengdeng',
+      status: 'done',
+      text: ECHO_ONBOARDING_OPENING_TEXT,
+    })
+    markEchoOnboardingOpeningMessage(lib, item.id)
+    this.emitRoom(item, true)
+    return { ok: true, created: true, item }
+  }
+
   async removeAgent(agentId: string): Promise<{ ok: boolean; error?: string }> {
     if (this.closed) return { ok: false, error: 'Echo Team 引擎已关闭' }
     try {
@@ -650,7 +683,7 @@ export class EchoTeamEngine {
         thread: threadRecord,
         agent,
         displayText: opts.displayText,
-        promptText: `${buildPeopleTurnContext(lib, { materialId: opts.materialId, includeSpeakerMap: !(opts.materialId && opts.promptText.includes(`<speaker_map material_id="${opts.materialId}"`)) })}${buildOwnerFactsTurnContext(lib)}${opts.promptText}`,
+        promptText: `${buildIdentityTurnContext(lib, agent)}${buildOnboardingTurnContext(lib, { nonInteractive: opts.nonInteractive, isMain: agent.isMain })}${buildPeopleTurnContext(lib, { materialId: opts.materialId, includeSpeakerMap: !(opts.materialId && opts.promptText.includes(`<speaker_map material_id="${opts.materialId}"`)) })}${buildOwnerFactsTurnContext(lib)}${opts.promptText}`,
         cwd: workspaceCwd,
         writableRoots,
         threadConfig: extraConfig,
@@ -953,6 +986,17 @@ export class EchoTeamEngine {
       content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }],
       ...(isError ? { isError: true } : {}),
     })
+
+    if (name === 'update_onboarding') {
+      if (ctx.role !== 'main') return textRes('权限拒绝：只有主助理可以更新开灯身份。', true)
+      if (this.nonInteractiveThreadIds.has(ctx.threadKey)) {
+        return textRes('拒绝调用：当前是非交互轮（主动事件或委派子任务），只能在和老板直接对话时更新开灯状态。', true)
+      }
+      if (ctx.disabledTools?.includes('update_onboarding')) return textRes('update_onboarding 工具当前已被停用', true)
+      const result = applyOnboardingUpdate(lib, args as Parameters<typeof applyOnboardingUpdate>[1])
+      if (result.ok) this.emitEvent({ type: 'agents', agents: listAgents(lib) })
+      return textRes(result, !result.ok)
+    }
 
     if (name === 'invoke_agent') {
       if (ctx.role !== 'main') return textRes('权限拒绝：只有主助理可以唤起其他成员。', true)

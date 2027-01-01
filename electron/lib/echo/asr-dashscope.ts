@@ -184,6 +184,24 @@ export async function uploadToDashScopeTempOss(opts: {
   return `oss://${key}`
 }
 
+/** 百炼即时热词 parameters.vocabulary：仅 dashscope、未配置预编译 vocabulary_id 且人名表非空时启用。 */
+export function buildDashScopeExtraParameters(
+  settings: { asrProvider?: string; asrVocabularyId?: string },
+  people: Array<{ name?: unknown }>,
+): Record<string, unknown> {
+  if (settings.asrProvider !== 'dashscope') return {}
+  const vocabId = settings.asrVocabularyId?.trim()
+  if (vocabId) return { vocabulary_id: vocabId }
+  const vocabulary: Record<string, number> = {}
+  for (const p of Array.isArray(people) ? people : []) {
+    const name = typeof p?.name === 'string' ? p.name.trim() : ''
+    if (!name || Object.prototype.hasOwnProperty.call(vocabulary, name)) continue
+    vocabulary[name] = 4
+    if (Object.keys(vocabulary).length >= 50) break
+  }
+  return Object.keys(vocabulary).length ? { vocabulary } : {}
+}
+
 export async function submitDashScopeAsrTask(opts: {
   fileUrls: string[]
   model: string
