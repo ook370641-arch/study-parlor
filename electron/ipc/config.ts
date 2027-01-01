@@ -4,6 +4,7 @@ import type { AppConfig } from '../env'
 import { getCurrentState, patchState } from './state'
 import { createLlmConfigActions, type LlmConfigFields } from '../lib/llm-configs'
 import { listModelsWithCredentials } from '../lib/kimi'
+import { ensureLibraryReadme } from '../lib/library-readme'
 
 export function registerConfigIpc(cfg: AppConfig) {
   const actions = createLlmConfigActions(cfg, { getState: getCurrentState, patch: patchState })
@@ -25,6 +26,7 @@ export function registerConfigIpc(cfg: AppConfig) {
 
   ipcMain.handle('config:setLibraryPath', async (_, p: string) => {
     updateEnvKeys({ STUDY_LIBRARY_PATH: p.trim() })
+    await ensureLibraryReadme(p.trim())
     return { ok: true as const }
   })
 }

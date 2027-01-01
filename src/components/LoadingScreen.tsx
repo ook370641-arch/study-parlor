@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { smoothstep01 } from '@/lib/handoff-curve'
+import { bootCarouselVariantFromIndex, type BootCarouselVariantId } from '@/lib/boot-carousel'
+import { BootMediaVisual } from '@/components/boot/BootMediaVisual'
 
 // 12 个神经节点的相对位置（百分比）
 const NEURAL_NODES = [
@@ -34,21 +37,39 @@ const RINGS = [
 
 const HANDOFF_DURATION_MS = 1100
 
+function stageForProgress(p: number): string {
+  if (p < 2) return '初始化'
+  if (p < 15) return '注册服务'
+  if (p < 50) return '探活模型'
+  if (p < 75) return '扫描学习库'
+  if (p < 95) return '初始化状态'
+  return '就绪'
+}
+
 interface LoadingScreenProps {
   onComplete?: () => void
   readyToExit?: boolean
   /** handoff 线性进度 h（0→1）回调，供封面同步语录延迟淡入与左下按钮末端就位 */
   onHandoffProgress?: (handoff: number) => void
   /** 仅测试/预览定格用：固定 progress 与 handoff（veilOpacity=1-smoothstep(handoff)），不启动自动 rAF */
-  testOverride?: { progress: number; handoff: number }
+  testOverride?: { progress: number; handoff: number; time?: number; stage?: string }
+  /** 四案变体；未传时读 window.api.bootCarouselVariant，缺失/非法回落 'original' */
+  variant?: BootCarouselVariantId
+  /** 非原版介质层挂载宿主（放在封面画作上方、语录与按钮下方）；不传则自身 fixed 全屏 */
+  overlayHost?: HTMLElement | null
 }
 
-export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgress, testOverride }: LoadingScreenProps) {
+export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgress, testOverride, variant, overlayHost }: LoadingScreenProps) {
+  const resolvedVariant: BootCarouselVariantId =
+    variant ?? bootCarouselVariantFromIndex(typeof window !== 'undefined' ? window.api?.bootCarouselVariant : undefined)
+  const isNonOriginal = resolvedVariant !== 'original'
   const [progress, setProgress] = useState(0)
   const [stage, setStage] = useState('初始化')
   const [visible, setVisible] = useState(true)
   const [bootDone, setBootDone] = useState(false)
   const [handoffOpacity, setHandoffOpacity] = useState<number | null>(null)
+  const [handoffLinear, setHandoffLinear] = useState<number | null>(null)
+  const [elapsedTime, setElapsedTime] = useState(0)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
   const onHandoffProgressRef = useRef(onHandoffProgress)
@@ -97,6 +118,7 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
       cancelAnimationFrame(rafId)
       window.clearTimeout(fallbackTimer)
       setHandoffOpacity(0)
+      setHandoffLinear(1)
       onHandoffProgressRef.current?.(1)
       setVisible(false)
       onCompleteRef.current?.()
@@ -106,6 +128,7 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
       const h = Math.min(1, Math.max(0, (Date.now() - startTime) / HANDOFF_DURATION_MS))
       const u = smoothstep01(h)
       setHandoffOpacity(1 - u)
+      setHandoffLinear(h)
       onHandoffProgressRef.current?.(h)
       if (h < 1) rafId = requestAnimationFrame(tick)
       else completeOnce()
@@ -120,16 +143,59 @@ export function LoadingScreen({ onComplete, readyToExit = true, onHandoffProgres
     }
   }, [bootDone, readyToExit, testOverride])
 
+  // 新案介质呼吸/散景/晕染的连续时间轴（秒）：按真实 elapsed 计算，后台恢复不跳帧；定格/原版/离场不启动
+  useEffect(() => {
+    if (!isNonOriginal || testOverride || !visible) return
+    let rafId = 0
+    let cancelled = false
+    const startTime = Date.now()
+    const tick = () => {
+      if (cancelled) return
+      setElapsedTime((Date.now() - startTime) / 1000)
+      rafId = requestAnimationFrame(tick)
+    }
+    rafId = requestAnimationFrame(tick)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(rafId)
+    }
+  }, [isNonOriginal, testOverride, visible])
+
   if (!visible) return null
 
   // 计算各视觉元素的激活状态（testOverride 供精确像素帧对比）
   const effectiveProgress = testOverride ? testOverride.progress : progress
-  const effectiveStage = testOverride ? (testOverride.progress >= 99.5 ? '就绪' : stage) : stage
-  const inkCenterSize = 20 + Math.min(1, effectiveProgress / 15) * 40 // 20px -> 60px
-  const bgWarmth = effectiveProgress > 10 ? Math.min(0.3, ((effectiveProgress - 10) / 40) * 0.3) : 0
+  const effectiveStage = testOverride
+    ? (testOverride.stage ?? (testOverride.progress >= 99.5 ? '就绪' : stageForProgress(testOverride.progress)))
+    : stage
   const veilOpacity = testOverride
     ? 1 - smoothstep01(testOverride.handoff)
     : handoffOpacity === null ? 1 : handoffOpacity
+
+  if (isNonOriginal) {
+    const handoff = testOverride ? testOverride.handoff : (handoffLinear ?? 0)
+    const time = testOverride ? (testOverride.time ?? testOverride.progress * 0.12) : elapsedTime
+    const node = (
+      <div
+        className={overlayHost ? 'absolute inset-0 pointer-events-none' : 'fixed inset-0 z-50 pointer-events-none'}
+        data-testid="loading-screen-root"
+        data-variant={resolvedVariant}
+        style={{ background: 'transparent', opacity: 1 }}
+      >
+        <BootMediaVisual
+          variant={resolvedVariant}
+          progress={effectiveProgress}
+          stage={effectiveStage}
+          time={time}
+          handoff={handoff}
+        />
+      </div>
+    )
+    return overlayHost ? createPortal(node, overlayHost) : node
+  }
+
+  const inkCenterSize = 20 + Math.min(1, effectiveProgress / 15) * 40 // 20px -> 60px
+  const bgWarmth = effectiveProgress > 10 ? Math.min(0.3, ((effectiveProgress - 10) / 40) * 0.3) : 0
 
   return (
     <div
