@@ -87,6 +87,15 @@ export default function InkAMedium({ p, u, painting, time, coreScale = 0, hideSt
           }}
         />
 
+        {/* 开场暖琥珀显影液微光：随画作显影退淡，避免 p 极小时偏死黑（与原生 splash 同款） */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'radial-gradient(ellipse 1320px 900px at 50% 45%, rgba(110,64,34,0.44) 0%, rgba(70,41,23,0.28) 52%, rgba(40,25,15,0.12) 74%, transparent 88%)',
+            opacity: lerp(1, 0, Ie(25, 75, p)),
+          }}
+        />
+
         {/* 半显影层：泡在显影液里刚泛出的柔焦轮廓 */}
         <div
           className="absolute inset-0"

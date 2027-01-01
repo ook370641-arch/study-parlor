@@ -380,8 +380,12 @@
         "src/components/BootToCoverStage.tsx",
         "src/components/boot/**",
         "src/lib/boot-carousel.ts",
+        "src/lib/boot-stage-label.ts",
+        "src/lib/boot-visual-progress.ts",
         "src/lib/handoff-curve.ts",
+        "src/main.tsx",
         "electron/lib/boot-carousel.ts",
+        "electron/preload.ts",
         "index.html"
       ],
       "specs": [

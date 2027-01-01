@@ -120,8 +120,6 @@ export function BootMediaVisual({ variant, progress, stage, time, handoff }: Boo
     height: box.h / scale,
   }
 
-  // p 很小时保持纯 #1a1410 暗底（与原生 splash 首帧一致），2→14 平滑揭开介质
-  const introOpacity = 1 - Ie(2, 14, progress)
   const mediumPainting = { src: url ?? '', focus, bright: false, bokehPalette }
 
   return (
@@ -160,16 +158,7 @@ export function BootMediaVisual({ variant, progress, stage, time, handoff }: Boo
             <RefinedBokehC p={progress} time={time} painting={mediumPainting} veilOpacity={veilOpacity} fieldOpacity={fieldOpacity} breath="dust" imgBox={viewBox} />
           )}
 
-          {/* 开画暗底缓揭层：p≤2 为纯 #1a1410，随介质显影退掉 */}
-          {introOpacity > 0.001 && (
-            <div
-              data-testid="boot-intro-brown-veil"
-              className="absolute inset-0 pointer-events-none"
-              style={{ backgroundColor: '#1a1410', opacity: introOpacity, zIndex: 26 }}
-            />
-          )}
-
-          {/* 封面同款暗角（开画暗底退开后渐入，交接末段随 1-u 归零） */}
+          {/* 封面同款暗角（随介质显影渐入，交接末段随 1-u 归零） */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{ zIndex: 27, background: COVER_VIGNETTE, opacity: (1 - u) * Ie(2, 14, progress) }}

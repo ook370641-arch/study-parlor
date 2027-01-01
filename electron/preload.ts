@@ -11,9 +11,20 @@ const bootCarouselVariant = (() => {
   }
 })()
 
+// 启动进度快照缓存：preload 在页面脚本运行前就监听 boot:progress/boot:complete，
+// 使原生 splash、晚挂载的 LoadingScreen 与 Cover 首帧即拿到最新真实进度而不从 0 回跳。
+let cachedBootProgress: { stage: string; progress: number; completed: boolean } | null = null
+ipcRenderer.on('boot:progress', (_e, stage: string, p: number) => {
+  cachedBootProgress = { stage, progress: p, completed: cachedBootProgress?.completed ?? false }
+})
+ipcRenderer.on('boot:complete', () => {
+  cachedBootProgress = { stage: '就绪', progress: 100, completed: true }
+})
+
 const api: IpcApi = {
   bootCarouselVariant,
   getBootCarouselVariant: () => bootCarouselVariant,
+  getCachedBootProgress: () => (cachedBootProgress ? { ...cachedBootProgress } : null),
   scanLibrary: () => ipcRenderer.invoke('files:scan'),
   readMd: (p) => ipcRenderer.invoke('files:read', p),
   readAssetAsDataUrl: (mdFilePath, relativePath) => ipcRenderer.invoke('files:readAssetAsDataUrl', mdFilePath, relativePath),

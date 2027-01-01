@@ -314,7 +314,7 @@ export const INVOKE_AGENT_TOOL: McpToolDef = {
 /** 开灯对话唯一新增工具：只给主群 main 常驻挂载，不按完成状态动态增删（Codex 工具列表缓存 listChanged=false）。 */
 export const UPDATE_ONBOARDING_TOOL: McpToolDef = {
   name: 'update_onboarding',
-  description: '更新开灯对话中老板亲口确认的称呼、你的名字、头像选择、熟人话题是否已聊，以及完成开灯。全部字段可选；老板一句话给多项信息可一次传入。userName 会写入身份档案 .profile.json.name，assistantName 会更新你的名字与 SOUL.md 身份块；avatarId 限 8 个内置形象，avatarPath 传本地图片路径（png/jpg/jpeg/webp/bmp，≤5MB）；老板确认当前头像或选默认头像传 avatarConfirmed:true；人名话题问过或老板明确跳过后传 peopleOffered:true。只有 userConfirmed、assistantConfirmed、avatarConfirmed、peopleOffered 四项都满足时 complete:true 才会完成，否则返回 completed:false 与中文 missing 供继续自然询问。已完成后再传身份信息可改名/换头像且不回退状态。仅在用户交互对话轮调用。',
+  description: '更新开灯对话中老板亲口确认的称呼、录音里别人对老板的称呼、你的名字、头像选择、熟人话题是否已聊，以及完成开灯。全部字段可选；老板一句话给多项信息可一次传入。userName 会写入身份档案 .profile.json.name，assistantName 会更新你的名字与 SOUL.md 身份块；avatarId 限 8 个内置形象，avatarPath 传本地图片路径（png/jpg/jpeg/webp/bmp，≤5MB）；老板确认当前头像或选默认头像传 avatarConfirmed:true；ownerAliases 写 .profile.json.aliases 并把 ownerAliasesConfirmed 置 true（传空数组 [] 表示明确跳过）；人名话题问过或老板明确跳过后传 peopleOffered:true。只有 userConfirmed、assistantConfirmed、avatarConfirmed、ownerAliasesConfirmed、peopleOffered 五项都满足时 complete:true 才会完成，否则返回 completed:false 与中文 missing 供继续自然询问。已完成后再传身份信息可改名/换头像且不回退状态。仅在用户交互对话轮调用。',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
@@ -324,8 +324,9 @@ export const UPDATE_ONBOARDING_TOOL: McpToolDef = {
       avatarId: { type: 'string', enum: ['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng', 'jolly', 'nailong'], description: '8 个内置玩偶形象之一；设置后清除自定义图片头像' },
       avatarPath: { type: 'string', description: '老板提供的本地头像图片路径（png/jpg/jpeg/webp/bmp，≤5MB），缩放为 256×256 webp 保存' },
       avatarConfirmed: { type: 'boolean', description: '老板认可当前/默认头像时传 true' },
+      ownerAliases: { type: 'array', items: { type: 'string' }, description: '录音里别人怎么称呼老板的称呼/外号（落 .profile.json.aliases），用于在录音里辨认老板本人；区别于助理平时称呼老板的 userName。用户说跟刚才一样/就这个就传 [userName]，用户明确跳过时传空数组 []' },
       peopleOffered: { type: 'boolean', description: '已问过熟人/人名话题或老板明确说跳过时传 true' },
-      complete: { type: 'boolean', description: '老板确认收尾、可以开始时传 true（服务端硬校验四个里程碑）' },
+      complete: { type: 'boolean', description: '老板确认收尾、可以开始时传 true（服务端硬校验五个里程碑）' },
     },
   },
 }

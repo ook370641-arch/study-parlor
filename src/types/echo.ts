@@ -448,6 +448,7 @@ export interface EchoOnboardingState {
   userConfirmed: boolean
   assistantConfirmed: boolean
   avatarConfirmed: boolean
+  ownerAliasesConfirmed: boolean
   peopleOffered: boolean
   openingMessageId?: string
   startedAt: string
@@ -468,6 +469,7 @@ export interface EchoOnboardingUpdateInput {
   avatarId?: string
   avatarPath?: string
   avatarConfirmed?: boolean
+  ownerAliases?: string[]
   peopleOffered?: boolean
   complete?: boolean
 }
