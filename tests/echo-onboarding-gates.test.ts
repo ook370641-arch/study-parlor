@@ -117,7 +117,7 @@ describe('未完成开灯录音硬门禁与头像上传通道', () => {
     expect(fakeEngine.retry).not.toHaveBeenCalled()
 
     // 模拟 MCP 工具内部 applyOnboardingUpdate（无前端 IPC 返回值）完成开灯 -> 必须主动推送 webContents
-    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯', avatarId: 'dodo', peopleOffered: true, complete: true })
+    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯', avatarId: 'dodo', peopleOffered: true, ownerAliases: ['阿澈'], complete: true })
     const pushes = sent.filter(x => x.channel === 'echo:onboarding-changed')
     expect(pushes.length).toBeGreaterThan(0)
     expect((pushes.at(-1)?.payload as { state: { status: string } }).state.status).toBe('completed')
@@ -143,6 +143,8 @@ describe('未完成开灯录音硬门禁与头像上传通道', () => {
     tempDirs.push(lib)
     const { upsertPeople } = await import('@electron/lib/echo/people-store')
     upsertPeople(lib, [{ name: '洛柯', aliases: ['罗柯'] }, { name: '方笛' }])
+    const { saveProfile, loadProfile } = await import('@electron/lib/library-data')
+    saveProfile(lib, { ...loadProfile(lib), aliases: ['许总', '洛柯'] })
     dialogMock.mockResolvedValue({ canceled: true, filePaths: [] })
     registerEchoIpc({ apiKey: 'k', baseUrl: 'https://x', model: 'm', libraryPath: lib } as never, () => null)
     await capturedIpc.get('echo:list-materials')!({})
@@ -152,8 +154,9 @@ describe('未完成开灯录音硬门禁与头像上传通道', () => {
 
     await transcribe('a.mp3', signal, () => {}, 'dashscope')
     expect(dashTranscribeMock.mock.calls.at(-1)?.[0]).toMatchObject({
-      extraParameters: { vocabulary: { 洛柯: 4, 方笛: 4 } },
+      extraParameters: { vocabulary: { 许总: 4, 洛柯: 4, 方笛: 4 } },
     })
+    expect(Object.keys((dashTranscribeMock.mock.calls.at(-1)?.[0] as { extraParameters: { vocabulary: object } }).extraParameters.vocabulary)).toEqual(['许总', '洛柯', '方笛'])
 
     const { readEchoSettings, saveEchoSettings } = await import('@electron/lib/echo/storage')
     saveEchoSettings(lib, { ...readEchoSettings(lib), asrVocabularyId: 'vocab-pre-1' })

@@ -115,7 +115,7 @@ describe('Echo 开灯对话 onboarding.json 状态与身份写入', () => {
     expect(getAgent(lib, MAIN_AGENT_ID)?.avatarPath).toBeUndefined()
   })
 
-  it('complete 硬校验四里程碑 missing 中文名、齐后落盘、重复完成幂等、完成后改名不回退且触发推送', () => {
+  it('complete 硬校验五里程碑 missing 中文名、齐后落盘、重复完成幂等、完成后改名不回退且触发推送', () => {
     const lib = makeLib()
     const seen: string[] = []
     const off = onEchoOnboardingChanged((snap, changedLib) => {
@@ -129,7 +129,7 @@ describe('Echo 开灯对话 onboarding.json 状态与身份写入', () => {
       expect(partial.state.status).toBe('pending')
       expect(partial.state.completedAt).toBeUndefined()
 
-      applyOnboardingUpdate(lib, { assistantName: '灯芯', avatarId: 'dengdeng', peopleOffered: true }, { convertAvatar: fakeAvatarConverter })
+      applyOnboardingUpdate(lib, { assistantName: '灯芯', avatarId: 'dengdeng', peopleOffered: true, ownerAliases: [] }, { convertAvatar: fakeAvatarConverter })
       const done = applyOnboardingUpdate(lib, { complete: true }, { convertAvatar: fakeAvatarConverter })
       expect(done.completed).toBe(true)
       expect(done.state.status).toBe('completed')
@@ -149,7 +149,7 @@ describe('Echo 开灯对话 onboarding.json 状态与身份写入', () => {
 
   it('mode=all 重置清空 openingMessageId 并保留 people.json；analysis-only 不重置 onboarding', () => {
     const lib = makeLib()
-    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯', avatarId: 'yier', peopleOffered: true, complete: true }, { convertAvatar: fakeAvatarConverter })
+    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯', avatarId: 'yier', peopleOffered: true, ownerAliases: ['阿澈'], complete: true }, { convertAvatar: fakeAvatarConverter })
     const file = path.join(getEchoDir(lib), 'onboarding.json')
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
     raw.openingMessageId = 'open-1'

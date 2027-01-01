@@ -229,7 +229,7 @@ describe('F3/F4/F35 录音导入幂等、容错报告与删除', () => {
   it('IPC echoIngestPaths 返回 materialIds 与 failed 明细', async () => {
     const lib = tempDir('echo-ipc-ingest-lib-')
     const { applyOnboardingUpdate } = await import('@electron/lib/echo/onboarding')
-    applyOnboardingUpdate(lib, { userName: '老板', assistantName: '灯芯', avatarId: 'yier', peopleOffered: true, complete: true })
+    applyOnboardingUpdate(lib, { userName: '老板', assistantName: '灯芯', avatarId: 'yier', peopleOffered: true, ownerAliases: ['老板'], complete: true })
     registerEchoIpc({ apiKey: 'k', baseUrl: 'https://x', model: 'm', libraryPath: lib } as any, () => null)
     const spy = vi.spyOn(IngestEngine.prototype, 'enqueuePathsWithReport').mockReturnValue({
       added: [makeMaterial('m-ok')],

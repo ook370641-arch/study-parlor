@@ -21,6 +21,7 @@ import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
 import { startEchoDemo, stopEchoDemo, getActiveDemoSandboxLibRoot, isEchoDemoClosing, ECHO_DEMO_CLOSING_MESSAGE } from '../lib/echo/demo-sandbox'
 import { listOwnerFacts, setOwnerFactStatus, deleteOwnerFact } from '../lib/echo/owner-facts'
 import { listPeople, upsertPeople, removePeople } from '../lib/echo/people-store'
+import { loadProfile } from '../lib/library-data'
 import { listRecordingSpeakers } from '../lib/echo/person-rename'
 import { clearEchoWorkspaceData } from '../lib/echo/reset-data'
 import {
@@ -114,7 +115,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
             // parameters.vocabulary_id 为预编译热词词表 ID；input.context 为上下文增强消息数组（单条 user 文本上限 400 字符）。不传任何 language 参数。
             const ctxText = s.asrContextText?.trim()
             const people = deps?.listPeople ? deps.listPeople(lib) : listPeople(lib)
-            const extraParameters = buildDashScopeExtraParameters({ ...s, asrProvider: provider }, people)
+            const extraParameters = buildDashScopeExtraParameters({ ...s, asrProvider: provider }, people, loadProfile(lib).aliases || [])
             return transcribeDashScopeFile({
               filePath, apiKey: dInfo.key, model: s.asrModel || DASHSCOPE_DEFAULT_ASR_MODEL,
               baseUrl: s.asrBaseUrl, workspaceId: s.dashscopeWorkspaceId || undefined, signal, onProgress,
