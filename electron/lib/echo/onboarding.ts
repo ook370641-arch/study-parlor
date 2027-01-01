@@ -8,7 +8,7 @@ import type {
   EchoOnboardingUpdateResult,
 } from '@shared/echo'
 import type { Profile } from '@shared/index'
-import { loadProfile, saveProfile } from '../library-data'
+import { cleanProfileAliases, loadProfile, saveProfile } from '../library-data'
 import { getEchoDir, readJsonSafe, writeJsonAtomic } from './storage'
 import { getAgent, upsertAgent, MAIN_AGENT_ID } from './team/agent-store'
 
@@ -26,7 +26,7 @@ export const ECHO_AVATAR_BUILTIN_IDS = ['yier', 'bubu', 'mochi', 'tuanzi', 'dodo
 const BUILTIN_SET = new Set<string>(ECHO_AVATAR_BUILTIN_IDS)
 const AVATAR_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp'])
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024
-const INPUT_KEYS = new Set(['userName', 'assistantName', 'avatarId', 'avatarPath', 'avatarConfirmed', 'peopleOffered', 'complete'])
+const INPUT_KEYS = new Set(['userName', 'assistantName', 'avatarId', 'avatarPath', 'avatarConfirmed', 'ownerAliases', 'peopleOffered', 'complete'])
 const SOUL_BLOCK_RE = /<!-- echo-identity:start -->[\s\S]*?<!-- echo-identity:end -->/
 
 export type OnboardingDeps = {
@@ -48,20 +48,27 @@ export function defaultEchoOnboardingState(now = new Date().toISOString()): Echo
     userConfirmed: false,
     assistantConfirmed: false,
     avatarConfirmed: false,
+    ownerAliasesConfirmed: false,
     peopleOffered: false,
     startedAt: now,
   }
 }
 
-function normalizeOnboardingState(raw: Partial<EchoOnboardingState> | null): EchoOnboardingState {
+function normalizeOnboardingState(raw: Partial<EchoOnboardingState> | null, profileAliases?: string[]): EchoOnboardingState {
   const base = defaultEchoOnboardingState()
   if (!raw || typeof raw !== 'object' || raw.version !== 1) return base
+  const status = raw.status === 'completed' ? 'completed' : 'pending'
   return {
     version: 1,
-    status: raw.status === 'completed' ? 'completed' : 'pending',
+    status,
     userConfirmed: raw.userConfirmed === true,
     assistantConfirmed: raw.assistantConfirmed === true,
     avatarConfirmed: raw.avatarConfirmed === true,
+    ownerAliasesConfirmed: typeof raw.ownerAliasesConfirmed === 'boolean'
+      ? raw.ownerAliasesConfirmed
+      : status === 'completed'
+        ? true
+        : Array.isArray(profileAliases) && profileAliases.length > 0,
     peopleOffered: raw.peopleOffered === true,
     ...(typeof raw.openingMessageId === 'string' && raw.openingMessageId ? { openingMessageId: raw.openingMessageId } : {}),
     startedAt: typeof raw.startedAt === 'string' && raw.startedAt ? raw.startedAt : base.startedAt,
@@ -70,7 +77,10 @@ function normalizeOnboardingState(raw: Partial<EchoOnboardingState> | null): Ech
 }
 
 export function readEchoOnboarding(libraryPath: string): EchoOnboardingState {
-  return normalizeOnboardingState(readJsonSafe<Partial<EchoOnboardingState> | null>(onboardingPathFor(libraryPath), null))
+  return normalizeOnboardingState(
+    readJsonSafe<Partial<EchoOnboardingState> | null>(onboardingPathFor(libraryPath), null),
+    loadProfile(libraryPath).aliases,
+  )
 }
 
 export function isEchoOnboardingCompleted(libraryPath: string): boolean {
@@ -173,6 +183,7 @@ export function missingOnboardingLabels(state: EchoOnboardingState): string[] {
   if (!state.userConfirmed) missing.push('老板称呼')
   if (!state.assistantConfirmed) missing.push('助手名字')
   if (!state.avatarConfirmed) missing.push('头像')
+  if (!state.ownerAliasesConfirmed) missing.push('录音里别人怎么称呼你（或确认跳过）')
   if (!state.peopleOffered) missing.push('熟人介绍')
   return missing
 }
@@ -217,6 +228,10 @@ export function applyOnboardingUpdate(
     return failResult(libraryPath, 'avatarId 必须是字符串')
   }
 
+  const hasOwnerAliases = input.ownerAliases !== undefined
+  if (hasOwnerAliases && !Array.isArray(input.ownerAliases)) return failResult(libraryPath, 'ownerAliases 必须是字符串数组')
+  const nextOwnerAliases = hasOwnerAliases ? cleanProfileAliases(input.ownerAliases) : undefined
+
   const customSource = typeof input.avatarPath === 'string' ? input.avatarPath.trim() : ''
   if (input.avatarPath !== undefined && typeof input.avatarPath !== 'string') return failResult(libraryPath, 'avatarPath 必须是本地图片路径')
   const avatarDir = path.join(getEchoDir(libraryPath), 'agents', MAIN_AGENT_ID)
@@ -252,9 +267,12 @@ export function applyOnboardingUpdate(
       }
       upsertAgent(libraryPath, upsertInput as Parameters<typeof upsertAgent>[1])
     }
-    if (userName) {
+    if (userName || hasOwnerAliases) {
       const curProfile = loadProfile(libraryPath)
-      ;(deps.saveProfileFn || saveProfile)(libraryPath, { ...curProfile, name: userName })
+      const nextProfile: Profile = { ...curProfile }
+      if (userName) nextProfile.name = userName
+      if (hasOwnerAliases) nextProfile.aliases = nextOwnerAliases
+      ;(deps.saveProfileFn || saveProfile)(libraryPath, nextProfile)
     }
     if (stagedAvatar) {
       fs.renameSync(stagedAvatar, finalAvatarPath)
@@ -271,6 +289,7 @@ export function applyOnboardingUpdate(
     userConfirmed: prev.userConfirmed || Boolean(userName),
     assistantConfirmed: prev.assistantConfirmed || Boolean(assistantName),
     avatarConfirmed: prev.avatarConfirmed || Boolean(nextAvatarId) || Boolean(customSource) || input.avatarConfirmed === true,
+    ownerAliasesConfirmed: prev.ownerAliasesConfirmed || hasOwnerAliases,
     peopleOffered: prev.peopleOffered || input.peopleOffered === true,
   }
   const missing = missingOnboardingLabels(next)

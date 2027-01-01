@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   echoPickAndIngestAudio: vi.fn(async () => ({ materialIds: ['m1'] })),
   echoListMaterials: vi.fn(async () => []),
   echoOnboardingGet: vi.fn(async () => ({
-    state: { version: 1 as const, status: 'pending' as const, userConfirmed: false, assistantConfirmed: false, avatarConfirmed: false, peopleOffered: false, startedAt: '1' },
+    state: { version: 1 as const, status: 'pending' as const, userConfirmed: false, assistantConfirmed: false, avatarConfirmed: false, ownerAliasesConfirmed: false, peopleOffered: false, startedAt: '1' },
     userName: '', assistantName: '主助理', avatarId: 'dengdeng',
   })),
   echoEnsureOnboardingOpening: vi.fn(async () => ({ ok: true, created: false })),
@@ -65,7 +65,7 @@ const mainAgent: EchoAgentProfile = {
   createdAt: '1', updatedAt: '1',
 }
 
-const pendingState = { version: 1 as const, status: 'pending' as const, userConfirmed: false, assistantConfirmed: false, avatarConfirmed: false, peopleOffered: false, startedAt: '1' }
+const pendingState = { version: 1 as const, status: 'pending' as const, userConfirmed: false, assistantConfirmed: false, avatarConfirmed: false, ownerAliasesConfirmed: false, peopleOffered: false, startedAt: '1' }
 
 beforeEach(() => {
   cleanup()
@@ -101,7 +101,7 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
 
     act(() => {
       mocks.onboardSub?.({
-        state: { ...pendingState, status: 'completed', userConfirmed: true, assistantConfirmed: true, avatarConfirmed: true, peopleOffered: true, completedAt: '2' },
+        state: { ...pendingState, status: 'completed', userConfirmed: true, assistantConfirmed: true, avatarConfirmed: true, ownerAliasesConfirmed: true, peopleOffered: true, completedAt: '2' },
         userName: '阿澈', assistantName: '灯芯', avatarId: 'dodo',
       })
     })

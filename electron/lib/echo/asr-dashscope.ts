@@ -188,13 +188,18 @@ export async function uploadToDashScopeTempOss(opts: {
 export function buildDashScopeExtraParameters(
   settings: { asrProvider?: string; asrVocabularyId?: string },
   people: Array<{ name?: unknown }>,
+  ownerAliases?: unknown,
 ): Record<string, unknown> {
   if (settings.asrProvider !== 'dashscope') return {}
   const vocabId = settings.asrVocabularyId?.trim()
   if (vocabId) return { vocabulary_id: vocabId }
   const vocabulary: Record<string, number> = {}
-  for (const p of Array.isArray(people) ? people : []) {
-    const name = typeof p?.name === 'string' ? p.name.trim() : ''
+  const candidates: unknown[] = [
+    ...(Array.isArray(ownerAliases) ? ownerAliases : []),
+    ...(Array.isArray(people) ? people.map(p => p?.name) : []),
+  ]
+  for (const item of candidates) {
+    const name = typeof item === 'string' ? item.trim() : ''
     if (!name || Object.prototype.hasOwnProperty.call(vocabulary, name)) continue
     vocabulary[name] = 4
     if (Object.keys(vocabulary).length >= 50) break

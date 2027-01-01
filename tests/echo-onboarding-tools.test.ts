@@ -111,7 +111,7 @@ describe('update_onboarding MCP 工具注册与门控', () => {
       expect(found).toHaveLength(1)
       expect(found[0].inputSchema.additionalProperties).toBe(false)
       expect(Object.keys(found[0].inputSchema.properties as object).sort()).toEqual(
-        ['assistantName', 'avatarConfirmed', 'avatarId', 'avatarPath', 'complete', 'peopleOffered', 'userName'].sort(),
+        ['assistantName', 'avatarConfirmed', 'avatarId', 'avatarPath', 'complete', 'ownerAliases', 'peopleOffered', 'userName'].sort(),
       )
       expect(found[0].inputSchema.required).toBeUndefined()
     }
@@ -131,13 +131,16 @@ describe('update_onboarding MCP 工具注册与门控', () => {
     expect(deniedNi.isError).toBe(true)
     ;(engine as unknown as { nonInteractiveThreadIds: Set<string> }).nonInteractiveThreadIds.delete('thread-room')
 
-    const ok = await call(ctx(), { userName: '阿澈', assistantName: '灯芯' })
+    const ok = await call(ctx(), { userName: '阿澈', assistantName: '灯芯', ownerAliases: ['许总'] })
     expect(ok.isError).toBeUndefined()
     const parsed = JSON.parse(ok.content[0].text)
     expect(parsed.ok).toBe(true)
     expect(parsed.userName).toBe('阿澈')
     expect(parsed.assistantName).toBe('灯芯')
     expect(readEchoOnboarding(lib).userConfirmed).toBe(true)
+    expect(readEchoOnboarding(lib).ownerAliasesConfirmed).toBe(true)
+    const { loadProfile } = await import('@electron/lib/library-data')
+    expect(loadProfile(lib).aliases).toEqual(['许总'])
   })
 })
 
@@ -169,10 +172,13 @@ describe('<identity_context> 与 <onboarding_state> 每轮 prompt 前缀', () =>
     expect(p1).toContain('action')
     expect(p1).toContain('aliases')
 
-    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯' })
+    applyOnboardingUpdate(lib, { userName: '阿澈', assistantName: '灯芯', ownerAliases: ['许总', '老许'] })
     const p2 = await runCapturedTurn(engine, lib, { text: '第二轮', threadId: 'room-main' })
     expect(p2).toContain('老板希望你称呼 TA 为：阿澈')
     expect(p2).toContain('你的当前名字：灯芯')
+    expect(p2).toContain('老板在录音里被他人称呼为：许总、老许')
+    // 第二轮复用同一外部 Codex 会话（thread/resume 路径）也拿到了新别名
+    expect((runCodexTurnMock.mock.calls.at(-1)?.[0] as { thread: { externalThreadId?: string } }).thread.externalThreadId).toBe('ext-thread-1')
     expect(p2).toContain('<onboarding_state>')
 
     applyOnboardingUpdate(lib, { avatarId: 'dodo', peopleOffered: true, complete: true })
@@ -184,6 +190,7 @@ describe('<identity_context> 与 <onboarding_state> 每轮 prompt 前缀', () =>
     const ni = await runCapturedTurn(engine, lib, { text: '主动事件', nonInteractive: true, threadId: 'room-main' })
     // ni runs after completion; also check non-interactive while pending in another library
     expect(ni).not.toContain('<onboarding_state>')
+    expect(ni).toContain('老板在录音里被他人称呼为：许总、老许')
     applyOnboardingUpdate(lib, { userName: '新老板' })
     expect(readEchoOnboarding(lib).status).toBe('completed')
   })
@@ -219,7 +226,7 @@ describe('开场白幂等与房间历史保留', () => {
     expect(readEchoOnboarding(lib).openingMessageId).toBe(list[1].id)
     expect(events.filter((e: unknown) => (e as { type?: string }).type === 'room_item')).toHaveLength(1)
 
-    applyOnboardingUpdate(lib, { avatarId: 'yier', peopleOffered: true, userName: '阿', assistantName: '灯', complete: true })
+    applyOnboardingUpdate(lib, { avatarId: 'yier', peopleOffered: true, userName: '阿', assistantName: '灯', ownerAliases: [], complete: true })
     expect(ensure().created).toBe(false)
     expect(listRoomItems(lib)).toHaveLength(2)
   })
