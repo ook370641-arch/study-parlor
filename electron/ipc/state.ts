@@ -17,6 +17,7 @@ import { mergeNotepadClaims, pruneNotepadClaims, readNotepadClaims } from '../li
 import { loadNotepadData, migrateNotepadData, saveNotepadData } from '../lib/notepad-data'
 import type { StateJson, Profile, AnthropicBlogCache, NotepadItem, ContentPins } from '@shared/index'
 import { createEmptyContentPins } from '../../src/lib/content-pins'
+import { ensureLibraryReadme } from '../lib/library-readme'
 
 function getStateFile(): string {
   return path.join(getStateDir(), 'state.json')
@@ -153,6 +154,7 @@ export function registerStateIpc(cfg?: AppConfig) {
 
   const lib = getLibraryPath()
   if (lib) {
+    void ensureLibraryReadme(lib)
     try {
       migrateLibraryData(lib, getStateDir())
     } catch (err) {
