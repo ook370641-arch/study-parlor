@@ -1,7 +1,8 @@
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useRef, type ReactNode } from 'react'
 import { EchoMarkdown, echoMarkdownComponents } from '../EchoMarkdown'
 import type { Components } from 'react-markdown'
 import { ECHO_AVATARS } from '../EchoAvatar'
+import { BubbleSelectionQuote } from './BubbleSelectionQuote'
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
 
@@ -77,7 +78,8 @@ function highlightMentions(children: ReactNode, names: string[], keyPrefix: stri
   return children
 }
 
-export const MentionMarkdown = memo(function MentionMarkdown({ text, names, className = '', dark = false }: { text: string; names: string[]; className?: string; dark?: boolean }) {
+export const MentionMarkdown = memo(function MentionMarkdown({ text, names, className = '', dark = false, enableQuoteToChat = true }: { text: string; names: string[]; className?: string; dark?: boolean; enableQuoteToChat?: boolean }) {
+  const containerRef = useRef<HTMLDivElement>(null)
   const cleanNamesKey = names.filter(n => n.trim().length > 0).join('\u0001')
   // cleanNamesKey 已表达全部有效成员名内容，成员数组引用变化不重建 components
   const cleanNames = useMemo(() => cleanNamesKey.split('\u0001').filter(Boolean).sort((a, b) => b.length - a.length), [cleanNamesKey])
@@ -100,8 +102,9 @@ export const MentionMarkdown = memo(function MentionMarkdown({ text, names, clas
     }
   }, [cleanNames])
   return (
-    <div className={`text-[13.5px] ${dark ? 'echo-markdown-dark text-[#f3e7d3]' : 'text-[#262421]'} ${className}`}>
+    <div ref={containerRef} className={`text-[13.5px] ${dark ? 'echo-markdown-dark text-[#f3e7d3]' : 'text-[#262421]'} ${className}`}>
       <EchoMarkdown content={text} components={components} />
+      {enableQuoteToChat && <BubbleSelectionQuote containerRef={containerRef} dark={dark} />}
     </div>
   )
-}, (prev, next) => prev.text === next.text && prev.className === next.className && prev.dark === next.dark && sameNames(prev.names, next.names))
+}, (prev, next) => prev.text === next.text && prev.className === next.className && prev.dark === next.dark && (prev.enableQuoteToChat ?? true) === (next.enableQuoteToChat ?? true) && sameNames(prev.names, next.names))

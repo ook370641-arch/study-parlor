@@ -371,6 +371,20 @@
         "echo-agent-team.spec.ts",
         "echo-local-asr.spec.ts"
       ]
+    },
+    "boot-carousel": {
+      "sources": [
+        "src/components/LoadingScreen.tsx",
+        "src/components/BootToCoverStage.tsx",
+        "src/components/boot/**",
+        "src/lib/boot-carousel.ts",
+        "src/lib/handoff-curve.ts",
+        "electron/lib/boot-carousel.ts",
+        "index.html"
+      ],
+      "specs": [
+        "startup-health.spec.ts"
+      ]
     }
   }
 }

@@ -236,6 +236,29 @@ export type EchoEventCard = {
   draftMarkdown?: string
 }
 
+export type PeopleEntry = {
+  name: string
+  aliases?: string[]
+  note?: string
+  source?: string
+  updatedAt: string
+}
+
+export type EchoRenamePersonInput = {
+  materialId?: string
+  cardId?: string
+  from: string
+  to: string
+  note?: string
+  rememberAlias?: boolean
+}
+
+export type EchoRenamePersonResult =
+  | { ok: true; people: PeopleEntry[]; card?: EchoEventCard; replacedCount: number }
+  | { ok: false; error: string }
+
+export type EchoRecordingSpeakerItem = { label: string; displayName: string }
+
 export type EchoTodo = {
   id: string
   text: string
@@ -609,6 +632,11 @@ export interface EchoIpcMethods {
   echoListOwnerFacts: () => Promise<EchoOwnerFact[]>
   echoSetOwnerFactStatus: (id: string, status: 'confirmed' | 'rejected') => Promise<EchoOwnerFact[]>
   echoDeleteOwnerFact: (id: string) => Promise<EchoOwnerFact[]>
+  echoListPeople: () => Promise<PeopleEntry[]>
+  echoUpsertPeople: (entries: Array<{ name: string; aliases?: string[]; note?: string }>, source?: string) => Promise<PeopleEntry[]>
+  echoRemovePeople: (names: string[]) => Promise<PeopleEntry[]>
+  echoRenamePerson: (input: EchoRenamePersonInput) => Promise<EchoRenamePersonResult>
+  echoListRecordingSpeakers: (materialId: string) => Promise<EchoRecordingSpeakerItem[]>
   onEchoOrganizedChanged: (cb: (payload: { cardId?: string; recordingId?: string }) => void) => () => void
   echoTeamListArtifacts: (a: { agentId: string }) => Promise<EchoTeamArtifactMeta[]>
   echoTeamListWorkspace: (a: { agentId: string }) => Promise<EchoWorkspaceTreeNode[]>
