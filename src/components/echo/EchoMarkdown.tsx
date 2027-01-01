@@ -2,6 +2,7 @@ import { memo } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Components } from 'react-markdown'
+import { normalizeCjkEmphasis } from '@/lib/markdown-cjk-emphasis'
 
 /** Echo 专用 Markdown 组件映射：项目未启用 @tailwindcss/typography，不依赖空 .prose 类名。 */
 export const echoMarkdownComponents: Components = {
@@ -29,5 +30,5 @@ export const echoMarkdownComponents: Components = {
 }
 
 export const EchoMarkdown = memo(function EchoMarkdown({ content, components }: { content: string; components?: Components }) {
-  return <Markdown remarkPlugins={[remarkGfm]} components={components || echoMarkdownComponents}>{content}</Markdown>
+  return <Markdown remarkPlugins={[remarkGfm]} components={components || echoMarkdownComponents}>{normalizeCjkEmphasis(content)}</Markdown>
 }, (prev, next) => prev.content === next.content && prev.components === next.components)

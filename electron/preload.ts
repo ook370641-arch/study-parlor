@@ -364,6 +364,11 @@ const api: IpcApi = {
   echoListOwnerFacts: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-list', ...args),
   echoSetOwnerFactStatus: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-set-status', ...args),
   echoDeleteOwnerFact: (...args: any[]) => ipcRenderer.invoke('echo:owner-facts-delete', ...args),
+  echoListPeople: (...args: any[]) => ipcRenderer.invoke('echo:people-list', ...args),
+  echoUpsertPeople: (...args: any[]) => ipcRenderer.invoke('echo:people-upsert', ...args),
+  echoRemovePeople: (...args: any[]) => ipcRenderer.invoke('echo:people-remove', ...args),
+  echoRenamePerson: (...args: any[]) => ipcRenderer.invoke('echo:rename-person', ...args),
+  echoListRecordingSpeakers: (...args: any[]) => ipcRenderer.invoke('echo:list-recording-speakers', ...args),
   onEchoOrganizedChanged: (cb: (payload: { cardId?: string; recordingId?: string }) => void) => {
     const handler = (_: unknown, p: { cardId?: string; recordingId?: string }) => cb(p)
     ipcRenderer.on('echo:organized-changed', handler)
