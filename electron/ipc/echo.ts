@@ -18,6 +18,7 @@ import { readAudioInsights, generateAndStoreAudioInsights, runListenOnMaterial }
 import { findOriginalAudioPath } from '../lib/echo/recording-store'
 import { audioMimeType } from '../../src/lib/echo-recording'
 import { getTeamEngine, closeTeamEngine } from '../lib/echo/team/team-engine'
+import { startEchoDemo, stopEchoDemo, getActiveDemoSandboxLibRoot, isEchoDemoClosing, ECHO_DEMO_CLOSING_MESSAGE } from '../lib/echo/demo-sandbox'
 import { listOwnerFacts, setOwnerFactStatus, deleteOwnerFact } from '../lib/echo/owner-facts'
 import { listPeople, upsertPeople, removePeople } from '../lib/echo/people-store'
 import { listRecordingSpeakers } from '../lib/echo/person-rename'
@@ -80,8 +81,10 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   }
   const forceRerunIds = new Set<string>()
   const engines = new Map<string, IngestEngine>()
+  // demo 沙盒期间有效学习库根指向沙盒目录；引擎缓存按有效根区分，正式引擎实例与 demo 引擎实例互不共用内存。
+  const effectiveLibRoot = () => getActiveDemoSandboxLibRoot() || cfg.libraryPath
   const getEngine = (): IngestEngine => {
-    const lib = cfg.libraryPath
+    const lib = effectiveLibRoot()
     let e = engines.get(lib)
     if (!e) {
       e = new IngestEngine({
@@ -219,7 +222,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const emitTeam = (e: unknown) => send('echo:team-event', e)
   const team = () => {
     if (isEchoResetting()) throw new Error(ECHO_RESET_BUSY_MESSAGE)
-    return getTeamEngine(cfg.libraryPath, emitTeam, { onOrganizedChanged: broadcastOrganized, onMaterialsChanged: list => { const wins = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : []; if (wins.length) { for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:materials-progress', list) } else { send('echo:materials-progress', list) } } })
+    return getTeamEngine(effectiveLibRoot(), emitTeam, { onOrganizedChanged: broadcastOrganized, onMaterialsChanged: list => { const wins = BrowserWindow && typeof BrowserWindow.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : []; if (wins.length) { for (const w of wins) if (!w.isDestroyed()) w.webContents.send('echo:materials-progress', list) } else { send('echo:materials-progress', list) } } })
   }
   configureBriefingSyncRuntime({
     libraryPath: cfg.libraryPath,
@@ -284,8 +287,42 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     }
   }
 
+  const teardownActiveDemoRuntime = async () => {
+    for (const [, ctl] of activeTurns) ctl.abort()
+    activeTurns.clear()
+    const lib = effectiveLibRoot()
+    const e = engines.get(lib)
+    if (e) {
+      engines.delete(lib)
+      e.cancelAll({ keepMaterials: true })
+      await Promise.race([e.waitForIdle(), new Promise<void>(resolve => setTimeout(resolve, 3000))])
+    }
+    await closeTeamEngine(lib)
+  }
+
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: async () => computeEchoWorkspaceInfo(cfg.libraryPath),
+    echoStartDemo: async () => {
+      stopScanTimer()
+      // 首次进入时关闭缓存的正式 Team 引擎（close 内部先把未落盘房间项 flush 回真实根再封死回调），
+      // 防止正式引擎在 demo 期间向重定向后的 getEchoDir 继续写消息；demo 结束后重新从真实盘懒加载。
+      return startEchoDemo({
+        realLibraryPath: cfg.libraryPath,
+        onBeforeStart: async () => {
+          for (const [, ctl] of activeTurns) ctl.abort()
+          activeTurns.clear()
+          await closeTeamEngine(cfg.libraryPath)
+        },
+        teardownDemoRuntime: teardownActiveDemoRuntime,
+      })
+    },
+    echoStopDemo: async () => {
+      const r = await stopEchoDemo({
+        teardownRuntime: teardownActiveDemoRuntime,
+      })
+      try { refreshScanTimer() } catch { /* ignore */ }
+      return r
+    },
     echoResetData: async (modeArg?: unknown) => {
       const mode: 'all' | 'analysis-only' = modeArg === 'analysis-only' ? 'analysis-only' : 'all'
       const lib = cfg.libraryPath
@@ -700,7 +737,13 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
 
   const toChannel = (methodName: string) => 'echo:' + methodName.slice(4).replace(/[A-Z]/g, m => '-' + m.toLowerCase()).replace(/^-/, '')
   for (const [name, fn] of Object.entries(handlers)) {
-    ipcMain.handle(toChannel(name), (_event, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
+    ipcMain.handle(toChannel(name), (_event, ...args) => {
+      // 退出清理窗口期拒绝一切新 Echo IPC（除 start/stop 自身），防止迟到调用在根恢复后写真实库。
+      if (isEchoDemoClosing() && name !== 'echoStopDemo' && name !== 'echoStartDemo') {
+        throw new Error(ECHO_DEMO_CLOSING_MESSAGE)
+      }
+      return (fn as (...a: unknown[]) => unknown)(...args)
+    })
   }
 
   // 老板长期事实 IPC 使用固定约定通道名（非 echoXxxYyy 自动连字符映射名），返回未删除的全部项，前端自行 filter

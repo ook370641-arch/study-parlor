@@ -103,6 +103,11 @@ npm run docs:check                  # 文档完整性检查（node scripts/docs-
 - **自动确保契约**：启动解析/初始化学习库根（`registerStateIpc`）与设置里指定学习库路径（`config:setLibraryPath`）及首次向导 `setup:writeConfig` 都会调用 `ensureLibraryReadme(libraryRoot)`：只创建或更新带 `<!-- study-parlor:library-readme` 管理标记的生成版（内容已相同不重写），**不覆盖**无标记的人工 README，写入失败只 warn 不阻断启动/保存；学习库目录本身不存在时不乱建目录。
 - **双机同步**：学习库不在 git 仓库里，但 Mac/Windows 拉到含本契约的代码重启（或重选学习库）后都会自动生成字节相同的 README；也可直接复制模板文件。今后学习库文件格式、目录职责或 Echo 存储契约新增/变更时，**必须同步更新 `electron/lib/library-readme.md`**。
 
+## Echo 演示沙盒（封面「点亮灯火（测试）」）
+
+- **机制**：封面「点亮灯火」正上方「点亮灯火（测试）」进入完全新的真实 Echo（100% 复用 Echo 组件不 fork UI、完全的新助理零历史零记忆），主进程把 `getEchoDir` 与 `profilePathFor` 单点重定向到 `os.tmpdir()/studyparlor-echo-demo-*`，并在 `electron/ipc/echo.ts` 用 `effectiveLibRoot()` 隔离 `IngestEngine`/`getTeamEngine` 实例缓存；离开 Echo 顶层视图即退出：重置 Echo store/localStorage 并 `<Echo key={echoSessionEpoch}>` 重挂载、关闭 demo 引擎排空、`closing` 期拒绝越界写、恢复正式根后硬校验物理删沙盒。详见 `docs/点亮灯火计划/echo-demo-sandbox.md`。
+- **迭代/合并红线（勿破坏）**：Echo 新落盘一律走 `getEchoDir`/`assertInsideEchoDir`，profile 读写一律走 `loadProfile`/`saveProfile`（`profilePathFor`），严禁硬拼 `path.join(libraryPath, "点亮灯火")` 或 `.profile.json`；合并 `electron/ipc/echo.ts` 保留 `getEngine`/`team()` 的 `effectiveLibRoot()` 构造与缓存键，合并 `src/App.tsx` 保留 `<Echo key={echoSessionEpoch}>`；沙盒 `settings.json` 保持 `recordingScanAutoEnabled: false` + 沙盒内 `recordingScanDir`（自动扫描会 unlink 源文件）并保留 `recordingEventTriggerEnabled: true`（手动上传出事件卡依赖它）；新增 Echo 模块级 zustand store 须登记进 `src/lib/echo-demo-session.ts` 的 `resetEchoSessionState()`。
+
 ## 迭代记事板（notepad）
 
 - **数据与分类**：开发版读写根目录 `notepad.json`（进 Git），打包版在 `~/.studyparlor/notepad.json`。待办 `notepadItems` 分 bug/feature/improvement，档案为 `notepadLog`；「追 issue/看评论」只处理评论里无 resolvedAt 的项。详见 `.agents/skills/notepad-triage/SKILL.md`。

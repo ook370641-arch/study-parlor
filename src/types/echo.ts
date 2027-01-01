@@ -560,6 +560,8 @@ export type EchoLocalSearchResponse = {
 export type EchoLocalSearchPreviewMessage = { role: 'user' | 'assistant' | 'tool'; text: string; ts?: string }
 
 export interface EchoIpcMethods {
+  echoStartDemo: () => Promise<{ ok: boolean; started?: boolean }>
+  echoStopDemo: () => Promise<{ ok: boolean; stopped: boolean }>
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
   echoResetData: (mode?: 'all' | 'analysis-only') => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number; mode?: 'all' | 'analysis-only'; materialsKept?: number }>
   echoOpenFolder: () => Promise<void>

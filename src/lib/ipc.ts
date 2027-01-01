@@ -176,6 +176,8 @@ export const ipc = {
   get logTiming() { return ensure().logTiming },
   get bootStart() { return ensure().bootStart },
   get echoWorkspaceInfo() { return ensure().echoWorkspaceInfo },
+  get echoStartDemo() { return ensure().echoStartDemo },
+  get echoStopDemo() { return ensure().echoStopDemo },
   get echoResetData() { return ensure().echoResetData },
   get echoOpenFolder() { return ensure().echoOpenFolder },
   get echoListMaterials() { return ensure().echoListMaterials },
