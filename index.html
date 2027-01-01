@@ -509,13 +509,23 @@
     refs.stage.style.transform = 'translate(' + ox.toFixed(2) + 'px, ' + oy.toFixed(2) + 'px) scale(' + scale.toFixed(6) + ')'
   }
 
+  // 原生 B 水色晕染：10 团宽椭圆多层早羽化墨云（互相交叠成连绵水系，深暖墨褐低饱和，无圆边界）
+  function washBg(r, g, b, a) {
+    return 'radial-gradient(ellipse at center, rgba(' + r + ',' + g + ',' + b + ',' + a + ') 0%, rgba(' + r + ',' + g + ',' + b + ',' + (a * 0.78).toFixed(3) + ') 28%, rgba(' + r + ',' + g + ',' + b + ',' + (a * 0.42).toFixed(3) + ') 54%, rgba(' + r + ',' + g + ',' + b + ',0.03) 72%, rgba(' + r + ',' + g + ',' + b + ',0) 85%)'
+  }
   var BLOOM_DEFS = [
-    { x: 960, y: 470, w: 1150, h: 820, grow0: 0.46, ph: 0.0, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(146,96,52,0.72) 0%, rgba(100,64,36,0.48) 38%, rgba(64,40,23,0.22) 62%, transparent 80%)' },
-    { x: 590, y: 390, w: 880, h: 650, grow0: 0.42, ph: 1.3, drift: 32, bg: 'radial-gradient(ellipse at center, rgba(126,82,46,0.62) 0%, rgba(82,52,30,0.38) 45%, transparent 78%)' },
-    { x: 1390, y: 600, w: 940, h: 700, grow0: 0.44, ph: 2.5, drift: 30, bg: 'radial-gradient(ellipse at center, rgba(152,98,54,0.60) 0%, rgba(98,60,34,0.36) 46%, transparent 80%)' },
-    { x: 740, y: 760, w: 820, h: 580, grow0: 0.45, ph: 3.7, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(114,72,42,0.58) 0%, rgba(70,44,26,0.3) 48%, transparent 76%)' },
-    { x: 1290, y: 290, w: 780, h: 560, grow0: 0.44, ph: 4.6, drift: 28, bg: 'radial-gradient(ellipse at center, rgba(216,176,122,0.34) 0%, rgba(150,108,66,0.18) 46%, transparent 76%)' },
-    { x: 420, y: 640, w: 720, h: 540, grow0: 0.40, ph: 5.5, drift: 26, bg: 'radial-gradient(ellipse at center, rgba(172,114,68,0.48) 0%, rgba(108,68,40,0.28) 48%, transparent 78%)' },
+    // 主水系：自左上向右下连绵倾泻的三簇交叠墨流（中心紧邻、边缘深度重叠融合）
+    { x: 820, y: 430, w: 1120, h: 520, rot: -24, grow0: 0.86, ph: 0.0, drift: 24, bg: washBg(96, 60, 34, 0.52) },
+    { x: 1080, y: 500, w: 1240, h: 560, rot: 16, grow0: 0.92, ph: 1.1, drift: 26, bg: washBg(86, 52, 30, 0.50) },
+    { x: 960, y: 580, w: 1060, h: 600, rot: -38, grow0: 0.84, ph: 2.3, drift: 22, bg: washBg(76, 46, 28, 0.46) },
+    { x: 640, y: 500, w: 920, h: 470, rot: 28, grow0: 0.80, ph: 3.2, drift: 24, bg: washBg(104, 66, 38, 0.44) },
+    { x: 1310, y: 420, w: 960, h: 480, rot: -18, grow0: 0.82, ph: 4.4, drift: 28, bg: washBg(92, 56, 33, 0.42) },
+    { x: 1140, y: 670, w: 1080, h: 490, rot: 34, grow0: 0.85, ph: 5.1, drift: 24, bg: washBg(82, 50, 30, 0.46) },
+    // 外缘湿晕支流：宽扁斜向墨丝，拉长并淡淡化入四周纸面
+    { x: 430, y: 350, w: 980, h: 420, rot: -32, grow0: 0.78, ph: 0.9, drift: 30, bg: washBg(88, 55, 33, 0.36) },
+    { x: 1520, y: 640, w: 1020, h: 430, rot: -26, grow0: 0.80, ph: 2.0, drift: 28, bg: washBg(96, 60, 36, 0.38) },
+    { x: 480, y: 720, w: 900, h: 400, rot: 22, grow0: 0.76, ph: 3.9, drift: 26, bg: washBg(74, 45, 27, 0.34) },
+    { x: 1440, y: 250, w: 880, h: 390, rot: -40, grow0: 0.74, ph: 5.7, drift: 26, bg: washBg(110, 72, 44, 0.32) },
   ]
 
   function buildBleedBMedia() {
@@ -524,32 +534,21 @@
       return el('div', {
         left: (b.x - b.w / 2) + 'px', top: (b.y - b.h / 2) + 'px',
         width: b.w + 'px', height: b.h + 'px', borderRadius: '50%',
-        background: b.bg, pointerEvents: 'none',
-      }, refs.stage)
-    })
-    refs.bleedRings = [0, 1, 2].map(function () {
-      return el('div', {
-        left: '50%', top: '45%', width: '520px', height: '390px', marginLeft: '-260px', marginTop: '-195px',
-        borderRadius: '50%', border: '1.5px solid rgba(216,176,120,0.14)', pointerEvents: 'none',
+        background: b.bg, filter: 'blur(18px)', pointerEvents: 'none',
       }, refs.stage)
     })
   }
 
   function drawBleedB(p, timeSec) {
-    var spread = ie(0, 88, p)
+    var spread = ie(0, 90, p)
     refs.blooms.forEach(function (node, i) {
       var b = BLOOM_DEFS[i]
-      var grow = b.grow0 + (1.24 - b.grow0) * ie(0, 82, p)
-      var dx = (b.x - 960) * 0.16 * spread + Math.sin(timeSec * 0.23 + b.ph) * b.drift
-      var dy = (b.y - 486) * 0.16 * spread + Math.cos(timeSec * 0.19 + b.ph) * (b.drift * 0.7)
-      node.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + grow.toFixed(4) + ')'
-      node.style.opacity = (0.88 + 0.12 * Math.sin(timeSec * 0.9 + b.ph)).toFixed(3)
-    })
-    refs.bleedRings.forEach(function (node, i) {
-      var ph = ((timeSec * 0.2) + i / 3) % 1
-      var s = 0.45 + ph * 1.7
-      node.style.transform = 'scale(' + s.toFixed(4) + ')'
-      node.style.opacity = ((1 - ph) * 0.6).toFixed(3)
+      var grow = b.grow0 + 0.48 * ie(0, 92, p) + 0.025 * Math.sin(timeSec * 0.32 + b.ph)
+      var dx = (b.x - 960) * 0.18 * spread + Math.sin(timeSec * 0.21 + b.ph) * b.drift
+      var dy = (b.y - 486) * 0.18 * spread + Math.cos(timeSec * 0.17 + b.ph * 1.3) * (b.drift * 0.8)
+      var rot = b.rot + Math.sin(timeSec * 0.15 + b.ph) * 3.5
+      node.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg) scale(' + grow.toFixed(4) + ')'
+      node.style.opacity = (0.78 + 0.22 * (0.5 + 0.5 * Math.sin(timeSec * 0.55 + b.ph * 1.7))).toFixed(3)
     })
   }
 
