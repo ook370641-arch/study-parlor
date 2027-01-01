@@ -107,8 +107,8 @@ describe('右侧栏工具标签：Agent 工作区文件树 + 保留浏览器分�
     render(<EchoSidePanel />)
 
     const list = screen.getByTestId('echo-side-newtab-tool-list')
-    expect(list.children).toHaveLength(3)
-    expect(screen.getByTestId('echo-side-newtab-tool-home')).toBeTruthy()
+    expect(list.children).toHaveLength(2)
+    expect(screen.queryByTestId('echo-side-newtab-tool-home')).toBeNull()
     expect(screen.getByTestId('echo-side-newtab-tool-events')).toBeTruthy()
     expect(screen.getByTestId('echo-side-newtab-tool-workspace')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-tool-browser')).toBeNull()
@@ -123,9 +123,9 @@ describe('右侧栏工具标签：Agent 工作区文件树 + 保留浏览器分�
 
     // 在 newtab 原位替换为 browser 标签，不额外追加标签
     const set = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(set.tabs).toHaveLength(2)
-    expect(set.tabs[1].kind).toBe('browser')
-    expect(set.tabs[1].title).toBe('浏览器')
+    expect(set.tabs).toHaveLength(3)
+    expect(set.tabs[2].kind).toBe('browser')
+    expect(set.tabs[2].title).toBe('浏览器')
 
     fireEvent.change(screen.getByTestId('browser-address'), { target: { value: 'https://anthropic.com' } })
     fireEvent.submit(screen.getByTestId('browser-address').closest('form')!)

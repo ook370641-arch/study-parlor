@@ -59,7 +59,7 @@ beforeEach(() => {
   } as never)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent], activeTarget: 'room', roomItems: [],
-    privateThreads: {}, runningByKey: {}, sidePanelOpen: true, sideTabsByTarget: {}, codexStatusCache: null, agentConfigPage: null,
+    privateThreads: {}, runningByKey: {}, sidePanelOpen: true, sideTabsByTarget: {}, codexStatusCache: null, agentConfigPage: null, assetModal: null, assetModalHistory: [],
   } as never)
 })
 
@@ -96,10 +96,13 @@ describe('聊天流事件条与主助理气泡的整理卡入口', () => {
     expect(screen.getByTestId('echo-event-digest-entry-card-live')).toHaveTextContent('6 话题')
 
     fireEvent.click(btn)
-    const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.activeKey).toBe('digest:card-live')
-    expect(ts.tabs.some(t => t.key === 'home')).toBe(true)
-    expect(await screen.findByTestId('echo-digest-card-view')).toHaveAttribute('data-card-id', 'card-live')
+    const st = useEchoTeamStore.getState()
+    expect(st.assetModal).toMatchObject({ kind: 'card', id: 'card-live' })
+    expect(st.sideTabsByTarget.room).toBeUndefined()
+    expect(st.sidePanelOpen).toBe(true)
+    const modal = await screen.findByTestId('echo-asset-modal')
+    expect(modal).toHaveAttribute('data-kind', 'card')
+    expect(modal.textContent).toContain(fullCard.title)
   })
 
   it('事件条折叠副标题优先显示关联卡 brief.oneLiner；summary 为空且无卡时显示简洁整理中提示、展开区不留空白摘要块', () => {
@@ -164,10 +167,10 @@ describe('聊天流事件条与主助理气泡的整理卡入口', () => {
     expect(screen.queryByText('话题 1')).toBeNull()
 
     fireEvent.click(entry)
-    const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(ts.activeKey).toBe('digest:card-live')
-    expect(ts.tabs.find(t => t.key === 'digest:card-live')?.title).toBe('午餐长聊：Agent 原型与订阅分歧')
-    expect(await screen.findByTestId('echo-digest-card-view')).toHaveTextContent('话题 1')
+    const st = useEchoTeamStore.getState()
+    expect(st.assetModal).toMatchObject({ kind: 'card', id: 'card-live' })
+    expect(st.sideTabsByTarget.room).toBeUndefined()
+    expect(await screen.findByTestId('echo-asset-modal')).toHaveTextContent('话题 1')
   })
 
   it('cards 尚未拉到该 resultCardId 时入口按钮兜底只显示「查看完整整理卡 ›」', () => {

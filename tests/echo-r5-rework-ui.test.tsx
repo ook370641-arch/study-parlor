@@ -280,28 +280,29 @@ describe('R5 Rework Worker B UI guards', () => {
   it('侧栏素材详情: 素材不存在或未就绪时挂载按钮禁用，就绪时显示目标标签并可挂载', async () => {
     const tab = { key: 'material:m-side', kind: 'material', title: '侧栏录音', refId: 'm-side' }
     useEchoTeamStore.setState({
-      activeTarget: 'room',
+      activeTarget: 'room', assetModal: null, assetModalHistory: [],
       sideTabsByTarget: {
         room: { activeKey: tab.key, tabs: [tab] },
         'agent-rb': { activeKey: tab.key, tabs: [tab] },
       },
     } as never)
     render(<EchoSidePanel />)
-    await screen.findByTestId('echo-side-material-detail')
-    const btn = screen.getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
+    const modal = await screen.findByTestId('echo-asset-modal')
+    fireEvent.click(within(modal).getByTestId('echo-material-manage-toggle'))
+    const btn = within(modal).getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
     expect(btn).toBeDisabled()
     expect(btn.title).toBe('素材不存在或尚未转写完成')
     fireEvent.click(btn)
     expect(useEchoStore.getState().mountedMaterialId).toBeNull()
 
     act(() => { useEchoStore.setState({ materials: [mkMat({ status: 'transcribing' as RecordingMaterial['status'] })] }) })
-    expect(screen.getByRole('button', { name: '挂载到当前对话' })).toBeDisabled()
+    expect(within(screen.getByTestId('echo-asset-modal')).getByRole('button', { name: '挂载到当前对话' })).toBeDisabled()
 
     act(() => {
       useEchoStore.setState({ materials: [mkMat({ status: 'ready' })] })
       useEchoTeamStore.setState({ activeTarget: 'agent-rb', agents: [{ id: 'agent-rb', name: '研究助理' }] } as never)
     })
-    const readyBtn = screen.getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
+    const readyBtn = within(screen.getByTestId('echo-asset-modal')).getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
     expect(readyBtn).toBeEnabled()
     expect(readyBtn.title).toBe('挂载到：研究助理')
     fireEvent.click(readyBtn)

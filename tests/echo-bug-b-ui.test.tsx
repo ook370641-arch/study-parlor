@@ -80,7 +80,7 @@ describe('点亮灯火 Agent Team 外壳与侧导 UI', () => {
     await waitFor(() => expect(screen.getByTestId('echo-team-agent-main')).toBeVisible())
     expect(screen.queryByTestId('echo-team-subtab-artifacts')).not.toBeInTheDocument()
     expect(await screen.findByTestId('echo-side-tab-home')).toHaveTextContent('任务与事项')
-    expect(await screen.findByTestId('echo-side-home')).toHaveTextContent('任务与事项')
+    expect(await screen.findByTestId('echo-organized-home')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-group-artifacts')).not.toBeInTheDocument()
     expect(screen.queryByTestId('echo-side-group-memory')).not.toBeInTheDocument()
   })

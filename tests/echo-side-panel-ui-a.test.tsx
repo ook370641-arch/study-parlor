@@ -244,6 +244,8 @@ describe('方案 A 录音与事件页样式升级', () => {
     expect(screen.getByTestId('echo-events-material-m1').textContent).toContain('转写中')
     const statusPill = Array.from(screen.getByTestId('echo-events-material-m2').querySelectorAll('span')).pop() as HTMLElement
     expect(statusPill.className).toContain('rounded-full')
+    expect(screen.queryByTestId('echo-event-source-briefing-switch')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-event-source-toggle'))
     expect(screen.getByTestId('echo-event-source-briefing-switch').getAttribute('role')).toBe('switch')
     expect(screen.getByTestId('echo-event-source-recording-switch').getAttribute('aria-checked')).toBe('true')
   })

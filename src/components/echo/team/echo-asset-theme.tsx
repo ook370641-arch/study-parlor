@@ -53,3 +53,7 @@ export function getEchoAssetMdComponents(isAcademic: boolean): Components {
 
 export const ECHO_PANEL_FONT_FAMILY = '"Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
 export const echoNoScaleStyle: CSSProperties = { fontFamily: ECHO_PANEL_FONT_FAMILY, '--echo-font-scale': '1' } as CSSProperties
+
+export function asArray<T>(v: readonly T[] | null | undefined): T[] {
+  return Array.isArray(v) ? (v as T[]) : []
+}

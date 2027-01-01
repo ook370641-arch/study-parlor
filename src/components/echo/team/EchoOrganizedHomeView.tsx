@@ -20,9 +20,12 @@ export function EchoOrganizedHomeView({
   onOpenCard?: (cardId: string, focusTopicIndex?: number) => void
   onOpenTodo?: (todoId: string) => void
 }) {
-  const cards = useEchoStore(s => s.cards)
-  const todos = useEchoStore(s => s.todos)
-  const materials = useEchoStore(s => s.materials)
+  const rawCards = useEchoStore(s => s.cards)
+  const rawTodos = useEchoStore(s => s.todos)
+  const rawMaterials = useEchoStore(s => s.materials)
+  const cards = Array.isArray(rawCards) ? rawCards : []
+  const todos = Array.isArray(rawTodos) ? rawTodos : []
+  const materials = Array.isArray(rawMaterials) ? rawMaterials : []
   const assetModal = useEchoTeamStore(s => s.assetModal)
   const [completedOpen, setCompletedOpen] = useState(false)
   const [todosOpen, setTodosOpen] = useState(true)

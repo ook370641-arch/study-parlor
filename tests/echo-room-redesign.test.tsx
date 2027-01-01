@@ -115,7 +115,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     act(() => {
       useEchoTeamStore.getState().openSideTab('room', { key: 'artifact:main-assistant:对照笔记.md', kind: 'artifact', title: '对照笔记.md', refId: '对照笔记.md', meta: { agentId: 'main-assistant' } })
     })
-    expect(Object.keys(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs)).toHaveLength(2)
+    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.tabs).toHaveLength(3)
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     expect(screen.getByTestId('echo-room-member-popover')).toBeTruthy()
@@ -127,7 +127,7 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     // 私聊标签集合独立从首页开始，主群聊已开标签不串过来
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     const privateSet = useEchoTeamStore.getState().sideTabsByTarget['agent-lib']!
-    expect(privateSet.tabs).toHaveLength(2)
+    expect(privateSet.tabs).toHaveLength(3)
     expect(privateSet.tabs[0].title).toBe('任务与事项')
   })
 
@@ -137,14 +137,14 @@ describe('点亮灯火对话页 · 方案 A 收敛定稿回归', () => {
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     expect(screen.getByTestId('echo-side-newtab-page')).toBeTruthy()
     expect(screen.queryByTestId('echo-side-newtab-search')).toBeNull()
-    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(3)
-    expect(screen.getByTestId('echo-side-newtab-tool-home').textContent).toContain('任务与事项')
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children.length).toBe(2)
+    expect(screen.queryByTestId('echo-side-newtab-tool-home')).toBeNull()
     expect(screen.getByTestId('echo-side-newtab-tool-events').textContent).toContain('录音与事件')
     expect(screen.getByTestId('echo-side-newtab-tool-workspace').textContent).toContain('Agent 工作区')
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
     const afterPick = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(afterPick.tabs).toHaveLength(2) // home + 被替换后的工作区工具标签
-    expect(afterPick.tabs[1].kind).toBe('workspace')
+    expect(afterPick.tabs).toHaveLength(3) // home + about + 被原位替换后的工作区工具标签
+    expect(afterPick.tabs[2].kind).toBe('workspace')
 
     fireEvent.click(screen.getByTestId('echo-room-member-cluster'))
     fireEvent.click(screen.getByTestId('echo-member-popover-settings-agent-lib'))

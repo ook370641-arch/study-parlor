@@ -169,7 +169,8 @@ describe('Echo 右栏资产区：Muse 式轻行列表 + 单例详情浮卡 + 关
     // 顶部两个固定标签与「关于我」角标
     expect(screen.getByTestId('echo-side-tab-home')).toBeTruthy()
     expect(screen.getByTestId('echo-side-tab-about')).toHaveTextContent('关于我')
-    expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('2')
+    expect(screen.getByTestId('echo-about-tab-badge').textContent).not.toMatch(/\d/)
+    expect(screen.getByTestId('echo-side-tab-about')).toHaveAttribute('title', '有 2 条事实待你确认')
   })
 
   it('点击首页事件卡原地弹出单例事件卡浮卡：不新增顶部标签、不替换列表，展示 brief/话题置顶/原话折叠/待办勾选，来源逐字稿在浮卡内子视图打开', async () => {
@@ -237,6 +238,9 @@ describe('Echo 右栏资产区：Muse 式轻行列表 + 单例详情浮卡 + 关
     const todoModal = await screen.findByTestId('echo-asset-modal')
     expect(todoModal).toHaveAttribute('data-kind', 'todo')
     expect(todoModal).toHaveTextContent('订阅引导拍板并同步杨海洋')
+    expect(within(todoModal).queryByTestId('echo-todo-modal-quote-stay')).toBeNull()
+    const footerButtons = todoModal.querySelectorAll('div.shrink-0.relative.z-10 button')
+    expect(footerButtons).toHaveLength(1)
     expect(tabsOfRoom()).toHaveLength(2)
     expect(useEchoTeamStore.getState().assetModal?.kind).toBe('todo')
 
@@ -255,6 +259,27 @@ describe('Echo 右栏资产区：Muse 式轻行列表 + 单例详情浮卡 + 关
     await waitFor(() => expect(db.todos.find(t => t.id === 'td-2')?.done).toBe(true))
     expect(screen.queryByTestId('echo-asset-modal')).toBeNull()
     expect(tabsOfRoom()).toHaveLength(2)
+  })
+
+  it('行尾纯图标引用按钮点击真实写入/移除 quotedRefsByTarget 并触发右栏提示条，不出现文字', async () => {
+    render(<EchoSidePanel />)
+    const qbtn = await screen.findByTestId('echo-home-todo-quote-td-1')
+    expect(qbtn.textContent).toBe('')
+    expect(qbtn).toHaveAttribute('data-quoted', 'false')
+    expect(qbtn).toHaveAttribute('aria-label', '引用到当前对话')
+
+    fireEvent.click(qbtn)
+    await waitFor(() => expect(screen.getByTestId('echo-home-todo-quote-td-1')).toHaveAttribute('data-quoted', 'true'))
+    expect(screen.getByTestId('echo-home-todo-quote-td-1').textContent).toBe('')
+    expect(screen.getByTestId('echo-home-todo-quote-td-1')).toHaveAttribute('aria-label', '已引用，点击取消引用')
+    const refs = useEchoTeamStore.getState().quotedRefsByTarget.room || []
+    expect(refs).toHaveLength(1)
+    expect(refs[0]).toContain('【待办】明确录音上下文 Agent MVP 原型')
+    expect(screen.getByTestId('echo-quote-feedback-bar')).toHaveTextContent('已加入引用到「主群聊」（本对话共 1 条引用）')
+
+    fireEvent.click(screen.getByTestId('echo-home-todo-quote-td-1'))
+    await waitFor(() => expect((useEchoTeamStore.getState().quotedRefsByTarget.room || [])).toHaveLength(0))
+    expect(screen.getByTestId('echo-home-todo-quote-td-1')).toHaveAttribute('data-quoted', 'false')
   })
 
   it('每张卡浮卡底部无全量关联待办重复；卡级原话与闲聊过滤默认折叠；旧 EchoDigestCardView 兼容壳可返回', async () => {
@@ -279,12 +304,13 @@ describe('Echo 右栏资产区：Muse 式轻行列表 + 单例详情浮卡 + 关
     fireEvent.click(screen.getByTestId('echo-side-tab-about'))
     await screen.findByTestId('echo-about-me-view')
     await screen.findByTestId('echo-owner-fact-f-p1')
-    expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('2')
+    expect(screen.getByTestId('echo-about-tab-badge').textContent).not.toMatch(/\d/)
+    expect(screen.getByTestId('echo-side-tab-about')).toHaveAttribute('title', '有 2 条事实待你确认')
 
     fireEvent.click(screen.getByTestId('echo-owner-fact-confirm-f-p1'))
     await waitFor(() => expect(screen.queryByTestId('echo-owner-fact-f-p1')).toBeNull())
     expect((window.api as unknown as Record<string, ReturnType<typeof vi.fn>>).echoSetOwnerFactStatus).toHaveBeenCalledWith('f-p1', 'confirmed')
-    await waitFor(() => expect(screen.getByTestId('echo-about-tab-badge')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('echo-side-tab-about')).toHaveAttribute('title', '有 1 条事实待你确认'))
     expect(screen.getByTestId('echo-owner-facts-confirmed-toggle')).toHaveTextContent('已记住 (2)')
 
     fireEvent.click(screen.getByTestId('echo-owner-fact-reject-f-p2'))

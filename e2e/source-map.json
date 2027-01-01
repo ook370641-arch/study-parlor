@@ -360,6 +360,8 @@
         "scripts/prepare-local-asr.cjs",
         "src/lib/echo-side-tabs.ts",
         "src/lib/echo-digest-helpers.ts",
+        "src/lib/echo-asset-helpers.ts",
+        "src/lib/echo-tool-length-spec.ts",
         "src/lib/echo-owner-facts.ts",
         "src/components/AcademicStageBackdrop.tsx",
         "electron/lib/briefing/**",

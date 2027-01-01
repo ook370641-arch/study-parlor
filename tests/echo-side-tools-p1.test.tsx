@@ -64,7 +64,7 @@ function seedTeam(overrides: Record<string, unknown> = {}) {
   ipcMock.echoListTodos.mockImplementation(async () => useEchoStore.getState().todos)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent, libAgent], roomItems: [], activeTarget: 'room',
-    privateThreads: {}, runningByKey: {}, artifacts: {}, memoryFiles: {},
+    privateThreads: {}, runningByKey: {}, artifacts: {}, memoryFiles: {}, assetModal: null, assetModalHistory: [],
     sidePanelOpen: true, sideTabsByTarget: {},
     ...teamOverrides,
   } as never)
@@ -131,42 +131,48 @@ describe('Echo 右栏工具第一期重构', () => {
     expect(home).not.toHaveTextContent('主群任务')
   })
 
-  it('＋ 工具选择页只有新 3 个工具，分别激活首页、打开独立 events 与 workspace 标签（去重可并存）', () => {
+  it('＋ 工具选择页只列非固定且未打开的工具，点选在当前 newtab 原位替换、标签总数不增加，全开后显示空提示', async () => {
     render(<EchoSidePanel />)
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     const list = screen.getByTestId('echo-side-newtab-tool-list')
-    expect(list.children).toHaveLength(3)
+    expect(list.children).toHaveLength(2)
+    expect(screen.queryByTestId('echo-side-newtab-tool-home')).toBeNull()
     expect(screen.queryByTestId('echo-side-newtab-tool-browser')).toBeNull()
-    expect(screen.queryByTestId('echo-side-newtab-tool-search')).toBeNull()
+    expect(screen.getByTestId('echo-side-newtab-tool-events')).toHaveTextContent('录音导入解析记录与事件源开关')
+    expect(screen.getByTestId('echo-side-newtab-tool-workspace')).toHaveTextContent('浏览成员工作区文件树并预览文件')
 
+    // 从 newtab 打开 events → 原位替换 nt 标签，总数保持 3（home/about/events）
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-events'))
     let ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    expect(ts.tabs).toHaveLength(3)
+    expect(ts.tabs.map(t => t.kind)).toEqual(['home', 'about', 'events'])
     const eventsTab = ts.tabs.find(t => t.kind === 'events')!
-    expect(eventsTab).toBeTruthy()
     expect(ts.activeKey).toBe(eventsTab.key)
     expect(eventsTab.title).toBe('录音与事件')
 
+    // 再点 +：events 已开不再列出，只显示 workspace；点 workspace 原位替换 newtab 且总数不变
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
+    ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    expect(ts.tabs).toHaveLength(4)
+    expect(screen.queryByTestId('echo-side-newtab-tool-events')).toBeNull()
+    expect(screen.getByTestId('echo-side-newtab-tool-workspace')).toBeTruthy()
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
     ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    expect(ts.tabs).toHaveLength(4)
+    expect(ts.tabs.some(t => t.kind === 'newtab')).toBe(false)
     const wsTab = ts.tabs.find(t => t.kind === 'workspace')!
-    expect(wsTab).toBeTruthy()
-    expect(wsTab.key).not.toBe(eventsTab.key)
     expect(ts.activeKey).toBe(wsTab.key)
 
-    // 再开一次 events：去重激活同一标签，并可通过标签栏切回 workspace
+    // 两个工具都已开 → + 页显示「这些工具已在上方标签中打开」；关掉 events 后再次出现 events
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-events'))
+    expect(await screen.findByTestId('echo-side-newtab-empty')).toHaveTextContent('这些工具已在上方标签中打开')
+    fireEvent.click(screen.getByRole('button', { name: '关闭标签 录音与事件' }))
+    const afterClose = useEchoTeamStore.getState().sideTabsByTarget.room!
+    expect(afterClose.tabs.some(t => t.kind === 'events')).toBe(false)
+    useEchoTeamStore.getState().activateSideTab('room', afterClose.tabs.find(t => t.kind === 'newtab')!.key)
+    fireEvent.click(await screen.findByTestId('echo-side-newtab-tool-events'))
     ts = useEchoTeamStore.getState().sideTabsByTarget.room!
     expect(ts.tabs.filter(t => t.kind === 'events')).toHaveLength(1)
-    expect(ts.activeKey).toBe(eventsTab.key)
-    fireEvent.click(screen.getByTestId(`echo-side-tab-${wsTab.key}`))
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe(wsTab.key)
-
-    // 第一个工具聚焦回首页
-    fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
-    fireEvent.click(screen.getByTestId('echo-side-newtab-tool-home'))
-    expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('home')
   })
 
   it('RecordingsEventsView：真实录音状态文案、点击打开 material 详情标签、两个事件源开关持久化', async () => {
@@ -188,6 +194,8 @@ describe('Echo 右栏工具第一期重构', () => {
     expect(screen.getByTestId('echo-events-material-m-fail').getAttribute('title')).toContain('ASR 密钥无效')
     expect(screen.getByTestId('echo-events-material-m-ing').textContent).toContain('第 2 段')
 
+    expect(screen.queryByTestId('echo-event-source-briefing-switch')).toBeNull()
+    fireEvent.click(screen.getByTestId('echo-event-source-toggle'))
     const briefSwitch = screen.getByTestId('echo-event-source-briefing-switch')
     const recSwitch = screen.getByTestId('echo-event-source-recording-switch')
     expect(briefSwitch.getAttribute('aria-checked')).toBe('true')
@@ -200,11 +208,12 @@ describe('Echo 右栏工具第一期重构', () => {
     await waitFor(() => expect(screen.getByTestId('echo-event-source-recording-switch').getAttribute('aria-checked')).toBe('true'))
 
     fireEvent.click(screen.getByTestId('echo-events-material-m-old'))
-    const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    const st = useEchoTeamStore.getState()
+    expect(st.assetModal).toMatchObject({ kind: 'material', id: 'm-old' })
+    const ts = st.sideTabsByTarget.room!
     const active = ts.tabs.find(t => t.key === ts.activeKey)!
-    expect(active.kind).toBe('material')
-    expect(active.refId).toBe('m-old')
-    expect(await screen.findByTestId('echo-side-material-detail')).toHaveTextContent('较早完成录音')
+    expect(active.kind).toBe('events')
+    expect(await screen.findByTestId('echo-asset-modal')).toHaveTextContent('较早完成录音')
   })
 
   it('RecordingsEventsView 素材行有整理卡时显示已整理徽标，点击直接开 digest 详情标签', async () => {
@@ -219,11 +228,14 @@ describe('Echo 右栏工具第一期重构', () => {
     const badge = await screen.findByTestId('echo-events-card-badge-m-old')
     expect(badge.textContent).toContain('已整理 · 6 话题')
     fireEvent.click(badge)
-    const ts = useEchoTeamStore.getState().sideTabsByTarget.room!
+    const st = useEchoTeamStore.getState()
+    expect(st.assetModal).toMatchObject({ kind: 'card', id: 'card-ev' })
+    const ts = st.sideTabsByTarget.room!
     const active = ts.tabs.find(t => t.key === ts.activeKey)!
-    expect(active.kind).toBe('digest')
-    expect(active.key).toBe('digest:card-ev')
-    expect(active.refId).toBe('card-ev')
+    expect(active.kind).toBe('events')
+    const modal = await screen.findByTestId('echo-asset-modal')
+    expect(modal).toHaveAttribute('data-kind', 'card')
+    expect(modal).toHaveTextContent('素材整理卡')
   })
 
   it('RecordingsEventsView 空态显示提示', async () => {

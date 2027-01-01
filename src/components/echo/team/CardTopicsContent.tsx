@@ -4,7 +4,7 @@ import { useEchoStore } from '@/store/echo'
 import { getCardBrief, partitionQuoteRefs, type QuoteRef } from '@/lib/echo-digest-helpers'
 import { formatTopicSec } from '@/lib/echo-topic-labels'
 import { buildSegmentQuoteText, partitionCardTodos } from '@/lib/echo-asset-helpers'
-import { getEchoAssetColors, getEchoAssetMdComponents } from './echo-asset-theme'
+import {getEchoAssetColors, getEchoAssetMdComponents, asArray } from './echo-asset-theme'
 import { EchoMarkdown } from '../EchoMarkdown'
 import { EchoTopicBlock } from './EchoTopicBlock'
 import { EchoTodoRow } from './EchoTodoRow'
@@ -22,7 +22,7 @@ export function CardTopicsContent({
   showBrief?: boolean
   testIdPrefix?: string
 }) {
-  const todos = useEchoStore(s => s.todos) || []
+  const todos = asArray(useEchoStore(s => s.todos))
   const colors = getEchoAssetColors(isAcademic)
   const mdComponents = getEchoAssetMdComponents(isAcademic)
   const [restOpen, setRestOpen] = useState(false)

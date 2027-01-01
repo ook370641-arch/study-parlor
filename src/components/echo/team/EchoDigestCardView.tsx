@@ -3,7 +3,7 @@ import type { EchoSideTabKind } from '@/lib/echo-side-tabs'
 import { useEchoStore } from '@/store/echo'
 import { subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
 import { getCardTimeIso } from '@/lib/echo-digest-helpers'
-import { getEchoAssetColors } from './echo-asset-theme'
+import {getEchoAssetColors, asArray } from './echo-asset-theme'
 import { CardTopicsContent } from './CardTopicsContent'
 
 /** 旧调用兼容壳：详情主入口已迁移到 EchoAssetModal 浮卡；此处复用同一 CardTopicsContent 渲染卡片内容。 */
@@ -14,8 +14,8 @@ export function EchoDigestCardView({ cardId, isAcademic, openSpecial, onBack, on
   onBack?: () => void
   onOpenMaterial?: (materialId: string, seekSec?: number) => void
 }) {
-  const cards = useEchoStore(s => s.cards) || []
-  const materials = useEchoStore(s => s.materials)
+  const cards = asArray(useEchoStore(s => s.cards))
+  const materials = asArray(useEchoStore(s => s.materials))
   const [initialLoaded, setInitialLoaded] = useState(false)
   const colors = getEchoAssetColors(isAcademic)
 

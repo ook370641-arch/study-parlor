@@ -116,7 +116,7 @@ describe('配置页右侧资产区展开与收起', () => {
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-workspace'))
     expect(await screen.findByTestId('echo-side-workspace-tab')).toBeTruthy()
     const setAfterBrowser = useEchoTeamStore.getState().sideTabsByTarget.room!
-    expect(setAfterBrowser.tabs.map(t => t.kind)).toEqual(['home', 'workspace'])
+    expect(setAfterBrowser.tabs.map(t => t.kind)).toEqual(['home', 'about', 'workspace'])
 
     fireEvent.click(screen.getByTestId('echo-side-panel-new-tab'))
     fireEvent.click(screen.getByTestId('echo-side-newtab-tool-events'))

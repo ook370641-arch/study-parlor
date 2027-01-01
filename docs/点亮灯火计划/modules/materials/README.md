@@ -10,6 +10,7 @@ verified: 2026-12-31
 - 代码入口：`electron/lib/echo/ingest.ts`（`IngestEngine` 串行队列）、`electron/ipc/echo.ts`（文件选择/拖拽/字节入库、ASR Provider 选择与回调装配）、`electron/lib/echo/audio-service.ts`、`audio-insights.ts` 与本地 `local-sherpa-asr.ts`。
 - 素材与产物写 `<学习库>/点亮灯火/` 下。新录音的**独立自包含目录**为 `recordings/<materialId>/`，内含 `original.<ext>`（原声）、`audio-16k.mp3`（云端转码中间件）、`transcript.json` / `transcript.md`、`insights.json` / `.md`（如有）和 `runs.json`（按次解析流水）；同时保留旧 `audio/`、`transcripts/`、`audio-insights/` 副本/读取兼容与 `materials.json` 索引，不回写用户笔记目录。
 - 音频转写完成后直接置 `ready`（标题保留文件名 stem，含原文件时间信息），**不再自动调 LLM 生成单一标题与轻量概览**（D48）；素材简介在主助理 `save_event_card` 写卡后回填 `brief.oneLiner || summary`。整理事件卡仍由 `onMaterialReady` 主动投递主助理完成，不在 ingest 层自动产卡。
+  事件卡字段长度与抽象规范（D50，详见 `conversation/README.md` D50 与 `AGENTS.md`）：`title` 14–22 字无文件名前缀、话题 `title` 10–18 字、待办 `text` 一个可执行动作 12–22 字（助手抽象非原话照搬）、`oneLiner` 30–50 字、单条结论 20–50 字；规范统一声明于 `src/lib/echo-tool-length-spec.ts` 并在 MCP/本地两套 `save_event_card` schema `description` 与整理提示词同步引用，后端不做 `.slice()` 硬截断。
 
 ## 2. 现行语音全链路契约
 

@@ -54,7 +54,7 @@ function seedPanel(materials: RecordingMaterial[], activeTab: { key: string; kin
   } as never)
   useEchoTeamStore.setState({
     initialized: true, agents: [mainAgent], activeTarget: 'room', roomItems: [],
-    sideTabsByTarget: { room: { tabs: [activeTab] as never, activeKey: activeTab.key } },
+    sideTabsByTarget: { room: { tabs: [activeTab] as never, activeKey: activeTab.key } }, assetModal: null, assetModalHistory: [],
   } as never)
 }
 
@@ -80,7 +80,7 @@ describe('录音与事件列表自救', () => {
     ]
     seedPanel(items)
     render(<EchoSidePanel />)
-    expect(await screen.findByTestId('echo-recordings-events-view')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('echo-asset-modal')).toBeNull())
 
     const failRow = screen.getByTestId('echo-events-material-m-fail')
     expect(failRow.textContent).toContain('API Key 无效或未开通百炼（401）')
@@ -91,7 +91,7 @@ describe('录音与事件列表自救', () => {
 
     fireEvent.click(screen.getByTestId('echo-events-retry-m-fail'))
     await waitFor(() => expect(ipcMock.echoRetryIngest).toHaveBeenCalledWith('m-fail', undefined))
-    expect(screen.queryByTestId('echo-side-material-detail')).toBeNull()
+    expect(screen.queryByTestId('echo-asset-modal')).toBeNull()
     expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('special:events')
 
     fireEvent.click(screen.getByTestId('echo-events-cancel-m-ing'))
@@ -99,16 +99,23 @@ describe('录音与事件列表自救', () => {
     expect(useEchoTeamStore.getState().sideTabsByTarget.room!.activeKey).toBe('special:events')
 
     fireEvent.click(failRow)
-    await screen.findByTestId('echo-side-material-detail')
+    await screen.findByTestId('echo-asset-modal')
   })
 })
+
+async function openLegacyMaterialModal() {
+  const modal = await screen.findByTestId('echo-asset-modal')
+  const tog = within(modal).getByTestId('echo-material-manage-toggle')
+  if (tog.getAttribute('aria-expanded') !== 'true') fireEvent.click(tog)
+  return modal
+}
 
 describe('素材详情页状态卡与自救操作栏', () => {
   it('失败详情展示状态摘要、错误详情折叠、重试换通道下拉与默认通道参数', async () => {
     const m = mat({ id: 'm-fail', title: '失败会议录音', status: 'failed', durationSec: 75, asrProvider: 'dashscope', errorMessage: 'API Key 无效', errorDetail: 'HTTP 401 InvalidApiKey trace...' })
     seedPanel([m], { key: 'material:m-fail', kind: 'material', title: m.title, refId: m.id })
     render(<EchoSidePanel />)
-    const detail = await screen.findByTestId('echo-side-material-detail')
+    const detail = await screen.findByTestId('echo-asset-modal')
     const card = within(detail).getByTestId('echo-material-status-card')
     expect(card.textContent).toContain('解析状态：失败')
     expect(card.textContent).toContain('阿里云百炼')
@@ -130,7 +137,7 @@ describe('素材详情页状态卡与自救操作栏', () => {
     const m = mat({ id: 'm-ing', title: '转写中的访谈', status: 'transcribing', audioInsightsStatus: undefined })
     seedPanel([m], { key: 'material:m-ing', kind: 'material', title: m.title, refId: m.id })
     render(<EchoSidePanel />)
-    await screen.findByTestId('echo-material-status-card')
+    await openLegacyMaterialModal()
     expect((screen.getByTestId('echo-material-retry-btn') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByTestId('echo-material-notify-agent-btn')).toBeNull()
     fireEvent.click(screen.getByTestId('echo-material-cancel-btn'))
@@ -141,7 +148,8 @@ describe('素材详情页状态卡与自救操作栏', () => {
     const m = mat({ id: 'm-ok', title: '已就绪访谈', status: 'ready', asrProvider: 'local', audioInsightsStatus: 'pending', agentEventStatus: 'done' })
     seedPanel([m], { key: 'material:m-ok', kind: 'material', title: m.title, refId: m.id })
     render(<EchoSidePanel />)
-    const card = await screen.findByTestId('echo-material-status-card')
+    const modal = await openLegacyMaterialModal()
+    const card = within(modal).getByTestId('echo-material-status-card')
     expect(card.textContent).toContain('听感报告：后台生成中')
     expect(card.textContent).toContain('主助理已完成研判')
     expect(card.textContent).toContain('本地离线')
@@ -163,7 +171,7 @@ describe('素材详情页状态卡与自救操作栏', () => {
     const m = mat({ id: 'm-del', title: '待删除录音', status: 'ready' })
     seedPanel([m], { key: 'material:m-del', kind: 'material', title: m.title, refId: m.id })
     render(<EchoSidePanel />)
-    await screen.findByTestId('echo-material-delete-btn')
+    await openLegacyMaterialModal()
     fireEvent.click(screen.getByTestId('echo-material-delete-btn'))
     expect(screen.getByTestId('echo-material-delete-confirm')).toBeTruthy()
     expect(ipcMock.echoDeleteMaterial).not.toHaveBeenCalled()
@@ -175,7 +183,7 @@ describe('素材详情页状态卡与自救操作栏', () => {
     fireEvent.click(screen.getByTestId('echo-material-delete-btn'))
     fireEvent.click(screen.getByTestId('echo-material-delete-confirm'))
     await waitFor(() => expect(ipcMock.echoDeleteMaterial).toHaveBeenCalledWith('m-del'))
-    expect(await screen.findByTestId('echo-recordings-events-view')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('echo-asset-modal')).toBeNull())
   })
 
   it('删除返回 ok:false 时留在详情页并展示失败原因', async () => {
@@ -183,11 +191,11 @@ describe('素材详情页状态卡与自救操作栏', () => {
     const m = mat({ id: 'm-del2', title: '占用录音', status: 'ready' })
     seedPanel([m], { key: 'material:m-del2', kind: 'material', title: m.title, refId: m.id })
     render(<EchoSidePanel />)
-    await screen.findByTestId('echo-material-delete-btn')
+    await openLegacyMaterialModal()
     fireEvent.click(screen.getByTestId('echo-material-delete-btn'))
     fireEvent.click(screen.getByTestId('echo-material-delete-confirm'))
-    expect(await screen.findByText('文件被占用无法删除')).toBeTruthy()
-    expect(screen.queryByTestId('echo-recordings-events-view')).toBeNull()
+    expect(await screen.findByTestId('echo-material-action-msg')).toHaveTextContent('文件被占用无法删除')
+    expect(screen.getByTestId('echo-asset-modal')).toBeTruthy()
   })
 })
 

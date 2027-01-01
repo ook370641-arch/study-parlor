@@ -8,7 +8,7 @@ import {
   buildCardQuoteText, buildMaterialQuoteText, buildTodoQuoteText, findTopicIndexForTodo,
 } from '@/lib/echo-asset-helpers'
 import { formatTopicSec } from '@/lib/echo-topic-labels'
-import { getEchoAssetColors } from './echo-asset-theme'
+import {getEchoAssetColors, asArray } from './echo-asset-theme'
 import { EchoQuoteFeedbackContext, useHasQuoteRef } from './EchoQuoteRefButton'
 import { CardTopicsContent } from './CardTopicsContent'
 import {
@@ -159,9 +159,9 @@ function ModalCardShell({ isAcademic, modalWidth, maxHeight, rightInset, kind, v
   onBack: () => void
 }) {
   const assetModal = useEchoTeamStore(s => s.assetModal)!
-  const cards = useEchoStore(s => s.cards)
-  const todos = useEchoStore(s => s.todos)
-  const materials = useEchoStore(s => s.materials)
+  const cards = asArray(useEchoStore(s => s.cards))
+  const todos = asArray(useEchoStore(s => s.todos))
+  const materials = asArray(useEchoStore(s => s.materials))
   const colors = getEchoAssetColors(isAcademic)
 
   let title: string | undefined
@@ -198,9 +198,9 @@ function ModalCardShell({ isAcademic, modalWidth, maxHeight, rightInset, kind, v
     }
   } else if (kind === 'material') {
     const m = materials.find(x => x.id === assetModal.id)
+    title = m ? (m.title || m.fileName || '录音素材') : '录音素材'
+    titleSize = '15.5px'
     if (m) {
-      title = m.title || m.fileName || '录音素材'
-      titleSize = '15.5px'
       subline = (
         <span className={m.status === 'failed' ? (isAcademic ? 'text-[#ff9d8a]' : 'text-[#b04a3a]') : ''}>
           {`${MATERIAL_STATUS_LABEL[m.status] || m.status} · 时长 ${formatAudioClock(m.durationSec)}${(m.createdAt || '').slice(0, 10) ? ` · ${(m.createdAt || '').slice(0, 10)}` : ''}`}
@@ -332,9 +332,9 @@ function SecondaryBtn({ isAcademic, onClick, testId, children }: { isAcademic: b
 }
 
 function TodoModalBody({ item, isAcademic }: { item: EchoAssetModalItem; isAcademic: boolean }) {
-  const todos = useEchoStore(s => s.todos)
-  const cards = useEchoStore(s => s.cards)
-  const materials = useEchoStore(s => s.materials)
+  const todos = asArray(useEchoStore(s => s.todos))
+  const cards = asArray(useEchoStore(s => s.cards))
+  const materials = asArray(useEchoStore(s => s.materials))
   const toggleTodo = useEchoStore(s => s.toggleTodo)
   const pushAssetModal = useEchoTeamStore(s => s.pushAssetModal)
   const colors = getEchoAssetColors(isAcademic)
@@ -489,8 +489,8 @@ function formatTopicRangeForSub(start?: number, end?: number): string {
 }
 
 function CardModalBody({ item, isAcademic }: { item: EchoAssetModalItem; isAcademic: boolean }) {
-  const cards = useEchoStore(s => s.cards)
-  const materials = useEchoStore(s => s.materials)
+  const cards = asArray(useEchoStore(s => s.cards))
+  const materials = asArray(useEchoStore(s => s.materials))
   const pushAssetModal = useEchoTeamStore(s => s.pushAssetModal)
   const notifyBar = useContext(EchoQuoteFeedbackContext)
   const colors = getEchoAssetColors(isAcademic)
@@ -562,8 +562,8 @@ function CardModalBody({ item, isAcademic }: { item: EchoAssetModalItem; isAcade
 }
 
 function MaterialModalBody({ item, isAcademic }: { item: EchoAssetModalItem; isAcademic: boolean }) {
-  const materials = useEchoStore(s => s.materials)
-  const cards = useEchoStore(s => s.cards)
+  const materials = asArray(useEchoStore(s => s.materials))
+  const cards = asArray(useEchoStore(s => s.cards))
   const pushAssetModal = useEchoTeamStore(s => s.pushAssetModal)
   const closeAssetModal = useEchoTeamStore(s => s.closeAssetModal)
   const notifyBar = useContext(EchoQuoteFeedbackContext)
@@ -577,89 +577,90 @@ function MaterialModalBody({ item, isAcademic }: { item: EchoAssetModalItem; isA
   const matCards = useMemo(() => cards.filter(c => c.recordingId === item.id).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)), [cards, item.id])
   const latestCard = matCards[0]
 
-  if (!m) {
-    return (
-      <>
-        <div className={`flex-1 px-5 py-6 text-[12.5px] ${colors.subText}`}>这段录音素材已不存在或已被删除。</div>
-        <div className={`shrink-0 border-t px-5 py-3.5 ${colors.dividerCls}`}>
-          <SecondaryBtn isAcademic={isAcademic} onClick={() => closeAssetModal()}>关闭</SecondaryBtn>
-        </div>
-      </>
-    )
-  }
-
-  const materialQuote = buildMaterialQuoteText({ title: m.title || m.fileName, durationSec: m.durationSec }, latestCard)
+  const materialQuote = buildMaterialQuoteText({ title: title, durationSec: m?.durationSec }, latestCard)
 
   return (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-1 pb-8">
-        {m.status === 'failed' && (
-          <div className={`mb-3 rounded-[10px] px-3 py-2 text-[12px] leading-relaxed break-words ${isAcademic ? 'bg-[#e07c58]/12 text-[#ffb4a2]' : 'bg-[#fdf0ec] text-[#a53d24]'}`}>
-            {m.errorMessage || m.progressText || '解析失败'}
-          </div>
-        )}
-
-        <div
-          role="tablist"
-          aria-label="录音详情视图"
-          className={`w-full flex items-center gap-1 p-0.5 rounded-[10px] mb-3.5 ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/[0.05]'}`}
-        >
-          <button
-            type="button" role="tab" aria-selected={seg === 'topics'} data-testid="echo-material-seg-topics"
-            onClick={() => setSeg('topics')}
-            className={`flex-1 h-7 rounded-[8px] border-none cursor-pointer text-[12px] font-medium transition-colors ${seg === 'topics'
-              ? (isAcademic ? 'bg-[#3a2b20] text-[#f1e7d7] shadow-sm' : 'bg-white text-[#2d261f] shadow-sm')
-              : (isAcademic ? 'bg-transparent text-[#e8d5b7]/85 hover:text-[#f6ead8]' : 'bg-transparent text-[#5f5348] hover:text-[#2d261f]')}`}
-          >话题与待办</button>
-          <button
-            type="button" role="tab" aria-selected={seg === 'transcript'} data-testid="echo-material-seg-transcript"
-            onClick={() => setSeg('transcript')}
-            className={`flex-1 h-7 rounded-[8px] border-none cursor-pointer text-[12px] font-medium transition-colors ${seg === 'transcript'
-              ? (isAcademic ? 'bg-[#3a2b20] text-[#f1e7d7] shadow-sm' : 'bg-white text-[#2d261f] shadow-sm')
-              : (isAcademic ? 'bg-transparent text-[#e8d5b7]/85 hover:text-[#f6ead8]' : 'bg-transparent text-[#5f5348] hover:text-[#2d261f]')}`}
-          >逐字稿</button>
-        </div>
-
-        {seg === 'topics' ? (
-          <MaterialTopicsPane
-            materialId={item.id}
-            isAcademic={isAcademic}
-            onOpenCard={cardId => pushAssetModal({ kind: 'card', id: cardId })}
-            onSeekInTranscript={sec => { setSeekSec(sec); setSeg('transcript') }}
-          />
+        {!m ? (
+          <div className={`mb-3 text-[12px] leading-relaxed ${colors.subText}`}>这段录音素材信息暂未找到或已被删除，可在下方管理区展开查看操作。</div>
         ) : (
-          <EchoTranscriptList
-            materialId={item.id}
-            materialTitle={title}
-            isAcademic={isAcademic}
-            seekSec={seekSec}
-          />
+          <>
+            {m.status === 'failed' && (
+              <div className={`mb-3 rounded-[10px] px-3 py-2 text-[12px] leading-relaxed break-words ${isAcademic ? 'bg-[#e07c58]/12 text-[#ffb4a2]' : 'bg-[#fdf0ec] text-[#a53d24]'}`}>
+                {m.errorMessage || m.progressText || '解析失败'}
+              </div>
+            )}
+
+            <div
+              role="tablist"
+              aria-label="录音详情视图"
+              className={`w-full flex items-center gap-1 p-0.5 rounded-[10px] mb-3.5 ${isAcademic ? 'bg-white/[0.06]' : 'bg-black/[0.05]'}`}
+            >
+              <button
+                type="button" role="tab" aria-selected={seg === 'topics'} data-testid="echo-material-seg-topics"
+                onClick={() => setSeg('topics')}
+                className={`flex-1 h-7 rounded-[8px] border-none cursor-pointer text-[12px] font-medium transition-colors ${seg === 'topics'
+                  ? (isAcademic ? 'bg-[#3a2b20] text-[#f1e7d7] shadow-sm' : 'bg-white text-[#2d261f] shadow-sm')
+                  : (isAcademic ? 'bg-transparent text-[#e8d5b7]/85 hover:text-[#f6ead8]' : 'bg-transparent text-[#5f5348] hover:text-[#2d261f]')}`}
+              >话题与待办</button>
+              <button
+                type="button" role="tab" aria-selected={seg === 'transcript'} data-testid="echo-material-seg-transcript"
+                onClick={() => setSeg('transcript')}
+                className={`flex-1 h-7 rounded-[8px] border-none cursor-pointer text-[12px] font-medium transition-colors ${seg === 'transcript'
+                  ? (isAcademic ? 'bg-[#3a2b20] text-[#f1e7d7] shadow-sm' : 'bg-white text-[#2d261f] shadow-sm')
+                  : (isAcademic ? 'bg-transparent text-[#e8d5b7]/85 hover:text-[#f6ead8]' : 'bg-transparent text-[#5f5348] hover:text-[#2d261f]')}`}
+              >逐字稿</button>
+            </div>
+
+            {seg === 'topics' ? (
+              <MaterialTopicsPane
+                materialId={item.id}
+                isAcademic={isAcademic}
+                onOpenCard={cardId => pushAssetModal({ kind: 'card', id: cardId })}
+                onSeekInTranscript={sec => { setSeekSec(sec); setSeg('transcript') }}
+              />
+            ) : (
+              <EchoTranscriptList
+                materialId={item.id}
+                materialTitle={title}
+                isAcademic={isAcademic}
+                seekSec={seekSec}
+              />
+            )}
+          </>
         )}
 
         <MaterialManageSection materialId={item.id} isAcademic={isAcademic} onDeleted={() => closeAssetModal()} />
       </div>
 
       <div className={`shrink-0 relative z-10 border-t px-5 py-3.5 flex flex-col gap-2 ${colors.dividerCls} ${isAcademic ? 'bg-[#241b14]' : 'bg-[#fdfbf7]'}`}>
-        <PrimaryBtn
-          isAcademic={isAcademic}
-          testId="echo-material-modal-quote-chat"
-          onClick={() => goChatWithQuote(materialQuote)}
-        >引用这段录音摘要到对话</PrimaryBtn>
-        {latestCard ? (
-          <SecondaryBtn
-            isAcademic={isAcademic}
-            testId="echo-material-modal-open-card"
-            onClick={() => pushAssetModal({ kind: 'card', id: latestCard.id })}
-          >查看完整事件卡 ›</SecondaryBtn>
+        {m ? (
+          <>
+            <PrimaryBtn
+              isAcademic={isAcademic}
+              testId="echo-material-modal-quote-chat"
+              onClick={() => goChatWithQuote(materialQuote)}
+            >引用这段录音摘要到对话</PrimaryBtn>
+            {latestCard ? (
+              <SecondaryBtn
+                isAcademic={isAcademic}
+                testId="echo-material-modal-open-card"
+                onClick={() => pushAssetModal({ kind: 'card', id: latestCard.id })}
+              >查看完整事件卡 ›</SecondaryBtn>
+            ) : (
+              <SecondaryBtn
+                isAcademic={isAcademic}
+                onClick={() => {
+                  useEchoTeamStore.getState().insertQuotedReference(materialQuote)
+                  notifyBar?.(true)
+                  triggerJustQuoted()
+                }}
+              >{justQuoted ? '✓ 已引用' : '仅引用摘要，留在本页'}</SecondaryBtn>
+            )}
+          </>
         ) : (
-          <SecondaryBtn
-            isAcademic={isAcademic}
-            onClick={() => {
-              useEchoTeamStore.getState().insertQuotedReference(materialQuote)
-              notifyBar?.(true)
-              triggerJustQuoted()
-            }}
-          >{justQuoted ? '✓ 已引用' : '仅引用摘要，留在本页'}</SecondaryBtn>
+          <SecondaryBtn isAcademic={isAcademic} onClick={() => closeAssetModal()}>关闭</SecondaryBtn>
         )}
       </div>
     </>

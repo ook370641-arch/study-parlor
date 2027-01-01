@@ -3,7 +3,7 @@ import type { EchoOwnerFact } from '@/lib/echo-owner-facts'
 import { deleteOwnerFact, listOwnerFacts, setOwnerFactStatus, subscribeOrganizedChanged } from '@/lib/echo-owner-facts'
 import { formatTopicSec } from '@/lib/echo-topic-labels'
 import { useEchoStore } from '@/store/echo'
-import { getEchoAssetColors } from './echo-asset-theme'
+import {getEchoAssetColors, asArray } from './echo-asset-theme'
 
 const CATEGORY_LABELS: Record<string, string> = {
   identity: '身份',
@@ -21,7 +21,7 @@ export function EchoAboutMeView({ isAcademic }: { isAcademic: boolean }) {
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
   const [confirmedOpen, setConfirmedOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(true)
-  const materials = useEchoStore(s => s.materials)
+  const materials = asArray(useEchoStore(s => s.materials))
   const colors = getEchoAssetColors(isAcademic)
 
   const reload = useCallback(async () => {

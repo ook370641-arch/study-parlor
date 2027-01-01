@@ -5,10 +5,11 @@ import { ipc } from '@/lib/ipc'
 import { useEchoStore } from '@/store/echo'
 import { useEchoTeamStore } from '@/store/echo-team'
 import { buildSegmentQuoteText } from '@/lib/echo-asset-helpers'
-import { getEchoAssetColors } from './echo-asset-theme'
+import {getEchoAssetColors, asArray } from './echo-asset-theme'
 import { CardTopicsContent } from './CardTopicsContent'
 import { EchoTodoRow } from './EchoTodoRow'
 import { EchoQuoteRefButton } from './EchoQuoteRefButton'
+import { EchoPersonRenameEntry } from '../EchoPersonRenameEntry'
 
 export const MATERIAL_STATUS_LABEL: Record<MaterialStatus, string> = {
   queued: '排队中', transcoding: '转码中', transcribing: '转写中', summarizing: '总结中',
@@ -28,17 +29,15 @@ export function formatAudioClock(sec?: number): string {
   return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
 }
 
-export function useRecordingSpeakers(materialId?: string): Record<string, string> {
+export function useRecordingSpeakers(materialId?: string, reloadKey = 0): Record<string, string> {
   const [map, setMap] = useState<Record<string, string>>({})
   useEffect(() => {
     setMap({})
     let alive = true
-    if (!materialId || typeof window === 'undefined') return
-    const api = (window.api || {}) as unknown as {
-      echoListRecordingSpeakers?: (id: string) => Promise<Array<{ label: string; displayName: string }>>
-    }
-    if (typeof api.echoListRecordingSpeakers !== 'function') return
-    Promise.resolve(api.echoListRecordingSpeakers(materialId))
+    if (!materialId || typeof window === 'undefined' || !window.api) return
+    const fn = window.api.echoListRecordingSpeakers
+    if (typeof fn !== 'function') return
+    Promise.resolve(fn.call(window.api, materialId))
       .then(list => {
         if (!alive || !Array.isArray(list)) return
         const next: Record<string, string> = {}
@@ -51,7 +50,7 @@ export function useRecordingSpeakers(materialId?: string): Record<string, string
       })
       .catch(() => {})
     return () => { alive = false }
-  }, [materialId])
+  }, [materialId, reloadKey])
   return map
 }
 
@@ -62,7 +61,8 @@ export function EchoTranscriptList({ materialId, materialTitle, isAcademic, seek
   seekSec?: number
 }) {
   const [tr, setTr] = useState<TranscriptData | null>(null)
-  const speakers = useRecordingSpeakers(materialId)
+  const [speakerReload, setSpeakerReload] = useState(0)
+  const speakers = useRecordingSpeakers(materialId, speakerReload)
   const colors = getEchoAssetColors(isAcademic)
   const hitRef = useRef<HTMLDivElement | null>(null)
 
@@ -102,8 +102,16 @@ export function EchoTranscriptList({ materialId, materialTitle, isAcademic, seek
             >
               <span className={`font-mono text-[11px] w-11 shrink-0 mt-[3px] tabular-nums ${colors.subText}`}>[{formatAudioClock(seg.startSec)}]</span>
               <div className={`flex-1 min-w-0 text-[12.5px] leading-[1.65] break-words ${colors.bodyCls}`}>
-                {spLabel && (
-                  <span data-testid={`echo-material-speaker-${materialId}-${seg.index}`} className={`mr-1.5 font-medium ${isAcademic ? 'text-[#f2a487]' : 'text-[#9e4226]'}`}>{spLabel}：</span>
+                {spLabel && seg.speaker && (
+                  <span data-testid={`echo-material-speaker-${materialId}-${seg.index}`} className="mr-1.5 inline-flex align-middle">
+                    <EchoPersonRenameEntry
+                      from={seg.speaker}
+                      label={spLabel}
+                      materialId={materialId}
+                      variant="chip"
+                      onRenamed={() => setSpeakerReload(v => v + 1)}
+                    />
+                  </span>
                 )}
                 {seg.text}
               </div>
@@ -128,9 +136,9 @@ export function MaterialTopicsPane({ materialId, isAcademic, onOpenCard, onSeekI
   onOpenCard?: (cardId: string) => void
   onSeekInTranscript?: (seekSec?: number) => void
 }) {
-  const cards = useEchoStore(s => s.cards) || []
-  const todos = useEchoStore(s => s.todos) || []
-  const materials = useEchoStore(s => s.materials)
+  const cards = asArray(useEchoStore(s => s.cards))
+  const todos = asArray(useEchoStore(s => s.todos))
+  const materials = asArray(useEchoStore(s => s.materials))
   const colors = getEchoAssetColors(isAcademic)
   const m = materials.find(x => x.id === materialId)
 
@@ -222,7 +230,7 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
   openSpecial?: (kind: EchoSideTabKind, title?: string, refId?: string, meta?: Record<string, unknown>) => void
   onDeleted?: () => void
 }) {
-  const materials = useEchoStore(s => s.materials)
+  const materials = asArray(useEchoStore(s => s.materials))
   const m = materials.find(x => x.id === materialId)
   const activeTarget = useEchoTeamStore(s => s.activeTarget)
   const agents = useEchoTeamStore(s => s.agents)
@@ -279,8 +287,9 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
         <span className={`text-[11px] transition-transform ${manageOpen ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
       </button>
 
-      {manageOpen && m && (
+      {manageOpen && (
         <div className="mt-2.5 space-y-2.5">
+          {m && (
           <div
             data-testid="echo-material-status-card"
             className={`rounded-xl px-3 py-2.5 space-y-1 text-[11px] leading-relaxed ${isAcademic ? 'bg-white/[0.05] text-parchment/85' : 'bg-white text-[#4a4238] border border-black/10'}`}
@@ -305,8 +314,11 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
               </div>
             )}
           </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
+            {m && (
+            <>
             <button
               type="button" data-testid="echo-material-retry-btn"
               disabled={isActive || busyKey !== null}
@@ -321,7 +333,9 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
               <option value="dashscope">阿里云百炼</option>
               <option value="local">本地离线</option>
             </select>
-            {isActive && (
+            </>
+            )}
+            {isActive && m && (
               <button
                 type="button" data-testid="echo-material-cancel-btn"
                 disabled={busyKey !== null}
@@ -332,12 +346,12 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
                 className={secondaryBtn}
               >取消任务</button>
             )}
-            {m.status === 'ready' && (
+            {m?.status === 'ready' && (
               <button
                 type="button" data-testid="echo-material-notify-agent-btn" title="主动触发主助理重新分析这段录音"
                 disabled={busyKey !== null}
                 onClick={() => { void runAction('notify', async () => {
-                  const r = await ipc.echoTeamRetryMaterialEvent(m.id)
+                  const r = await ipc.echoTeamRetryMaterialEvent(materialId)
                   if (r?.ok) {
                     setActionMsg({ text: '已交给主助理，请到主群聊查看研判进展' })
                     try { await useEchoStore.getState().refreshMaterials() } catch { /* ignore */ }
@@ -356,7 +370,7 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
               title={mountable ? `挂载到：${targetLabel}` : '素材不存在或尚未转写完成'}
               onClick={() => {
                 if (mountable) {
-                  useEchoStore.getState().mountMaterial?.(m.id)
+                  useEchoStore.getState().mountMaterial?.(materialId)
                   setActionMsg({ text: '已挂载到主对话输入框上方，发送消息时主助理即可读取' })
                 }
               }}
@@ -365,6 +379,7 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
             <div className={`text-[11px] ${isAcademic ? 'text-parchment/55' : 'text-[#857768]'}`}>把这段录音挂到输入框随下条消息发送；上方「让主助理分析」是立即触发新一轮整理。</div>
           </div>
 
+          {m && (
           <div>
             {confirmDelete ? (
               <span className={`inline-flex items-center gap-1.5 text-xs ${isAcademic ? 'text-parchment' : 'text-[#2d261f]'}`}>
@@ -395,6 +410,7 @@ export function MaterialManageSection({ materialId, isAcademic, openSpecial, onD
               <button type="button" data-testid="echo-material-delete-btn" onClick={() => { setConfirmDelete(true); setActionMsg(null) }} className={secondaryBtn}>删除记录</button>
             )}
           </div>
+          )}
 
           {actionMsg && (
             <div

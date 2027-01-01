@@ -304,7 +304,8 @@ describe('Round-5 Worker B', () => {
   it('P15 新标签页只保留文件/浏览器/历史检索工具，不再出现模型与语音跳转入口', () => {
     useEchoTeamStore.getState().openNewSideTab('room')
     render(<EchoSidePanel />)
-    expect(screen.getByTestId('echo-side-newtab-tool-list').children).toHaveLength(3)
+    expect(screen.getByTestId('echo-side-newtab-tool-list').children).toHaveLength(2)
+    expect(screen.queryByTestId('echo-side-newtab-tool-home')).toBeNull()
     expect(screen.queryByText('模型与语音')).toBeNull()
   })
 

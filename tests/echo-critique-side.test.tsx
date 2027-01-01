@@ -87,7 +87,7 @@ function seedStores(overrides?: { team?: Record<string, unknown>; echo?: Record<
     privateThreads: {}, runningByKey: {}, artifacts: { 'main-assistant': [{ name: '产物A.md', path: '/a.md', size: 1024, mtimeMs: 1 }] },
     memoryFiles: { 'main-assistant': ['MEMORY.md'] }, activeTarget: 'room', privateTab: 'chat',
     draftsByTarget: {}, mentionsByTarget: {}, quotedRefsByTarget: {}, error: null, preview: null,
-    editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {},
+    editorOpen: null, sidePanelOpen: true, sideTabsByTarget: {}, assetModal: null, assetModalHistory: [],
     ...overrides?.team,
   } as never)
 }
@@ -116,8 +116,11 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(openBtn.querySelector('button')).toBeNull()
 
       fireEvent.click(openBtn)
-      const detail = await screen.findByTestId('echo-side-material-detail')
-      const actionBtn = within(detail).getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
+      const modal = await screen.findByTestId('echo-asset-modal')
+      expect(useEchoTeamStore.getState().assetModal).toMatchObject({ kind: 'material', id: 'm-1' })
+      const mg = within(modal).getByTestId('echo-material-manage-toggle')
+      if (mg.getAttribute('aria-expanded') !== 'true') fireEvent.click(mg)
+      const actionBtn = within(modal).getByRole('button', { name: '挂载到当前对话' }) as HTMLButtonElement
       expect(actionBtn.tagName).toBe('BUTTON')
       expect(actionBtn.disabled).toBe(false)
       const tabCount = useEchoTeamStore.getState().sideTabsByTarget.room!.tabs.length
@@ -225,6 +228,8 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       } as never)
       openSideTabDirect({ key: 'material:m-1', kind: 'material', title: '访谈录音一号', refId: 'm-1' })
       render(<EchoSidePanel />)
+      await screen.findByTestId('echo-asset-modal')
+      fireEvent.click(screen.getByTestId('echo-material-seg-transcript'))
       await screen.findByText('逐字稿第95句内容')
       expect(screen.getByText('逐字稿第1句内容')).toBeVisible()
       expect(screen.getByText(/共 95 句/)).toBeVisible()
@@ -490,16 +495,15 @@ describe('Echo critique Worker 2 · 侧栏/标签/成员表单', () => {
       expect(within(nt).queryByText('网页')).toBeNull()
       expect(within(nt).queryByText('检索')).toBeNull()
       const list = screen.getByTestId('echo-side-newtab-tool-list')
-      expect(list.children.length).toBe(3)
+      expect(list.children.length).toBe(2)
       expect(list.className).toContain('flex-col')
+      expect(screen.queryByTestId('echo-side-newtab-tool-home')).toBeNull()
       const items = [
-        screen.getByTestId('echo-side-newtab-tool-home'),
         screen.getByTestId('echo-side-newtab-tool-events'),
         screen.getByTestId('echo-side-newtab-tool-workspace'),
       ]
-      expect(within(items[0]).getByText('任务与事项')).toBeTruthy()
-      expect(within(items[1]).getByText('录音与事件')).toBeTruthy()
-      expect(within(items[2]).getByText('Agent 工作区')).toBeTruthy()
+      expect(within(items[0]).getByText('录音与事件')).toBeTruthy()
+      expect(within(items[1]).getByText('Agent 工作区')).toBeTruthy()
       items.forEach(item => {
         expect(item.tagName).toBe('BUTTON')
         expect(item.type).toBe('button')
