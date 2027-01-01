@@ -20,6 +20,7 @@ import { registerNotepadImageSchemePrivileges, registerNotepadImageProtocol } fr
 import { syncConstitutionReportToLibrary, resolveBundledReportDir } from './lib/report-sync'
 import { planLlmConfigs } from './lib/llm-configs'
 import { seedDefaultBooks } from './lib/default-books'
+import { ensureLibraryReadme } from './lib/library-readme'
 import {
   applyMainWindowChrome, mainWindowChromeOptions, mainWindowVisibilityOptions,
   titleBarOverlayForTheme,
@@ -305,6 +306,7 @@ async function bootstrap() {
       ? path.join(process.resourcesPath, 'default-books')
       : path.join(app.getAppPath(), 'resources', 'default-books')
     seedDefaultBooks(libraryPath, defaultBooksDir)
+    await ensureLibraryReadme(libraryPath)
 
     // Mark setup as done BEFORE writing .env, because Vite dev server watches
     // .env and triggers a full-reload of the renderer — the reloaded page will

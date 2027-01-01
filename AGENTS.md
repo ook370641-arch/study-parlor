@@ -96,6 +96,13 @@ npm run docs:check                  # 文档完整性检查（node scripts/docs-
 - **重跑解析入口**：IPC `echo:organize-material`（preload `echoOrganizeMaterial`）与扩展后的 `echoTeamRetryMaterialEvent(materialIdOrOpts, forceAsr?)` 共用 `organizeRecording`：默认复用已有 `transcript.json` 调 `team.organizeMaterialRerun` 发唯一 `eventId: 'recording:<id>:rerun:<ts>'`、标题 `重新解析：《...》` 的新 `kind:'event'` 卡并走新 prompt；`forceAsr: true` 调 `getEngine().retry(materialId)` 重新 ASR，完成后 `onMaterialReady` 用唯一 rerun `eventId` 触发解析（不受 `recording:<id>` 去重吞掉）；`recordingEventTriggerEnabled` 自动开关语义不变，历史录音不自动重跑。
 - **ASR 参数与概览/音色修复**：百炼结果原始 JSON 落盘 `recordings/<id>/asr-raw.json`，`TranscriptSegment` 保留 `words`（`beginTime`/`endTime` 单位毫秒）与 `sentenceId`。`qwen-audio-3.1-asr-flash-filetrans` 官方文档支持 `parameters.vocabulary_id` 与 `input.context`（上下文消息数组，单条 user 文本 400 字内）及 `parameters.vocabulary`（本链路接前两者：`EchoSettings.asrVocabularyId` → `extraParameters.vocabulary_id`、`asrContextText` → `extraInput.context`，`extraInput` 进 `input` 且不覆盖 `file_urls`），**无 `language` 参数、老板要求不传任何语种参数**；`speaker_count` 维持原 2–20 设置逻辑。`kimi.ts` K3 识别复用 `isKimiK3Family`（`k3.2-flash` 等也走 `temperature=1` + `reasoning_effort`）；`buildSummary` 仅用于非音频导入（带 speaker 行、失败落 `material.summaryError`，成功清除）；`save_event_card` 写卡成功时把关联素材 `material.summary` 回填为 `card.brief?.oneLiner || card.summary` 并经 `ToolExecContext.notifyMaterialsChanged` → team `onMaterialsChanged` 向所有窗口推送 `echo:materials-progress` 全量素材（`emitAgentEvent` 的 room item `text` 在 summary 为空时只存 title 不留尾换行；事件条折叠副标题优先显示关联卡 `brief.oneLiner`，`ev.summary` 空时展开区不渲染空白块）；`audio-insights` prompt 不拼逐字原句（只传说话人统计），HTTP 400 自动纯音频精简 prompt 重试一次。
 
+## 学习库根 README（面向读盘 Agent）
+
+- **是什么**：每个学习库根目录的 `README.md` 面向所有读盘 agent（Claude Code、Codex、Orca bot、外部 CLI），说明目录结构、录音转写（`recordings/<id>/transcript.*` 主存储与 `transcripts/` 镜像关系）、事件卡/待办/人名对照读法与存储红线。
+- **唯一模板**：全仓只存一份正文模板 `electron/lib/library-readme.md`（`.gitattributes` 固定 LF 换行保证各机字节一致），主进程经 `electron/lib/library-readme.ts` 的 `import ... .md?raw` 内联打包；`docs/` 不再复制正文。代码与学习库根的 `README.md` 均指向这一份模板。
+- **自动确保契约**：启动解析/初始化学习库根（`registerStateIpc`）与设置里指定学习库路径（`config:setLibraryPath`）及首次向导 `setup:writeConfig` 都会调用 `ensureLibraryReadme(libraryRoot)`：只创建或更新带 `<!-- study-parlor:library-readme` 管理标记的生成版（内容已相同不重写），**不覆盖**无标记的人工 README，写入失败只 warn 不阻断启动/保存；学习库目录本身不存在时不乱建目录。
+- **双机同步**：学习库不在 git 仓库里，但 Mac/Windows 拉到含本契约的代码重启（或重选学习库）后都会自动生成字节相同的 README；也可直接复制模板文件。今后学习库文件格式、目录职责或 Echo 存储契约新增/变更时，**必须同步更新 `electron/lib/library-readme.md`**。
+
 ## 迭代记事板（notepad）
 
 - **数据与分类**：开发版读写根目录 `notepad.json`（进 Git），打包版在 `~/.studyparlor/notepad.json`。待办 `notepadItems` 分 bug/feature/improvement，档案为 `notepadLog`；「追 issue/看评论」只处理评论里无 resolvedAt 的项。详见 `.agents/skills/notepad-triage/SKILL.md`。
