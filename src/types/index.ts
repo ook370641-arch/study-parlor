@@ -866,6 +866,9 @@ export type IpcApi = import('./echo').EchoIpcMethods & {
   onArticleAssistantReasoningChunk: (cb: (sessionId: string, text: string) => void) => () => void
   bootFatal: () => Promise<string | null>
   bootStart: () => Promise<{ alreadyCompleted: boolean }>
+  /** 本次冷启动轮播索引 0..3（A 墨池 / B 晕染 / C 散景 / D 原版），preload 同步暴露 */
+  bootCarouselVariant?: number
+  getBootCarouselVariant?: () => number
   bootWorkReady?: () => void
   onBootProgress: (cb: (stage: string, progress: number) => void) => () => void
   onBootComplete: (cb: () => void) => () => void
