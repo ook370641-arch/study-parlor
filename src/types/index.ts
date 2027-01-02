@@ -869,6 +869,12 @@ export type IpcApi = import('./echo').EchoIpcMethods & {
   bootFatal: () => Promise<string | null>
   bootStart: () => Promise<{ alreadyCompleted: boolean }>
   bootWorkReady?: () => void
+  /** 本次冷启动轮播槽位 0..3（0=ink-a, 1=bleed-b, 2=bokeh-c, 3=original），进程内 memo */
+  bootCarouselVariant?: number
+  /** 本次启动加载方案（由 bootCarouselVariant 映射） */
+  bootVariant?: string
+  /** preload 在页面脚本前缓存的最近 boot 进度，供晚挂载组件首帧衔接不从 0 回跳 */
+  getCachedBootProgress?: () => { stage: string; progress: number; completed: boolean } | null
   onBootProgress: (cb: (stage: string, progress: number) => void) => () => void
   onBootComplete: (cb: () => void) => () => void
 

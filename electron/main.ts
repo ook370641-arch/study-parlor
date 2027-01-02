@@ -12,6 +12,8 @@ import { loadEnv, saveEnv, setConfigDir, setStateDir, getEnvPath } from './env'
 import { registerAllIpc } from './ipc'
 import { probeModelWithCredentials } from './lib/kimi'
 import { runBootSequenceCore } from './lib/boot-sequence'
+import { createBootCarouselCounter, resolveColdStartBootIndex } from './lib/boot-carousel'
+import { bootCarouselIndexToVariant } from '../src/lib/boot-variant'
 import { patchState, getCurrentState } from './ipc/state'
 import { resolveAppPaths } from './lib/app-paths'
 import { createStartupWatchdog } from './lib/startup-watchdog'
@@ -96,8 +98,159 @@ const watchdog = createStartupWatchdog({
 })
 
 if (isDev) {
-  app.commandLine.appendSwitch('remote-debugging-port', '9222')
+  app.commandLine.appendSwitch('remote-debugging-port', process.env.E2E_CDP_PORT || '9222')
 }
+
+// 四案冷启动轮播 A(ink-a)→B(bleed-b)→C(bokeh-c)→D(original)：进程内 memo 一次（reload/HMR 不递增）。
+// STUDY_BOOT_VARIANT 显式指定时不读也不递增持久化计数器（供单案隔离测试）。
+const bootCarouselCounter = createBootCarouselCounter()
+let memoCarouselIndex: number | null = null
+function getResolvedBootCarouselIndex(): number {
+  if (memoCarouselIndex !== null) return memoCarouselIndex
+  memoCarouselIndex = resolveColdStartBootIndex({
+    envValue: process.env.STUDY_BOOT_VARIANT,
+    configDir: paths.configDir,
+    counter: bootCarouselCounter,
+  })
+  return memoCarouselIndex
+}
+ipcMain.on('boot:carousel-variant-sync', (event) => {
+  event.returnValue = getResolvedBootCarouselIndex()
+})
+ipcMain.on('boot:variant-sync', (event) => {
+  event.returnValue = bootCarouselIndexToVariant(getResolvedBootCarouselIndex())
+})
+
+// 仅 E2E 诊断用（E2E_CAPTURE_HOOK=1 才激活）：从窗口 show 起在主进程自驱动抓帧环形缓存，
+// 避免 CDP attach 延迟与 captureScreenshot 卡死造成前段黑屏盲区。正常 npm run dev 完全不运行。
+const e2eCaptureEnabled = process.env.E2E_CAPTURE_HOOK === '1'
+interface BootCaptureFrame {
+  tMs: number
+  ts: number
+  bootProgress: number
+  bootCompleted: boolean
+  width: number
+  height: number
+  meanR: number
+  meanG: number
+  meanB: number
+  centerMaxR: number
+  centerContrast: number
+  centerBallFraction: number
+  jpegBase64: string
+}
+const bootCaptureFrames: BootCaptureFrame[] = []
+let bootCaptureTimer: ReturnType<typeof setInterval> | null = null
+let bootCaptureT0 = 0
+let bootCompleteAt: number | null = null
+let captureInFlight = false
+
+function computeCaptureStats(img: Electron.NativeImage) {
+  const bmp = img.getBitmap() // Windows BGRA
+  const { width, height } = img.getSize()
+  const step = 4
+  let sumR = 0, sumG = 0, sumB = 0, n = 0
+  let outerR = 0, outerN = 0
+  let centerMaxR = 0
+  let centerBallCount = 0, centerCount = 0
+  const cx = width / 2, cy = height / 2, halfC = 110
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      const k = (y * width + x) * 4
+      const b = bmp[k], g = bmp[k + 1], r = bmp[k + 2]
+      sumR += r; sumG += g; sumB += b; n++
+      if (Math.abs(x - cx) <= halfC && Math.abs(y - cy) <= halfC) {
+        centerCount++
+        if (r > centerMaxR) centerMaxR = r
+        if (r >= 48) centerBallCount++
+      } else {
+        outerR += r; outerN++
+      }
+    }
+  }
+  const meanR = n ? sumR / n : 0, meanG = n ? sumG / n : 0, meanB = n ? sumB / n : 0
+  const bgR = outerN ? outerR / outerN : meanR
+  return {
+    width,
+    height,
+    meanR: +meanR.toFixed(2),
+    meanG: +meanG.toFixed(2),
+    meanB: +meanB.toFixed(2),
+    centerMaxR: Math.round(centerMaxR),
+    centerContrast: +(centerMaxR - bgR).toFixed(2),
+    centerBallFraction: +(centerCount ? centerBallCount / centerCount : 0).toFixed(4),
+  }
+}
+
+async function captureOneFrame(win: BrowserWindow, discardWarmup: boolean) {
+  if (win.isDestroyed()) return null
+  const wc = win.webContents
+  if (discardWarmup) await wc.capturePage()
+  const img = await wc.capturePage()
+  if (!img || img.isEmpty()) return null
+  const stats = computeCaptureStats(img)
+  const small = img.getSize().width > 960 ? img.resize({ width: 960 }) : img
+  return {
+    ...stats,
+    jpegBase64: small.toJPEG(75).toString('base64'),
+  }
+}
+
+function startBootFrameCapture(win: BrowserWindow) {
+  bootCaptureT0 = Date.now()
+  console.log('[e2e-capture] start t0 visible=' + win.isVisible())
+  const tick = async () => {
+    if (captureInFlight || win.isDestroyed()) return
+    if (bootCompleteAt && Date.now() - bootCompleteAt > 4000) {
+      if (bootCaptureTimer) clearInterval(bootCaptureTimer)
+      bootCaptureTimer = null
+      return
+    }
+    captureInFlight = true
+    try {
+      const f = await captureOneFrame(win, false)
+      if (f) {
+        const ts = Date.now()
+        bootCaptureFrames.push({
+          tMs: ts - bootCaptureT0,
+          ts,
+          bootProgress: lastBootProgress?.progress ?? 0,
+          bootCompleted: bootCompleted || bootCompleteAt !== null,
+          ...f,
+        })
+        if (bootCaptureFrames.length > 200) bootCaptureFrames.shift()
+      }
+    } catch {
+      // 页面跳转或销毁期间 capturePage 失败可忽略，下一拍重试
+    } finally {
+      captureInFlight = false
+    }
+  }
+  bootCaptureTimer = setInterval(() => { void tick() }, 120)
+  // 安全上限 45s 后必停，释放内存
+  setTimeout(() => {
+    if (bootCaptureTimer) clearInterval(bootCaptureTimer)
+    bootCaptureTimer = null
+  }, 45000).unref?.()
+  void tick()
+}
+
+function notifyBootCompleteCapture() {
+  if (e2eCaptureEnabled && !bootCompleteAt) bootCompleteAt = Date.now()
+}
+
+if (e2eCaptureEnabled) {
+  ipcMain.handle('e2e:capture-page', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return null
+    return captureOneFrame(mainWindow, true)
+  })
+  ipcMain.handle('e2e:dump-boot-frames', () => ({
+    frames: bootCaptureFrames.slice(),
+    bootCompleteAt,
+    bootCaptureT0,
+  }))
+}
+
 
 function verifyPackagedResources(): string | null {
   if (process.env.ELECTRON_RENDERER_URL) return null
@@ -170,6 +323,7 @@ async function bootstrap() {
   // 非 silent 创建即 show #1a1410 墨底并立即最大化，LoadingScreen 在已亮窗口内完整播放。
   if (!isE2ESilent) mainWindow.maximize()
   console.log('[bootstrap] window created', bootTs())
+  if (e2eCaptureEnabled) startBootFrameCapture(mainWindow)
 
   ipcMain.on('window:sync-titlebar-theme', (event, isAcademic: boolean) => {
     if (process.platform !== 'win32') return
@@ -205,6 +359,7 @@ async function bootstrap() {
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
+    console.log('[bootstrap] loadURL start', bootTs())
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
@@ -405,6 +560,7 @@ async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWind
       if (!win.isDestroyed()) win.webContents.send('boot:progress', stage, progress)
     },
     sendComplete: () => {
+      notifyBootCompleteCapture()
       if (!win.isDestroyed()) win.webContents.send('boot:complete')
     },
     // 宪法可视化报告 → 学习库同步移出 boot:complete 之前，失败不影响启动。
@@ -447,6 +603,8 @@ app.on('window-all-closed', () => {
   }
 })
 app.on('before-quit', () => {
+  if (bootCaptureTimer) clearInterval(bootCaptureTimer)
+  bootCaptureTimer = null
   console.log('[bootstrap] app before-quit')
   cleanupActiveDemoOnQuitSync()
   closeAllBriefingSyncServices()

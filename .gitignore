@@ -26,6 +26,8 @@ coverage/
 test-results/
 .vite/
 *.tsbuildinfo
+# 本机冷启动轮播计数文件（不进 git）
+boot-carousel.json
 # electron-vite compiles electron.vite.config.ts into a timestamped .mjs during dev/build
 electron.vite.config.*.mjs
 

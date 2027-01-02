@@ -66,6 +66,9 @@ export default defineConfig(({ command }) => ({
   renderer: {
     root: '.',
     customLogger: createWatchdogLogger(),
+    // 默认仍为 node_modules/.vite（npm run dev 零变化）；隔离 E2E 通过 STUDY_VITE_CACHE_DIR 指定独立缓存目录，
+    // 避免测试写脏/触发主仓共享 node_modules 的重优化。
+    ...(process.env.STUDY_VITE_CACHE_DIR ? { cacheDir: process.env.STUDY_VITE_CACHE_DIR } : {}),
     server: {
       port: Number(process.env.STUDY_DEV_PORT) || 5173,
       watch: {

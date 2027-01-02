@@ -373,6 +373,18 @@
         "echo-agent-team.spec.ts",
         "echo-local-asr.spec.ts"
       ]
+    },
+    "boot-variants": {
+      "sources": [
+        "src/components/boot-variants/**",
+        "src/lib/boot-variant.ts",
+        "electron/lib/boot-carousel.ts",
+        "src/components/BootToCoverStage.tsx",
+        "index.html"
+      ],
+      "specs": [
+        "startup-health.spec.ts"
+      ]
     }
   }
 }

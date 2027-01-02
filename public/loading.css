@@ -1,4 +1,7 @@
-/* 启动前 Loading Splash（React 挂载前显示） */
+/* 启动前 Loading Splash（React 挂载前显示）
+ * 注意：实际生效的首屏样式已内联在 index.html <head><style> 中（防外链 CSS 在 dev 冷启动排队导致 .ink-drop 无尺寸无背景）。
+ * 本文件仅作同步备份保留，不再由 index.html 外链引用；修改首屏样式时请同步 index.html。
+ */
 #loading-splash {
   position: fixed;
   inset: 0;

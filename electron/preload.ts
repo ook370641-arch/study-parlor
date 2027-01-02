@@ -1,7 +1,84 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcApi, UnsavedSession } from '@shared/index'
 
+// 本次冷启动轮播槽位（0=ink-a, 1=bleed-b, 2=bokeh-c, 3=original；缺失/异常回落 3 原版）
+const bootCarouselVariant: number = (() => {
+  try {
+    const v = ipcRenderer.sendSync('boot:carousel-variant-sync')
+    return typeof v === 'number' && v >= 0 && v <= 3 ? v : 3
+  } catch {
+    return 3
+  }
+})()
+const BOOT_VARIANT_BY_INDEX = ['ink-a', 'bleed-b', 'bokeh-c', 'original'] as const
+const bootVariant: string = BOOT_VARIANT_BY_INDEX[bootCarouselVariant] ?? 'original'
+
+// 启动进度快照缓存：preload 早于页面脚本注册监听，晚挂载的 LoadingScreen 首帧即可衔接而不从 0 回跳。
+let cachedBootProgress: { stage: string; progress: number; completed: boolean } | null = null
+ipcRenderer.on('boot:progress', (_e, stage: string, p: number) => {
+  cachedBootProgress = { stage, progress: p, completed: cachedBootProgress?.completed ?? false }
+})
+ipcRenderer.on('boot:complete', () => {
+  cachedBootProgress = { stage: '就绪', progress: 100, completed: true }
+})
+
+const e2eCaptureHook = process.env.E2E_CAPTURE_HOOK === '1'
+const e2eFrameDeltas: number[] = []
+const e2eFrameTimestamps: number[] = []
+const e2eLongTasks: Array<{ start: number; duration: number }> = []
+const e2eDomTimeline: Array<{
+  ts: number
+  splashExists: boolean
+  loadingRoot: boolean
+  variantRoot: boolean
+  variantName: string | null
+  quoteOpacity: number | null
+  inkDropW: number | null
+  inkDropH: number | null
+  splashOpacity: number | null
+}> = []
+if (e2eCaptureHook) {
+  let lastTs: number | null = null
+  const loop = (ts: number) => {
+    if (lastTs !== null) {
+      e2eFrameDeltas.push(+(ts - lastTs).toFixed(2))
+      e2eFrameTimestamps.push(ts)
+    }
+    lastTs = ts
+    requestAnimationFrame(loop)
+  }
+  requestAnimationFrame(loop)
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) e2eLongTasks.push({ start: e.startTime, duration: e.duration })
+    }).observe({ entryTypes: ['longtask'] })
+  } catch { /* 环境不支持 longtask 时忽略 */ }
+
+  const sampleDom = () => {
+    const quoteEl = document.querySelector('[data-testid="cover-quote-wrap"]')
+    const splash = document.getElementById('loading-splash')
+    const drop = document.querySelector('#loading-splash .ink-drop')
+    const dropRect = drop ? drop.getBoundingClientRect() : null
+    e2eDomTimeline.push({
+      ts: Date.now(),
+      splashExists: Boolean(splash),
+      loadingRoot: Boolean(document.querySelector('[data-testid="loading-screen-root"]')),
+      variantRoot: Boolean(document.querySelector('[data-testid="variant-loading-root"]')),
+      variantName: document.querySelector('[data-testid="variant-loading-root"]')?.getAttribute('data-variant') ?? null,
+      quoteOpacity: quoteEl ? Number(getComputedStyle(quoteEl).opacity) : null,
+      inkDropW: dropRect ? dropRect.width : null,
+      inkDropH: dropRect ? dropRect.height : null,
+      splashOpacity: splash ? Number(getComputedStyle(splash).opacity) : null,
+    })
+    if (e2eDomTimeline.length > 2000) e2eDomTimeline.shift()
+  }
+  setInterval(sampleDom, 50)
+}
+
 const api: IpcApi = {
+  bootCarouselVariant,
+  bootVariant,
+  getCachedBootProgress: () => (cachedBootProgress ? { ...cachedBootProgress } : null),
   scanLibrary: () => ipcRenderer.invoke('files:scan'),
   readMd: (p) => ipcRenderer.invoke('files:read', p),
   readAssetAsDataUrl: (mdFilePath, relativePath) => ipcRenderer.invoke('files:readAssetAsDataUrl', mdFilePath, relativePath),
@@ -384,6 +461,29 @@ const api: IpcApi = {
     ipcRenderer.on('echo:organized-changed', handler)
     return () => { ipcRenderer.removeListener('echo:organized-changed', handler) }
   },
+}
+
+if (e2eCaptureHook) {
+  Object.assign(api as unknown as Record<string, unknown>, {
+    __e2eCapturePage: () => ipcRenderer.invoke('e2e:capture-page'),
+    __e2eDumpBootFrames: () => ipcRenderer.invoke('e2e:dump-boot-frames'),
+    __e2eGetFrameStats: () => {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+      return {
+        deltas: e2eFrameDeltas.slice(),
+        timestamps: e2eFrameTimestamps.slice(),
+        longTasks: e2eLongTasks.slice(),
+        paintEntries: performance.getEntriesByType('paint').map(e => ({ name: e.name, startTime: e.startTime })),
+        navTiming: nav ? {
+          responseStart: nav.responseStart, responseEnd: nav.responseEnd,
+          domInteractive: nav.domInteractive, domContentLoadedEventEnd: nav.domContentLoadedEventEnd,
+          loadEventEnd: nav.loadEventEnd,
+        } : null,
+        timeOrigin: performance.timeOrigin,
+      }
+    },
+    __e2eGetDomTimeline: () => e2eDomTimeline.slice(),
+  })
 }
 
 contextBridge.exposeInMainWorld('api', api)
