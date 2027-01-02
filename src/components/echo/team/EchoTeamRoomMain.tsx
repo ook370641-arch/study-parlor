@@ -14,6 +14,8 @@ import { MentionText, MentionMarkdown } from './MentionText'
 import { ClarifyInline, ToolTraceSummary } from './TraceBlocksView'
 import { EchoHoverControls } from './EchoHoverControls'
 import { EchoCardEntryChip, getResultCardId } from './EchoCardEntryChip'
+import { OnboardingAvatarCard } from '../OnboardingAvatarCard'
+import { resolveOnboardingAvatarCardMode } from '@/lib/echo-onboarding-avatar-card'
 import { formatTimeDivider, shouldShowTimeDivider } from '@/lib/echo-time-divider'
 import { preloadAgentEditorModal, preloadEchoAgentConfigPage } from '@/lib/page-preload'
 
@@ -126,6 +128,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
   const hasSendableContent = Boolean(draft.trim() || mentionIds.length || quotedRefs.length)
   const mountedMaterialId = useEchoStore(s => s.mountedMaterialId)
   const onboardingDone = useEchoStore(s => s.onboardingStatus === 'completed')
+  const onboardingSnapshot = useEchoStore(s => s.onboardingSnapshot)
+  const avatarCardMode = resolveOnboardingAvatarCardMode(onboardingSnapshot)
+  const [avatarCardAnchorId, setAvatarCardAnchorId] = useState<string | null>(null)
   const mountedMaterialTitle = useEchoStore(s => s.mountedMaterialTitle)
   const mountedDurationText = fmtDurText(materials.find(m => m.id === mountedMaterialId)?.durationSec)
   const allNames = useMemo(() => [...agents.map(a => a.name), '所有人'], [agents])
@@ -151,6 +156,18 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     if (!isRoom || !teamInitialized || onboardingDone || typeof ipc.echoEnsureOnboardingOpening !== 'function') return
     void ipc.echoEnsureOnboardingOpening().catch(() => {})
   }, [isRoom, teamInitialized, onboardingDone])
+  const lastRoomAgentItemId = useMemo(() => {
+    for (let i = roomItems.length - 1; i >= 0; i--) {
+      const it = roomItems[i]
+      if (it.kind === 'agent' && !it.agentProposal) return it.id
+    }
+    return null
+  }, [roomItems])
+  useEffect(() => {
+    if (avatarCardMode === 'hidden') { setAvatarCardAnchorId(null); return }
+    if (avatarCardMode === 'active' && avatarCardAnchorId === null) setAvatarCardAnchorId(lastRoomAgentItemId)
+  }, [avatarCardMode, avatarCardAnchorId, lastRoomAgentItemId])
+  const effectiveAvatarCardAnchorId = avatarCardAnchorId ?? lastRoomAgentItemId
   useEffect(() => {
     setPlusOpen(false)
     setPlusPage('root')
@@ -324,21 +341,10 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
     closeComposerMenus()
     void useEchoStore.getState().importAudioFromSidebar?.()
   }
-  const runUploadAvatar = async () => {
-    closeComposerMenus()
-    if (typeof ipc.echoUploadAssistantAvatar !== 'function') return
-    const res = await ipc.echoUploadAssistantAvatar().catch(() => null)
-    if (res?.ok) {
-      void ipc.echoTeamSend({ target: 'room', text: '我用这张图片当头像了，看看怎么样？' }).catch(() => {})
-    } else if (res?.error) {
-      useStore.getState().showToast(res.error)
-    }
-  }
   const rootMenuActions = [
     ...(isRoom ? [{ key: 'mention', testId: 'echo-composer-plus-mention-entry', label: '点名成员', icon: AT_SIGN_ICON, right: 'chevron', run: () => { setMentionQuery(null); setPlusPage('mention'); setMenuIndex(0) } }] : []),
   { key: 'material', testId: 'echo-composer-plus-material-entry', label: '挂载已有录音转写', icon: WAVE_ICON, right: 'chevron', run: () => { setPlusPage('material'); setMenuIndex(0) } },
   { key: 'upload', testId: 'echo-composer-plus-upload', label: '上传音频文件…', icon: FOLDER_ICON, right: 'local', run: runUploadAudio, disabled: !onboardingDone, hint: onboardingDone ? undefined : '请完成 onboarding 后导入' },
-  ...(!onboardingDone ? [{ key: 'avatar', testId: 'echo-composer-plus-upload-avatar', label: '上传头像图片', icon: FOLDER_ICON, right: 'local', run: () => { void runUploadAvatar() } }] : []),
   ]
 
   const handleComposerMenuKeyDown = (e: React.KeyboardEvent, opts?: { openFromClosed?: boolean }): boolean => {
@@ -473,6 +479,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
           </div>
           <div className="min-w-0 w-full flex flex-col items-start gap-2">
             {renderTurnContent(item.childTurn, item.text || '', item.id)}
+            {item.id === effectiveAvatarCardAnchorId && avatarCardMode !== 'hidden' && (
+              <OnboardingAvatarCard isAcademic={isAcademic} />
+            )}
             <EchoCardEntryChip item={item} isAcademic={isAcademic} variant="bubble" />
             {item.errorMessage && <div className="text-xs text-[#e8917d]">{item.errorMessage}</div>}
             {item.artifactNames && item.artifactNames.length > 0 && (
@@ -740,6 +749,9 @@ export function EchoTeamRoomMain({ leadingControl }: { leadingControl?: ReactNod
                   )}
                 </Fragment>
               ))}
+              {effectiveAvatarCardAnchorId === null && avatarCardMode !== 'hidden' && (
+                <div className="pl-[48px]"><OnboardingAvatarCard isAcademic={isAcademic} /></div>
+              )}
             </div>
           ) : (
             <div className="max-w-[860px] mx-auto">{renderPrivateChat()}</div>

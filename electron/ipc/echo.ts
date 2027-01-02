@@ -49,7 +49,7 @@ import { setAsrApiKey, getAsrApiKey, getAsrApiKeyDetailed, hasAsrApiKey } from '
 import { getCurrentState, patchState } from './state'
 import {
   assertOnboardingCompleted, isEchoOnboardingCompleted, getEchoOnboardingSnapshot,
-  applyOnboardingUpdate, onEchoOnboardingChanged,
+  applyOnboardingUpdate, onEchoOnboardingChanged, ECHO_AVATAR_BUILTIN_IDS,
 } from '../lib/echo/onboarding'
 import { chatNonStream } from '../lib/kimi'
 import { configureBriefingSyncRuntime, getBriefingSyncService, dispatchBriefingAgentEvent } from '../lib/briefing/runtime'
@@ -241,7 +241,7 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
     } else {
       send('echo:onboarding-changed', snapshot)
     }
-    emitTeam({ type: 'agents', agents: listAgents(cfg.libraryPath) })
+    emitTeam({ type: 'agents', agents: listAgents(effectiveLibRoot()) })
     try { refreshScanTimer() } catch { /* ignore */ }
   }))
   configureBriefingSyncRuntime({
@@ -326,6 +326,19 @@ export function registerEchoIpc(cfg: AppConfig, getMainWindow: () => BrowserWind
   const handlers: Record<string, (...args: never[]) => unknown> = {
     echoWorkspaceInfo: async () => computeEchoWorkspaceInfo(cfg.libraryPath),
     echoOnboardingGet: () => getEchoOnboardingSnapshot(effectiveLibRoot()),
+    echoConfirmOnboardingAvatar: (avatarId: unknown) => {
+      const id = typeof avatarId === 'string' ? avatarId.trim() : ''
+      if (!id || !(ECHO_AVATAR_BUILTIN_IDS as readonly string[]).includes(id)) {
+        return { ok: false, error: '请从内置 8 款玩偶中选择头像形象' }
+      }
+      const updated = applyOnboardingUpdate(effectiveLibRoot(), { avatarId: id })
+      if (!updated.ok) return { ok: false, error: updated.error || '头像保存失败' }
+      const snapshot = {
+        state: updated.state, userName: updated.userName, assistantName: updated.assistantName,
+        avatarId: updated.avatarId, ...(updated.avatarPath ? { avatarPath: updated.avatarPath } : {}),
+      }
+      return { ok: true, snapshot }
+    },
     echoEnsureOnboardingOpening: () => isEchoResetting() ? { ok: false, created: false } : team().ensureOnboardingOpening(),
     echoUploadAssistantAvatar: async () => {
       const opts = { title: '选择助手头像图片', properties: ['openFile'] as ('openFile')[], filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] }

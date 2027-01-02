@@ -78,6 +78,46 @@ describe('registerEchoIpc demo start/stop 端到端主进程链路', () => {
     fs.rmSync(workDir, { recursive: true, force: true })
   })
 
+  it('沙盒内确认内置玩偶头像只写沙盒 agent.json/onboarding.json 并广播沙盒 agents，非法 id 不写盘', async () => {
+    const realOnboardingFile = path.join(lib, '点亮灯火', 'onboarding.json')
+    const teamEvents: unknown[] = []
+    const { onEchoOnboardingChanged } = await import('@electron/lib/echo/onboarding')
+
+    await invoke('echo:start-demo')
+    const session = getActiveDemoSession()!
+    const sandboxLib = session.sandboxLibRoot
+
+    const bad = await invoke('echo:confirm-onboarding-avatar', 'not-a-doll')
+    expect(bad.ok).toBe(false)
+    expect(fs.existsSync(path.join(sandboxLib, '点亮灯火', 'onboarding.json'))).toBe(false)
+    expect(fs.existsSync(realOnboardingFile)).toBe(false)
+
+    const off = onEchoOnboardingChanged((snap, changedLib) => {
+      if (changedLib === sandboxLib) teamEvents.push({ type: 'onboard', snap })
+    })
+    try {
+      const res = await invoke('echo:confirm-onboarding-avatar', 'bubu')
+      expect(res.ok).toBe(true)
+      expect(res.snapshot.avatarId).toBe('bubu')
+      expect(res.snapshot.state.avatarConfirmed).toBe(true)
+      expect(teamEvents.length).toBeGreaterThan(0)
+    } finally {
+      off()
+    }
+
+    const sandboxOnboarding = JSON.parse(fs.readFileSync(path.join(sandboxLib, '点亮灯火', 'onboarding.json'), 'utf8'))
+    expect(sandboxOnboarding.avatarConfirmed).toBe(true)
+    const sandboxAgent = JSON.parse(fs.readFileSync(path.join(sandboxLib, '点亮灯火', 'agents', 'main-assistant', 'agent.json'), 'utf8'))
+    expect(sandboxAgent.avatarId).toBe('bubu')
+    expect(sandboxAgent.avatarPath).toBeUndefined()
+
+    // 真实库完全未动
+    expect(fs.readFileSync(realAgentFile, 'utf8')).toBe(realAgentRaw)
+    expect(fs.existsSync(realOnboardingFile)).toBe(false)
+    const snap = await invoke('echo:team-snapshot')
+    expect(snap.agents.find((a: { isMain?: boolean }) => a.isMain)?.avatarId).toBe('bubu')
+  }, 30000)
+
   it('start 后团队快照使用沙盒默认主助理而非老板专属人设；写称呼/事实只进沙盒；stop 清空沙盒并恢复正式引擎读真实数据', async () => {
     const formalSnap = await invoke('echo:team-snapshot')
     expect(formalSnap.agents.find(a => a.isMain)?.name).toBe('老板专属小狐狸')
