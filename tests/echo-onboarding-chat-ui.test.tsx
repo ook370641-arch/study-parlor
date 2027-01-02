@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { EchoAgentProfile } from '@shared/echo'
 
 const mocks = vi.hoisted(() => ({
@@ -131,10 +131,8 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
     const uploadItem = screen.getByTestId('echo-composer-plus-upload') as HTMLButtonElement
     expect(uploadItem.disabled).toBe(true)
     expect(screen.getByTestId('echo-plus-upload-onboarding-hint').textContent).toBe('请完成 onboarding 后导入')
-    expect(screen.getByTestId('echo-composer-plus-upload-avatar').textContent).toContain('上传头像图片')
-    mocks.echoUploadAssistantAvatar.mockResolvedValueOnce({ ok: true, snapshot: undefined as never })
-    fireEvent.click(screen.getByTestId('echo-composer-plus-upload-avatar'))
-    await waitFor(() => expect(mocks.echoTeamSend).toHaveBeenCalledWith(expect.objectContaining({ target: 'room' })))
+    expect(screen.queryByTestId('echo-composer-plus-upload-avatar')).toBeNull()
+    expect(mocks.echoUploadAssistantAvatar).not.toHaveBeenCalled()
 
     expect((screen.getByTestId('echo-materials-pick-audio') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByTestId('echo-materials-mic-btn') as HTMLButtonElement).disabled).toBe(true)
@@ -157,6 +155,54 @@ describe('纯对话流 onboarding 前端门禁与解锁', () => {
     expect((screen.getByTestId('echo-materials-pick-audio') as HTMLButtonElement).disabled).toBe(false)
     rerender(<><EchoTeamSidebar /><EchoTeamRoomMain /><EchoMaterialsPanel /></>)
     await waitFor(() => expect(screen.getByTestId('echo-doll-companion-name').textContent).toBe('灯芯'))
+  })
+
+  it('onboarding 头像步内联大卡只渲染一份、固定在头像步气泡下；打字确认后收口不漂移，completed 隐藏', () => {
+    const stepSnap = {
+      state: { ...pendingState, userConfirmed: true, assistantConfirmed: true },
+      userName: '阿澈', assistantName: '史蒂文斯', avatarId: 'dengdeng',
+    }
+    useEchoStore.setState({ onboardingSnapshot: stepSnap as never })
+    useEchoTeamStore.setState({
+      roomItems: [
+        { id: 'u1', seq: 1, createdAt: 1, kind: 'user', authorName: '阿澈', text: '你叫史蒂文斯' },
+        { id: 'a1', seq: 2, createdAt: 2, kind: 'agent', authorId: 'main-assistant', authorName: '史蒂文斯', text: '那再给我挑个形象吧，下面点一下看效果。' },
+        { id: 'u2', seq: 3, createdAt: 3, kind: 'user', authorName: '阿澈', text: '我想想' },
+      ] as never,
+    })
+    render(<EchoTeamRoomMain />)
+    expect(screen.getAllByTestId('echo-onboarding-avatar-card')).toHaveLength(1)
+    expect(within(screen.getByTestId('echo-room-item-a1')).getByTestId('echo-onboarding-avatar-card')).toBeTruthy()
+    expect(screen.queryByTestId('echo-composer-plus-upload-avatar')).toBeNull()
+
+    // 模拟打字触发 Codex update_onboarding 后 snapshot 更新，随后继续新消息
+    act(() => {
+      useEchoStore.getState().applyOnboardingSnapshot({
+        ...stepSnap, avatarId: 'bubu',
+        state: { ...stepSnap.state, avatarConfirmed: true },
+      })
+      useEchoTeamStore.setState({
+        roomItems: [
+          ...useEchoTeamStore.getState().roomItems,
+          { id: 'a2', seq: 4, createdAt: 4, kind: 'agent', authorId: 'main-assistant', authorName: '史蒂文斯', text: '录音里别人怎么称呼你？' },
+        ] as never,
+      })
+    })
+    expect(screen.queryByTestId('echo-onboarding-avatar-card')).toBeNull()
+    expect(screen.getAllByTestId('echo-onboarding-avatar-confirmed')).toHaveLength(1)
+    const confirmed = screen.getByTestId('echo-onboarding-avatar-confirmed')
+    expect(confirmed.textContent).toContain('布布小熊玩偶')
+    expect(within(screen.getByTestId('echo-room-item-a1')).getByTestId('echo-onboarding-avatar-confirmed')).toBeTruthy()
+    expect(within(screen.getByTestId('echo-room-item-a2')).queryByTestId('echo-onboarding-avatar-confirmed')).toBeNull()
+
+    act(() => {
+      useEchoStore.getState().applyOnboardingSnapshot({
+        ...stepSnap, avatarId: 'bubu',
+        state: { ...stepSnap.state, avatarConfirmed: true, ownerAliasesConfirmed: true, peopleOffered: true, status: 'completed' },
+      } as never)
+    })
+    expect(screen.queryByTestId('echo-onboarding-avatar-confirmed')).toBeNull()
+    expect(screen.queryByTestId('echo-onboarding-avatar-card')).toBeNull()
   })
 
   it('Echo 根拖拽在 pending 时不入队而弹 2 秒轻提示；localStorage=1 也不挂载任何弹窗', async () => {

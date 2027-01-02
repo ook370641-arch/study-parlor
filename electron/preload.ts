@@ -271,6 +271,7 @@ const api: IpcApi = {
   echoWorkspaceInfo: (...args: any[]) => ipcRenderer.invoke('echo:workspace-info', ...args),
   echoOnboardingGet: (...args: any[]) => ipcRenderer.invoke('echo:onboarding-get', ...args),
   echoEnsureOnboardingOpening: (...args: any[]) => ipcRenderer.invoke('echo:ensure-onboarding-opening', ...args),
+  echoConfirmOnboardingAvatar: (...args: any[]) => ipcRenderer.invoke('echo:confirm-onboarding-avatar', ...args),
   echoUploadAssistantAvatar: (...args: any[]) => ipcRenderer.invoke('echo:upload-assistant-avatar', ...args),
   echoOnOnboardingChanged: (cb: (snapshot: import('../src/types/echo').EchoOnboardingSnapshot) => void) => {
     const handler = (_: unknown, payload: unknown) => cb(payload as import('../src/types/echo').EchoOnboardingSnapshot)

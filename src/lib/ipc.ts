@@ -178,6 +178,7 @@ export const ipc = {
   get echoWorkspaceInfo() { return ensure().echoWorkspaceInfo },
   get echoOnboardingGet() { return ensure().echoOnboardingGet },
   get echoEnsureOnboardingOpening() { return ensure().echoEnsureOnboardingOpening },
+  get echoConfirmOnboardingAvatar() { return ensure().echoConfirmOnboardingAvatar },
   get echoUploadAssistantAvatar() { return ensure().echoUploadAssistantAvatar },
   get echoOnOnboardingChanged() { return ensure().echoOnOnboardingChanged },
   get echoStartDemo() { return ensure().echoStartDemo },

@@ -314,16 +314,16 @@ export const INVOKE_AGENT_TOOL: McpToolDef = {
 /** 开灯对话唯一新增工具：只给主群 main 常驻挂载，不按完成状态动态增删（Codex 工具列表缓存 listChanged=false）。 */
 export const UPDATE_ONBOARDING_TOOL: McpToolDef = {
   name: 'update_onboarding',
-  description: '更新开灯对话中老板亲口确认的称呼、录音里别人对老板的称呼、你的名字、头像选择、熟人话题是否已聊，以及完成开灯。全部字段可选；老板一句话给多项信息可一次传入。userName 会写入身份档案 .profile.json.name，assistantName 会更新你的名字与 SOUL.md 身份块；avatarId 限 8 个内置形象，avatarPath 传本地图片路径（png/jpg/jpeg/webp/bmp，≤5MB）；老板确认当前头像或选默认头像传 avatarConfirmed:true；ownerAliases 写 .profile.json.aliases 并把 ownerAliasesConfirmed 置 true（传空数组 [] 表示明确跳过）；人名话题问过或老板明确跳过后传 peopleOffered:true。只有 userConfirmed、assistantConfirmed、avatarConfirmed、ownerAliasesConfirmed、peopleOffered 五项都满足时 complete:true 才会完成，否则返回 completed:false 与中文 missing 供继续自然询问。已完成后再传身份信息可改名/换头像且不回退状态。仅在用户交互对话轮调用。',
+  description: '更新开灯对话中老板亲口确认的称呼、录音里别人对老板的称呼、你的名字、头像选择、熟人话题是否已聊，以及完成开灯。全部字段可选；老板一句话给多项信息可一次传入。userName 会写入身份档案 .profile.json.name，assistantName 会更新你的名字与 SOUL.md 身份块；开灯选头像用 avatarId 传 8 个内置玩偶 ID 之一（开灯阶段只选内置玩偶、不提供本地上传图片，avatarPath 仅为兼容保留参数，开灯对话中勿引导或主动使用）；老板确认当前头像或选默认头像传 avatarConfirmed:true；ownerAliases 写 .profile.json.aliases 并把 ownerAliasesConfirmed 置 true（传空数组 [] 表示明确跳过）；人名话题问过或老板明确跳过后传 peopleOffered:true。只有 userConfirmed、assistantConfirmed、avatarConfirmed、ownerAliasesConfirmed、peopleOffered 五项都满足时 complete:true 才会完成，否则返回 completed:false 与中文 missing 供继续自然询问。已完成后再传身份信息可改名/换头像且不回退状态。仅在用户交互对话轮调用。',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
     properties: {
       userName: { type: 'string', description: '老板亲口确认的称呼（trim 后 1–24 字；空白不更新）' },
       assistantName: { type: 'string', description: '老板给你起的名字（trim 后 1–24 字；空白不更新）' },
-      avatarId: { type: 'string', enum: ['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng', 'jolly', 'nailong'], description: '8 个内置玩偶形象之一；设置后清除自定义图片头像' },
-      avatarPath: { type: 'string', description: '老板提供的本地头像图片路径（png/jpg/jpeg/webp/bmp，≤5MB），缩放为 256×256 webp 保存' },
-      avatarConfirmed: { type: 'boolean', description: '老板认可当前/默认头像时传 true' },
+      avatarId: { type: 'string', enum: ['yier', 'bubu', 'mochi', 'tuanzi', 'dodo', 'dengdeng', 'jolly', 'nailong'], description: '内置 8 款玩偶形象 ID 之一；设置后写入 agent.json、清除自定义图片头像并勾选头像里程碑' },
+      avatarPath: { type: 'string', description: '兼容保留参数（本地图片路径）。开灯 onboarding 阶段不提供本地上传、请勿引导或使用；仅限完成后老板明确要求换已有本地图片时用（png/jpg/jpeg/webp/bmp，≤5MB）' },
+      avatarConfirmed: { type: 'boolean', description: '老板认可当前/默认玩偶（不换内置 ID）时传 true 勾选头像里程碑' },
       ownerAliases: { type: 'array', items: { type: 'string' }, description: '录音里别人怎么称呼老板的称呼/外号（落 .profile.json.aliases），用于在录音里辨认老板本人；区别于助理平时称呼老板的 userName。用户说跟刚才一样/就这个就传 [userName]，用户明确跳过时传空数组 []' },
       peopleOffered: { type: 'boolean', description: '已问过熟人/人名话题或老板明确说跳过时传 true' },
       complete: { type: 'boolean', description: '老板确认收尾、可以开始时传 true（服务端硬校验五个里程碑）' },

@@ -607,6 +607,7 @@ export interface EchoIpcMethods {
   echoWorkspaceInfo: () => Promise<EchoWorkspaceInfo>
   echoOnboardingGet: () => Promise<EchoOnboardingSnapshot>
   echoEnsureOnboardingOpening: () => Promise<{ ok: boolean; created: boolean; item?: TeamRoomItem }>
+  echoConfirmOnboardingAvatar: (avatarId: string) => Promise<{ ok: boolean; error?: string; snapshot?: EchoOnboardingSnapshot }>
   echoUploadAssistantAvatar: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; snapshot?: EchoOnboardingSnapshot }>
   echoOnOnboardingChanged: (cb: (snapshot: EchoOnboardingSnapshot) => void) => () => void
   echoResetData: (mode?: 'all' | 'analysis-only') => Promise<{ ok: boolean; sessionsCleared?: number; materialsCleared?: number; mode?: 'all' | 'analysis-only'; materialsKept?: number }>
