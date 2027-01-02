@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 // createRequire: this config is ESM; the plugin is CJS. Static `import` would inline the
 // module and break its internal `require('node:fs')` calls under esbuild's ESM bundling.
 const paintingsPlugin = createRequire(import.meta.url)('./scripts/vite-paintings-plugin.cjs')
+const { createCssPostcssPlugin } = createRequire(import.meta.url)('./scripts/vite-css-plugins.cjs')
 
 // The key signals of startup trouble ("new dependencies optimized",
 // "Re-optimizing") used to flash by as ordinary log lines. Wrap the logger so
@@ -71,6 +72,9 @@ export default defineConfig(({ command }) => ({
     ...(process.env.STUDY_VITE_CACHE_DIR ? { cacheDir: process.env.STUDY_VITE_CACHE_DIR } : {}),
     server: {
       port: Number(process.env.STUDY_DEV_PORT) || 5173,
+      host: '127.0.0.1',
+      // 避免每次 transform 递归后台预转换全部静态 import 形成 60+ 模块队列风暴；浏览器 module script 本身即并行请求。
+      preTransformRequests: false,
       watch: {
         ignored: [
           '**/e2e/.test-library/**',
@@ -83,6 +87,19 @@ export default defineConfig(({ command }) => ({
           // 避免 Vite 监控其中的 Chromium 锁文件（Code Cache/temp-index）。
           // 正常路径在 node_modules/ 下，已被 Vite 默认排除。
           '**/.electron-cache/**',
+          // 启动提速（CPU profile + 实测定位）：排除非源码大目录与静态图片，避免 chokidar 逐文件 fs.watch 上千个
+          // 图片/文档句柄阻塞 Node 主线程（实测排除后 HTML 首包从 ~2.1s 降到 ~0.06–0.24s、Tailwind 冷编译从 ~5s 降到 ~0.6s）。
+          // 画作经 vite-paintings-plugin 的 /paintings 中间件直接读盘，不依赖 HMR watcher。
+          '**/Pictures/**',
+          '**/docs/**',
+          '**/out/**',
+          '**/release/**',
+          '**/resources/**',
+          '**/e2e/**',
+          '**/*.jpg',
+          '**/*.jpeg',
+          '**/*.png',
+          '**/*.webp',
         ],
       },
       // 预转换入口模块图：dev server 启动后立即并行转换 main.tsx
@@ -96,6 +113,7 @@ export default defineConfig(({ command }) => ({
           './src/components/LoadingScreen.tsx',
           './src/components/PageLoadSkeleton.tsx',
           './src/pages/Cover.tsx',
+          './src/components/boot-variants/VariantLoadingStage.tsx',
         ],
       },
     },
@@ -104,6 +122,8 @@ export default defineConfig(({ command }) => ({
     // "new dependencies optimized" → 整页 reload，表现为加载动画结束后
     // 棕色闪屏 + 二次加载。显式 include 在 server 启动时一次打包，彻底杜绝。
     optimizeDeps: {
+      // 冷扫描未爬完依赖树时也立即放行 HTML 与模块请求，避免首屏 index.html 排在扫描队列后
+      holdUntilCrawlEnd: false,
       include: [
         'react',
         'react-dom',
@@ -133,7 +153,15 @@ export default defineConfig(({ command }) => ({
       rollupOptions: { input: 'index.html' },
       outDir: 'out/renderer'
     },
-    plugins: [react(), paintingsPlugin()],
+    plugins: [
+      react(),
+      paintingsPlugin(),
+    ],
+    css: {
+      postcss: {
+        plugins: [createCssPostcssPlugin()],
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),

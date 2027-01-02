@@ -170,8 +170,8 @@ export function useBokehPalette(url: string | null | undefined): string[] {
  */
 export const BOOT_VARIANT_STYLES = `
 @keyframes spbv-ink-pulse {
-  0%, 100% { transform: scale(0.85); opacity: 0.62; }
-  50% { transform: scale(1.15); opacity: 1; }
+  0%, 100% { transform: scale(0.88); opacity: 0.68; }
+  50% { transform: scale(1.12); opacity: 1; }
 }
 @keyframes spbv-ink-core-breathe {
   0%, 100% { transform: scale(1); opacity: 0.86; }
@@ -191,11 +191,20 @@ export const BOOT_VARIANT_STYLES = `
   33% { transform: translate(10px, -8px); }
   66% { transform: translate(-7px, 9px); }
 }
-.spbv-ink-pulse-core {
-  width: 48px;
-  height: 48px;
+.spbv-early-halo {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, rgba(176,110,62,0.95) 0%, rgba(140,82,46,0.82) 42%, rgba(105,60,32,0.42) 68%, rgba(90,50,28,0) 78%);
+  background: radial-gradient(circle, rgba(196,124,68,0.24) 0%, rgba(168,104,58,0.15) 38%, rgba(140,82,46,0.07) 62%, rgba(120,70,38,0) 80%);
+}
+.spbv-ink-pulse-core {
+  position: absolute;
+  left: 24px;
+  top: 24px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 38%, rgba(168,104,58,0.88) 0%, rgba(138,80,44,0.78) 36%, rgba(116,68,38,0.6) 62%, rgba(100,58,32,0) 100%);
   filter: blur(1.5px);
   will-change: transform, opacity;
   animation: spbv-ink-pulse 2.4s ease-in-out infinite;

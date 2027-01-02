@@ -36,15 +36,25 @@ const e2eDomTimeline: Array<{
   inkDropW: number | null
   inkDropH: number | null
   splashOpacity: number | null
+  stageText: string | null
+  bootP: number | null
 }> = []
+let e2eStageMountedAt: number | null = null
+let e2eStageRemovedAt: number | null = null
+let e2eStagePAtMount: number | null = null
 if (e2eCaptureHook) {
   let lastTs: number | null = null
   const loop = (ts: number) => {
-    if (lastTs !== null) {
-      e2eFrameDeltas.push(+(ts - lastTs).toFixed(2))
-      e2eFrameTimestamps.push(ts)
+    // 窗口未显示（ready-to-show 前隐藏期）rAF 被 Chromium 节流，不计入可见期帧率样本
+    if (!document.hidden) {
+      if (lastTs !== null) {
+        e2eFrameDeltas.push(+(ts - lastTs).toFixed(2))
+        e2eFrameTimestamps.push(ts)
+      }
+      lastTs = ts
+    } else {
+      lastTs = null
     }
-    lastTs = ts
     requestAnimationFrame(loop)
   }
   requestAnimationFrame(loop)
@@ -54,21 +64,60 @@ if (e2eCaptureHook) {
     }).observe({ entryTypes: ['longtask'] })
   } catch { /* 环境不支持 longtask 时忽略 */ }
 
+  const isStagePresent = () => Boolean(
+    document.querySelector('[data-testid="loading-screen-root"]') || document.querySelector('[data-testid="variant-loading-root"]'),
+  )
+  let prevPresent = false
+  const checkStagePresence = () => {
+    const nowPresent = isStagePresent()
+    if (nowPresent && !prevPresent) {
+      e2eStageMountedAt = Date.now()
+      e2eStageRemovedAt = null
+      e2eStagePAtMount = cachedBootProgress ? cachedBootProgress.progress : null
+    } else if (!nowPresent && prevPresent) {
+      e2eStageRemovedAt = Date.now()
+    }
+    prevPresent = nowPresent
+  }
+  const attachStageObserver = () => {
+    if (!document.documentElement) {
+      setTimeout(attachStageObserver, 10)
+      return
+    }
+    checkStagePresence()
+    new MutationObserver(() => checkStagePresence()).observe(document.documentElement, { childList: true, subtree: true })
+  }
+  attachStageObserver()
+
   const sampleDom = () => {
+    checkStagePresence()
     const quoteEl = document.querySelector('[data-testid="cover-quote-wrap"]')
     const splash = document.getElementById('loading-splash')
     const drop = document.querySelector('#loading-splash .ink-drop')
     const dropRect = drop ? drop.getBoundingClientRect() : null
+    const lr = document.querySelector('[data-testid="loading-screen-root"]')
+    const vLabel = document.querySelector('[data-testid="variant-stage-label"]')
+    let stageText: string | null = null
+    if (vLabel) stageText = vLabel.textContent
+    else if (lr) {
+      const cand = Array.from(lr.querySelectorAll('div')).find(el => el.style && el.style.bottom === '16px')
+      stageText = cand ? cand.textContent : null
+    } else if (splash) {
+      const ns = splash.querySelector('.stage-label')
+      stageText = ns ? ns.textContent : null
+    }
     e2eDomTimeline.push({
       ts: Date.now(),
       splashExists: Boolean(splash),
-      loadingRoot: Boolean(document.querySelector('[data-testid="loading-screen-root"]')),
+      loadingRoot: Boolean(lr),
       variantRoot: Boolean(document.querySelector('[data-testid="variant-loading-root"]')),
       variantName: document.querySelector('[data-testid="variant-loading-root"]')?.getAttribute('data-variant') ?? null,
       quoteOpacity: quoteEl ? Number(getComputedStyle(quoteEl).opacity) : null,
       inkDropW: dropRect ? dropRect.width : null,
       inkDropH: dropRect ? dropRect.height : null,
       splashOpacity: splash ? Number(getComputedStyle(splash).opacity) : null,
+      stageText,
+      bootP: cachedBootProgress ? cachedBootProgress.progress : null,
     })
     if (e2eDomTimeline.length > 2000) e2eDomTimeline.shift()
   }
@@ -481,6 +530,9 @@ if (e2eCaptureHook) {
           loadEventEnd: nav.loadEventEnd,
         } : null,
         timeOrigin: performance.timeOrigin,
+        stageMountedAt: e2eStageMountedAt,
+        stageRemovedAt: e2eStageRemovedAt,
+        stagePAtMount: e2eStagePAtMount,
       }
     },
     __e2eGetDomTimeline: () => e2eDomTimeline.slice(),

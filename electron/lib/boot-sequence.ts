@@ -21,17 +21,24 @@ export interface BootSequenceCoreDeps {
   workReadyTimeoutMs?: number
 }
 
-// 分阶段锚点：不阻塞网络探活，按本地初始化真实步骤推进；40~45ms 步进让
-// LoadingScreen 的涟漪环(10/20/30/40)、墨斑(35~65)、神经节点(20~60)、连线(50~85)、EMERGING(>75)
-// 逐层展开，而不是同一拍批处理成 progress=100。
+// 分阶段锚点（主进程显式传 durationMs=4500, intervalMs=40）：前段球与环展开快，45→95 主体显影从容铺开。
 const BOOT_ANCHORS = [
-  { at: 0, progress: 0, stage: '注册服务' },
-  { at: 0.12, progress: 15, stage: '加载模型配置' },
-  { at: 0.38, progress: 45, stage: '扫描学习库' },
-  { at: 0.62, progress: 70, stage: '初始化状态' },
-  { at: 0.85, progress: 85, stage: '就绪' },
-  { at: 1, progress: 100, stage: '就绪' },
+  { at: 0, progress: 0 },
+  { at: 0.15, progress: 15 },
+  { at: 0.40, progress: 45 },
+  { at: 0.62, progress: 72 },
+  { at: 0.85, progress: 86 },
+  { at: 1, progress: 100 },
 ] as const
+
+/** 阶段文案只按 progress 计算：p<99.5 绝不产生「就绪」。 */
+export function bootStageForProgress(p: number): string {
+  if (p >= 99.5) return '就绪'
+  if (p < 15) return '注册服务'
+  if (p < 45) return '加载模型配置'
+  if (p < 70) return '扫描学习库'
+  return '初始化状态'
+}
 
 function progressAtRatio(t: number): { progress: number; stage: string } {
   for (let i = 1; i < BOOT_ANCHORS.length; i++) {
@@ -40,11 +47,11 @@ function progressAtRatio(t: number): { progress: number; stage: string } {
     if (t <= next.at) {
       const local = (t - prev.at) / (next.at - prev.at)
       const raw = prev.progress + (next.progress - prev.progress) * local
-      const stage = t < 0.12 ? '注册服务' : next.stage
-      return { progress: Math.round(raw), stage }
+      const progress = Math.round(raw)
+      return { progress, stage: bootStageForProgress(progress) }
     }
   }
-  return { progress: 100, stage: '就绪' }
+  return { progress: 100, stage: bootStageForProgress(100) }
 }
 
 export async function runBootSequenceCore(deps: BootSequenceCoreDeps): Promise<void> {
@@ -74,12 +81,12 @@ export async function runBootSequenceCore(deps: BootSequenceCoreDeps): Promise<v
       await delay(100)
       const nudged = Math.min(95, lastProgress + 1)
       if (nudged !== lastProgress) {
-        deps.sendProgress('就绪', nudged)
+        deps.sendProgress(bootStageForProgress(nudged), nudged)
         lastProgress = nudged
       }
     }
   }
-  if (lastProgress !== 100) deps.sendProgress('就绪', 100)
+  if (lastProgress !== 100) deps.sendProgress(bootStageForProgress(100), 100)
   deps.sendComplete()
 
   const schedule = deps.scheduleNonCritical ?? ((task: () => void) => setTimeout(task, 0))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runBootSequenceCore } from '@electron/lib/boot-sequence'
+import { runBootSequenceCore, bootStageForProgress } from '@electron/lib/boot-sequence'
 
 describe('runBootSequenceCore：分阶段平滑编舞 + 非关键任务延后', () => {
   beforeEach(() => { vi.useFakeTimers() })
@@ -130,5 +130,66 @@ describe('runBootSequenceCore：分阶段平滑编舞 + 非关键任务延后', 
     await run
     expect(completeAt).toHaveLength(1)
     expect(completeAt[0]).toBeLessThan(2800)
+  })
+})
+
+describe('新编舞锚点与阶段文案契约（主进程 4.5s 显影曲线）', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('bootStageForProgress 分段单调且 p<99.5 绝不返回「就绪」', () => {
+    expect(bootStageForProgress(0)).toBe('注册服务')
+    expect(bootStageForProgress(14)).toBe('注册服务')
+    expect(bootStageForProgress(15)).toBe('加载模型配置')
+    expect(bootStageForProgress(44)).toBe('加载模型配置')
+    expect(bootStageForProgress(45)).toBe('扫描学习库')
+    expect(bootStageForProgress(69)).toBe('扫描学习库')
+    expect(bootStageForProgress(70)).toBe('初始化状态')
+    expect(bootStageForProgress(95)).toBe('初始化状态')
+    expect(bootStageForProgress(99.4)).toBe('初始化状态')
+    expect(bootStageForProgress(99.5)).toBe('就绪')
+    expect(bootStageForProgress(100)).toBe('就绪')
+  })
+
+  it('4500ms/40ms 编舞平滑跨阈值推进且全程 p<99.5 不出现「就绪」；work-ready 迟滞 nudge 阶段字也不提前就绪', async () => {
+    const progress: Array<{ stage: string; p: number; at: number }> = []
+    const completeAt: number[] = []
+    const t0 = Date.now()
+    let ready = false
+    const run = runBootSequenceCore({
+      prepareAndRegisterIpc: () => {},
+      sendProgress: (stage, p) => progress.push({ stage, p, at: Date.now() - t0 }),
+      sendComplete: () => completeAt.push(Date.now() - t0),
+      syncNonCriticalReport: () => {},
+      scheduleNonCritical: fn => fn(),
+      durationMs: 4500,
+      intervalMs: 40,
+      workReadyTimeoutMs: 5000,
+      isWorkReady: () => ready,
+    })
+    await vi.advanceTimersByTimeAsync(1800)
+    // 1.8s 时应在 p≈45 附近（前段球环展开快，45 处从容显影）
+    const latestAt1800 = progress[progress.length - 1]
+    expect(latestAt1800.p).toBeGreaterThanOrEqual(42)
+    expect(latestAt1800.p).toBeLessThanOrEqual(49)
+    expect(completeAt).toEqual([])
+
+    // 让 work-ready 在 5.0s 后才就绪以触发 nudge 分支（p 封顶 95 且不显示就绪）
+    await vi.advanceTimersByTimeAsync(3300)
+    expect(completeAt).toEqual([])
+    expect(Math.max(...progress.map(x => x.p))).toBeLessThanOrEqual(95)
+    expect(progress.filter(x => x.p >= 90).every(x => x.stage !== '就绪')).toBe(true)
+    ready = true
+    await vi.advanceTimersByTimeAsync(300)
+    await run
+
+    expect(completeAt).toHaveLength(1)
+    expect(progress[progress.length - 1]).toMatchObject({ p: 100, stage: '就绪' })
+    for (const item of progress) {
+      if (item.p < 99.5) expect(item.stage).not.toBe('就绪')
+    }
+    // 前段 0→45 用时不超 ~1.8s（45% 点在 40% 时间锚点）
+    const first45 = progress.find(x => x.p >= 45)!
+    expect(first45.at).toBeLessThan(2000)
   })
 })

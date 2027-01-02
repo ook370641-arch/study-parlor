@@ -76,6 +76,7 @@ let mainWindow: BrowserWindow | null = null
 let fatalError: string | null = null
 let pendingBootCfg: ReturnType<typeof loadEnv> | null = null
 let bootCompleted = false
+let ipcPrepared = false
 let bootWorkReady = false
 let demoJanitorScheduled = false
 let bootInFlight: Promise<void> | null = null
@@ -99,6 +100,8 @@ const watchdog = createStartupWatchdog({
 
 if (isDev) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.E2E_CDP_PORT || '9222')
+  // dev 模式绕过系统代理自动检测（本机失效代理会拖慢首包本地连接）；LLM 调用在主进程 fetch 不受此影响
+  app.commandLine.appendSwitch('no-proxy-server')
 }
 
 // 四案冷启动轮播 A(ink-a)→B(bleed-b)→C(bokeh-c)→D(original)：进程内 memo 一次（reload/HMR 不递增）。
@@ -142,6 +145,7 @@ interface BootCaptureFrame {
 const bootCaptureFrames: BootCaptureFrame[] = []
 let bootCaptureTimer: ReturnType<typeof setInterval> | null = null
 let bootCaptureT0 = 0
+let bootShownAt: number | null = null
 let bootCompleteAt: number | null = null
 let captureInFlight = false
 
@@ -198,6 +202,8 @@ async function captureOneFrame(win: BrowserWindow, discardWarmup: boolean) {
 
 function startBootFrameCapture(win: BrowserWindow) {
   bootCaptureT0 = Date.now()
+  bootShownAt = win.isVisible() ? bootCaptureT0 : null
+  win.once('show', () => { bootShownAt = Date.now() })
   console.log('[e2e-capture] start t0 visible=' + win.isVisible())
   const tick = async () => {
     if (captureInFlight || win.isDestroyed()) return
@@ -248,6 +254,7 @@ if (e2eCaptureEnabled) {
     frames: bootCaptureFrames.slice(),
     bootCompleteAt,
     bootCaptureT0,
+    bootShownAt,
   }))
 }
 
@@ -320,7 +327,7 @@ async function bootstrap() {
     }
   })
   applyMainWindowChrome(mainWindow)
-  // 非 silent 创建即 show #1a1410 墨底并立即最大化，LoadingScreen 在已亮窗口内完整播放。
+  // 非 silent 创建即 show #1a1410 墨底并立即最大化，窗口前台可见（避免延迟 show 造成遮挡节流 rAF）
   if (!isE2ESilent) mainWindow.maximize()
   console.log('[bootstrap] window created', bootTs())
   if (e2eCaptureEnabled) startBootFrameCapture(mainWindow)
@@ -342,6 +349,13 @@ async function bootstrap() {
   })
   ipcMain.on('boot:work-ready', () => { bootWorkReady = true })
 
+  // 提前在 loadURL 前完成 LLM 配置归一与全部业务 IPC 注册（幂等一次），
+  // 使主进程在窗口 loadURL 后 ~100ms 即可开跑 boot 编舞，不再等 renderer 模块图下载完。
+  if (!needsSetup && !fatalError && cfg) {
+    prepareIpcOnce(cfg)
+    pendingBootCfg = cfg
+  }
+
   mainWindow.webContents.on('did-start-loading', () => {
     console.log('[bootstrap] renderer did-start-loading', bootTs())
     watchdog.onDidStartLoading()
@@ -360,9 +374,17 @@ async function bootstrap() {
 
   if (process.env.ELECTRON_RENDERER_URL) {
     console.log('[bootstrap] loadURL start', bootTs())
-    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+    const devUrl = process.env.ELECTRON_RENDERER_URL.replace(/^http:\/\/localhost:/i, 'http://127.0.0.1:')
+    mainWindow.loadURL(devUrl)
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+  }
+
+  // loadURL 后立即开跑 boot 序列（共享 startBootOnce 单次在途逻辑），不等 did-finish-load
+  if (!needsSetup && !fatalError) {
+    setTimeout(() => {
+      if (startBootOnce()) console.log('[bootstrap] early auto boot kicked without waiting did-finish-load', bootTs())
+    }, 100)
   }
 
   // Keep external links in the system browser instead of navigating the app window.
@@ -506,55 +528,58 @@ async function bootstrap() {
       watchdog.onBootComplete()
       return { alreadyCompleted: true }
     }
-    // reload 或重复调用共享同一在途 boot Promise；补发最近一次进度避免新监听器卡在 0%。
+    // 自动启动已先行开跑或重复调用时共享在途 Promise；补发最近一次进度避免新监听器从 0 等起。
     if (!bootInFlight) {
-      const cfg = pendingBootCfg
-      if (!cfg) return { alreadyCompleted: false }
-      pendingBootCfg = null
-      console.log('[bootstrap] boot sequence start', bootTs())
-      bootInFlight = runBootSequence(cfg, mainWindow)
-        .then(() => {
-          bootCompleted = true
-          console.log('[bootstrap] boot sequence complete', bootTs())
-          watchdog.onBootComplete()
-        })
-        .finally(() => { bootInFlight = null })
+      startBootOnce()
     } else if (lastBootProgress && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('boot:progress', lastBootProgress.stage, lastBootProgress.progress)
     }
-    await bootInFlight
+    if (bootInFlight) await bootInFlight
     return { alreadyCompleted: false }
   })
-
-  if (!needsSetup) {
-    pendingBootCfg = cfg!
-  }
   // needsSetup: wait for setup:writeConfig to trigger boot
 }
 
-async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWindow) {
-  // 等待 renderer 页面加载完成，确保 IPC 监听器已注册
-  if (win.webContents.isLoading()) {
-    await new Promise<void>(resolve => {
-      win.webContents.once('did-finish-load', resolve)
-    })
+function prepareIpcOnce(cfg: ReturnType<typeof loadEnv>) {
+  if (ipcPrepared) return
+  ipcPrepared = true
+  // LLM 多配置：state.json 无配置时从 .env 播种首条；先于 registerAllIpc 生效。
+  const planned = planLlmConfigs(getCurrentState(), { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
+  if (planned.changed) {
+    patchState({ llmConfigs: planned.configs, activeLlmConfigId: planned.activeId })
   }
+  const activeLlm = planned.configs.find(c => c.id === planned.activeId)!
+  Object.assign(cfg, { apiKey: activeLlm.apiKey, baseUrl: activeLlm.baseUrl, model: activeLlm.model })
+  registerAllIpc(cfg, () => mainWindow)
+  console.log('[bootstrap] stage: register IPC done (pre-loadURL)', bootTs())
+}
+
+/** 主进程单次启动 boot 序列（自动提前启动与 renderer boot:start 共用；返回共享 Promise 或 null）。 */
+function startBootOnce(): Promise<void> | null {
+  if (bootCompleted || bootInFlight) return bootInFlight
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  const cfg = pendingBootCfg
+  if (!cfg) return null
+  pendingBootCfg = null
+  prepareIpcOnce(cfg)
+  console.log('[bootstrap] boot sequence start (early parallel)', bootTs())
+  bootInFlight = runBootSequence(cfg, mainWindow)
+    .then(() => {
+      bootCompleted = true
+      console.log('[bootstrap] boot sequence complete', bootTs())
+      watchdog.onBootComplete()
+    })
+    .finally(() => { bootInFlight = null })
+  return bootInFlight
+}
+
+async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWindow) {
   const bootSeqStart = Date.now()
 
-  // 关键路径只做「LLM 配置归一 + IPC 注册 → 分阶段本地编舞 → boot:complete」，
-  // 不阻塞等待模型网络探活（首屏揭示后单次后台 llmProbe 检查），也不跑宪法报告同步。
+  // IPC 已在 loadURL 前注册完成（prepareIpcOnce 幂等兜底）；编舞不等 did-finish-load 立即推进，
+  // 未订阅时发出的 progress 有 lastBootProgress 与 preload 缓存负责补发衔接。
   await runBootSequenceCore({
-    prepareAndRegisterIpc: () => {
-      // LLM 多配置：state.json 无配置时从 .env 播种首条；先于 registerAllIpc 生效。
-      const planned = planLlmConfigs(getCurrentState(), { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
-      if (planned.changed) {
-        patchState({ llmConfigs: planned.configs, activeLlmConfigId: planned.activeId })
-      }
-      const activeLlm = planned.configs.find(c => c.id === planned.activeId)!
-      Object.assign(cfg, { apiKey: activeLlm.apiKey, baseUrl: activeLlm.baseUrl, model: activeLlm.model })
-      registerAllIpc(cfg, () => mainWindow)
-      console.log('[bootstrap] stage: register IPC done', bootTs())
-    },
+    prepareAndRegisterIpc: () => prepareIpcOnce(cfg),
     sendProgress: (stage, progress) => {
       lastBootProgress = { stage, progress }
       if (!win.isDestroyed()) win.webContents.send('boot:progress', stage, progress)
@@ -579,8 +604,10 @@ async function runBootSequence(cfg: ReturnType<typeof loadEnv>, win: BrowserWind
     onReportError: (err) => {
       console.warn('[bootstrap] constitution report sync failed:', err, bootTs())
     },
+    durationMs: 4500,
+    intervalMs: 40,
     isWorkReady: () => bootWorkReady,
-    workReadyTimeoutMs: 7000,
+    workReadyTimeoutMs: 5000,
   })
   console.log('[bootstrap] boot sequence total:', Date.now() - bootSeqStart, 'ms', bootTs())
 }

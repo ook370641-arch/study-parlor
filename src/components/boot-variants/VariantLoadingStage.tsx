@@ -26,7 +26,7 @@ const HANDOFF_DURATION_MS = 1100
  * A/B/C 三个新方案共用的自包含隔离外壳：
  * - 不改 LoadingScreen.tsx；自身订阅 boot 进度/完成事件（signaled 防重复，alreadyCompleted 兜底，cachedBootProgress 防回跳）；
  * - 末段 1100ms 以 1-smoothstep(h) 渐隐介质层并回调 onHandoffProgress(h)，让下方预挂载 Cover 走原版 baseline 曲线；
- * - 前段叠加与原生首屏同位置 (50%,50%) 的暖琥珀呼吸球，画作介质就绪且 visualP 在 10→24 间柔和淡出，全程无无球棕屏段；
+ * - 前段叠加与原生首屏同位置 (50%,50%) 同款 72px 暖琥珀呼吸球（含 120px 柔光晕），画作介质就绪且 visualP 在 12→26 间柔和淡出，全程无无球棕屏段；
  * - 内部视觉 rAF 直接写 ref style + motionRef（仅星图等轻 SVG 以 20Hz uiP 刷新），React 不随 60fps 重渲染。
  */
 export function VariantLoadingStage({
@@ -149,7 +149,7 @@ export function VariantLoadingStage({
       const veil = 1 - smoothstep01(handoffRef.current)
       motionRef.current = { visualP, time, handoff: handoffRef.current }
 
-      const ballBase = source ? 1 - Ie(10, 24, visualP) : 1
+      const ballBase = source ? 1 - Ie(12, 26, visualP) : 1
       if (earlyBallRef.current) earlyBallRef.current.style.opacity = (ballBase * veil).toFixed(4)
       if (progressFillRef.current) progressFillRef.current.style.transform = `scaleX(${(visualP / 100).toFixed(4)})`
       if (vignetteRef.current) vignetteRef.current.style.opacity = (Ie(2, 14, visualP) * veil).toFixed(4)
@@ -240,7 +240,7 @@ export function VariantLoadingStage({
 
   if (!visible) return null
 
-  const earlyBallOpacity = (source ? 1 - Ie(10, 24, effectiveP) : 1) * veil
+  const earlyBallOpacity = (source ? 1 - Ie(12, 26, effectiveP) : 1) * veil
   const effectiveStage = formatBootStageLabel(testOverride ? testOverride.progress : uiState.p, stage)
 
   return (
@@ -326,7 +326,7 @@ export function VariantLoadingStage({
           <DustBreath opacity={1} cx={960} cy={variant === 'ink-a' ? 486 : 490} />
         </div>
 
-        {/* 前段呼吸球衔接层：与 index.html 原生呼吸球同位置 (50%,50%) 同尺寸同 CSS 呼吸曲线 */}
+        {/* 前段呼吸球衔接层：与 index.html 原生呼吸球同款 72px 核心 + 120px 光晕，同位置 (50%,50%) */}
         <div
           ref={earlyBallRef}
           data-testid="variant-early-ball"
@@ -334,14 +334,15 @@ export function VariantLoadingStage({
           style={{
             left: '50%',
             top: '50%',
-            width: 48,
-            height: 48,
-            marginLeft: -24,
-            marginTop: -24,
+            width: 120,
+            height: 120,
+            marginLeft: -60,
+            marginTop: -60,
             zIndex: 31,
             opacity: testOverride ? earlyBallOpacity : 1,
           }}
         >
+          <div className="spbv-early-halo" />
           <div className="spbv-ink-pulse-core" />
         </div>
 

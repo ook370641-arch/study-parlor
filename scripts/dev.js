@@ -1,3 +1,4 @@
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '24'
 // Workaround for ELECTRON_RUN_AS_NODE being set in the environment,
 // which causes require("electron") to return a string path instead of API objects.
 if ('ELECTRON_RUN_AS_NODE' in process.env) {
